@@ -92,11 +92,6 @@ async function readRawTaskState(
     nowMs: ctx.infra.clock().getTime(),
   });
   const isPast = opts.pinnedOnly && snapshot && isPastItsCompaction(snapshot, opts, ctx);
-  // The block's handoff and events are the raw snapshot's session's, so they stand only while that
-  // snapshot is fresh.
-  if (snapshot?.sessionId && !isPast) {
-    return { snapshot, handoff: block.sessionHandoff, events: block.recentSessionEvents };
-  }
   // An unfinished handoff's scope is admitted in the read, so a newer denied row can't hide an
   // older eligible one.
   const unfinished = {
@@ -107,14 +102,18 @@ async function readRawTaskState(
     ownScope: plan.ownScope,
     grants: plan.grants,
   } as const;
-  // A store that keeps no session rows has no handoff to offer.
   const { sessions } = store;
+  const read = { ctx, opts, filter: unfinished, key };
+  // The block's handoff and events are the raw snapshot's session's, so they stand only while that
+  // snapshot is fresh.
+  if (snapshot?.sessionId && !isPast) {
+    const handoff = await handoffBeside(sessions, read, { plan, snapshot, block });
+    return { snapshot, handoff, events: block.recentSessionEvents };
+  }
+  // A store that keeps no session rows has no handoff to offer.
   const handoff = sessions && (await sessions.read(ctx.tenantId, 'handoff', unfinished, key));
   if (!isPast) {
-    const shown =
-      sessions && handoff
-        ? await pastOwnHandoff(sessions, { ctx, opts, filter: unfinished, key }, handoff)
-        : null;
+    const shown = sessions && handoff ? await pastOwnHandoff(sessions, read, handoff) : null;
     return { snapshot, handoff: shown, events: [] };
   }
   // One taken from the transcript is as old as the task; one written by hand stays.
@@ -127,6 +126,32 @@ interface HandoffRead {
   readonly opts: ContextOptions;
   readonly filter: HandoffFilter;
   readonly key: ContinuityKey | null;
+}
+
+interface Beside {
+  readonly plan: ContextPlan;
+  readonly snapshot: TaskSnapshot;
+  readonly block: { readonly sessionHandoff: SessionHandoff | null };
+}
+
+/** Another chat can have worked after the snapshot's, so a pointer names the newest handoff. */
+async function handoffBeside(
+  sessions: Sessions | undefined,
+  { ctx, opts, filter, key }: HandoffRead,
+  { plan, snapshot, block }: Beside,
+): Promise<SessionHandoff | null> {
+  const { exactScope, ownScope, grants } = plan;
+  // Only where a pointer prints, and never past a snapshot this reader may not see.
+  const past =
+    continuityModeFor(opts, plan, snapshot.sessionId, 'full') === 'pointer' &&
+    passesScopeFilterForRecall(snapshot.scope ?? null, exactScope, ownScope, grants);
+  if (!sessions || !past) return block.sessionHandoff;
+  const others = {
+    ...filter,
+    sessionId: null,
+    excludeSessionId: opts.currentSessionId || undefined,
+  };
+  return (await sessions.read(ctx.tenantId, 'handoff', others, key)) ?? block.sessionHandoff;
 }
 
 /** A text read looks past this chat's own transcript handoff to the newest one of another chat. */

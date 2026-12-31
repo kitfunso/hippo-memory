@@ -186,20 +186,22 @@ describe('a chat with a snapshot saved by hand', () => {
   const CORRECTION = 'Correction: the worker is called birch-export.';
   const BY_HAND = 'Early state';
   type Step = 'reply' | 'corrected' | 'by hand' | 'cleared' | 'compacted' | 'end';
-  const steps: Readonly<Record<Step, (chat: AgentChat) => Promise<unknown>>> = {
+  const steps = {
     reply: (chat) => turn(chat, NEWEST),
     corrected: (chat) => turn(chat, CORRECTION),
-    'by hand': (chat) => {
+    'by hand': async (chat) => {
       const fields = ['--task', 'Alder export', '--summary', BY_HAND, '--next-step', 'Wire the queue'];
-      return hippo(['snapshot', 'save', ...fields, '--session', chat.id]);
+      await hippo(['snapshot', 'save', ...fields, '--session', chat.id]);
     },
-    cleared: () => hippo(['snapshot', 'clear']),
-    compacted: (chat) => {
+    cleared: async () => {
+      await hippo(['snapshot', 'clear']);
+    },
+    compacted: async (chat) => {
       const where = { session_id: chat.id, transcript_path: chat.file, cwd: s.proj };
-      return hippo(['pre-compact'], s.env, JSON.stringify({ ...where, hook_event_name: 'PreCompact' }));
+      await hippo(['pre-compact'], s.env, JSON.stringify({ ...where, hook_event_name: 'PreCompact' }));
     },
     end: (chat) => chat.end(),
-  };
+  } satisfies Record<Step, (chat: AgentChat) => Promise<void>>;
 
   it.each<[string, readonly Step[]]>([
     ['dies', ['by hand', 'reply', 'corrected']],
@@ -360,6 +362,45 @@ describe('a new chat', () => {
     if (given.setting) config(given.setting);
     const env = given.readOnly ? { ...s.env, HIPPO_READ_ONLY: '1' } : s.env;
     expect((await prompt(THIRD_CHAT, env)).includes(POINTER)).toBe(shown);
+  });
+
+  const LATER = '019a0000-1111-7222-8333-000000000009';
+  const NAMED = `handoff latest --session=${LATER}`;
+  const create = (chat: string, ...more: string[]) =>
+    hippo(['handoff', 'create', '--summary', 'Half done', '--session', chat, ...more]);
+  const leftOpen = (scope: string | null = null) => {
+    const task = { task: 't', summary: 's', nextStep: 'n', sessionId: OTHER_CHAT, scope };
+    return sessions().save('default', 'snapshot', { ...task, source: 'pre-compact' }, null);
+  };
+  const auto = (chat: string, ...more: string[]) =>
+    hippo(['context', '--auto', ...more], { ...s.env, CLAUDE_CODE_SESSION_ID: chat });
+
+  it.each<[string, readonly string[] | null]>([
+    ['an older handoff', []],
+    ['no handoff', null],
+    ['a newer, finished handoff', ['--outcome', 'success']],
+  ])('names a later chat when the compacted one, left open, has %s', async (_name, ofCompacted) => {
+    if (ofCompacted?.length === 0) await create(OTHER_CHAT);
+    await create(LATER);
+    if (ofCompacted?.length) await create(OTHER_CHAT, ...ofCompacted);
+    await leftOpen();
+    expect(await prompt(THIRD_CHAT, s.env)).toContain(NAMED);
+    expect(await auto(THIRD_CHAT)).toContain(NAMED);
+  });
+
+  it("keeps the compacted chat's own handoff for that chat and for a JSON read", async () => {
+    await create(OTHER_CHAT);
+    await create(LATER);
+    await leftOpen();
+    expect(await auto(OTHER_CHAT)).not.toContain(LATER);
+    expect(JSON.parse(await auto(THIRD_CHAT, '--format', 'json')).sessionHandoff.sessionId).toBe(OTHER_CHAT);
+  });
+
+  it('names no chat past a compacted one that the reader may not see', async () => {
+    await create(LATER);
+    await leftOpen('slack:private:C1');
+    expect(await prompt(THIRD_CHAT, s.env)).not.toContain(LATER);
+    expect(await auto(THIRD_CHAT)).not.toContain(LATER);
   });
 });
 

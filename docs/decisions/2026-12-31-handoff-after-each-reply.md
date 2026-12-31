@@ -18,6 +18,7 @@ Three causes:
 
 - The save at the end of each reply also writes the handoff, from the whole chat, and rewrites it in place. It replaces "no handoff" in the 30 December record. A failure is still the only thing it logs. The git state is read at each reply in the worker, 4 seconds at most. A chat that a program drives, a shared store and `capture.userMessages: false` get nothing at a reply's end.
 - A reply save reads the transcript only, never a task snapshot: a copy of a snapshot has no transcript mark, so no later save could replace it. A snapshot saved by hand still wins at a clean end, also over a newer handoff that a reply read.
+- Beside another chat's compaction snapshot, a pointer names the newest unfinished handoff, not the one of the compacted chat. An older compacted chat that never ended took the one line of every new chat.
 - A chat never gets back the handoff that hippo read from its own transcript. One written by hand still prints. JSON stays whole.
 - The prompt hook of Claude Code and Codex prints the pointer line for another chat's handoff, once for each chat, and only while the chat has no handoff of its own. It replaces "no pointer" in the 1 November record. That record dropped the line for its cost: about 50 tokens on every prompt. Now a chat pays it once, so a chat of one prompt pays it again.
 - The summary holds the typed messages first, up to 1,000 characters, and always the first and the newest one.
@@ -38,7 +39,8 @@ Three causes:
 - A privacy wish typed in a reply that never ends leaves the handoff of the replies before it.
 - A correction can fall outside the newest messages that fit in 1,000 characters.
 - A limit after character 500 of a long first message is cut when the typed messages together pass 1,000, also when it is the only message. A clean end before this change kept it.
-- The privacy words are those of the rest of hippo, so plain wishes such as "this chat is private" or "keep our chat private" are not read. The rule fails to the private side too: "just for my understanding" or "do not send mail to the team" costs a chat its handoff.
+- The privacy words are those of the rest of hippo, so plain wishes such as "this chat is private" or "keep our chat private" are not read. The rule fails to the private side too: "just for my understanding", "leave the commit to me" or "do not send mail to the team" costs a chat its handoff.
+- Only the newest 64 MB of a transcript are read. In a larger chat the first message, its limit and an early privacy wish are not seen.
 - The task snapshot that a compaction saved for a private chat stays, and a new chat is still pointed to it.
 - A session end that a program sends with its own state does not check the privacy words.
 - A custom Sessions store must act on the `reply` field of a session end and on the clear kind `handoff`.
