@@ -32,12 +32,16 @@ export async function storeOfChat(chat: EndedChat): Promise<string | null | unde
     return await privateChatStore(chat);
   } catch (err) {
     reportSessionEndFailure(chat.logFile, 'session-end: private chat', err);
-    chat.log(
-      `${FOR_THE_PERSON}Hippo could not take the notes of a private chat out of ${path.dirname(chat.ownRoot)}, ` +
-        'so other people can still read them. The next save of that chat tries again.',
-    );
+    tellNotMoved(chat);
     return null;
   }
+}
+
+function tellNotMoved({ log, ownRoot }: EndedChat): void {
+  log(
+    `${FOR_THE_PERSON}Hippo could not take the notes of a private chat out of ${path.dirname(ownRoot)}, ` +
+      'so other people can still read them. The next save of that chat tries again.',
+  );
 }
 
 /**

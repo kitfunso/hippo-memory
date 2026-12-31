@@ -91,7 +91,7 @@ interface ScanState {
 }
 
 /** A host puts the name of its server before the tool's own. */
-function isPersonalSave<T>(name: unknown, input: T): boolean {
+function isPersonalSave<N, T>(name: N, input: T): boolean {
   if (!isStringValue(name) || !name.endsWith('hippo_remember')) return false;
   return isObjectLike(input) && 'personal' in input && input.personal === true;
 }
