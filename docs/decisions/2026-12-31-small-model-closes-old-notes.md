@@ -35,6 +35,7 @@ The step runs before consolidation, not at the end of the sleep. At the end, a m
 - The undo prints the share command and shares nothing itself. A pinned or promoted copy in the global store stays.
 - If the newer note is forgotten or fades, the old note stays closed.
 - A later note can close a note that was opened by an undo.
+- Facts read out of a closed note still show in recall and context, marked stale, as after `hippo supersede`.
 - A fact of the old note that changed after the close stays marked.
 - An undo does not bring back a merged memory that a sleep retired because its source was closed.
 - A slow model delays consolidation, by 3 minutes at most. A sleep that is stopped during the call does not consolidate that time.
