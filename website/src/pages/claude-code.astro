@@ -28,6 +28,7 @@ const hooks = [
   { event: 'PostCompact', does: 'Saves the lessons listed in the summary and tells you what was saved.' },
   { event: 'PostToolUseFailure', does: 'Stores a failed tool call as an error memory. It skips interrupts, declined permissions and empty searches, and stores a repeated failure once.' },
   { event: 'PostToolUse', does: 'Imports a memory note within seconds when Claude Code writes one.' },
+  { event: 'Stop', does: 'Saves what you typed since the last save when a reply ends.' },
   { event: 'SessionEnd', does: 'Runs `hippo sleep`, then `hippo capture` on the session transcript.' },
 ];
 

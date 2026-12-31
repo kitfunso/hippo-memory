@@ -19,6 +19,7 @@ SessionStart (compact) Puts that snapshot back into context after compaction.
 PostCompact Saves the lessons listed in the summary and tells you what was saved.
 PostToolUseFailure Stores a failed tool call as an error memory. It skips interrupts, declined permissions and empty searches, and stores a repeated failure once.
 PostToolUse Imports a memory note within seconds when Claude Code writes one.
+Stop Saves what you typed since the last save when a reply ends.
 SessionEnd Runs hippo sleep, then hippo capture on the session transcript.
 The Claude Code plugin (opens in new tab) is the alternative to these hooks. Use one, not both.
 Rules and failures are kept for you
