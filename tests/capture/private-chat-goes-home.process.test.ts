@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { claudeFolderName } from '../../src/base/util/claude-session.js';
 import { chatWorld, type ChatWorld, type ChatWorldOptions } from '../_helpers/chat-world.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
@@ -252,7 +253,9 @@ describe('the other saves of a private chat', () => {
 
   it('leaves the memory file that the agent wrote in the chat out of the project', async () => {
     const w = chatWorld();
-    const notes = path.join(w.home, '.claude', 'projects', w.folder.replace(/[^a-zA-Z0-9]/g, '-'), 'memory');
+    // The temp folder of macOS is a link, and the command sees the folder behind it.
+    const name = claudeFolderName(fs.realpathSync(w.folder));
+    const notes = path.join(w.home, '.claude', 'projects', name, 'memory');
     fs.mkdirSync(notes, { recursive: true });
     const note = (name: string, session: string, text: string): void =>
       fs.writeFileSync(
