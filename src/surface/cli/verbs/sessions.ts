@@ -364,11 +364,13 @@ export const SESSION_VERBS = {
     ],
   }),
   export: verb(() => import('../transfer.js'), 'handleExport', {
-    flags: { values: ['format'] },
+    flags: { switches: ['global'], values: ['format', 'project'] },
     usage: [
       `
   export [file]            Export all memories (default: stdout)
-    --format <fmt>         Output format: json (default) or markdown`,
+    --format <fmt>         Output format: json (default) or markdown
+    --project <name>       Only the memories of this project, named as in 'hippo projects list'
+    --global               Export the global store ($HIPPO_HOME or ~/.hippo/)`,
     ],
   }),
   capture: verb(() => import('../hooks/capture.js'), 'handleCapture', {

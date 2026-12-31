@@ -288,7 +288,7 @@ function rejectValuedSwitches(flags: CliFlags, declared: VerbFlags | undefined):
   }
 }
 
-const OTHER_STORE_FLAGS: ReadonlySet<string> = new Set(['global', 'tenant', 'tenant-id']);
+const ASKED_ROWS_FLAGS: ReadonlySet<string> = new Set(['global', 'project', 'tenant', 'tenant-id']);
 
 function checkUnknownFlags(
   command: string,
@@ -308,9 +308,9 @@ function checkUnknownFlags(
   const unknown = Object.keys(flags).filter((key) => !isKnownFlag(key));
   const form = formOf(args, flags, spec?.strictFor);
   const reads = form === undefined ? undefined : [...(spec?.strictFor?.[form] ?? []), 'dry-run'];
-  // A warning is too late for a flag that names another store or fewer notes: the wrong ones go.
+  // A warning is too late for a flag that names another store, a project or fewer notes: the wrong ones go.
   const refused = undeclaredFlags(reads ? {} : (declared ?? {}), Object.keys(flags)).filter((key) =>
-    reads ? !reads.includes(key) : unknown.includes(key) || OTHER_STORE_FLAGS.has(key),
+    reads ? !reads.includes(key) : unknown.includes(key) || ASKED_ROWS_FLAGS.has(key),
   );
   if (refused.length > 0 && (reads || spec?.destructive)) {
     const hint = refused.some((key) => key.includes(' '))

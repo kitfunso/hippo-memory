@@ -4,6 +4,7 @@ import { framedText } from '../../domain/trust/instruction-detect.js';
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
 import { toWire } from '../../base/memory/memory-wire.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
@@ -13,13 +14,14 @@ import { callerProjectOf, pickWrites, type Promoted } from './memory-writes.js';
 import { postPromote, reached } from './client.js';
 import type { ServerTarget } from './server-flag.js';
 import { cliApiContext, cliInfra } from './api-context.js';
-import { oneIdArg, requireInit, workingFolder } from './shared.js';
+import { oneIdArg, requireInit, resolveAuthRoot, workingFolder } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fmt } from './print.js';
 import {
   type CliFlags,
   type CommandContext,
   boolFlag,
+  flagValueless,
   numberFlag,
   stringFlagOrExit,
 } from './flag-values.js';
@@ -185,20 +187,42 @@ export async function handlePeers({ hippoRoot, tenantId, flags }: CommandContext
   }
 }
 
+/** The rows an export writes: all of the store it names, or with --project those of one project. */
+async function rowsToExport(
+  root: string,
+  tenantId: string,
+  flags: CliFlags,
+): Promise<MemoryEntry[]> {
+  const name = flagValueless(flags, 'project') ? '' : stringFlagOrExit(flags, 'project');
+  if (name === '') fail('export: --project needs a project name.');
+  const origins = name === undefined ? undefined : [name];
+  const entries = await memoryList(cliApiContext(root, tenantId), {}, { origins });
+  if (name !== undefined && entries.length === 0) {
+    const [where, flag] = boolFlag(flags, 'global')
+      ? ['the global store', ' --global']
+      : ['this store', ''];
+    fail(
+      `export: no memory of a project named "${name}" in ${where}. ` +
+        `\`hippo projects list${flag}\` prints the names; one in brackets is no project.`,
+    );
+  }
+  return entries;
+}
+
 export async function handleExport({
   hippoRoot,
   tenantId,
   args,
   flags,
 }: CommandContext): Promise<void> {
-  requireInit(hippoRoot);
+  const root = resolveAuthRoot(hippoRoot, flags);
   const outputPath = args[0] || null;
   const named = /\.(md|markdown)$/i.test(outputPath ?? '') ? 'markdown' : 'json';
   const format = (stringFlagOrExit(flags, 'format') || named).toLowerCase();
   if (!['json', 'markdown', 'md'].includes(format)) {
     fail(`export: --format must be 'json' or 'markdown', not '${format}'.`);
   }
-  const entries = await memoryList(cliApiContext(hippoRoot, tenantId));
+  const entries = await rowsToExport(root, tenantId, flags);
 
   let output: string;
   if (format === 'markdown' || format === 'md') {
