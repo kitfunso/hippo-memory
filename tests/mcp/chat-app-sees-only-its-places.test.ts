@@ -1,4 +1,5 @@
 // What a chat app may read and save: the notes chat apps saved and the open notes of picked projects.
+import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forget, reject } from '../../src/api/memories/forget.js';
@@ -11,9 +12,11 @@ import { objectClose, objectCreate } from '../../src/api/objects/objects.js';
 import { quarantineEdit, quarantineMerge } from '../../src/api/auth/quarantine.js';
 import { createMemory, type CreateMemoryOptions, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
+import { estimateTokens } from '../../src/base/util/token-text.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/open.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { resolveProjectIdentity } from '../../src/host/project-identity.js';
+import { cliStdioHost } from '../../src/surface/cli/api-context.js';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
 import { TOOLS } from '../../src/surface/mcp/tools.js';
 import { testInfra } from '../_helpers/infra.js';
@@ -402,6 +405,22 @@ const TAKE_BACK: ReadonlyArray<readonly [string, Act]> = [
   ['superseded through the extracted fact', (root, id) => replace(root, copyOf(root, id, 'fact'))],
 ];
 
+async function codingRecall(query: string, root = alder.root, stdio = true): Promise<string> {
+  const res = await cliStdioHost().runFrame(new AbortController().signal, (contextFor) =>
+    handleMcpRequest(
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'hippo_recall', arguments: { query } } },
+      { ...contextFor(root, 'default'), stdio: stdio || undefined },
+    ),
+  );
+  // SAFETY: a tool reply is a result with one text block.
+  return (res?.result as { content: Array<{ text: string }> } | undefined)?.content[0].text ?? '';
+}
+
+const connect = (...projects: string[]) => {
+  const claude = { keyHash: 'ab', projects: projects.map((p) => realpathSync(p)) };
+  writeFileSync(join(home, 'connect.json'), JSON.stringify({ port: 6791, apps: { claude } }));
+};
+
 const note = (content: string, patch: Partial<MemoryEntry> = {}, opts: Partial<CreateMemoryOptions> = {}) =>
   row(content, { source: 'cli', ...opts }, patch);
 
@@ -413,9 +432,11 @@ describe('a note the person took back', () => {
     it.each(TAKE_BACK)('is gone once %s', async (_how, act) => {
       const [root, made] = [rootOf(), make()];
       writeEntry(root, made);
+      connect(alder.root);
       const texts = async () => [
         (await call('hippo_recall', { query: 'harbor gate' })).text,
         (await call('hippo_recall')).text,
+        ...(root === home ? [await codingRecall('harbor gate')] : []),
       ];
       for (const text of await texts()) expect(text).toContain('Friday');
       await act(root, made.id);
@@ -533,5 +554,50 @@ describe('what a chat app reads of a picked project', () => {
     expect(text).toContain('alder-note');
     expect(text).not.toContain('cedar-note');
     expect(text).toContain('Project cedar is not reachable.\n\nProject birch is not reachable.');
+  });
+});
+
+describe('a coding tool on a picked project', () => {
+  const HEADING = '\n\nSaved in chat apps (outside text)\n';
+
+  it('finds what a chat app saved, after its own notes', async () => {
+    writeEntry(alder.root, note('harbor crane is red'));
+    writeEntry(home, chat('harbor gate closes Friday'));
+    writeEntry(home, note('harbor home-tool-note', { originProject: '' }));
+    const before = await codingRecall('harbor');
+    connect(alder.root);
+    const [today, added] = (await codingRecall('harbor')).split(HEADING);
+    expect(today).toBe(before);
+    expect(added).toContain('closes Friday');
+    expect(added).not.toContain('home-tool-note');
+  });
+
+  it('adds at most 500 tokens', async () => {
+    for (let i = 0; i < 30; i++) writeEntry(home, chat(`harbor filler ${i} ${'long words '.repeat(30)}`));
+    connect(alder.root);
+    const added = (await codingRecall('harbor')).split(HEADING)[1];
+    expect(estimateTokens(HEADING + added)).toBeLessThanOrEqual(500);
+  });
+
+  it.each([
+    ['nothing is connected', () => {}, 'gate'],
+    ['the project is not picked', () => connect(home), 'gate'],
+    ['nothing matches', () => connect(alder.root), 'zeppelin'],
+    ['the file is damaged', () => writeFileSync(join(home, 'connect.json'), '{'), 'gate'],
+  ])('leaves the recall as it was when %s', async (_why, setUp, query) => {
+    writeEntry(alder.root, note('harbor gate is red'));
+    writeEntry(home, chat('harbor gate closes Friday'));
+    const before = await codingRecall(query);
+    setUp();
+    expect(await codingRecall(query)).toBe(before);
+  });
+
+  it.each([
+    ['a caller that is not on stdio', () => alder.root, false],
+    ['the home store itself', () => home, true],
+  ])('adds nothing for %s', async (_why, rootOf, stdio) => {
+    writeEntry(home, chat('harbor gate closes Friday'));
+    connect(alder.root, home);
+    expect(await codingRecall('gate', rootOf(), stdio)).not.toContain('Saved in chat apps');
   });
 });
