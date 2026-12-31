@@ -381,6 +381,31 @@ describe('a question that fails', () => {
     expect(await rows()).toEqual(['mem_new > mem_next SAME', 'mem_old > mem_next SAME']);
   });
 
+  it('counts as given up only the notes the mark passed', async () => {
+    const texts = ['is held at nine.', 'now starts at ten.', 'moved to noon.'];
+    const saved = [1, 2, 3].flatMap((round) => [
+      { id: `mem_billing${round}`, minute: round * 2, content: `The billing standup ${texts[round - 1]}` },
+      { id: `mem_search${round}`, minute: round * 2 + 1, content: `The search indexing ${texts[round - 1]}` },
+    ]);
+    for (const { id, minute, content } of saved) {
+      save(id, minute, content, id.startsWith('mem_search') ? { scope: 'team:a' } : {});
+    }
+    answer = () => ({ status: 500 });
+    const warn = warnings();
+
+    await sleep();
+    const before = (await mark())!.id;
+    await sleep();
+    await sleep();
+
+    const order = saved.map((note) => note.id);
+    const passed = order.indexOf((await mark())!.id) - order.indexOf(before);
+    expect(passed).toBe(1);
+    expect(linesOf(warn)).toContain(
+      `sleep: a pair question failed in 3 sleeps in a row; new notes given up: ${passed}`,
+    );
+  });
+
   it('loses no note when the first fails and the next works, and asks no labelled pair twice', async () => {
     save('mem_b1', 1, OLDER);
     save('mem_s1', 2, 'Search indexing runs on the Harbor cluster.', { scope: 'team:a' });

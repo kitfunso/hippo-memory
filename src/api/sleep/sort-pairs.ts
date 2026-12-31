@@ -219,11 +219,13 @@ function nextMark(queued: readonly Queued[], from: SmallModelMark): SmallModelMa
   const moved = at.id !== from.id || at.created !== from.created;
   const failures = moved ? 1 : from.failures + 1;
   if (failures < GIVE_UP_AFTER) return { ...at, failures };
-  const given = queued.filter((item) => item.question === failed).length;
+  const past = lastDone(queued, (item) => answered(item) || item.question === failed, from);
+  // Count only up to the mark: a later note of that question stays behind a second failed one.
+  const reached = queued.findIndex((item) => item.note.id === past.id) + 1;
+  const given = queued.slice(0, reached).filter((item) => item.question === failed).length;
   log.warn(
     `sleep: a pair question failed in ${failures} sleeps in a row; new notes given up: ${given}`,
   );
-  const past = lastDone(queued, (item) => answered(item) || item.question === failed, from);
   return { ...past, failures: 0 };
 }
 
