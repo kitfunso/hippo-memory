@@ -30,6 +30,11 @@ const VALID_AUDIT_OPS: ReadonlySet<AuditOp> = new Set<AuditOp>(AUDIT_OPS);
 
 function formatAuditRow(ev: AuditEvent): string {
   const target = ev.targetId ?? '-';
+  const { notes, records } = ev.metadata ?? {};
+  if (ev.op === 'forget_person' || ev.op === 'undo') {
+    const counts = `${plural(Number(notes), 'note')}, ${plural(Number(records), 'record')}`;
+    return `${ev.ts}  ${ev.actor}  ${ev.op}  ${counts}`;
+  }
   const meta = JSON.stringify(ev.metadata ?? {});
   return `${ev.ts}  ${ev.actor}  ${ev.op}  ${target}  ${meta}`;
 }

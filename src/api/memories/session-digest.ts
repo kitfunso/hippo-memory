@@ -115,18 +115,24 @@ function skipReason(req: SessionDigestRequest): { reason: string } | { root: str
   return { root };
 }
 
-/** The draft without each sentence that holds the words of a deleted note; null when nothing is left.
+/** The draft without each sentence that holds the words of a deleted note; null when nothing is left,
+ * or when the reply names a deleted person, asked before the reply is cut into sentences.
  * A reply counts as said when its chat began. */
 async function withoutForgotten(
   { store, tenantId, projectNames }: DigestContext,
   draft: DigestDraft,
+  reply: string,
   saidAt: string | undefined,
 ): Promise<DigestDraft | null> {
   const lines = draft.content.split('\n');
   const checks = lines
     .slice(0, draft.sentences)
     .map((content) => ({ row: { content, originProject: projectNames[0] }, projectNames, saidAt }));
-  const held = (await store.rejections?.forgottenAmong?.(tenantId, checks)) ?? [];
+  const whole = { content: `${reply}\n${draft.content}` };
+  const names = { row: whole, projectNames: [], saidAt, onlyNames: true as const };
+  const [named, ...held] =
+    (await store.rejections?.forgottenAmong?.(tenantId, [names, ...checks])) ?? [];
+  if (named === true) return null;
   const kept = lines.filter((_, i) => held[i] !== true);
   if (kept.length === 0) return null;
   const sentences = draft.sentences - (lines.length - kept.length);
@@ -149,7 +155,7 @@ export async function writeSessionDigest(
     relativePath: (p) => req.repo.relative(p, root),
   });
   if (!whole) return skipped('nothing left after the filters');
-  const draft = await withoutForgotten(ctx, whole, req.chatStartedAt);
+  const draft = await withoutForgotten(ctx, whole, req.finalText, req.chatStartedAt);
   if (!draft) return skipped('it matches a deleted note');
   const entry: MemoryEntry = {
     ...createMemory(

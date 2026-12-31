@@ -2,6 +2,8 @@
 // This module must never import cli.ts.
 
 import * as path from 'node:path';
+import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
+import { processGit } from '../../infra/git-runner.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { HIPPO_DIR, SHARED_STORE_SKIP } from '../../base/util/agent-homes.js';
 import { isImport } from '../../base/memory/agent-memory-tools.js';
@@ -211,4 +213,18 @@ export async function recordKeepsText(
   const verb = OBJECT_VERBS.get(source);
   if (verb === undefined) return null;
   return `  The ${source.replace('_', ' ')} it belongs to still holds this text. See: hippo ${verb} list`;
+}
+
+// About a million memory files.
+const GIT_LIST_MAX_BYTES = 32 * 1024 * 1024;
+
+/** The files under the store that match `specs` and git tracks; none outside a git repository. */
+export function trackedByGit(hippoRoot: string, specs: readonly string[]): string[] {
+  const listed = processGit.run(['ls-files', '--', ...specs], {
+    cwd: hippoRoot,
+    maxBuffer: GIT_LIST_MAX_BYTES,
+    timeoutMs: GIT_CALL_TIMEOUT_MS,
+    stderr: 'drop',
+  });
+  return listed.ok ? listed.stdout.split('\n').filter(Boolean) : [];
 }

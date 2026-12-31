@@ -1,10 +1,10 @@
 diff --git a/src/surface/cli/curate.ts b/src/surface/cli/curate.ts
 --- a/src/surface/cli/curate.ts
 +++ b/src/surface/cli/curate.ts
-@@ -155,7 +155,7 @@
-     await previewForget({ hippoRoot, tenantId, id, archive });
+@@ -156,7 +156,7 @@
      return;
    }
+   await dropOldUndos();
 -  const writes = await pickWrites(hippoRoot, tenantId, { removesNote: true });
 +  const writes = await pickWrites(hippoRoot, tenantId);
    if (archive) {
