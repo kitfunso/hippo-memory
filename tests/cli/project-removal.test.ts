@@ -121,8 +121,12 @@ const CASES: ReadonlyArray<readonly [string, () => void | Promise<void>, readonl
   [
     'a faded summary with no project name over its notes',
     () => {
-      const tags = ['dag-summary'];
-      const summary = faded(local, 'GONE summary of the port rules', { tags, dagLevel: 2, originProject: null });
+      const summary = faded(local, 'GONE summary of the port rules', {
+        tags: ['dag-summary'],
+        dagLevel: 2,
+        confidence: 'inferred',
+        originProject: null,
+      });
       note(local, 'GONE port rule', { dagParentId: summary.id });
     },
     ['2 notes of alder', '1 that hippo made'],

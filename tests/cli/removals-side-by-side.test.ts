@@ -111,7 +111,7 @@ it('a backup file does not bring back the shared copy of a joined note about a f
   });
   add(world.home, joined.content, { source: 'shared:alder', created: joined.created, originProject: 'alder' });
   const backup = await removeProject();
-  add(world.desk, `${NAMED}, every friday`);
+  add(world.home, `${NAMED}, every friday`);
   await forget();
 
   await hippo('import', '--file', backup);
