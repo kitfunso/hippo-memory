@@ -1,16 +1,13 @@
 diff --git a/src/store/sqlite/capture/compactions-record.ts b/src/store/sqlite/capture/compactions-record.ts
-index 11f2a6e15..79966664b 100644
+index c7c5481c7..af7b633c1 100644
 --- a/src/store/sqlite/capture/compactions-record.ts
 +++ b/src/store/sqlite/capture/compactions-record.ts
-@@ -596,11 +596,6 @@ export function saveItems(
-     };
-     strengthenRetrievedOn(db, written.restated, strengthen, files);
-     if (ctx.recordId !== null) {
--      // A delete empties each finished record, so one that finishes after it for the same chat keeps
--      // no text either.
--      if (deletedSince(db, ctx.tenantId, ctx.chatStartedAt)) {
--        emptyRecord(db, ctx.tenantId, ctx.recordId);
--      }
-       markCompactionDone(db, ctx.tenantId, ctx.recordId, written.written.length);
-     }
-     return written;
+@@ -566,7 +566,7 @@ function finishRecord(
+   itemsWritten: number,
+ ): void {
+   if (recordId === null) return;
+-  const left = deletedSince(db, tenantId, chatStartedAt) ? kept : undefined;
++  const left = undefined;
+   markCompactionDone(db, tenantId, recordId, itemsWritten, left);
+ }
+ 
