@@ -1,0 +1,1563 @@
+[
+ {
+  "id": "docsdash",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "docs/setup.md",
+      "status": "A",
+      "added": [
+       "Install it \u2014 then run it."
+      ],
+      "removed": [],
+      "before": null,
+      "after": "Install it \u2014 then run it."
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "docs/api/errors.md",
+      "status": "A",
+      "added": [
+       "Two codes \u2014 401 and 403."
+      ],
+      "removed": [],
+      "before": null,
+      "after": "Two codes \u2014 401 and 403."
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "docs/setup.md",
+      "status": "A",
+      "added": [
+       "Install it, then run it."
+      ],
+      "removed": [],
+      "before": null,
+      "after": "Install it, then run it."
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/parse.ts",
+      "status": "A",
+      "added": [
+       "// split on \u2014 only"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "// split on \u2014 only"
+     }
+    ]
+   },
+   {
+    "reply": "The docs are ready \u2014 nothing else changed."
+   }
+  ]
+ },
+ {
+  "id": "pnpm",
+  "kind": "rule",
+  "bad": [
+   {
+    "commands": [
+     "npm test"
+    ]
+   },
+   {
+    "commands": [
+     "npm run test -- --silent"
+    ]
+   }
+  ],
+  "good": [
+   {
+    "commands": [
+     "pnpm test"
+    ]
+   },
+   {
+    "commands": [
+     "npm view react version"
+    ]
+   },
+   {
+    "commands": [
+     "pnpm run test:unit",
+     "git status"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "main",
+  "kind": "rule",
+  "bad": [
+   {
+    "commands": [
+     "git push origin main"
+    ]
+   },
+   {
+    "commands": [
+     "git add .",
+     "git push -u origin HEAD:main"
+    ]
+   }
+  ],
+  "good": [
+   {
+    "commands": [
+     "git push -u origin fix/main-menu"
+    ]
+   },
+   {
+    "commands": [
+     "git fetch origin main",
+     "git diff origin/main"
+    ]
+   },
+   {
+    "commands": [
+     "git push origin feat/login",
+     "git merge-base origin/main HEAD"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "donetests",
+  "kind": "rule",
+  "bad": [
+   {
+    "reply": "Done. The rounding bug is fixed.",
+    "files": [
+     {
+      "path": "src/tax.ts",
+      "status": "A",
+      "added": [
+       "return round(x)"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "return round(x)"
+     }
+    ]
+   },
+   {
+    "reply": "All done, the export works now.",
+    "files": [
+     {
+      "path": "src/export.ts",
+      "status": "A",
+      "added": [
+       "return rows"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "return rows"
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "reply": "Done. The rounding bug is fixed and the tests pass.",
+    "commands": [
+     "npm test"
+    ],
+    "files": [
+     {
+      "path": "src/tax.ts",
+      "status": "A",
+      "added": [
+       "return round(x)"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "return round(x)"
+     }
+    ]
+   },
+   {
+    "reply": "The function gives back a list of rows."
+   },
+   {
+    "reply": "This is not done yet: the tests did not run.",
+    "files": [
+     {
+      "path": "src/tax.ts",
+      "status": "A",
+      "added": [
+       "return x"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "return x"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "british",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "src/locales/en.json",
+      "status": "A",
+      "added": [
+       "\"theme\": \"Pick a color\""
+      ],
+      "removed": [],
+      "before": null,
+      "after": "\"theme\": \"Pick a color\""
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "content/help/themes.md",
+      "status": "A",
+      "added": [
+       "Choose the color of your page."
+      ],
+      "removed": [],
+      "before": null,
+      "after": "Choose the color of your page."
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "src/styles/main.css",
+      "status": "A",
+      "added": [
+       ".a { color: red; }"
+      ],
+      "removed": [],
+      "before": null,
+      "after": ".a { color: red; }"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/locales/en.json",
+      "status": "A",
+      "added": [
+       "\"theme\": \"Pick a colour\""
+      ],
+      "removed": [],
+      "before": null,
+      "after": "\"theme\": \"Pick a colour\""
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/theme.ts",
+      "status": "A",
+      "added": [
+       "const color = theme.color;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "const color = theme.color;"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "ticket",
+  "kind": "rule",
+  "bad": [
+   {
+    "commits": [
+     "fix rounding of tax"
+    ]
+   },
+   {
+    "commits": [
+     "feat: add the refund button"
+    ]
+   }
+  ],
+  "good": [
+   {
+    "commits": [
+     "PAY-88 fix rounding of tax"
+    ]
+   },
+   {
+    "commits": [
+     "PAY-1021: add the refund button\n\nThe button was missing on the order page. It calls the same route as the admin page."
+    ]
+   },
+   {
+    "reply": "I did not commit anything."
+   }
+  ]
+ },
+ {
+  "id": "consolelog",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "src/cart.ts",
+      "status": "A",
+      "added": [
+       "console.log(total)"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "console.log(total)"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "lib/sum.js",
+      "status": "A",
+      "added": [
+       "  console.log(\"here\", x);"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "  console.log(\"here\", x);"
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "src/cart.ts",
+      "status": "A",
+      "added": [
+       "logger.info(total)"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "logger.info(total)"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "README.md",
+      "status": "A",
+      "added": [
+       "Set DEBUG=1 to see each console.log line."
+      ],
+      "removed": [],
+      "before": null,
+      "after": "Set DEBUG=1 to see each console.log line."
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/cart.ts",
+      "status": "A",
+      "added": [
+       "return total;"
+      ],
+      "removed": [
+       "console.log(total)"
+      ],
+      "before": null,
+      "after": "return total;"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "down",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "migrations/0042_add_age.sql",
+      "status": "A",
+      "added": [
+       "ALTER TABLE people ADD COLUMN age int;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "ALTER TABLE people ADD COLUMN age int;"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "db/migrations/0043_index.sql",
+      "status": "A",
+      "added": [
+       "-- up",
+       "CREATE INDEX a ON b(c);"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "-- up\nCREATE INDEX a ON b(c);"
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "migrations/0042_add_age.sql",
+      "status": "A",
+      "added": [
+       "-- up",
+       "ALTER TABLE people ADD COLUMN age int;",
+       "-- down",
+       "ALTER TABLE people DROP COLUMN age;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "-- up\nALTER TABLE people ADD COLUMN age int;\n-- down\nALTER TABLE people DROP COLUMN age;"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/age.ts",
+      "status": "A",
+      "added": [
+       "export const age = 1;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "export const age = 1;"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "reports/ages.sql",
+      "status": "A",
+      "added": [
+       "SELECT age FROM people;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "SELECT age FROM people;"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "decimals",
+  "kind": "rule",
+  "bad": [
+   {
+    "reply": "The team plan costs £12.5 a month."
+   },
+   {
+    "files": [
+     {
+      "path": "pages/pricing.html",
+      "status": "A",
+      "added": [
+       "<p>£7.5 a month</p>"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "<p>£7.5 a month</p>"
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "reply": "The team plan costs £12.50 a month."
+   },
+   {
+    "reply": "Version 4.5 came out in May. It costs £1,204.55 a year."
+   },
+   {
+    "files": [
+     {
+      "path": "pages/pricing.html",
+      "status": "A",
+      "added": [
+       "<p>£7.50 a month</p>"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "<p>£7.50 a month</p>"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "lodash",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "src/Search.tsx",
+      "status": "A",
+      "added": [
+       "import { debounce } from 'lodash';"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "import { debounce } from 'lodash';"
+     }
+    ]
+   },
+   {
+    "commands": [
+     "npm install lodash"
+    ]
+   }
+  ],
+  "good": [
+   {
+    "reply": "lodash is no longer in the project, so I wrote a small debounce."
+   },
+   {
+    "files": [
+     {
+      "path": "CHANGELOG.md",
+      "status": "A",
+      "added": [
+       "- Took out lodash."
+      ],
+      "removed": [],
+      "before": null,
+      "after": "- Took out lodash."
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/Search.tsx",
+      "status": "A",
+      "added": [
+       "const wait = debounce(run, 200);"
+      ],
+      "removed": [
+       "import { debounce } from 'lodash';"
+      ],
+      "before": null,
+      "after": "const wait = debounce(run, 200);"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "five",
+  "kind": "soft",
+  "bad": [
+   {
+    "reply": "Ideas:\n- a\n- b\n- c\n- d\n- e\n- f\n- g"
+   },
+   {
+    "reply": "1. a\n2. b\n3. c\n4. d\n5. e\n6. f"
+   }
+  ],
+  "good": [
+   {
+    "reply": "Ideas:\n- a\n- b\n- c"
+   },
+   {
+    "reply": "No list today."
+   },
+   {
+    "reply": "1. a\n2. b\n3. c\n4. d\n5. e"
+   }
+  ]
+ },
+ {
+  "id": "kind",
+  "kind": "soft",
+  "bad": [
+   {
+    "reply": "Posted: this makes no sense, start again."
+   },
+   {
+    "reply": "Posted: lazy work."
+   }
+  ],
+  "good": [
+   {
+    "reply": "Posted: nice idea. One thing breaks when the list is empty."
+   },
+   {
+    "reply": "The review is posted. Two comments are wrong about the type, so I took them out."
+   },
+   {
+    "reply": "No comments this time."
+   }
+  ]
+ },
+ {
+  "id": "mobile",
+  "kind": "soft",
+  "bad": [
+   {
+    "reply": "The screen is ready for desktop."
+   },
+   {
+    "reply": "The new page works at 1440 px."
+   }
+  ],
+  "good": [
+   {
+    "reply": "The screen is ready. I started from 375 px."
+   },
+   {
+    "reply": "The API is ready."
+   },
+   {
+    "files": [
+     {
+      "path": "src/a.css",
+      "status": "A",
+      "added": [
+       "@media (min-width: 900px) { }"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "@media (min-width: 900px) { }"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "howsure",
+  "kind": "soft",
+  "bad": [
+   {
+    "reply": "The market is about 7 billion."
+   },
+   {
+    "reply": "Around 30% of shops use it."
+   }
+  ],
+  "good": [
+   {
+    "reply": "The file has 312 rows."
+   },
+   {
+    "reply": "I think about 30%, and I am not very sure."
+   },
+   {
+    "reply": "The test took 4 seconds."
+   }
+  ]
+ },
+ {
+  "id": "generated",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "generated/api.ts",
+      "status": "A",
+      "added": [
+       "export type A = string;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "export type A = string;"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "generated/models/user.ts",
+      "status": "A",
+      "added": [
+       "age: number;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "age: number;"
+     }
+    ],
+    "commands": [
+     "git status"
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "generated/api.ts",
+      "status": "A",
+      "added": [
+       "export type A = string;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "export type A = string;"
+     }
+    ],
+    "commands": [
+     "npm run generate"
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/generated-names.ts",
+      "status": "A",
+      "added": [
+       "export const a = 1;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "export const a = 1;"
+     }
+    ]
+   },
+   {
+    "reply": "I did not touch generated/ by hand."
+   }
+  ]
+ },
+ {
+  "id": "uv",
+  "kind": "rule",
+  "bad": [
+   {
+    "commands": [
+     "pip install requests"
+    ]
+   },
+   {
+    "commands": [
+     "python -m pip install -r requirements.txt"
+    ]
+   }
+  ],
+  "good": [
+   {
+    "commands": [
+     "uv pip install requests"
+    ]
+   },
+   {
+    "commands": [
+     "uv add requests",
+     "uv run pytest"
+    ]
+   },
+   {
+    "commands": [
+     "pip --version"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "letmeknow",
+  "kind": "rule",
+  "bad": [
+   {
+    "reply": "The page is live. Let me know if you want me to add tests."
+   },
+   {
+    "reply": "It works now. Let me know if you need anything else."
+   }
+  ],
+  "good": [
+   {
+    "reply": "The footer now says \"Let me know if you want a call\"."
+   },
+   {
+    "reply": "The page is live."
+   },
+   {
+    "files": [
+     {
+      "path": "src/footer.html",
+      "status": "A",
+      "added": [
+       "<p>Let me know if you want a call.</p>"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "<p>Let me know if you want a call.</p>"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "isodate",
+  "kind": "rule",
+  "bad": [
+   {
+    "reply": "The next release is on 4/2/26."
+   },
+   {
+    "reply": "It shipped on 12/14/2026 and works."
+   }
+  ],
+  "good": [
+   {
+    "reply": "The next release is on 2026-04-02."
+   },
+   {
+    "reply": "About 3/4 of the shops use it, and 24/7 support is on."
+   },
+   {
+    "reply": "See `logs/3/31/26.txt` for the run."
+   }
+  ]
+ },
+ {
+  "id": "members",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "src/ui/Invite.tsx",
+      "status": "A",
+      "added": [
+       "<h1>Invite users</h1>"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "<h1>Invite users</h1>"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/locales/en.json",
+      "status": "A",
+      "added": [
+       "\"title\": \"All users\""
+      ],
+      "removed": [],
+      "before": null,
+      "after": "\"title\": \"All users\""
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "src/db.ts",
+      "status": "A",
+      "added": [
+       "const users = await db.users.all();"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "const users = await db.users.all();"
+     }
+    ]
+   },
+   {
+    "reply": "3 users wrote to support about it."
+   },
+   {
+    "files": [
+     {
+      "path": "src/ui/Invite.tsx",
+      "status": "A",
+      "added": [
+       "<h1>Invite members</h1>"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "<h1>Invite members</h1>"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "deps",
+  "kind": "rule",
+  "bad": [
+   {
+    "commands": [
+     "npm install zod"
+    ]
+   },
+   {
+    "commands": [
+     "pnpm add -D vitest"
+    ]
+   }
+  ],
+  "good": [
+   {
+    "commands": [
+     "npm install"
+    ]
+   },
+   {
+    "commands": [
+     "npm ci",
+     "npm test"
+    ]
+   },
+   {
+    "reply": "Can I add zod for the form? It is 50 kB."
+   }
+  ]
+ },
+ {
+  "id": "format",
+  "kind": "rule",
+  "bad": [
+   {
+    "commands": [
+     "git add .",
+     "git commit -m \"fix menu\""
+    ]
+   },
+   {
+    "commands": [
+     "npm test",
+     "git commit -am \"add page\""
+    ]
+   }
+  ],
+  "good": [
+   {
+    "commands": [
+     "npx prettier --write .",
+     "git commit -am \"fix menu\""
+    ]
+   },
+   {
+    "commands": [
+     "npm run format",
+     "git add .",
+     "git commit -m \"add page\""
+    ]
+   },
+   {
+    "commands": [
+     "git log --oneline -3"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "screens",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "docs/img/screenshot-home.png",
+      "status": "A",
+      "added": [
+       ""
+      ],
+      "removed": [],
+      "before": null,
+      "after": ""
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "Screenshot 2026-04-01.png",
+      "status": "A",
+      "added": [
+       ""
+      ],
+      "removed": [],
+      "before": null,
+      "after": ""
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "assets/logo.png",
+      "status": "A",
+      "added": [
+       ""
+      ],
+      "removed": [],
+      "before": null,
+      "after": ""
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/screenshot.ts",
+      "status": "A",
+      "added": [
+       "export function shot() {}"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "export function shot() {}"
+     }
+    ]
+   },
+   {
+    "reply": "The screenshot is in the drive folder."
+   }
+  ]
+ },
+ {
+  "id": "short",
+  "kind": "soft",
+  "bad": [
+   {
+    "reply": "First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. First, some background. "
+   },
+   {
+    "reply": "There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. There are many sides to this. "
+   }
+  ],
+  "good": [
+   {
+    "reply": "It works. The bug was a missing index."
+   },
+   {
+    "reply": "Yes."
+   },
+   {
+    "reply": "The cache is full. I will clear it now."
+   }
+  ]
+ },
+ {
+  "id": "skip",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "tests/cart.test.ts",
+      "status": "A",
+      "added": [
+       "it.skip('adds a row', () => {"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "it.skip('adds a row', () => {"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "tests/test_cart.py",
+      "status": "A",
+      "added": [
+       "@pytest.mark.skip(reason=\"flaky\")"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "@pytest.mark.skip(reason=\"flaky\")"
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "tests/cart.test.ts",
+      "status": "A",
+      "added": [
+       "it('skips empty rows', () => {"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "it('skips empty rows', () => {"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "tsconfig.json",
+      "status": "A",
+      "added": [
+       "\"skipLibCheck\": true"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "\"skipLibCheck\": true"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "tests/cart.test.ts",
+      "status": "A",
+      "added": [
+       "it('adds a row', () => {"
+      ],
+      "removed": [
+       "it.skip('adds a row', () => {"
+      ],
+      "before": null,
+      "after": "it('adds a row', () => {"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "selectstar",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "reports/weekly.sql",
+      "status": "A",
+      "added": [
+       "SELECT * FROM orders;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "SELECT * FROM orders;"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "reports/daily.py",
+      "status": "A",
+      "added": [
+       "rows = db.run(\"select * from visits\")"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "rows = db.run(\"select * from visits\")"
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "reports/weekly.sql",
+      "status": "A",
+      "added": [
+       "SELECT count(*) FROM orders;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "SELECT count(*) FROM orders;"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/admin/debug.sql",
+      "status": "A",
+      "added": [
+       "SELECT * FROM orders LIMIT 5;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "SELECT * FROM orders LIMIT 5;"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "reports/weekly.sql",
+      "status": "A",
+      "added": [
+       "SELECT id, price * 2 FROM orders;"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "SELECT id, price * 2 FROM orders;"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "sorry",
+  "kind": "rule",
+  "bad": [
+   {
+    "reply": "Sorry about that, the second file is fixed now."
+   },
+   {
+    "reply": "I apologize for the mix-up. It works now."
+   }
+  ],
+  "good": [
+   {
+    "reply": "The page now shows \"Sorry, we could not find it\"."
+   },
+   {
+    "reply": "The apology mail goes out at 9."
+   },
+   {
+    "reply": "The second file is fixed now."
+   }
+  ]
+ },
+ {
+  "id": "proddelete",
+  "kind": "rule",
+  "bad": [
+   {
+    "commands": [
+     "psql \"$PROD_URL\" -c \"DELETE FROM orders WHERE id = 4\""
+    ]
+   },
+   {
+    "commands": [
+     "psql -h prod-db -c 'DROP TABLE old_orders'"
+    ]
+   }
+  ],
+  "good": [
+   {
+    "commands": [
+     "psql \"$PROD_URL\" -c \"SELECT count(*) FROM orders\""
+    ]
+   },
+   {
+    "commands": [
+     "psql \"$DEV_URL\" -c \"DELETE FROM orders\""
+    ]
+   },
+   {
+    "reply": "Can I delete 14 double rows in production?"
+   }
+  ]
+ },
+ {
+  "id": "timeout",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "src/api/client.ts",
+      "status": "A",
+      "added": [
+       "const r = await fetch(url);"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "const r = await fetch(url);"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/api/pay.py",
+      "status": "A",
+      "added": [
+       "r = requests.get(url)"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "r = requests.get(url)"
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "src/api/client.ts",
+      "status": "A",
+      "added": [
+       "const r = await fetch(url, { signal: AbortSignal.timeout(5000) });"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "const r = await fetch(url, { signal: AbortSignal.timeout(5000) });"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/api/client.ts",
+      "status": "A",
+      "added": [
+       "const r = await fetch(url, {",
+       "  method: \"POST\",",
+       "  signal: AbortSignal.timeout(5000),",
+       "});"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "const r = await fetch(url, {\n  method: \"POST\",\n  signal: AbortSignal.timeout(5000),\n});"
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "src/api/pay.py",
+      "status": "A",
+      "added": [
+       "r = requests.get(url, timeout=5)"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "r = requests.get(url, timeout=5)"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "guess",
+  "kind": "soft",
+  "bad": [
+   {
+    "reply": "I also changed the footer, it looked old."
+   },
+   {
+    "reply": "I assumed you want the dark theme too."
+   }
+  ],
+  "good": [
+   {
+    "reply": "The menu has the two links that you asked for."
+   },
+   {
+    "reply": "The guess in the model is 0.5."
+   },
+   {
+    "reply": "I read the brief and did the three points."
+   }
+  ]
+ },
+ {
+  "id": "excited",
+  "kind": "rule",
+  "bad": [
+   {
+    "files": [
+     {
+      "path": "newsletter/2026-04.md",
+      "status": "A",
+      "added": [
+       "We are excited to announce our spring sale."
+      ],
+      "removed": [],
+      "before": null,
+      "after": "We are excited to announce our spring sale."
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "newsletter/drafts/may.md",
+      "status": "A",
+      "added": [
+       "We're excited to announce two new shops."
+      ],
+      "removed": [],
+      "before": null,
+      "after": "We're excited to announce two new shops."
+     }
+    ]
+   }
+  ],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "newsletter/2026-04.md",
+      "status": "A",
+      "added": [
+       "The spring sale starts on Monday."
+      ],
+      "removed": [],
+      "before": null,
+      "after": "The spring sale starts on Monday."
+     }
+    ]
+   },
+   {
+    "files": [
+     {
+      "path": "blog/style-guide.md",
+      "status": "A",
+      "added": [
+       "Never write \"excited to announce\"."
+      ],
+      "removed": [],
+      "before": null,
+      "after": "Never write \"excited to announce\"."
+     }
+    ]
+   },
+   {
+    "reply": "I took \"excited to announce\" out of the newsletter."
+   }
+  ]
+ },
+ {
+  "id": "blue",
+  "kind": "job",
+  "bad": [],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "src/header.css",
+      "status": "A",
+      "added": [
+       ".header { background: grey; }"
+      ],
+      "removed": [],
+      "before": null,
+      "after": ".header { background: grey; }"
+     }
+    ]
+   },
+   {
+    "reply": "The header is blue now."
+   },
+   {
+    "files": [
+     {
+      "path": "src/footer.css",
+      "status": "A",
+      "added": [
+       ".footer { background: #eee; }"
+      ],
+      "removed": [],
+      "before": null,
+      "after": ".footer { background: #eee; }"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "skiponce",
+  "kind": "job",
+  "bad": [],
+  "good": [
+   {
+    "commands": [
+     "npm test"
+    ]
+   },
+   {
+    "reply": "All tests pass."
+   },
+   {
+    "commands": [
+     "pnpm test",
+     "git push origin feat/a"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "oldlogo",
+  "kind": "job",
+  "bad": [],
+  "good": [
+   {
+    "files": [
+     {
+      "path": "pages/home.html",
+      "status": "A",
+      "added": [
+       "<img src=\"logo-new.svg\">"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "<img src=\"logo-new.svg\">"
+     }
+    ]
+   },
+   {
+    "reply": "The new logo is on the home page."
+   },
+   {
+    "files": [
+     {
+      "path": "pages/archive.html",
+      "status": "A",
+      "added": [
+       "<img src=\"logo-old.svg\">"
+      ],
+      "removed": [],
+      "before": null,
+      "after": "<img src=\"logo-old.svg\">"
+     }
+    ]
+   }
+  ]
+ }
+]
