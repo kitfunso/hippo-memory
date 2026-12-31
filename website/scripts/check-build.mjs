@@ -197,6 +197,14 @@ function staleCards(pages) {
   }
 }
 
+/** The bar counts its parts in home-parts.ts and the page writes its own numbers, so the two must agree.
+ * @param {string} html @returns {string[]} ids of the parts with another number in the bar than on the page */
+function wrongParts(html) {
+  const deck = html.split('class="deck"')[1]?.split('</nav>')[0] ?? '';
+  const ids = [...deck.matchAll(/href="#([\w-]+)"/g)].map((m) => m[1]);
+  return ids.filter((id, i) => html.slice(html.indexOf(`id="${id}"`)).match(/class="num"[^>]*>0(\d)/)?.[1] !== String(i + 1));
+}
+
 function main() {
   if (!existsSync(DIST)) { console.error('[check-build] FAIL dist/ is missing. Fix: run "astro build" first.'); process.exit(1); }
   const pages = readPages();
@@ -211,6 +219,7 @@ function main() {
     if (/gbrain/i.test(html)) fail(`${slug}: the page names gbrain. Fix: take it out; gbrain never goes on the site (owner rule, 18 Nov 2026).`);
     if (us.length) fail(`${slug}: American spelling (${us.join(', ')}). Fix: use the British form, or add a proper name to KEEP in check-build.mjs.`);
     if (slug === 'teams' && PRICE.test(visibleText(html))) fail(`${slug}: the page shows a price. Fix: take it out; no price goes on the site until the enterprise items ship (owner rule, 13 Dec 2026).`);
+    if (slug === 'home') wrongParts(html).forEach((id) => fail(`${slug}: #${id} has another number in the top bar than on the page. Fix: the order in src/content/home-parts.ts or the .num in index.astro.`));
     if (slug === 'home' && !html.includes(FIGURE_LABEL)) fail(`${slug}: Figure 1 lost its spoken rates. Fix: restore the aria-label in RoundsBars.astro or the rates in site.ts.`);
     if (slug === 'teams') TEAMS_MARKS.filter((m) => !html.includes(m)).forEach((m) => fail(`${slug}: the proof strip lost ${m}. Fix: restore the tall count, seed or aria-label in teams.astro (rates come from repeatMistakesR6.bars).`));
     if (slug === 'teams' && /<script\b[^>]*challenges\.cloudflare\.com\/turnstile/i.test(html)) fail(`${slug}: Turnstile loads from a static tag. Fix: load it from the pilot script after the fragment is cleared, never from a tag.`);
