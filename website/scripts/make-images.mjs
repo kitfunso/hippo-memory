@@ -77,7 +77,7 @@ const card = (title, path, width, height, art) => {
   const size = text.length > 48 ? 54 : 62;
   return `<div style="position:relative;display:flex;flex-direction:column;justify-content:space-between;height:${height}px;padding:64px 72px;color:${FG}">`
     + `<img src="${art}" style="position:absolute;left:${Math.round(width * 0.27)}px;top:0;width:${width}px;-webkit-mask-image:linear-gradient(90deg,transparent 12%,#000 40%)">`
-    + `<div style="display:flex;align-items:center;gap:18px;font:400 40px Newsreader">${mark(46)}<span>hippo</span></div>`
+    + `<div style="display:flex;align-items:center;gap:18px;height:52px;font:400 40px Newsreader">${mark(46)}<span>hippo</span></div>`
     + `<h1 style="position:relative;text-wrap:balance;font:400 ${size}px/1.08 Newsreader;max-width:${Math.round(width * 0.47)}px">${text}</h1>`
     + `<div style="position:relative;display:flex;gap:28px;align-items:center;font:400 24px 'Geist Mono';color:${SOFT}">`
     + `<span style="border:1px solid ${LINE};border-radius:12px;padding:14px 20px;background:${CARD};color:${FG}"><span style="color:${MINT};margin-right:12px">$</span>npm install -g hippo-memory</span>`
