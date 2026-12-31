@@ -15,7 +15,7 @@ import {
   mainCheckoutStoreDir,
   resolveProjectIdentity,
 } from '../../host/project-identity.js';
-import { sharedId } from '../../base/scope/project-identity.js';
+import { inGlobalStore, projectId, type ProjectRef } from '../../base/scope/project-identity.js';
 import { isLogLine, proseOnly, withoutBold } from './extract.js';
 import { scrubForSharing } from './share-scrub.js';
 import { claudeSessionFiles, humanUserText, queuedPromptAsUserLine } from './transcript.js';
@@ -29,24 +29,26 @@ export type LeftOutReason =
 export interface TypedHistory {
   /** Oldest first. */
   readonly messages: readonly Message[];
+  /** The project of each message, with the ids it had before. */
+  readonly projects: ReadonlySet<ProjectRef>;
   readonly unreadFiles: readonly string[];
   /** Folders with a typed message that was left out, counted by reason. */
   readonly leftOut: ReadonlyMap<LeftOutReason, number>;
 }
 
-type Place = { readonly project: string | null } | { readonly leftOut: LeftOutReason };
+type Place = { readonly project: ProjectRef } | { readonly leftOut: LeftOutReason };
 
 function placeOf(cwd: string): Place {
   // A relative or empty folder would be read as the folder of this process.
   if (!path.isAbsolute(cwd)) return { leftOut: 'folder is gone' };
   try {
-    const project = sharedId(resolveProjectIdentity(cwd)) || null;
+    const project = inGlobalStore(resolveProjectIdentity(cwd));
     for (const store of [findHippoStoreDir(cwd), mainCheckoutStoreDir(cwd)]) {
       if (store && isSharedStore(store)) return { leftOut: 'shared store' };
       if (store && !loadConfig(store).capture.userMessages) return { leftOut: 'saving is off' };
     }
     // A deleted folder that lies in no project cannot say that its owner allows reading.
-    if (project === null && !fs.existsSync(cwd)) return { leftOut: 'folder is gone' };
+    if (projectId(project) === '' && !fs.existsSync(cwd)) return { leftOut: 'folder is gone' };
     return { project };
   } catch (error) {
     // Settings or a link that hippo cannot read count as off.
@@ -56,7 +58,7 @@ function placeOf(cwd: string): Place {
 }
 
 type Choice =
-  | { readonly project: string | null }
+  | { readonly project: ProjectRef }
   | { readonly cwd: string; readonly leftOut: LeftOutReason };
 
 /** What one message gets from the folder its session started in and the folder of its line. */
@@ -69,7 +71,7 @@ function choose(start: string, cwd: string, placeFor: (folder: string) => Place)
 
 interface ScanOptions {
   /** A message up to the mark of its project's page is read and left out. */
-  readonly marks?: (project: string | null) => Pick<RulePage, 'readTo'> | undefined;
+  readonly marks?: (project: ProjectRef) => Pick<RulePage, 'readTo'> | undefined;
   readonly onProgress?: (done: number, of: number) => void;
 }
 
@@ -161,6 +163,7 @@ export async function typedHistory(
   const placeFor = placesOnce();
   const refused = new Map<string, LeftOutReason>();
   const found = new Map<string, Message>();
+  const projects = new Set<ProjectRef>();
   const unreadFiles: string[] = [];
   for (const [index, file] of files.entries()) {
     let start: string | undefined;
@@ -183,7 +186,9 @@ export async function typedHistory(
         if (!text) continue;
         const session = typed.session ?? path.basename(file.path, '.jsonl');
         // A resumed session copies its lines, with their times.
-        found.set(`${typed.at}\n${text}`, { at: typed.at, session, project: choice.project, text });
+        const project = projectId(choice.project) || null;
+        found.set(`${typed.at}\n${text}`, { at: typed.at, session, project, text });
+        projects.add(choice.project);
       }
     } catch (error) {
       if (!isFileSystemError(error)) throw error;
@@ -193,5 +198,5 @@ export async function typedHistory(
     onProgress?.(index + 1, files.length);
   }
   const messages = [...found.values()].sort((a, b) => a.at.localeCompare(b.at));
-  return { messages, unreadFiles, leftOut: tally(refused.values()) };
+  return { messages, projects, unreadFiles, leftOut: tally(refused.values()) };
 }

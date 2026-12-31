@@ -77,6 +77,7 @@ const bookCheck = objectOf({
     value !== undefined && isJsonObject(value) && Object.values(value).every(pageCheck),
   nextLine: num,
   readTo: orNull(date),
+  builtAt: orNull(date),
 });
 
 const isRulePage = (value: JsonValue): value is JsonValue & RulePage => pageCheck(value);

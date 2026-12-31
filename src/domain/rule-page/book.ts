@@ -1,6 +1,6 @@
 // One rule page for each project: which pages a reader gets, and the line numbers that stay with their
 // rules. Pure.
-import { projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
+import { projectId, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
 import type { Line, RulePage } from './page.js';
 
 export interface RuleBook {
@@ -12,6 +12,8 @@ export interface RuleBook {
   readonly nextLine: number;
   /** No build reads a message up to here; null until a build ends or a person delete sets it. */
   readonly readTo: string | null;
+  /** When the last build ended with each project read; null until one has. A stopped build leaves it. */
+  readonly builtAt: string | null;
 }
 
 /** The key of a project's page. A Mac and a Linux computer spell one accent apart. */
@@ -21,9 +23,10 @@ export const pageKey = (project: string | null): string => project?.normalize('N
 export const pageAt = (book: RuleBook, key: string): RulePage | undefined =>
   Object.hasOwn(book.pages, key) ? book.pages[key] : undefined;
 
-/** The pages of this project: its id, and the ids it had before. In no project, the page of home. */
-export const pagesFor = (book: RuleBook, current: ProjectRef): RulePage[] =>
-  [...new Set(projectNames(current).map(pageKey))].flatMap((id) => pageAt(book, id) ?? []);
+/** The page of this project: under its id, else under an id it had before. In no project, the page
+ * of home. */
+export const pageFor = (book: RuleBook, current: ProjectRef): RulePage | undefined =>
+  projectNames(current).flatMap((id) => pageAt(book, pageKey(id)) ?? [])[0];
 
 export const linesOf = (pages: readonly (RulePage | undefined)[]): Line[] =>
   pages.flatMap((p) => p?.page?.lines ?? []);
@@ -35,9 +38,19 @@ export const latest = (times: readonly (string | null | undefined)[]): string | 
     .sort((a, b) => Date.parse(a) - Date.parse(b))
     .at(-1) ?? null;
 
-/** A typed build has finished. A person delete writes a read time with no page. */
-export const isBuilt = (book: RuleBook | null): boolean =>
-  book !== null && book.readTo !== null && Object.keys(book.pages).length > 0;
+export const isBuilt = (book: RuleBook | null): boolean => (book?.builtAt ?? null) !== null;
+
+/** `book` where a build of this project goes on from the page under an id it had before. That page
+ * stays, since another checkout can still go by the earlier id. */
+export function withOwnPage(book: RuleBook, current: ProjectRef): RuleBook {
+  const key = pageKey(projectId(current));
+  const page = pageFor(book, current);
+  if (page === undefined || page === pageAt(book, key)) return book;
+  return withPage(book, key, {
+    ...page,
+    notes: page.notes.map((note) => ({ ...note, project: key })),
+  });
+}
 
 /** `book` with the page of one project. A line with the words of an old line of the page keeps its
  * number, and each other line gets one never used. */

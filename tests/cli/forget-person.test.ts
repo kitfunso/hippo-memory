@@ -41,7 +41,7 @@ const breakStore = (root: string): void =>
 const rulePage = ({ rule = 'ship small', project = 'shop' }: { rule?: string; project?: string }): void => {
   const notes = [{ id: 1, rule, applies: 'always', at: '2026-01-02', project, quote: 'so' }];
   const page = { version: 1 as const, readTo: null, nextId: 2, notes, page: null, dropped: [] };
-  writeRuleBook(world.home, { version: 2, pages: { [project]: page }, nextLine: 1, readTo: null });
+  writeRuleBook(world.home, { version: 2, pages: { [project]: page }, nextLine: 1, readTo: null, builtAt: null });
 };
 const damage = (root: string): void => writeFileSync(join(root, 'hippo.db'), 'this is no database '.repeat(400));
 const mendStore = (root: string): void => onHandle(root, (db) => db.exec('DROP TRIGGER stop_here'));

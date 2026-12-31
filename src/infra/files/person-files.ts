@@ -176,7 +176,7 @@ function pageWrites(folder: string, cut: (text: string) => string): (() => void)
     let next: RuleBook | null = book && mapPage(book, cut);
     const readTo = latest([next?.readTo, old?.readTo]);
     if (readTo !== (next?.readTo ?? null)) {
-      next = { ...(next ?? { version: 2, pages: {}, nextLine: 1 }), readTo };
+      next = { ...(next ?? { version: 2, pages: {}, nextLine: 1, builtAt: null }), readTo };
     }
     if (next && JSON.stringify(next) !== JSON.stringify(book)) {
       const changed = next;

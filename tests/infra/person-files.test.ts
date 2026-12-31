@@ -70,7 +70,7 @@ const pageOf = (project: string, n: number): RulePage => ({
 
 const rulePages = (root: string): string => {
   const pages = { shop: pageOf('shop', 1), desk: pageOf('desk', 2) };
-  writeRuleBook(root, { version: 2, pages, nextLine: 3, readTo: null });
+  writeRuleBook(root, { version: 2, pages, nextLine: 3, readTo: null, builtAt: null });
   return 'rule-pages.json';
 };
 
@@ -148,7 +148,7 @@ it.each<[string, string | null | undefined, string, string | undefined]>([
 ])('a person delete gives the new pages the read time of the old one: they %s', async (_name, had, old, want) => {
   const root = makeRoot('person-files');
   put(root, 'rule-page.json', old);
-  if (had !== undefined) writeRuleBook(root, { version: 2, pages: {}, nextLine: 1, readTo: had });
+  if (had !== undefined) writeRuleBook(root, { version: 2, pages: {}, nextLine: 1, readTo: had, builtAt: null });
 
   cleanPersonFiles(await query(root));
 

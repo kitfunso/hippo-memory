@@ -116,6 +116,7 @@ const bookWith = (page: RulePage, key = 'bare'): RuleBook => ({
   pages: { [key]: page },
   nextLine: 100,
   readTo: page.readTo,
+  builtAt: page.page?.builtAt ?? null,
 });
 
 const seed = (lines?: readonly Line[], over?: Partial<RulePage>): void => {

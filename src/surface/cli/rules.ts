@@ -11,7 +11,8 @@ import {
   linesOf,
   pageAt,
   pageKey,
-  pagesFor,
+  pageFor,
+  withOwnPage,
   withPage,
   type RuleBook,
 } from '../../domain/rule-page/book.js';
@@ -60,7 +61,7 @@ const NO_PAGE = 'No page yet: hippo rules build';
 const UNFINISHED = 'The build did not finish: run hippo rules build again';
 const PROGRESS_MS = 3_000;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
-const NO_BOOK: RuleBook = { version: 2, pages: {}, nextLine: 1, readTo: null };
+const NO_BOOK: RuleBook = { version: 2, pages: {}, nextLine: 1, readTo: null, builtAt: null };
 
 const say = (line: string): void => console.log(line);
 const count = (n: number, one: string, many = `${one}s`): string =>
@@ -124,14 +125,12 @@ const pageName = (key: string): string => (key === '' ? 'Home and folders with n
 const isUnjoined = (page: RulePage): boolean =>
   page.page === null || page.page.joinedTo !== page.readTo;
 
-/** The pages of one project: its own, and those under the ids it had before. */
-function showPages(pages: readonly RulePage[]): void {
-  const made = latest(pages.map((p) => p.page?.builtAt));
-  if (made === null) return say(UNFINISHED);
-  const lines = linesOf(pages);
+function showPage(page: RulePage): void {
+  if (page.page === null) return say(UNFINISHED);
+  const { lines, builtAt } = page.page;
   if (lines.length === 0) say('No lasting rules found.');
-  else sayLines(lines, `made ${shortDay(made)}`);
-  if (pages.some(isUnjoined)) say('The last build did not finish.');
+  else sayLines(lines, `made ${shortDay(builtAt)}`);
+  if (isUnjoined(page)) say('The last build did not finish.');
 }
 
 function currentProject(): ProjectRef {
@@ -144,11 +143,11 @@ function show(globalRoot: string, all: boolean): void {
   const notice = oldPageNotice(globalRoot, book);
   if (notice !== null) say(notice);
   if (book === null) return notice === null ? say(NO_PAGE) : undefined;
-  const mine = pagesFor(book, currentProject());
-  if (mine.length === 0) say('No rules for this project yet.');
-  else showPages(mine);
+  const mine = pageFor(book, currentProject());
+  if (mine === undefined) say('No rules for this project yet.');
+  else showPage(mine);
   const others = Object.entries(book.pages).filter(
-    ([, page]) => !mine.includes(page) && linesOf([page]).length > 0,
+    ([, page]) => page !== mine && (linesOf([page]).length > 0 || isUnjoined(page)),
   );
   if (!all) {
     if (others.length > 0) say(`${count(others.length, 'other page')}: hippo rules --all`);
@@ -156,7 +155,7 @@ function show(globalRoot: string, all: boolean): void {
   }
   for (const [key, page] of others) {
     say(`\n${pageName(key)}`);
-    showPages([page]);
+    showPage(page);
   }
 }
 
@@ -194,7 +193,7 @@ async function scan(book: RuleBook): Promise<TypedHistory> {
     last = performance.now();
     say(`Read ${done.toLocaleString('en-US')} of ${count(of, 'session file')}.`);
   };
-  const marks = (project: string | null) => pageAt(book, pageKey(project));
+  const marks = (project: ProjectRef) => pageFor(book, project);
   return typedHistory(book.readTo, { marks, onProgress });
 }
 
@@ -326,21 +325,22 @@ async function build(globalRoot: string, dryRun: boolean): Promise<void> {
   }
   const history = await scan(stored);
   sayHistory(history);
-  const due = dueProjects(stored, history);
-  // With nothing due, one page still goes to the builder, which says so and dates it.
-  const work: Due[] = due.length > 0 ? due : [[Object.keys(stored.pages)[0] ?? '', []]];
+  const from = [...history.projects].reduce(withOwnPage, stored);
+  const due = dueProjects(from, history);
+  // With nothing due, one page still goes to the builder, which says so.
+  const work: Due[] = due.length > 0 ? due : [[Object.keys(from.pages)[0] ?? '', []]];
   const llm = (system: string): Llm => claudeCodeLlm({ system, cwd: globalRoot });
   const now = cliInfra().clock().toISOString();
   let book = await stoppable((signal) =>
     buildPages(
-      { globalRoot, book: stored, due: work },
+      { globalRoot, book: from, due: work },
       { read: llm(READ_SYSTEM), join: llm(JOIN_SYSTEM), say, now, signal, dryRun },
     ),
   );
   if (dryRun) return;
   // Each project is read now, so the newest page says how far the book is read.
   const readTo = latest([book.readTo, ...Object.values(book.pages).map((p) => p.readTo)]);
-  book = { ...book, readTo };
+  book = { ...book, readTo, builtAt: now };
   writeRuleBook(globalRoot, book);
   sayBuilt(
     book,
