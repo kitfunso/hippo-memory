@@ -8,7 +8,7 @@ import { READ_PAGE_ROWS, readAll } from '../../base/util/pages.js';
 import { detectSecret } from '../../base/util/secret-detect.js';
 import { removeRow } from '../../domain/trust/reject-flow.js';
 import { indexWritten } from '../detached.js';
-import type { Context } from '../types.js';
+import type { Context, ContextWith } from '../types.js';
 import { reportRemoval } from './removal.js';
 
 const REASON = 'the person asked for privacy in this chat';
@@ -37,13 +37,20 @@ export function mayGo(row: MemoryEntry, home: boolean): boolean {
 /** Writes `rows` of one chat into the person's `home` store as notes of `project`, the name of the
  * chat's folder there. Each keeps its id, so a second try after a failure adds nothing. */
 export async function copyRowsHome(
-  home: Context,
+  home: ContextWith<never, 'rejections'>,
   project: string,
   rows: readonly MemoryEntry[],
 ): Promise<void> {
-  for (const row of rows.filter(belongsHome)) {
-    // A shared store can hold a row with no project name, and the home store gives such a row to nobody.
-    const entry = { ...row, originProject: project };
+  // A shared store can hold a row with no project name, and the home store gives such a row to nobody.
+  const entries = rows.filter(belongsHome).map((row) => ({ ...row, originProject: project }));
+  const checks = entries.map((row) => ({
+    row,
+    projectNames: [project],
+    saidAt: row.validFrom || row.created,
+  }));
+  // The person can have deleted the words, or somebody named in them, at home in the meantime.
+  const deleted = (await home.store.rejections?.forgottenAmong?.(home.tenantId, checks)) ?? [];
+  for (const entry of entries.filter((row, i) => row.confidence === 'verified' || !deleted[i])) {
     await home.store.entryWrites.writeEntry({ entry, actor: home.actor.subject });
     await indexWritten(home, entry);
   }

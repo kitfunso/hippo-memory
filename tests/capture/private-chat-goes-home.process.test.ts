@@ -1,12 +1,14 @@
 // A chat in which the person asks for privacy saves into that person's home store, never into the project's.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { claudeFolderName } from '../../src/base/util/claude-session.js';
+import { forgetPersonCommand } from '../../src/surface/cli/forget-person.js';
 import { chatWorld, type ChatWorld, type ChatWorldOptions } from '../_helpers/chat-world.js';
 import { summaryWith } from '../_helpers/compaction-hooks.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
+import { runInProcess } from '../_helpers/run-in-process.js';
 import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { serve } from '../_helpers/store-switch.js';
 import { waitFor } from '../_helpers/wait-for.js';
@@ -18,6 +20,10 @@ const FOR_YOU = 'Hippo keeps the notes of this chat for you only.';
 /** The folder's name in the home store, where a mark tells it from every other `birch`. */
 const OF_BIRCH = expect.stringMatching(/^birch~[0-9a-f]{8}$/);
 const NO_PLACE = 'Hippo saves nothing from this chat.';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const homeRoot = (w: ChatWorld): string => path.join(w.home, '.hippo');
 const homeRows = (w: ChatWorld) => loadAllEntries(homeRoot(w), 'default');
@@ -288,6 +294,23 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     await w.hippo(['sync', '--cross-project']);
     expect(w.rows()).toEqual([]);
     expect(othersGet(w, options)).not.toContain('5432');
+  });
+
+  it('does not bring back a person who was deleted from the home store', async () => {
+    const w = chatWorld(options);
+    const name = 'Anouk Verhaeghe';
+    w.say('user', `No: never page ${name} at night, because the rota is off then. Please fix it.`, -5);
+    await w.hippo(['remember', `${name} leads the orchard team`, '--global']);
+    vi.stubEnv('HIPPO_HOME', homeRoot(w));
+    const command = { hippoRoot: homeRoot(w), tenantId: 'default', args: [], flags: { person: name } };
+    const terminal = { isPerson: () => true, ask: () => Promise.resolve(name) };
+    expect((await runInProcess(() => forgetPersonCommand(command, terminal))).status).toBe(0);
+    await w.end();
+    expect(w.holding(name)).not.toEqual([]);
+    await prompt(w, ASK);
+    await w.end();
+    expect(w.rows()).toEqual([]);
+    expect(inHome(w, name)).toEqual([]);
   });
 
   it('takes the notes back at the request, before the agent can commit them in its reply', async () => {

@@ -10,8 +10,6 @@ import { isImport } from '../../base/memory/agent-memory-tools.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { ChurnStaleResult } from '../../api/sleep/churn.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
-import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
-import { processGit } from '../../infra/git-runner.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
 import { fail } from './exit.js';
 import { type CliFlags, boolFlag, spokenWords } from './flag-values.js';
@@ -33,20 +31,6 @@ export function workingFolder({ infra }: Pick<CliContext, 'infra'>): string {
   return (
     infra.machine.cwd ?? fail('This command needs a working folder, and its context names none.')
   );
-}
-
-// About a million memory files.
-const GIT_LIST_MAX_BYTES = 32 * 1024 * 1024;
-
-/** The files under the store that match `specs` and git tracks; none outside a git repository. */
-export function trackedByGit(hippoRoot: string, specs: readonly string[]): string[] {
-  const listed = processGit.run(['ls-files', '--', ...specs], {
-    cwd: hippoRoot,
-    maxBuffer: GIT_LIST_MAX_BYTES,
-    timeoutMs: GIT_CALL_TIMEOUT_MS,
-    stderr: 'drop',
-  });
-  return listed.ok ? listed.stdout.split('\n').filter(Boolean) : [];
 }
 
 /** Runs churn staleness for the repo this process runs in, against every store its memories can
