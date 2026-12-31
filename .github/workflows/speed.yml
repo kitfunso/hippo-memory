@@ -1,0 +1,31 @@
+name: checks
+on:
+  push:
+    branches: ['tmp/gd1-speed']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  speed:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tool }
+      - uses: actions/checkout@v4
+        with: { ref: bcd1122d229321d4dfeea945ebc2beaf487ce0ca, path: head }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --prefix rel hippo-memory@3.46.0 > /dev/null
+      - run: npm ci --prefix head && npm run build --prefix head
+      - name: 20 runs each, then 100 beside it
+        run: |
+          OLD="$PWD/rel/node_modules/hippo-memory/bin/hippo.js"; NEW="$PWD/head/bin/hippo.js"
+          node tool/speed.mjs "$OLD" "$NEW" "$PWD/s20" 20
+          node tool/speed.mjs "$OLD" "$NEW" "$PWD/s100" 100
