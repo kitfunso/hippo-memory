@@ -243,6 +243,7 @@ export function compactionProgress(
   tenantId: string,
   id: string,
 ): Progress | undefined {
+  // SAFETY: the SELECT names each column of Progress.
   return cachedStatement(
     db,
     `SELECT status, items_written, summary FROM compactions WHERE tenant_id = ? AND id = ?`,
