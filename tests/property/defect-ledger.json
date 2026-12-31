@@ -2878,7 +2878,7 @@
       "test": "tests/cli/cli-flag-values-sites.test.ts"
     },
     {
-      "id": "DI-0120",
+      "id": "DI-0121",
       "behaviour": "A rule that a person typed on a shared store was saved with no project, so no chat start showed it, not even to its author.",
       "sources": ["changelog.d/fix-shared-store-project.md"],
       "state": "written",
