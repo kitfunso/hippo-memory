@@ -1,4 +1,4 @@
-// The parts of the home page in the top bar: marks the one on screen and runs the phone dock.
+// The parts of the home page in the top bar: marks the one on screen, runs the phone dock and opens Install.
 const nav = document.querySelector('.nav'), deck = nav.querySelector('.deck'), pull = deck.querySelector('.pull');
 const links = document.getElementById('links'), menu = nav.querySelector('.menu');
 const cards = [...deck.querySelectorAll('a')], inMenu = [...links.querySelectorAll('a[data-n]')];
@@ -107,4 +107,41 @@ phone.addEventListener('change', () => show(now, false));
 const closeMenu = () => { links.classList.remove('open'); menu.setAttribute('aria-expanded', 'false'); };
 document.addEventListener('pointerdown', (e) => {
   if (links.classList.contains('open') && !nav.querySelector('.nav-in').contains(e.target)) closeMenu();
+});
+
+// Install opens a copy of the setup box under the bar; with no script it stays a link to #install.
+const go = nav.querySelector('.nav-r a[href="#install"]');
+const box = document.getElementById('setupbox').cloneNode(true);
+box.removeAttribute('id');
+box.classList.remove('rv');
+box.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+const quick = document.createElement('div');
+quick.className = 'quick';
+quick.id = 'quick';
+quick.hidden = true;
+quick.setAttribute('role', 'region');
+quick.setAttribute('aria-label', 'Install');
+quick.append(box);
+nav.append(quick);
+go.setAttribute('role', 'button');
+go.setAttribute('aria-expanded', 'false');
+go.setAttribute('aria-controls', 'quick');
+
+// Focus moves in and back without a scroll, so the reader keeps their place.
+const setQuick = (on, back) => {
+  if (on) closeMenu();
+  quick.hidden = !on;
+  go.setAttribute('aria-expanded', String(on));
+  if (on) quick.querySelector('.copy').focus({ preventScroll: true });
+  else if (back) go.focus({ preventScroll: true });
+};
+go.addEventListener('click', (e) => { e.preventDefault(); setQuick(quick.hidden, true); });
+// A button answers Space, which a link does not.
+go.addEventListener('keydown', (e) => { if (e.key === ' ') { e.preventDefault(); setQuick(quick.hidden, true); } });
+menu.addEventListener('click', () => setQuick(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !quick.hidden) setQuick(false, true); });
+document.addEventListener('pointerdown', (e) => { if (!quick.hidden && !quick.contains(e.target) && !go.contains(e.target)) setQuick(false); });
+nav.addEventListener('focusout', (e) => {
+  const to = e.relatedTarget;
+  if (!quick.hidden && to && !quick.contains(to) && to !== go) setQuick(false);
 });

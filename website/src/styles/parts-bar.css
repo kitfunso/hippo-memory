@@ -89,3 +89,15 @@ main>section.install{scroll-margin-top:max(0px,calc(var(--barh) + 22px - 110px))
   .nav .nav-r .btn{padding:0 16px}
 }
 @media (max-width:374px){.nav .logo{gap:0;font-size:0}}
+
+/* Install opens the setup box in place, never taller than the window less the bar. */
+.nav .quick{position:absolute;top:calc(100% + 8px);right:16px;z-index:3;width:min(560px,calc(100% - 32px));max-height:calc(100svh - 142px);overflow:auto;overscroll-behavior:contain;border-radius:14px;box-shadow:0 40px 110px #000d,0 0 70px rgba(34,166,201,.16)}
+/* The shadow sits on the outer box, because the scrolling box would clip the inner one's. */
+.nav .quick .setup{max-width:none;margin:0;border-color:#415c73;box-shadow:none}
+.nav .quick .two{grid-template-columns:minmax(0,1fr)}
+.nav .quick::before{content:"";position:absolute;top:0;right:44px;z-index:1;width:54px;height:3px;background:var(--bar)}
+.nav .nav-r .btn[aria-expanded="true"]{background:var(--amber)}
+@media (prefers-reduced-motion:no-preference){.nav .quick:not([hidden]){animation:parts-drop .25s cubic-bezier(.2,.8,.2,1)}}
+@keyframes parts-drop{from{opacity:0;transform:translateY(-10px)}}
+@media (max-width:1100px){.nav .quick::before{right:96px}}
+@media (max-width:760px){.nav .quick{right:10px;width:calc(100% - 20px)}}

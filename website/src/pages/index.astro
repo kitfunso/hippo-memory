@@ -554,20 +554,23 @@ audit log      <span class="a">memories, keys, grants</span></pre>
     });
   });
 
-  // Copy buttons
+  // Copy buttons. One listener on the page, so a button copied in later works too.
   const PROMPT = $('#prompt-text').textContent.trim();
-  document.querySelectorAll('.copy').forEach((b) => b.addEventListener('click', async () => {
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('.copy');
+    if (!b) return;
     const text = b.dataset.copy === 'prompt' ? PROMPT : b.dataset.copy;
     try { await navigator.clipboard.writeText(text); }
     catch (err) {
       const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      // Beside its button, so the Install panel does not take the move of focus for leaving.
+      b.after(ta); ta.select(); document.execCommand('copy'); ta.remove(); b.focus({ preventScroll: true });
       console.warn('hippo: clipboard API blocked, used the fallback copy', err);
     }
     const l = b.querySelector('.lbl');
     if (l) { const old = l.textContent; l.textContent = 'Copied'; b.classList.add('done'); setTimeout(() => { l.textContent = old; b.classList.remove('done'); }, 1600); }
     else { const old = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = old; }, 1600); }
-  }));
+  });
 
   // Floating command rows
   const ROWS = [
