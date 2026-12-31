@@ -482,7 +482,6 @@ describe('what a chat app reads of a picked project', () => {
     writeEntry(alder.root, old);
     writeEntry(alder.root, note('harbor merged-note', { source: 'consolidation', parents: [old.id, 'mem_faded'] }));
     writeEntry(home, chat('harbor home-note'));
-    // Opened as the stdio host opens it: the whole context comes back, not only the two fields.
     const { text } = await cliStdioHost().runFrame(new AbortController().signal, (contextFor) => {
       const open = () => contextFor(alder.root, 'default');
       const chatApp = { slug: 'claude' as const, projects: [{ ...pick('alder', alder), open }] };
