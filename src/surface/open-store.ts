@@ -3,6 +3,7 @@
 // changes this file and no root (.dependency-cruiser.cjs). The exit hooks live here too, since the
 // store layers install none.
 import type { StoreRules } from '../base/ports/infra.js';
+import type { PersonFileStore } from '../base/ports/store/person.js';
 import { hippoHomeDir } from '../host/agent-homes.js';
 import { realpathOfNearest } from '../host/real-path.js';
 import type { HippoStore, StoreGroups } from '../base/ports/store-index.js';
@@ -10,6 +11,7 @@ import {
   initStore,
   sqliteServerRuntime,
   sqliteStore as sqliteStoreWith,
+  loadPersonFiles,
   StoreRuntime,
   type ServerRuntimeOptions,
   type SqliteServerRuntime,
@@ -109,4 +111,12 @@ export function defaultServerRuntime(
       await runtime.close(settleWithinMs);
     },
   };
+}
+
+/** The text-file side of forgetting a person, for the store under `root`. */
+export async function personFileStore(root: string, tenantId: string): Promise<PersonFileStore> {
+  const { sqlitePersonFiles } = await loadPersonFiles();
+  return sqlitePersonFiles(realpathOfNearest(root), tenantId, {
+    globalRoot: realpathOfNearest(hippoHomeDir()),
+  });
 }

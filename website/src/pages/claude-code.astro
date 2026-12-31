@@ -14,7 +14,7 @@ const description =
 const buyerQa = [
   {
     q: 'How do I stop my AI coding agent from repeating the same mistakes?',
-    a: `Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, prints your pinned rules at session start before your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. ${mainResult}`,
+    a: `Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, sends your pinned rules with your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. ${mainResult}`,
   },
   ...faqPick(['How do I give Claude Code memory between sessions?']),
 ];
@@ -28,6 +28,7 @@ const hooks = [
   { event: 'PostCompact', does: 'Saves the lessons listed in the summary and tells you what was saved.' },
   { event: 'PostToolUseFailure', does: 'Stores a failed tool call as an error memory. It skips interrupts, declined permissions and empty searches, and stores a repeated failure once.' },
   { event: 'PostToolUse', does: 'Imports a memory note within seconds when Claude Code writes one.' },
+  { event: 'Stop', does: 'Saves what you typed since the last save when a reply ends.' },
   { event: 'SessionEnd', does: 'Runs `hippo sleep`, then `hippo capture` on the session transcript.' },
 ];
 

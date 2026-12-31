@@ -557,6 +557,37 @@ export interface SaveItemsOptions {
   readonly onPersonal?: (written: number) => void;
 }
 
+/** One check for each row, then the names in all that the record keeps: the summary, then each item,
+ * as an item can stay in the record and become no row. */
+function saveChecks(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  ctx: ItemContext,
+  rows: readonly string[],
+): ForgottenCheck[] {
+  const { tenantId, recordId, items, chatStartedAt: saidAt } = ctx;
+  const summary = recordId === null ? null : compactionProgress(db, tenantId, recordId)?.summary;
+  const names = [summary ?? '', ...items].map((content) => ({
+    row: { content },
+    projectNames: [],
+    saidAt,
+    onlyNames: true as const,
+  }));
+  return [...itemChecks(files, ctx, rows), ...names];
+}
+
+/** The items that stay in the record; undefined when nothing was refused, so all of it stays. */
+function itemsToKeep(
+  items: readonly string[],
+  rows: readonly string[],
+  isForgotten: (check: number) => boolean,
+): string[] | undefined {
+  const refused = new Set(rows.filter((_, i) => isForgotten(i)));
+  const [summaryNamed, ...itemNamed] = ['', ...items].map((_, i) => isForgotten(rows.length + i));
+  const kept = items.filter((item, i) => !refused.has(item) && !itemNamed[i]);
+  return kept.length === items.length && !summaryNamed ? undefined : kept;
+}
+
 /** Items that become rows, then the record `done`, in one transaction so two sessions cannot
  * both insert one text. Mirrors after commit. */
 export function saveItems(
@@ -566,7 +597,7 @@ export function saveItems(
   const rows = writableItemRows(ctx.items, log);
 
   let finishedItems = 0;
-  const question = { tenantId: ctx.tenantId, checks: () => itemChecks(files, ctx, rows) };
+  const question = { tenantId: ctx.tenantId, checks: () => saveChecks(db, files, ctx, rows) };
   const save = (
     isForgotten: (check: number) => boolean,
     rollback: <V>(value: V) => RolledBack<V>,
@@ -595,7 +626,7 @@ export function saveItems(
     };
     strengthenRetrievedOn(db, written.restated, strengthen, files);
     if (ctx.recordId !== null) {
-      const kept = forgotten.size ? ctx.items.filter((item) => !forgotten.has(item)) : undefined;
+      const kept = itemsToKeep(ctx.items, rows, isForgotten);
       markCompactionDone(db, ctx.tenantId, ctx.recordId, written.written.length, kept);
     }
     return written;

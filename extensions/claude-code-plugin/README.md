@@ -77,13 +77,13 @@ The per-prompt hook injects pinned rules and matching memories, so the plugin no
 
 See [how long Claude Code waits for each hook and how to update the plugin](../../integrations/claude-code.md#time-limits).
 
-### Pinned rules on every prompt
+### Pinned rules stay in context
 
 The `UserPromptSubmit` hook runs `hippo context --pinned-only --include-recent 5 --format additional-context`, so pinned memories stay in context through long sessions, with up to 5 memories that fit the prompt, by shared words or, with the local embedder, by meaning. Pins leave a quarter of the budget to those memories (`pinnedInject.promptRecallShare`, default 0.25), so they show even with many pins. Set `{"pinnedInject":{"promptRecall":false}}` in `.hippo/config.json` for the five newest writes instead.
 
 ### Your rules at session start
 
-The `SessionStart` hook runs `hippo session-rules`. It prints your rule page first, up to 2,200 tokens, when you have built one with `hippo rules build`. Then it prints the rules you stated to this project: the newest that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. Beside a full page fewer of them fit. It prints nothing when there is no page and no rule.
+The `SessionStart` hook runs `hippo session-rules`. It prints the rule page of the project first, up to 2,200 tokens, when you have built it with `hippo rules build`. Then it prints the rules you stated to this project: the newest that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. Beside a full page fewer of them fit. It prints nothing when there is no page and no rule.
 
 ### Auto-capture errors
 
