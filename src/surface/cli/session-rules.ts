@@ -5,10 +5,11 @@ import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import { linesFor, linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
+import { pagesFor } from '../../domain/rule-page/book.js';
+import { linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
-import { readRulePage } from '../../infra/rule-page-file.js';
+import { readRuleBook } from '../../infra/rule-page-file.js';
 import { userRulesGet } from '../../api/index.js';
 import { printedTokens, userRuleLine, userRuleLines } from '../../api/context/context-render.js';
 import { newestWithin, sessionRulesBudgetOf } from '../../domain/context/select-policy.js';
@@ -50,7 +51,7 @@ const NO_PAGE: SessionPage = { text: '', lines: 0 };
 
 /** `ownRoot` is the folder's own store, which can hold settings and no database. */
 function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): SessionPage {
-  const file = readRulePage(cliGlobalRoot());
+  const file = readRuleBook(cliGlobalRoot());
   if (file.kind === 'none') return NO_PAGE;
   if (noPageReason(ctx.tenantId) !== null) return NO_PAGE;
   if (!loadConfig(ownRoot).pinnedInject.enabled) return NO_PAGE;
@@ -62,10 +63,15 @@ function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): Ses
       path: file.path,
     });
   }
-  if (file.kind !== 'page' || file.page.page === null) return NO_PAGE;
-  const text = pageText(linesFor(file.page, inGlobalStore(current)), PAGE_TOKENS);
+  if (file.kind !== 'book') return NO_PAGE;
+  const built = Object.values(file.book.pages).flatMap((p) => p.page?.builtAt ?? []);
+  if (built.length === 0) return NO_PAGE;
+  const mine = pagesFor(file.book, inGlobalStore(current)).flatMap((p) => p.page?.lines ?? []);
+  const text = pageText(mine, PAGE_TOKENS);
   const lines = linesIn(text);
-  const days = Math.floor(daysBetween(file.page.page.builtAt, ctx.infra.clock().getTime()));
+  const now = ctx.infra.clock().getTime();
+  // A finished build dates each page, so the oldest date is that of the last one.
+  const days = Math.floor(Math.max(...built.map((at) => daysBetween(at, now))));
   const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
   // `rules build` is refused with either switch off, so nothing asks for one.
   if (days < REMIND_DAYS || !capture.userMessages || !pinnedInject.enabled) {

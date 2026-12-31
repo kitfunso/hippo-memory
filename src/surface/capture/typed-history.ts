@@ -91,10 +91,13 @@ function choose(
   return gone === deletedFolders ? { project, folder } : null;
 }
 
+/** What one page has read of deleted folders. */
+type DeletedMarks = Pick<RulePage, 'deletedRead' | 'deletedReadTo'>;
+
 interface ScanOptions {
   readonly deletedFolders?: boolean;
-  /** The page's mark for each deleted folder; without it, `since` is the mark of all. */
-  readonly read?: Readonly<Record<string, string>> | undefined;
+  /** The marks of the page of each project; without it, `since` is the mark of all folders. */
+  readonly marks?: (project: string | null) => DeletedMarks | undefined;
   readonly onProgress?: (done: number, of: number) => void;
 }
 
@@ -177,28 +180,40 @@ function tally(reasons: Iterable<LeftOutReason>): Map<LeftOutReason, number> {
   return counts;
 }
 
-/** The marks of an earlier build. Older versions saved a mark as the session file wrote it. */
+// Older versions saved a mark as the session file wrote it.
+const comparable = ({ deletedRead, deletedReadTo }: DeletedMarks): DeletedMarks => ({
+  deletedRead:
+    deletedRead &&
+    Object.fromEntries(Object.entries(deletedRead).map(([to, at]) => [to, inOneForm(at)])),
+  deletedReadTo: deletedReadTo && inOneForm(deletedReadTo),
+});
+
+/** The marks of earlier builds, by project, each made once. */
 function marksOf(
-  read: ScanOptions['read'],
+  saved: ScanOptions['marks'],
   after: string | null,
-): Pick<RulePage, 'deletedRead' | 'deletedReadTo'> {
-  const saved =
-    read && Object.fromEntries(Object.entries(read).map(([to, at]) => [to, inOneForm(at)]));
-  return { deletedRead: saved, deletedReadTo: after ?? undefined };
+): (project: string | null) => DeletedMarks {
+  if (saved === undefined) return () => ({ deletedReadTo: after ?? undefined });
+  const made = new Map<string | null, DeletedMarks>();
+  return (project) => {
+    const marks = made.get(project) ?? comparable(saved(project) ?? {});
+    made.set(project, marks);
+    return marks;
+  };
 }
 
 /** Every message typed after `since` and before this scan began, in live folders or, with
  * `deletedFolders`, in deleted ones; `onProgress` is told after each session file. */
 export async function typedHistory(
   since: string | null,
-  { deletedFolders = false, read, onProgress }: ScanOptions = {},
+  { deletedFolders = false, marks, onProgress }: ScanOptions = {},
 ): Promise<TypedHistory> {
   const after = since === null ? null : inOneForm(since);
   // A folder deleted after the last build has unread messages in files of any age.
   const sinceMs = after === null || deletedFolders ? -Infinity : Date.parse(after);
   // A later line in one file would move `since` past a line typed in a file read before it.
   const want = { since: after, began: new Date().toISOString(), deletedFolders };
-  const marks = marksOf(read, after);
+  const marksFor = marksOf(marks, after);
   const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
   const placeFor = placesOnce();
   const folders = new Set<string>();
@@ -221,7 +236,7 @@ export async function typedHistory(
         }
         if (deletedFolders) {
           folders.add(choice.folder);
-          if (typed.at <= (folderMark(marks, choice.folder) ?? '')) continue;
+          if (typed.at <= (folderMark(marksFor(choice.project), choice.folder) ?? '')) continue;
         }
         const text = ownWords(typed.text);
         if (!text) continue;

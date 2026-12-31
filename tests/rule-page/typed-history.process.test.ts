@@ -470,7 +470,8 @@ describe('the read marks of deleted folders', () => {
   /** One build of deleted folders, as `hippo rules build --deleted-folders` wires it. */
   async function build(stopAfterSave = false): Promise<void> {
     const since = saved?.deletedReadTo ?? null;
-    const history = await typedHistory(since, { deletedFolders: true, read: saved?.deletedRead });
+    const marks = () => saved ?? undefined;
+    const history = await typedHistory(since, { deletedFolders: true, marks });
     const stop = new AbortController();
     const llm = {
       send: async ({ prompt }: { prompt: string }) => {

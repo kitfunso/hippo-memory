@@ -9,6 +9,7 @@ import {
   type JsonValue,
 } from '../base/util/json.js';
 import { errorCode, errorMessage } from '../base/util/log.js';
+import { bookOf, type RuleBook } from '../domain/rule-page/book.js';
 import type { RulePage } from '../domain/rule-page/page.js';
 import { writeFileAtomic } from '../host/atomic-write.js';
 import { takeFileLock } from '../host/file-lock.js';
@@ -18,7 +19,7 @@ import { PRIVATE_DIR } from '../host/private-dir.js';
 
 export type RulePageFile =
   | { readonly kind: 'none' }
-  | { readonly kind: 'page'; readonly page: RulePage }
+  | { readonly kind: 'book'; readonly book: RuleBook }
   | { readonly kind: 'unreadable'; readonly path: string; readonly cause: unknown };
 
 export const rulePagePath = (globalRoot: string): string => path.join(globalRoot, 'rule-page.json');
@@ -43,8 +44,8 @@ const objectOf =
     isJsonObject(value) &&
     Object.entries(fields).every(([k, check]) => check(value[k]));
 
+// A page: the whole file of an older hippo, and one value of `pages` today.
 const pageCheck = objectOf({
-  // A later version has another form, so it is never read as this one nor written over.
   version: (value) => value === 1,
   readTo: orNull(date),
   deletedReadTo: (value) => value === undefined || date(value),
@@ -64,14 +65,26 @@ const pageCheck = objectOf({
   dropped: listOf(objectOf({ text, at: text })),
 });
 
-const isRulePage = (value: JsonValue): value is JsonValue & RulePage => pageCheck(value);
+const bookCheck = objectOf({
+  // A later version has another form, so it is never read as this one nor written over.
+  version: (value) => value === 2,
+  pages: (value) =>
+    value !== undefined && isJsonObject(value) && Object.values(value).every(pageCheck),
+  nextLine: num,
+  readTo: orNull(date),
+});
 
-export function readRulePage(globalRoot: string): RulePageFile {
+const isRulePage = (value: JsonValue): value is JsonValue & RulePage => pageCheck(value);
+const isRuleBook = (value: JsonValue): value is JsonValue & RuleBook => bookCheck(value);
+
+/** The pages on disk; the one page of an older hippo comes apart here and on disk at the next write. */
+export function readRuleBook(globalRoot: string): RulePageFile {
   const file = rulePagePath(globalRoot);
   try {
     const value = parseJson(readTextFile(file));
+    if (isRuleBook(value)) return { kind: 'book', book: value };
     if (!isRulePage(value)) throw new TypeError('not the form of a rule page');
-    return { kind: 'page', page: value };
+    return { kind: 'book', book: bookOf(value) };
   } catch (error) {
     const code = errorCode(error);
     if (code === 'ENOENT' || code === 'ENOTDIR') return { kind: 'none' };
@@ -79,10 +92,10 @@ export function readRulePage(globalRoot: string): RulePageFile {
   }
 }
 
-export function writeRulePage(globalRoot: string, page: RulePage): void {
+export function writeRuleBook(globalRoot: string, book: RuleBook): void {
   const file = rulePagePath(globalRoot);
   try {
-    writeFileAtomic(file, `${JSON.stringify(page, null, 2)}\n`, { mode: 0o600, inPlace: false });
+    writeFileAtomic(file, `${JSON.stringify(book, null, 2)}\n`, { mode: 0o600, inPlace: false });
   } catch (error) {
     throw new Error(`The rule page was not saved to ${file}: ${errorMessage(error)}`, {
       cause: error,

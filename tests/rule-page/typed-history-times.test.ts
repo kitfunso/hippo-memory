@@ -108,7 +108,8 @@ describe('the typed history of session files that write times in several forms',
       );
       const [folder] = (await typedHistory(null, { deletedFolders: true })).folders;
       const read = { [folder!]: form(START + 3 * STEP_MS) };
-      const { messages } = await typedHistory(null, { deletedFolders: true, read });
+      const marks = () => ({ deletedRead: read });
+      const { messages } = await typedHistory(null, { deletedFolders: true, marks });
       expect(messages.map((m) => indexOf(m.text))).toEqual([3, 4]);
     },
   );

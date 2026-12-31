@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Llm, LlmReply } from '../../src/base/ports/llm.js';
 import { estimateTokens } from '../../src/base/util/token-text.js';
+import { pagesFor, type RuleBook } from '../../src/domain/rule-page/book.js';
 import { buildRulePage, type BuildInput } from '../../src/domain/rule-page/build.js';
 import {
   checkPrompt,
@@ -11,7 +12,6 @@ import {
   dropLine,
   joinMark,
   joinPrompt,
-  linesFor,
   PAGE_TOKENS,
   pageText,
   parseCheck,
@@ -219,11 +219,15 @@ describe('the page', () => {
   });
 
   it.each([
-    ['in a project', 'alpha', [1, 2]],
-    ['outside a project', '', [1, 2, 3]],
-  ])('holds the lines for a reader %s', (_name, current, numbers) => {
-    const page = paged([line(1, 'a'), line(2, 'b', 'alpha'), line(3, 'c', 'beta')]);
-    expect(linesFor(page, current).map((l) => l.n)).toEqual(numbers);
+    ['in a project', 'alpha', [2]],
+    ['in a project that had another id', { name: 'new-id', legacyName: 'beta', aliases: ['alpha'] }, [2, 3]],
+    ['outside a project', '', [1]],
+    ['in a folder named like a property of each object', 'constructor', []],
+  ])('holds the pages for a reader %s', (_name, current, numbers) => {
+    const pages = { '': paged([line(1, 'a')]), alpha: paged([line(2, 'b')]), beta: paged([line(3, 'c')]) };
+    const book: RuleBook = { version: 2, pages, nextLine: 4, readTo: null };
+    const held = pagesFor(book, current).flatMap((p) => p.page?.lines.map((l) => l.n) ?? []);
+    expect(held.sort()).toEqual(numbers);
   });
 
   it('drops one line, keeps the other numbers and a note that another line cites', () => {
@@ -571,16 +575,14 @@ describe('the owner of a line from a deleted folder', () => {
     return parseLines(JSON.stringify(rows), notes, [])!;
   };
 
-  it.each<[string, (string | null)[], string, string, string[]]>([
-    ['a live note and a deleted one', ['northwind', CONTOSO], 'northwind', 'northwind', ['contoso']],
-    ['a name with no label', ['contoso', NORTHWIND], 'northwind', 'contoso', ['fabrikam']],
-    ['two deleted folders', [NORTHWIND, CONTOSO], 'northwind', CONTOSO, ['contoso', 'northwind']],
-    ['a live name for a deleted note', [NORTHWIND], 'northwind', NORTHWIND, ['contoso', 'northwind']],
-    ['outside a project and deleted', [null, NORTHWIND], 'northwind', NORTHWIND, ['contoso', 'northwind']],
-  ])('is never every project: %s', (_name, saidIn, named, project, others) => {
-    const lines = joined(saidIn, named);
-    expect(lines[0].project).toBe(project);
-    for (const other of others) expect(linesFor(paged(lines), other)).toEqual([]);
+  it.each<[string, (string | null)[], string, string]>([
+    ['a live note and a deleted one', ['northwind', CONTOSO], 'northwind', 'northwind'],
+    ['a name with no label', ['contoso', NORTHWIND], 'northwind', 'contoso'],
+    ['two deleted folders', [NORTHWIND, CONTOSO], 'northwind', CONTOSO],
+    ['a live name for a deleted note', [NORTHWIND], 'northwind', NORTHWIND],
+    ['outside a project and deleted', [null, NORTHWIND], 'northwind', NORTHWIND],
+  ])('is never every project: %s', (_name, saidIn, named, project) => {
+    expect(joined(saidIn, named)[0].project).toBe(project);
   });
 
   it.each<[string, (string | null)[], string | null]>([
@@ -598,9 +600,9 @@ describe('the owner of a line from a deleted folder', () => {
   const cents = 'Always use cents for totals';
   const pence = 'Always use pence for Northwind totals';
 
-  it('shows a labelled line to a live project that gives the same order', () => {
+  it('gives a labelled line to a live project that gives the same order', () => {
     const got = answered(NORTHWIND, 'northwind', line(1, cents, NORTHWIND, [10]), {});
-    expect(linesFor(paged(got), 'northwind').map((l) => l.text)).toEqual([cents]);
+    expect(got.map((l) => [l.text, l.project])).toEqual([[cents, 'northwind']]);
   });
 
   it('leaves a line with its live project when a deleted folder gives the same order', () => {

@@ -6,8 +6,9 @@ import { USER_RULE_TAG } from '../../src/api/context/user-rule.js';
 import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
 import { estimateTokens } from '../../src/base/util/token-text.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
+import type { RuleBook } from '../../src/domain/rule-page/book.js';
 import { joinMark, type Line, type RulePage } from '../../src/domain/rule-page/page.js';
-import { readRulePage, rulePagePath, writeRulePage } from '../../src/infra/rule-page-file.js';
+import { readRuleBook, rulePagePath, writeRuleBook } from '../../src/infra/rule-page-file.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { fakeClaudeAnswers, fakeClaudeOnPath, noClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -109,15 +110,30 @@ function pageOf(lines: readonly Line[] = TWO, over: Partial<RulePage> = {}): Rul
   };
 }
 
-const seed = (lines?: readonly Line[], over?: Partial<RulePage>): void => writeRulePage(global, pageOf(lines, over));
+// The page of the project `bare`, where each command of this file runs.
+const bookWith = (page: RulePage, key = 'bare'): RuleBook => ({
+  version: 2,
+  pages: { [key]: page },
+  nextLine: 100,
+  readTo: page.readTo,
+});
+
+const seed = (lines?: readonly Line[], over?: Partial<RulePage>): void =>
+  writeRuleBook(global, bookWith(pageOf(lines, over)));
 
 const bytes = (): string | null =>
   fs.existsSync(rulePagePath(global)) ? fs.readFileSync(rulePagePath(global), 'utf8') : null;
 
-function onFile(): RulePage {
-  const file = readRulePage(global);
-  if (file.kind !== 'page') throw new Error(`no page on file: ${file.kind}`);
-  return file.page;
+function onDisk(): RuleBook {
+  const file = readRuleBook(global);
+  if (file.kind !== 'book') throw new Error(`no page on file: ${file.kind}`);
+  return file.book;
+}
+
+function onFile(key = 'bare'): RulePage {
+  const page = onDisk().pages[key];
+  if (page === undefined) throw new Error(`no page of ${key}`);
+  return page;
 }
 
 const configText = (root: string, text: string): void => {
@@ -210,7 +226,8 @@ describe('hippo rules', () => {
   const noSaving = (): void => config(global, { capture: { userMessages: false } });
   const rulesOff = (): void => config(global, { pinnedInject: { enabled: false } });
   const garbage = (): void => fs.writeFileSync(rulePagePath(global), 'not json');
-  const later = (): void => fs.writeFileSync(rulePagePath(global), JSON.stringify({ ...pageOf(), version: 2 }));
+  const later = (): void =>
+    fs.writeFileSync(rulePagePath(global), JSON.stringify({ ...bookWith(pageOf()), version: 3 }));
   const noDate = (): void => seed(TWO, { page: { builtAt: 'yesterday', joinedTo: READ_TO, lines: TWO } });
   const badMark = (): void => seed(TWO, { deletedReadTo: 'yesterday' });
   const lockBroken = (): void => void fs.mkdirSync(`${rulePagePath(global)}.lock`);
@@ -343,45 +360,51 @@ describe('hippo rules', () => {
   const gone = (name: string): string => path.join(dir, name);
 
   it('keeps the date of the page when a build reads deleted folders', async () => {
-    seed();
+    const key = 'one (deleted folder)';
+    writeRuleBook(global, bookWith(pageOf(), key));
     session('old', ['answer first please', 'short words please'], '2026-12-01', gone('one'));
     await ok('build', '--deleted-folders');
-    expect(onFile().page?.builtAt).toBe(BUILT);
+    expect(onFile(key).page?.builtAt).toBe(BUILT);
   });
 
   it('reads a folder that was deleted after the last build of deleted folders from its start', async () => {
-    const later = gone('later');
+    const first = gone(path.join('old', 'api'));
+    const later = gone(path.join('new', 'api'));
     fs.mkdirSync(path.join(later, '.git'), { recursive: true });
-    session('first', ['answer first please', 'short words please'], '2026-12-03', gone('one'));
+    session('first', ['answer first please', 'short words please'], '2026-12-03', first);
     session('second', ['use a table'], '2026-12-01', later);
     await ok('build', '--deleted-folders');
-    const mark = onFile().deletedReadTo;
-    expect(onFile().deletedRead).toEqual({ [gone('one')]: mark });
+    const mark = onFile('api (deleted folder)').deletedReadTo;
+    expect(onFile('api (deleted folder)').deletedRead).toEqual({ [first]: mark });
     fs.rmSync(later, { recursive: true, force: true });
     const before = starts();
     const out = await ok('build', '--deleted-folders');
     expect(out).toContain('1 message from 1 project since 1 Dec.');
     // The build read only old messages, and still joined them.
     expect(starts()).toBeGreaterThan(before + 1);
-    expect(onFile().deletedReadTo).toBe(mark);
-    expect(onFile().deletedRead).toEqual({
-      [gone('one')]: mark,
+    expect(onFile('api (deleted folder)').deletedReadTo).toBe(mark);
+    expect(onFile('api (deleted folder)').deletedRead).toEqual({
+      [first]: mark,
       [later]: '2026-12-01T10:00:00.000Z',
     });
     expect(await ok('build', '--deleted-folders')).toContain('No new messages.');
   });
 
   it('marks the folders of an old page at a build with nothing new, so a later deleted folder is read', async () => {
-    const later = gone('later');
+    const first = gone(path.join('old', 'api'));
+    const later = gone(path.join('new', 'api'));
     fs.mkdirSync(path.join(later, '.git'), { recursive: true });
-    session('first', ['answer first please', 'short words please'], '2026-12-03', gone('one'));
+    session('first', ['answer first please', 'short words please'], '2026-12-03', first);
     session('second', ['use a table'], '2026-12-01', later);
     await ok('build', '--deleted-folders');
-    // The page as the release before wrote it: one mark for all deleted folders.
-    const { deletedRead: _marks, ...old } = onFile();
-    writeRulePage(global, { ...old, page: { ...old.page!, joinedTo: joinMark(old) } });
+    // The file as an older release wrote it: one page, and one mark for all deleted folders.
+    const { deletedRead: _marks, ...old } = onFile('api (deleted folder)');
+    const onePage = { ...old, page: { ...old.page!, joinedTo: joinMark(old) } };
+    fs.writeFileSync(rulePagePath(global), JSON.stringify(onePage));
     expect(await ok('build', '--deleted-folders')).toContain('Nothing new to read.');
-    expect(onFile().deletedRead).toEqual({ [gone('one')]: old.deletedReadTo });
+    expect(onFile('api (deleted folder)').deletedRead).toEqual({
+      [first]: old.deletedReadTo,
+    });
     const before = starts();
     expect(await ok('build', '--deleted-folders')).toContain('Nothing new to read.');
     expect(starts()).toBe(before);
@@ -417,7 +440,9 @@ describe('hippo rules', () => {
     expect(bytes()).toBe(before);
     fs.writeFileSync(release, '');
     expect((await first).status).toBe(0);
-    expect(await ok('drop', '1')).toContain('Removed');
+    // The new lines share no note with the seeded ones, so they have numbers of their own.
+    const [kept] = onFile().page?.lines ?? [];
+    expect(await ok('drop', String(kept?.n))).toContain('Removed');
   });
 
   // The signal is raised in this process: Windows has none to send to a child.
@@ -447,8 +472,10 @@ interface HookOutput {
 }
 
 const parsed = (stdout: string): HookOutput => JSON.parse(stdout);
-const context = async (cwd?: string): Promise<string> =>
-  parsed((await hookRun(cwd)).stdout).hookSpecificOutput?.additionalContext ?? '';
+const context = async (cwd?: string): Promise<string> => {
+  const { stdout } = await hookRun(cwd);
+  return stdout === '' ? '' : (parsed(stdout).hookSpecificOutput?.additionalContext ?? '');
+};
 
 const TYPED_HEADING = '## Rules from the user';
 const RULE = 'start every answer with the result';
@@ -524,20 +551,24 @@ describe('the page at session start', () => {
 
   it('says in hippo rules how many lines at the end a session start leaves out', async () => {
     seed(Array.from({ length: 40 }, (_, i) => line(i + 1, `page rule ${i} ${'y'.repeat(250)}`)));
-    const cut = (await context(home)).match(/\((\d+) more lines: hippo rules\)/)?.[1];
+    const cut = (await context()).match(/\((\d+) more lines: hippo rules\)/)?.[1];
     expect(cut).toBeDefined();
     expect(await ok()).toContain(`it leaves out up to ${cut} lines at the end.`);
     seed();
     expect(await ok()).not.toContain('leaves out');
   });
 
-  it('leaves out the line of another project, and shows all lines at home', async () => {
-    seed([line(1, FIRST), line(2, 'alphanova: check the day.', 'alphanova')]);
-    expect(await context(project('alphanova'))).toContain('check the day');
-    const other = await context(project('other'));
-    expect(other).toContain(FIRST);
-    expect(other).not.toContain('check the day');
-    expect(await context(home)).toContain('check the day');
+  it('shows a project its own page, and home the page of home', async () => {
+    const theirs = pageOf([line(2, 'alphanova: check the day.', 'alphanova')]);
+    const pages = { '': pageOf([line(1, FIRST)]), alphanova: theirs };
+    writeRuleBook(global, { ...bookWith(theirs), pages });
+    const own = await context(project('alphanova'));
+    expect(own).toContain('check the day');
+    expect(own).not.toContain(FIRST);
+    expect(await context(project('other'))).toBe('');
+    const atHome = await context(home);
+    expect(atHome).toContain(FIRST);
+    expect(atHome).not.toContain('check the day');
     // Under a plain folder name stand the lines of every folder that has it.
     const namesake = path.join(dir, 'copy', 'alphanova');
     fs.mkdirSync(path.join(namesake, '.git'), { recursive: true });
@@ -667,22 +698,17 @@ describe('hippo rules build --deleted-folders', () => {
   const old = (name: string): string => path.join(dir, 'old', name);
 
   function twoDeleted(): void {
-    session('n', ['answer first please'], '2026-12-01', old('Northwind'));
-    session('c', ['short words please'], '2026-12-02', old('Contoso'));
-    answerWith({
-      join: claudeSays([
-        { rule: NORTHWIND, from: [1], project: 'Northwind (deleted folder)' },
-        { rule: CONTOSO, from: [2], project: 'Contoso (deleted folder)' },
-        { rule: FIRST, from: [1], project: null },
-      ]),
-    });
+    session('n', [NORTHWIND], '2026-12-01', old('Northwind'));
+    session('c', [CONTOSO], '2026-12-02', old('Contoso'));
+    // Each folder is its own build, so the lines come from the messages that the call holds.
+    answerWith({ echo: true });
   }
 
-  it('reads them after the normal build passed them by, and shows their rules only at home', async () => {
+  it('reads them after the normal build passed them by, and shows their rules in no session', async () => {
     twoDeleted();
     session('live', ['use the live folder'], '2026-12-03');
     expect(await ok('build')).toContain(`2 folders are left out: they are gone.\nTo read them: ${COMMAND}\n`);
-    const { readTo } = onFile();
+    const { readTo } = onDisk();
     const before = [starts(), bytes()];
     const dry = await ok('build', '--deleted-folders', '--dry-run');
     expect(dry).toContain('2 messages from 2 projects since 1 Dec.');
@@ -691,14 +717,18 @@ describe('hippo rules build --deleted-folders', () => {
     expect([starts(), bytes()]).toEqual(before);
 
     await ok('build', '--deleted-folders');
-    expect([onFile().readTo, onFile().deletedReadTo]).toEqual([readTo, '2026-12-02T10:00:00.000Z']);
+    const contosoPage = onFile('Contoso (deleted folder)');
+    expect([onDisk().readTo, contosoPage.deletedReadTo]).toEqual([readTo, '2026-12-02T10:00:00.000Z']);
     const contoso = await context(project('contoso'));
     expect(contoso).not.toContain(NORTHWIND);
     expect(contoso).not.toContain(CONTOSO);
     const atHome = await context(home);
-    expect(atHome).toContain(NORTHWIND);
-    expect(atHome).toContain(CONTOSO);
-    expect(await ok()).not.toContain('did not finish');
+    expect(atHome).not.toContain(NORTHWIND);
+    expect(atHome).not.toContain(CONTOSO);
+    const all = await ok('--all');
+    expect(all).toMatch(/Northwind \(deleted folder\)\nYour rules.+\n +\d+ {2}Northwind: ship/);
+    expect(all).toMatch(/Contoso \(deleted folder\)\nYour rules.+\n +\d+ {2}Contoso: bill/);
+    expect(all).not.toContain('did not finish');
 
     const calls = starts();
     expect(await ok('build', '--deleted-folders')).toContain('Nothing new to read.');

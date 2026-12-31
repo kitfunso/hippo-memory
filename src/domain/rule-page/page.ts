@@ -1,7 +1,6 @@
 // The rule page: one page of the user's own rules, made from the messages they typed. Pure: no clock,
 // no file and no model call.
 
-import { classifyOriginProject, type ProjectRef } from '../../base/scope/project-identity.js';
 import {
   tryParseJsonList,
   isJsonNumber,
@@ -485,14 +484,6 @@ export function parseCheck(
     mine.forEach((i) => done.add(i));
   }
   return { lines, open: check.open.filter((i) => !done.has(i)), refused };
-}
-
-/** The lines that show in this project; `lineProject` says which project a line has. */
-export function linesFor(page: RulePage, current: ProjectRef): Line[] {
-  // At home, or in no project, every line shows: the text of the line names its project.
-  return (page.page?.lines ?? []).filter(
-    (line) => line.project === null || classifyOriginProject(line.project, current) === 'project',
-  );
 }
 
 const HEADING = `## The user's rule page

@@ -1,12 +1,15 @@
 diff --git a/src/surface/capture/typed-history.ts b/src/surface/capture/typed-history.ts
+index d86e4e9f8..fd7a6a4f1 100644
 --- a/src/surface/capture/typed-history.ts
 +++ b/src/surface/capture/typed-history.ts
-@@ -184,7 +184,7 @@
- ): Pick<RulePage, 'deletedRead' | 'deletedReadTo'> {
-   const saved =
-     read && Object.fromEntries(Object.entries(read).map(([to, at]) => [to, inOneForm(at)]));
--  return { deletedRead: saved, deletedReadTo: after ?? undefined };
-+  return { deletedRead: undefined, deletedReadTo: after ?? undefined };
- }
+@@ -182,9 +182,7 @@ function tally(reasons: Iterable<LeftOutReason>): Map<LeftOutReason, number> {
  
- /** Every message typed after `since` and before this scan began, in live folders or, with
+ // Older versions saved a mark as the session file wrote it.
+ const comparable = ({ deletedRead, deletedReadTo }: DeletedMarks): DeletedMarks => ({
+-  deletedRead:
+-    deletedRead &&
+-    Object.fromEntries(Object.entries(deletedRead).map(([to, at]) => [to, inOneForm(at)])),
++  deletedRead: undefined,
+   deletedReadTo: deletedReadTo && inOneForm(deletedReadTo),
+ });
+ 
