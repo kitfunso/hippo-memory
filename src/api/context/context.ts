@@ -73,10 +73,9 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   });
   const noSections =
     !sections.shownSnapshot && !sections.shownHandoff && sections.shownEvents.length === 0;
+  const nothing = (): ContextResult => ({ entries: [], tokens: 0, ...lineHandoff(sections) });
   const guess = await pinsBesideGuess(ctx, { opts, plan, pools, admission }, sections.left);
-  if (guess.pins.length === 0 && nothingToInject(plan, pools, noSections)) {
-    return { entries: [], tokens: 0 };
-  }
+  if (guess.pins.length === 0 && nothingToInject(plan, pools, noSections)) return nothing();
 
   const picked = await pickRows(ctx, { opts, plan, ...guess }, guess.left);
   if (picked === null) return { entries: [], tokens: 0 };
@@ -87,7 +86,7 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   if (items.length === 0 && noSections) {
     // An empty query result is the coverage-gap signal, so it is traced; pinned-only writes nothing.
     if (!plan.pinnedOnly && !readOnlyOf(ctx)) await traceEmptyContext(ctx, opts, plan);
-    return { entries: [], tokens: 0 };
+    return nothing();
   }
 
   // pinnedOnly is the UserPromptSubmit hot path: read-only so pinned memories don't inflate
@@ -242,10 +241,15 @@ function contextResult(
     activeSnapshot: sections.shownSnapshot ?? undefined,
     sessionHandoff: sections.shownHandoff ?? undefined,
     ...pointerModes(sections),
+    ...lineHandoff(sections),
     recentEvents: sections.shownEvents.length > 0 ? sections.shownEvents : undefined,
     ambientState: recorded.ambientState,
   };
 }
+
+/** Absent, not undefined, on every read but the CLI hook's. */
+const lineHandoff = ({ otherHandoff }: TaskSections): Pick<ContextResult, 'otherChatHandoff'> =>
+  otherHandoff ? { otherChatHandoff: otherHandoff } : {};
 
 type AmbientPools = Awaited<ReturnType<typeof loadPools>>;
 

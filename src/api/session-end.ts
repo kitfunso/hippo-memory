@@ -9,6 +9,7 @@ import { truncateCodePointSafe } from '../base/util/limits.js';
 import { errorMessage, log, errorFields, type LineLog, type LogFields } from '../base/util/log.js';
 import { COMPACT_RESUME_EVENT_CONTENT_CAP, compactResumeText } from './context/context-render.js';
 import { autoSleepDue } from './sleep/auto-sleep.js';
+import { chatAsksPrivate } from './private-chat.js';
 import { newRowsOn } from './callers.js';
 import {
   snapshotFields,
@@ -35,6 +36,8 @@ export interface SessionClose {
   turn: boolean;
   /** False for a folder with no store of its own, which gets no handoff. */
   ownStore: boolean;
+  /** What the person typed in the whole chat; one ask for privacy leaves it no handoff. */
+  typed: readonly string[];
   /** The transcript's working state, or null with no readable transcript. */
   workingState: () => WorkingState | null;
   /** When the chat began, where its transcript says so. */
@@ -68,6 +71,11 @@ async function writeEndHandoff(
 ): Promise<void> {
   const { sessions } = ctx.store;
   try {
+    if (close.typed.some(chatAsksPrivate)) {
+      await sessions.clear(ctx.tenantId, 'handoff', { sessionId }, null);
+      close.log('skip handoff: the chat asked for privacy');
+      return;
+    }
     const ownSnapshot =
       (await sessions.loadSnapshot(ctx.tenantId, {}, null))?.sessionId === sessionId;
     // A never-compacted session has no snapshot; read even when it has one, as another session's
@@ -252,7 +260,9 @@ export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Tu
     fromStart: boolean,
   ) => Promise<boolean>;
   digest: (scan: Scan | null, key: string, log: LineLog) => Promise<void>;
-  workingState: (log: LineLog) => ReturnType<SessionClose['workingState']>;
+  /** What the person typed in the chat as read. */
+  typed: (scan: Scan | null) => readonly string[];
+  workingState: (scan: Scan | null) => ReturnType<SessionClose['workingState']>;
   evidence: () => HandoffEvidence;
   runtime: DeliveryRuntime;
   sessionEvidence?: (transcript: SessionTranscript) => Promise<SessionEvidence>;
@@ -369,18 +379,55 @@ async function captureStep<Turn, Scan extends { readonly turns: readonly Turn[] 
   return true;
 }
 
-/** A reply's end while the chat goes on: what the person typed, and a line only for a failure. */
-async function replySave<Turn, Scan extends { readonly turns: readonly Turn[] }>(
+/** A chat as read: its turns, and when it began where its transcript says so. */
+interface ChatScan<Turn> {
+  readonly turns: readonly Turn[];
+  readonly chatStartedAt?: string;
+}
+
+/** A reply's end while the chat goes on: what the person typed and the handoff, with a line only
+ * for a failure. */
+async function replySave<Turn, Scan extends ChatScan<Turn>>(
   ctx: ContextWith<'sessions'>,
   w: SessionEndWork<Turn, Scan>,
 ): Promise<void> {
   const into = endStore(ctx);
   // A shared store takes one person's chat at its end only, by the rules of that save.
   if (into === null || into.config.sharedStore || !into.config.capture.userMessages) return;
-  const scan = w.readScan((line, opts) => {
+  const failures: LineLog = (line, opts) => {
     if (opts?.fields !== undefined) w.log(line, opts);
+  };
+  const scan = w.readScan(failures);
+  let captured = false;
+  try {
+    captured = await captureStep(ctx, into, scan, { ...w, log: () => undefined });
+  } finally {
+    // A capture that failed has told its one line already.
+    const told: LineLog = captured ? failures : () => undefined;
+    if (hasOwnStore(ctx)) await replyHandoff(into, w, scan, told);
+  }
+}
+
+/** The handoff of a chat that may die before its end. */
+async function replyHandoff<Turn, Scan extends ChatScan<Turn>>(
+  into: ContextWith<'sessions'>,
+  w: SessionEndWork<Turn, Scan>,
+  scan: Scan | null,
+  log: LineLog,
+): Promise<void> {
+  const typed = w.typed(scan);
+  // A chat that a program drives has nothing typed, and only its end writes a handoff.
+  if (typed.length === 0) return;
+  await closeEndedSession(into, {
+    sessionId: w.sessionId,
+    turn: true,
+    ownStore: true,
+    typed,
+    workingState: () => w.workingState(scan),
+    chatStartedAt: scan?.chatStartedAt,
+    evidence: w.evidence,
+    log,
   });
-  await captureStep(ctx, into, scan, { ...w, log: () => undefined });
 }
 
 async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Turn[] }>(
@@ -405,10 +452,7 @@ async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Tur
   }
 }
 
-export async function sessionEndWork<
-  Turn,
-  Scan extends { readonly turns: readonly Turn[]; readonly chatStartedAt?: string },
->(ctx: ContextWith<'sessions' | 'reports'>, w: SessionEndWork<Turn, Scan>): Promise<void> {
+export async function sessionEndWork<Turn, Scan extends ChatScan<Turn>>(ctx: ContextWith<'sessions' | 'reports'>, w: SessionEndWork<Turn, Scan>): Promise<void> {
   if (w.mode === 'notes') return replySave(ctx, w);
   const rereadLog = await bookSessionRereads(ctx, w.transcriptPath, w.sessionId).catch((err) => {
     log.warn(`session-end: re-read count failed: ${errorMessage(err)}`, errorFields(err));
@@ -438,7 +482,8 @@ export async function sessionEndWork<
     sessionId: w.sessionId,
     turn: w.mode === 'turn',
     ownStore: hasOwnStore(ctx),
-    workingState: () => (w.transcriptPath ? w.workingState(closeLog) : null),
+    typed: w.typed(scan),
+    workingState: () => w.workingState(scan),
     chatStartedAt: scan?.chatStartedAt,
     evidence: w.evidence,
     log: closeLog,

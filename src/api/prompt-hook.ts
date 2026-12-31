@@ -69,6 +69,8 @@ export interface ContextView {
   readonly result: ContextResult;
   /** Heads the static block, also when the store has nothing else to show. */
   readonly headLine?: string;
+  /** Another chat's pointer: sent once, so it stays out of the static block and its hash. */
+  readonly handoffLine?: string;
   readonly reach: LedgerReach;
   readonly printedHash?: string | null;
   readonly envelope?: HookEnvelope;
@@ -275,7 +277,7 @@ const NOTHING_DELIVERED: DeliveredBlocks = Object.freeze({ text: '', staticHash:
 async function deliverBlocks(view: ContextView, blocks: HookBlocks): Promise<DeliveredBlocks> {
   const { rec } = view;
   const { staticBlock, staticCount, recallBlock, recallCount } = blocks;
-  if (!staticBlock.trim() && !recallBlock.trim()) {
+  if (!view.handoffLine && !staticBlock.trim() && !recallBlock.trim()) {
     rec?.delivered({ state: 'empty' });
     return NOTHING_DELIVERED;
   }
@@ -288,12 +290,9 @@ async function deliverBlocks(view: ContextView, blocks: HookBlocks): Promise<Del
   const sendStatic = staticBlock.trim().length > 0 && skip === undefined;
 
   const finalStatic = sendStatic ? staticBlock : '';
-  const additionalContext =
-    finalStatic && recallBlock
-      ? `${finalStatic}
-
-${recallBlock}`
-      : finalStatic || recallBlock;
+  const additionalContext = [view.handoffLine, finalStatic, recallBlock]
+    .filter(Boolean)
+    .join('\n\n');
   const staticReused = !sendStatic && staticBlock.trim().length > 0;
   if (!additionalContext.trim()) {
     rec?.delivered({ state: 'reused', staticHash: blockHash(staticBlock), staticReused });
@@ -395,6 +394,7 @@ async function recordAdditionalContextRows(
     bookLedgerTurnPerRow(
       {
         uses: [
+          ...(view.handoffLine ? [row({ text: view.handoffLine, items: 1 }, 'hook_handoff')] : []),
           ...(skip ? [skip] : []),
           ...(staticPart.text ? [row(staticPart, surface)] : []),
           ...(recallPart.text ? [row(recallPart, 'hook_recall')] : []),

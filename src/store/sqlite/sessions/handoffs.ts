@@ -329,6 +329,34 @@ export function stampHandoffOutcome(
   return Number(result.changes ?? 0);
 }
 
+const IS_TRANSCRIPT_READ = `json_valid(evidence_json)
+      AND json_extract(evidence_json, '$.derivedFrom') = 'transcript'`;
+
+/** Deletes every revision of the session's handoffs read from its transcript; returns rows
+ * deleted. */
+export function deleteTranscriptHandoffs(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  sessionId: string,
+  key?: ContinuityKey | null,
+): number {
+  assertTenantId('deleteTranscriptHandoffs', tenantId);
+  // An empty id would drop the session filter and reach every chat's rows.
+  if (!sessionId) return 0;
+  const { conditions, params } = handoffConditions({
+    tenantId,
+    sessionId,
+    opts: {},
+    key,
+    now: handleNow(db),
+  });
+  const result = cachedStatement(
+    db,
+    `DELETE FROM session_handoffs WHERE ${conditions.join(' AND ')} AND ${IS_TRANSCRIPT_READ}`,
+  ).run(...params);
+  return Number(result.changes ?? 0);
+}
+
 /** Rewrites the session's newest handoff when it is still a transcript read, in one statement so
  * a handoff written meanwhile is never overwritten; null when none was rewritten. */
 function replaceTranscriptHandoff(
@@ -354,8 +382,7 @@ function replaceTranscriptHandoff(
   const result = cachedStatement(
     db,
     `UPDATE session_handoffs SET ${assignments}
-    WHERE id = (${newest}) AND json_valid(evidence_json)
-      AND json_extract(evidence_json, '$.derivedFrom') = 'transcript'`,
+    WHERE id = (${newest}) AND ${IS_TRANSCRIPT_READ}`,
   ).run(...columns.map(([, value]) => value), ...params);
   if (Number(result.changes ?? 0) === 0) return null;
   const row = cachedStatement(

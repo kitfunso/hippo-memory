@@ -4,9 +4,11 @@ import { cliStore } from './api-context.js';
 import {
   isHandoffOutcome,
   formatHandoffEvidenceLine,
+  isOwnTranscriptHandoff,
   type HandoffOutcome,
   type SessionHandoff,
 } from '../../base/session/handoff.js';
+import { chatSessionId } from '../../base/util/env.js';
 import { collectHandoffEvidence } from '../capture/handoff-evidence.js';
 import { requireInit } from './shared.js';
 import { printHandoff } from './print.js';
@@ -104,11 +106,25 @@ function printCreatedHandoff(handoff: SessionHandoff): void {
   if (handoff.evidence) console.log(`   Evidence: ${formatHandoffEvidenceLine(handoff.evidence)}`);
 }
 
+/** The newest handoff, or that of `sessionId`. With no id, a chat's own transcript handoff gives way
+ * to the newest one of another chat, when there is one. */
+export async function latestHandoffForChat(
+  hippoRoot: string,
+  tenantId: string,
+  sessionId: string | null,
+): Promise<SessionHandoff | null> {
+  const { sessions } = cliStore(hippoRoot);
+  const newest = await sessions.read(tenantId, 'handoff', { sessionId }, null);
+  const chat = chatSessionId();
+  if (sessionId !== null || !newest || !isOwnTranscriptHandoff(newest, chat)) return newest;
+  const other = { sessionId: null, excludeSessionId: chat };
+  return (await sessions.read(tenantId, 'handoff', other, null)) ?? newest;
+}
+
 async function handoffLatest(hippoRoot: string, tenantId: string, flags: CliFlags): Promise<void> {
   const sessionId =
     (stringFlagOrExit(flags, 'session') ?? stringFlagOrExit(flags, 'id') ?? '') || undefined;
-  const query = { sessionId: sessionId ?? null };
-  const handoff = await cliStore(hippoRoot).sessions.read(tenantId, 'handoff', query, null);
+  const handoff = await latestHandoffForChat(hippoRoot, tenantId, sessionId ?? null);
 
   if (!handoff) {
     if (boolFlag(flags, 'json')) {

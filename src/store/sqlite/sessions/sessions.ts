@@ -32,6 +32,7 @@ import { continuityStamp, type ContinuityKey } from '../../../base/ports/store/t
 import type { JsonObject } from '../../../base/util/json.js';
 import { parseStoredObject } from '../../../base/util/stored-json.js';
 import {
+  deleteTranscriptHandoffs,
   readHandoff,
   readLatestHandoff,
   saveSessionHandoff,
@@ -540,6 +541,7 @@ function clearAny(
   ...[tenantId, kind, close, key]: SessionClearArgs
 ) {
   if (kind === 'working_memory') return wmClear(db, tenantId, close);
+  if (kind === 'handoff') return deleteTranscriptHandoffs(db, tenantId, close.sessionId, key);
   if (close.sessionId === undefined) {
     return clearActiveTaskSnapshot(db, files, tenantId, close.status);
   }

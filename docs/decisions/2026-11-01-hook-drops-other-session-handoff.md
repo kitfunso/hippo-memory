@@ -2,6 +2,7 @@
 
 Date: 2026-11-01
 Status: accepted
+Superseded in part: the hook now prints the pointer once for each chat (`2026-12-31-handoff-after-each-reply.md`).
 Links: plan [`docs/plans/2026-11-01-hook-drop-handoff-plan.html`](https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-11-01-hook-drop-handoff-plan.html); `changelog.d/feat-hook-drop-handoff.md`; `tests/continuity-pointer.test.ts`; supersedes the hook part of `docs/decisions/2026-10-29-continuity-pointers.md`
 
 ## Context

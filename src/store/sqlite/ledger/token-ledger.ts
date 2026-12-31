@@ -42,6 +42,7 @@ const TOKEN_SURFACES: readonly TokenSurface[] = [
   'http_recall',
   'http_context',
   'http_assemble',
+  'hook_handoff',
 ];
 
 /** Surfaces whose re-reads are counted: only a hook payload tells a sub-agent's block from its
@@ -51,6 +52,7 @@ const REREAD_SURFACES: readonly TokenSurface[] = [
   'hook_recall',
   'compact_resume',
   'session_start',
+  'hook_handoff',
 ];
 
 /** Rows older than this are pruned on write. */

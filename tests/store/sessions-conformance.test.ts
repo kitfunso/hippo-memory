@@ -345,6 +345,28 @@ describe('Sessions, the session-end handoff', () => {
     expect(outcomes[12]).toEqual({ value: null });
   });
 
+  it("clears every transcript read of one session's handoff, and keeps one written by hand", async () => {
+    const end =
+      (sessionId: string, summary: string): GroupCall<'sessions', unknown> =>
+      (g) =>
+        g.save(TENANT_A, 'handoff', { sessionEnd: { sessionId, evidence: null, derived: derived(summary) } }, null);
+    const outcomes = await conforms([
+      end('s7', 'first read'),
+      end('s7', 'second read'),
+      (g) => g.save(TENANT_A, 'handoff', { handoff: handoff('s7', 'by hand') }, null),
+      end('s8', 'another chat'),
+      (g) => g.clear(TENANT_B, 'handoff', { sessionId: 's7' }, null),
+      (g) => g.clear(TENANT_A, 'handoff', { sessionId: '' }, null),
+      (g) => g.clear(TENANT_A, 'handoff', { sessionId: 's7' }, null),
+      (g) => g.clear(TENANT_A, 'handoff', { sessionId: 's7' }, null),
+      (g) => g.read(TENANT_A, 'handoff', { sessionId: 's7' }, null),
+      (g) => g.read(TENANT_A, 'handoff', { sessionId: 's8' }, null),
+    ]);
+    expect(outcomes.slice(4, 8)).toEqual([{ value: 0 }, { value: 0 }, { value: 2 }, { value: 0 }]);
+    expect(outcomes[8]).toMatchObject({ value: { summary: 'by hand' } });
+    expect(outcomes[9]).toMatchObject({ value: { summary: 'another chat' } });
+  });
+
   it('prefers the transcript to an older compaction snapshot when the session ends, under its scope', async () => {
     const end =
       (sessionId: string): GroupCall<'sessions', unknown> =>

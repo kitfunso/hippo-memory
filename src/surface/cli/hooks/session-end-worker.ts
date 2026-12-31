@@ -7,7 +7,7 @@ import {
 } from '../../capture/session-digest.js';
 import type { ProjectRef } from '../../../base/scope/project-identity.js';
 import { runCapture } from '../../capture/command.js';
-import { transcriptWorkingState, turnsWorkingState } from '../../capture/working-state.js';
+import { turnsWorkingState, typedMessages } from '../../capture/working-state.js';
 import { collectHandoffEvidence } from '../../capture/handoff-evidence.js';
 import { readTranscriptEvidence } from '../../capture/transcript-evidence.js';
 import { captureRuns, type SessionTurn } from '../../capture/transcript.js';
@@ -103,8 +103,9 @@ function transcriptReads(transcriptPath: string | undefined) {
   return {
     readScan: (log: LineLog) =>
       transcriptPath ? readSessionScan(transcriptPath, log, read) : null,
-    workingState: (log: LineLog) =>
-      transcriptPath ? transcriptWorkingState(transcriptPath, log, read) : null,
+    typed: (scan: SessionScan | null) => typedMessages(scan?.turns ?? []),
+    // From the whole chat: in a long one the first message is far outside the file's tail.
+    workingState: (scan: SessionScan | null) => turnsWorkingState(scan?.turns ?? []),
   };
 }
 
@@ -282,6 +283,7 @@ export async function closeCodexSession(
     sessionId: id !== null && isPointerSafeId(id) ? id : null,
     turn: false,
     ownStore,
+    typed: typedMessages(scan?.turns ?? []),
     workingState: () => turnsWorkingState(scan?.turns ?? []),
     chatStartedAt: scan?.chatStartedAt,
     evidence: () => collectHandoffEvidence(workingFolder(ctx), 'unknown'),

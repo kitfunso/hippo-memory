@@ -255,6 +255,13 @@ export function hostSessionId(): string | undefined {
   return envHippoSessionId() ?? envClaudeCodeSessionId();
 }
 
+const envCodexThreadId = trimmedText('CODEX_THREAD_ID');
+/** The chat a command runs in, Codex's too. Only for what to leave out, where a wrong id costs
+ * nothing. */
+export function chatSessionId(): string | undefined {
+  return hostSessionId() ?? envCodexThreadId();
+}
+
 export function envActiveScope(): string | null {
   return activeScopeOf([raw('HIPPO_SCOPE'), raw('GSTACK_SKILL'), raw('OPENCLAW_SKILL')]);
 }
