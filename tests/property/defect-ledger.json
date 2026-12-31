@@ -2890,6 +2890,13 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-1105",
+      "behaviour": "A password written in a sentence was stored readable.",
+      "sources": ["changelog.d/fix-password-in-a-sentence.md"],
+      "state": "written",
+      "test": "tests/core/secret-plain-words.test.ts"
     }
   ]
 }
