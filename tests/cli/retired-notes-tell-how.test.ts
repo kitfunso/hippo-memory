@@ -28,7 +28,8 @@ function note(content: string, fields: Partial<MemoryEntry> = {}, into = root): 
   return row.id;
 }
 
-const idAfter = (out: string, label: string): string => new RegExp(`${label} (mem_\\w+)`).exec(out)![1]!;
+// A decision's memory is semantic, so its id starts with `sem_`.
+const idAfter = (out: string, label: string): string => new RegExp(`${label} ((?:mem|sem)_\\w+)`).exec(out)![1]!;
 
 const whys = (out: string): string[] => [...out.matchAll(/^Why: +(.+)$/gm)].map((match) => match[1]!);
 
