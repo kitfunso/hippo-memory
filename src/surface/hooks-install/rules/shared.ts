@@ -53,8 +53,8 @@ export function vscodeUserHooksFile({ home }: Homes): string {
  * the reminder says what they would trust.
  */
 export const CODEX_TRUST_LINE =
-  'The per-prompt hook sends your pinned memories plus up to 5 that match the prompt. Codex runs each hook only ' +
-  'after you trust it in `/hooks`, also one that a newer hippo adds.';
+  'The per-prompt hook sends up to 5 matching memories, and your pinned ones with the first prompt. Each hook runs ' +
+  'only after you trust it in `/hooks`, also one that a newer hippo adds.';
 
 /** Default log path consumed by `hippo last-sleep` when a caller passes no --path. */
 export function sleepLogPathOn(homes: Homes): string {
