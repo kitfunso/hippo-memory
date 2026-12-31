@@ -28,11 +28,12 @@ This packs the other files first, then asks SQLite for a whole copy of the datab
 memory that was saved before the command started:
 
 ```bash
-(umask 077 && b=../hippo-backup-$(date +%Y%m%d-%H%M%S) && mkdir "$b" && tar -czf "$b/files.tgz" --exclude='hippo.db*' .hippo && node --no-warnings -e "new (require('node:sqlite').DatabaseSync)('.hippo/hippo.db', { readOnly: true, timeout: 5000 }).prepare('VACUUM INTO ?').run(process.argv[1])" "$b/hippo.db" && echo "saved in $b")
+(umask 077 && b=../hippo-backup-$(date +%Y%m%d-%H%M%S) && mkdir "$b" && { tar -czf "$b/files.tgz" --exclude='hippo.db*' .hippo || [ $? = 1 ]; } && node --no-warnings -e "new (require('node:sqlite').DatabaseSync)('.hippo/hippo.db', { readOnly: true, timeout: 5000 }).prepare('VACUUM INTO ?').run(process.argv[1])" "$b/hippo.db" && echo "saved in $b")
 ```
 
-Both ways end with `saved in` and the name of a new folder. No such line? Then you have no backup: run
-the command again.
+`file changed as we read it` is no problem here: the memories come from the copy of the database. Both ways
+end with `saved in` and the name of a new folder. No such line? Then you have no backup: run the command
+again.
 
 ## Restore
 
