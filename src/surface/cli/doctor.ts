@@ -16,6 +16,7 @@ import { embeddingProviderKind } from '../../infra/embedding-provider.js';
 import { modelWeightsOnDisk } from '../../infra/local-embedder.js';
 import { CODEX_TRUST_LINE, hippoPluginIsOn } from '../hooks-install/json-hooks.js';
 import { ensureClaudeHooks, handlersOnOldLimits } from '../hooks-install/rules/claude-hooks.js';
+import { hookArrayContains } from '../hooks-install/rules/hook-handlers.js';
 import {
   HIPPO_PINNED_INJECT_MARKER,
   HIPPO_REPLY_SAVE_MARKER,
@@ -105,6 +106,20 @@ function holdsHook(text: string, marker: string): boolean {
   return new RegExp(`${marker}(?! --turn)`).test(text);
 }
 
+/** What the `wanted` hooks do that `settings` lacks; a prompt hook the user wrote counts, as it
+ * does for the install. */
+function missingHooks(
+  settings: JsonValue,
+  wanted: ReadonlyArray<readonly [string, string]>,
+): string[] {
+  const text = JSON.stringify(settings);
+  const hooks = isJsonObjectLiteral(settings) ? settings.hooks : undefined;
+  const prompt = isJsonObjectLiteral(hooks) ? hooks.UserPromptSubmit : undefined;
+  return wanted
+    .filter(([marker]) => !holdsHook(text, marker) && !hookArrayContains(prompt, marker))
+    .map(([, what]) => what);
+}
+
 // Trust lives in Codex's own config.toml rows; doctor reads only the hooks file and reminds.
 function codexCheck(home: string): DoctorCheck {
   const file = path.join(codexHomeDir(home, processEnv()), 'hooks.json');
@@ -118,7 +133,6 @@ function codexCheck(home: string): DoctorCheck {
       fix: 'repair hooks.json, then run: hippo hook install codex',
     };
   }
-  const text = JSON.stringify(parsed ?? '');
   const codexHooks: Array<[string, string]> = [
     ['hippo context --pinned-only', 'per-prompt memory'],
     ['hippo compact-resume', 'resume after compaction'],
@@ -126,7 +140,7 @@ function codexCheck(home: string): DoctorCheck {
     ['hippo post-compact', 'saving after a compaction'],
     [HIPPO_REPLY_SAVE_MARKER, 'saving when a reply ends'],
   ];
-  const missing = codexHooks.filter(([marker]) => !holdsHook(text, marker)).map(([, what]) => what);
+  const missing = missingHooks(parsed ?? '', codexHooks);
   if (missing.length === 0) {
     return {
       id: 'codex',
@@ -267,10 +281,7 @@ function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
       fix: 'fix settings.json, then run `hippo hook install claude-code`',
     };
   }
-  const text = JSON.stringify(settings);
-  const missing = CLAUDE_CODE_HOOKS.filter(([marker]) => !holdsHook(text, marker)).map(
-    ([, what]) => what,
-  );
+  const missing = missingHooks(settings, CLAUDE_CODE_HOOKS);
   const old = oldLimitProblem(settings);
   if (missing.length === 0 && !old) {
     return {

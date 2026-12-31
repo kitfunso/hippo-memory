@@ -23,14 +23,10 @@ function freshHome(): void {
   vi.stubEnv('HIPPO_HOME', path.join(home.home, '.hippo-global'));
 }
 
-beforeEach(() => {
-  vi.stubEnv('CLAUDE_CONFIG_DIR', '');
-  freshHome();
-});
+beforeEach(freshHome);
 
 afterEach(() => {
   for (const home of homes.splice(0)) home.cleanup();
-  vi.unstubAllEnvs();
 });
 
 /** The hooks as text with the current home folded out, so two homes compare. */
@@ -62,6 +58,7 @@ const OWN_PROMPT_HOOKS: readonly JsonObject[] = [
   hook('node', '/opt/hippo/bin/hippo.js', 'context', '--pinned-only'),
   hook('hippo', 'context', '--pinned-only'),
   hook('cmd', '/c', 'hippo.cmd', 'context'),
+  hook('npx', '-y', 'hippo-memory@latest', 'context', '--pinned-only'),
   hook('bash', '/home/me/hooks/hippo-context.sh'),
   hook('python', 'C:\\Users\\me\\hooks\\Hippo_Context.py'),
 ];
@@ -74,6 +71,8 @@ const OTHER_HOOKS: readonly JsonObject[] = [
   hook('python', '/home/me/hooks/hippo_contextual.py'),
   hook('python', '/home/me/hooks/shippo_context.py'),
   hook('python', '/home/me/hooks/context.py'),
+  hook('python', '/home/me/hippo-context/log_prompts.py'),
+  hook('python', '/home/me/hippo-stats.py', 'context'),
   hook('hippo-context.sh', 7, null),
   { type: 'command', command: 'hippo', args: 'context' },
   { type: 'command', command: 'hippo-context.sh' },

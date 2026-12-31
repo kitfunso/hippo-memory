@@ -7,6 +7,7 @@ import {
   type JsonObject,
 } from '../../../base/util/json.js';
 import { escapeRegex } from '../../../base/util/escape.js';
+import { HIPPO_PINNED_INJECT_MARKER } from './shared.js';
 
 // An unterminated quote runs to the end, as in a shell, which also keeps the scan linear.
 const QUOTED_SPAN = /'[^']*(?:'|$)|"(?:[^"\\]|\\(?:[\s\S]|$))*(?:"|$)/g;
@@ -65,26 +66,27 @@ export function stripHandlers(
   return true;
 }
 
+const handlersIn = (groups: JsonValue[]): JsonValue[] =>
+  groups.flatMap((group) =>
+    isJsonObjectLiteral(group) && Array.isArray(group.hooks) ? group.hooks : [],
+  );
+
 /** Every command string in `groups`; a group or handler of an unexpected shape adds none. */
 export function handlerCommands(groups: JsonValue[]): string[] {
-  return groups.flatMap((group) =>
-    isJsonObjectLiteral(group) && Array.isArray(group.hooks)
-      ? group.hooks.flatMap((h) => handlerCommand(h) ?? [])
-      : [],
-  );
+  return handlersIn(groups).flatMap((handler) => handlerCommand(handler) ?? []);
 }
 
-/** True when a handler written as command plus string args holds the marker, or hippo and its verb. */
-function argsRunHippo(handler: JsonValue, marker: string): boolean {
+// Hippo's launcher and its context verb, or a script named for both; a folder of that name is no hit.
+const OWN_PROMPT_HOOK =
+  /(?<![a-z])hippo(?:(?:-memory[^\s/\\]*|\.\w+)? |[_-])context(?![a-z]|\S*[/\\])/i;
+
+/** True for a prompt hook that the user wrote as command plus args. */
+function isOwnPromptHook(handler: JsonValue): boolean {
   if (!isJsonObjectLiteral(handler) || !Array.isArray(handler.args)) return false;
-  const command = handlerCommand(handler);
   const args = handler.args.filter(isJsonString);
-  if (command === null || args.length === 0) return false;
-  const line = [command, ...args].join(' ');
-  const [, verb = ''] = marker.split(' ');
-  // No slash may sit between hippo and the verb, so a folder named hippo is no hit.
-  const launcher = `(?<![a-z])hippo[^\\s/\\\\]*[ _-]${escapeRegex(verb)}(?![a-z])`;
-  return line.includes(marker) || new RegExp(launcher, 'i').test(line);
+  return (
+    args.length > 0 && OWN_PROMPT_HOOK.test([handlerCommand(handler) ?? '', ...args].join(' '))
+  );
 }
 
 /** The loose "already installed?" test, on purpose weaker than isHippoCommand: a launcher or env
@@ -93,11 +95,6 @@ export function hookArrayContains(hookArray: JsonValue | undefined, marker: stri
   if (!Array.isArray(hookArray)) return false;
   return (
     handlerCommands(hookArray).some((command) => command.includes(marker)) ||
-    hookArray.some(
-      (group) =>
-        isJsonObjectLiteral(group) &&
-        Array.isArray(group.hooks) &&
-        group.hooks.some((handler) => argsRunHippo(handler, marker)),
-    )
+    (marker === HIPPO_PINNED_INJECT_MARKER && handlersIn(hookArray).some(isOwnPromptHook))
   );
 }

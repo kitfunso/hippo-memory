@@ -1,3 +1,3 @@
 ### Fixed
 
-- **A hook install now sees a hippo hook that you wrote as `command` plus `args`.** `hippo hook install claude-code` looked only at `command`. It added its own prompt hook beside yours, so two hooks ran at each message. It now reads the string `args` too, and adds no second hook. The same test applies to the other hooks of hippo.
+- **A hook install now sees a prompt hook that you wrote as `command` plus `args`.** `hippo hook install claude-code` and `hippo hook install codex` looked only at `command`, so they added hippo's prompt hook beside yours, and two hooks ran at each message. A hook that runs `hippo context`, or a script with a name such as `hippo_context.py`, now counts, also for `hippo doctor`. If you have both today, remove the one that you do not want.

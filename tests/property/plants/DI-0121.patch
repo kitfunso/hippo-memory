@@ -1,13 +1,12 @@
 diff --git a/src/surface/hooks-install/rules/hook-handlers.ts b/src/surface/hooks-install/rules/hook-handlers.ts
-index 710cc71..6bfdd03 100644
+index e362b1399..7c3f161b9 100644
 --- a/src/surface/hooks-install/rules/hook-handlers.ts
 +++ b/src/surface/hooks-install/rules/hook-handlers.ts
-@@ -84,7 +84,7 @@ function argsRunHippo(handler: JsonValue, marker: string): boolean {
-   const [, verb = ''] = marker.split(' ');
-   // No slash may sit between hippo and the verb, so a folder named hippo is no hit.
-   const launcher = `(?<![a-z])hippo[^\\s/\\\\]*[ _-]${escapeRegex(verb)}(?![a-z])`;
--  return line.includes(marker) || new RegExp(launcher, 'i').test(line);
-+  return false;
+@@ -95,6 +95,6 @@ export function hookArrayContains(hookArray: JsonValue | undefined, marker: stri
+   if (!Array.isArray(hookArray)) return false;
+   return (
+     handlerCommands(hookArray).some((command) => command.includes(marker)) ||
+-    (marker === HIPPO_PINNED_INJECT_MARKER && handlersIn(hookArray).some(isOwnPromptHook))
++    (marker === HIPPO_PINNED_INJECT_MARKER && handlersIn(hookArray).some(() => false))
+   );
  }
- 
- /** The loose "already installed?" test, on purpose weaker than isHippoCommand: a launcher or env
