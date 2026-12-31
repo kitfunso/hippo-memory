@@ -322,7 +322,11 @@ function withDeletedTwins(
 }
 
 /** A person's reason for retiring a note leaves the audit log with the note, or with its twin. */
-function forgetReasons(db: DatabaseSyncLike, tenantId: string, ids: readonly string[]): void {
+export function forgetReasons(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  ids: readonly string[],
+): void {
   cachedStatement(
     db,
     `UPDATE audit_log SET metadata_json = json_remove(metadata_json, '$.retired.reason')

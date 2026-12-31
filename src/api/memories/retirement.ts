@@ -112,7 +112,8 @@ function reasonOf(note: RetiredNote, kind: SavableKind): string {
   if (note.by === 'commit') return 'a commit in the git log named it';
   if (note.by === 'closed') return `the ${kindName(kind)} was closed`;
   if (note.by === 'source_replaced') return 'the note it was read out of was replaced';
-  return `invalidate: ${note.reason ?? 'no reason was given'}`;
+  // The row may have held a reason that a removal took, which an undo does not bring back.
+  return `invalidate: ${note.reason ?? 'no reason is on record'}`;
 }
 
 async function notedAct(

@@ -15,6 +15,7 @@ import {
   sleepWholeStore,
   supersede,
 } from '../../src/api/index.js';
+import { forgetPerson } from '../../src/api/memories/forget-person.js';
 import { objectCreate } from '../../src/api/objects/objects.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
@@ -181,6 +182,24 @@ it.each([
   await take(ctx, row.id);
 
   expect(piecesLeft(ctx.hippoRoot, SECRETS[2]!)).toEqual([]);
+});
+
+it('the reason that retired a summary leaves no part when forgetting a person removes the summary', async () => {
+  const root = makeRoot('forgotten-reason-summary');
+  const ctx = apiCtx(root);
+  const above = { ...createMemory(NOTE), tags: ['dag-summary'], dagLevel: 2 };
+  writeEntry(root, above);
+  writeEntry(root, { ...createMemory('Anouk Verhaeghe runs the export'), dagParentId: above.id });
+  const target = { from: 'parquet files', to: `the code is ${SECRETS[2]}`, type: 'migration' as const };
+  await memoryInvalidate(ctx, target, { onlyId: above.id });
+  expect(piecesLeft(root, SECRETS[2]!)).not.toEqual([]);
+
+  const query = { names: ['Anouk Verhaeghe'], ids: [] };
+  const undoPath = join(root, 'undo', 'run', '1.json');
+  await forgetPerson(ctx, query, { undoPath, importSpool: () => Promise.resolve(0) });
+
+  expect(readEntry(root, above.id)).toBeNull();
+  expect(piecesLeft(root, SECRETS[2]!)).toEqual([]);
 });
 
 /** Makes one part of the clean after a removal fail, and gives the way to end that. */

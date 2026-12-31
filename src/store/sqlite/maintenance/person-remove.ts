@@ -15,6 +15,7 @@ import { audit } from '../audit/audit-event.js';
 import { deleteEntryCore } from '../entries/delete-and-batch.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
 import { replaceFtsRows } from '../entries/entry-row.js';
+import { forgetReasons } from '../entries/merge-sources.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import { unlinkDormantChildrenInTx } from '../entries/summary-dirty.js';
 import { revokeApiKey } from '../keys/auth.js';
@@ -203,6 +204,8 @@ function removeSummariesAbove(
   }
   replaceFtsRows(db, [], ids);
   unlinkDormantChildrenInTx(db, tenantId, ids);
+  // `derivedDone` above skips the step that takes a retired note's typed reason.
+  forgetReasons(db, tenantId, ids);
 }
 
 /** Makes hippo refuse the texts that go, so an import or a connector cannot bring them back. */

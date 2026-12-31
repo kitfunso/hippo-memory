@@ -1,6 +1,10 @@
 // A retired note tells what replaced it, when, by whom and why, as a person reads it from the command line.
+import { join } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { forgetPerson, undoForget } from '../../src/api/memories/forget-person.js';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { readUndoFile } from '../../src/host/undo-file.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
@@ -130,6 +134,17 @@ it('inspect says why an invalidation retired a note, in the words that were type
   await hippo('invalidate', '--id', old, '--reason', 'Birch moved to rollup');
 
   expect(whys(await hippo('inspect', old))).toEqual(['invalidate: Birch moved to rollup']);
+});
+
+it('a note that an undo brings back, without its reason, does not say that none was given', async () => {
+  const old = note('Anouk Verhaeghe runs the nightly export');
+  await hippo('invalidate', '--id', old, '--reason', 'Birch moved to rollup');
+  const undoPath = join(root, 'undo', 'run', '1.json');
+  const query = { names: ['Anouk Verhaeghe'], ids: [] };
+  await forgetPerson(apiCtx(root), query, { undoPath, importSpool: () => Promise.resolve(0) });
+  await undoForget(apiCtx(root), readUndoFile(undoPath));
+
+  expect(whys(await hippo('inspect', old))).toEqual(['invalidate: no reason is on record']);
 });
 
 it('a store from before the change says not recorded for what it never stored, and keeps the rest', async () => {
