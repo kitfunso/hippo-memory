@@ -102,6 +102,8 @@ describe('a typed rule that a newer typed rule replaced', () => {
     expectShown(await chatStart(), [A, B]);
     await sleep();
     expectShown(await chatStart(), [B], [A]);
+    const started = JSON.stringify({ session_id: 's2', hook_event_name: 'SessionStart', source: 'startup' });
+    expectShown(await runCliOut(['session-rules'], { input: started }), [B], [A]);
     const report = await hippo('conflicts');
     expect(report).toContain('Sorted by a small model (no note was changed)');
     expect(report).toContain('The older rule is not shown at a chat start.');
