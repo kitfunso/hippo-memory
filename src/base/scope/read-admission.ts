@@ -4,6 +4,7 @@ import {
   COMPACTION_MEMORY_TAG,
   isRecallOnly,
   isRulePin,
+  isUnhomedUserRule,
   USER_MESSAGE_TAG,
   type MemoryEntry,
 } from '../memory/entry.js';
@@ -12,6 +13,7 @@ import {
   classifyOriginProject,
   isNamesakeCopy,
   isSharedCopy,
+  projectId,
   projectNames,
   readsOwnStore,
   type ProjectRef,
@@ -104,7 +106,10 @@ export function ambientEnvelopeAdmits(e: MemoryEntry, a: AmbientAdmission): bool
   if (!passesScopeFilterForRecall(e.scope ?? null, a.exactScope, a.ownScope, a.grants)) {
     return false;
   }
-  return a.includeCrossProject || inProject(e, a.currentProject);
+  if (a.includeCrossProject) return true;
+  // Its project is unknown, so a rule saved with none stays out of every project.
+  if (projectId(a.currentProject) !== '' && isUnhomedUserRule(e)) return false;
+  return inProject(e, a.currentProject);
 }
 
 // The cheap checks go before the envelope, which regex-scans content for secrets.

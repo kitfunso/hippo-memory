@@ -4,6 +4,8 @@ import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { MAX_AUDIT_LIMIT } from '../../base/util/limits.js';
 import type { AuditResult } from '../../base/memory/memory-audit.js';
 import * as api from '../../api/index.js';
+import { memoryPin, pinnedUnhomedRules } from '../../api/memories/pin.js';
+import type { Context } from '../../api/types.js';
 import { parseOlderThanFlag } from './audit-prune.js';
 import { cliApiContext } from './api-context.js';
 import {
@@ -155,12 +157,42 @@ async function printAuditLog(
   fail(`Unknown audit subcommand: ${sub}. Expected: list | prune.`);
 }
 
+/** `audit repair --pins`: lists the pinned rules saved with no project; `--apply` unpins them. */
+async function repairUnhomedPins(ctx: Context, apply: boolean, flags: CliFlags): Promise<void> {
+  const rules = await pinnedUnhomedRules(ctx.store, ctx.tenantId);
+  if (apply) for (const rule of rules) await memoryPin(ctx, rule.id, false);
+  if (boolFlag(flags, 'json')) {
+    const listed = rules.map(({ id, content }) => ({ id, content }));
+    console.log(JSON.stringify({ applied: apply, rules: listed }));
+    return;
+  }
+  const count = plural(rules.length, 'pinned rule');
+  if (rules.length === 0) {
+    const elsewhere = boolFlag(flags, 'global') ? '' : ' Add --global to check the global store.';
+    console.log(`No pinned rule without a project in this store.${elsewhere}`);
+    return;
+  }
+  console.log(
+    apply ? `Unpinned ${count} with no project. Every note is kept.` : `${count} with no project:`,
+  );
+  for (const rule of rules) console.log(`  ${rule.id}: ${truncateWithEllipsis(rule.content, 80)}`);
+  const again = `hippo remember "<rule>"${boolFlag(flags, 'global') ? ' --global' : ''} --pin`;
+  console.log(
+    apply
+      ? `To keep one as a standing rule: ${again}`
+      : 'Preview only. These rules already stay out of every project. Add --apply to take the pins off and ' +
+          'keep the notes; they then stop printing as pins outside a project too.',
+  );
+}
+
 async function auditRepair(hippoRoot: string, tenantId: string, flags: CliFlags): Promise<void> {
   const apply = boolFlag(flags, 'apply') && !boolFlag(flags, 'dry-run');
-  const result = await api.memoryQualityRepair(
-    cliApiContext(boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot, tenantId),
-    apply,
-  );
+  const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
+  if (boolFlag(flags, 'pins')) {
+    await repairUnhomedPins(cliApiContext(root, tenantId), apply, flags);
+    return;
+  }
+  const result = await api.memoryQualityRepair(cliApiContext(root, tenantId), apply);
   if (boolFlag(flags, 'json')) {
     console.log(JSON.stringify(result));
     return;

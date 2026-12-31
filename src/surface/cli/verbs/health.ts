@@ -27,12 +27,12 @@ export const HEALTH_VERBS = {
     strictFor: {
       '--fix': ['fix', 'global', 'json', 'tenant'],
       prune: ['global', 'json', 'older-than', 'tenant'],
-      repair: ['apply', 'global', 'json', 'tenant'],
+      repair: ['apply', 'global', 'json', 'pins', 'tenant'],
     },
     destructive: true,
     scoped: true,
     flags: {
-      switches: ['apply', 'dry-run', 'fix', 'global', 'json'],
+      switches: ['apply', 'dry-run', 'fix', 'global', 'json', 'pins'],
       values: ['older-than', 'op', 'since', 'tenant'],
       numbers: ['limit'],
     },
@@ -46,7 +46,9 @@ export const HEALTH_VERBS = {
       --global             Operate on the global store without changing its schema
                            Writes a database backup first; undo with hippo dormant restore <id>,
                            which marks the memory verified so repair leaves it alone. Sleep's
-                           dormant retention still applies; the backup stays until you remove it.`,
+                           dormant retention still applies; the backup stays until you remove it.
+      --pins               List pinned rules saved with no project; --apply only takes the pin
+                           off and keeps the note`,
     ],
     listedLast: [
       `

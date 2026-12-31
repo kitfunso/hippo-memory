@@ -142,6 +142,17 @@ export function isRulePin(e: Pick<MemoryEntry, 'pinned' | 'tags'>): boolean {
 /** Tag on a rule the person stated, which only capture may set. */
 export const USER_RULE_TAG = 'from-user';
 
+/** A rule the person stated that an older release saved with no project, so hippo cannot know it. */
+export function isUnhomedUserRule(e: {
+  readonly source?: string;
+  readonly tags?: readonly string[];
+  readonly originProject?: string | null;
+}): boolean {
+  const { source, originProject, tags = [] } = e;
+  const fromCapture = source === 'capture' && tags.includes('captured');
+  return fromCapture && originProject === '' && tags.includes(USER_RULE_TAG);
+}
+
 /** Tag and category of a later statement capture keeps with no rule word. */
 export const CAPTURED_NOTE_TAG = 'captured-note';
 

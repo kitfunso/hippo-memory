@@ -437,6 +437,13 @@ prints under `## Rules from the user` as the person's own words, less a lead lab
 `hippo session-rules` sends the newest of them that fit `pinnedInject.sessionRulesBudget`.
 _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule is a user rule)
 
+**Unhomed rule**:
+A user rule that an older release saved into the global store with no project. Hippo cannot know its
+project, so no read inside a project shows it unless the read asks for every project, pinned or not.
+`hippo audit repair --global --pins` lists the pinned ones and `--apply` unpins them; `hippo doctor`
+counts only the pinned ones.
+_Avoid_: orphan pin, stray rule
+
 **Rule page**:
 One page of a person's lasting rules that `hippo rules build` makes from the messages
 they typed to Claude Code. Their own Claude Code writes it: it reads the messages in parts into **notes** (a rule
