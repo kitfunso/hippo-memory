@@ -11,6 +11,7 @@ import {
   type SortedPair,
 } from '../../base/ports/store/consolidation.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
+import { wallMs } from '../../base/util/deadline.js';
 import { plural } from '../../base/util/format.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
@@ -24,6 +25,8 @@ const STEP = 'sortPairs';
 const MODEL = 'claude-sonnet-5-6';
 const MAX_ANSWER_TOKENS = 4096;
 const ASK_TIMEOUT_MS = 60_000;
+/** A search waits on an embedder that hangs or is still downloading; past this, the rest waits for the next sleep. */
+const SEARCH_MS = 60_000;
 const MAX_QUESTIONS = 3;
 const MAX_PAIRS = 20;
 const MAX_QUESTION_CHARS = 60_000;
@@ -132,7 +135,7 @@ async function askedPairs(store: PairStore): Promise<ReadonlySet<string>> {
 }
 
 /** Each note's pairs go into the open question of its tenant, scope and project; the plan stops
- * before the first note that needs one question too many. */
+ * before the first note that needs one question too many, or after a minute of searches. */
 async function planQuestions(
   ctx: SleepContext,
   notes: readonly MemoryEntry[],
@@ -141,7 +144,9 @@ async function planQuestions(
   const queued: Queued[] = [];
   const questions: Question[] = [];
   const open = new Map<string, Question>();
+  const until = wallMs() + SEARCH_MS;
   for (const note of notes) {
+    if (wallMs() > until) break;
     const finds = await findsFor(ctx, note, FINDS_PER_NOTE);
     const pairs = finds.map((find) => pairOf(find, note)).filter((p) => !asked.has(pairKey(p)));
     if (pairs.length === 0) {

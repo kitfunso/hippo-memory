@@ -439,6 +439,30 @@ describe('a question that fails', () => {
     expect(await rows()).toEqual(['mem_b1 > mem_b2 REPLACED', 'mem_s1 > mem_s2 REPLACED']);
   });
 
+  it('stops the searches after a minute and goes on with the next note at the next sleep', async () => {
+    saveStandup();
+    const ctx = apiCtx(root);
+    const result: SleepResult = { active: 0, removed: 0, mergedEpisodic: 0, newSemantic: 0, dryRun: false };
+    const now = Date.now;
+    let late = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + late);
+    const read = ctx.store.entriesByIds.bind(ctx.store);
+    const slow = vi.spyOn(ctx.store, 'entriesByIds').mockImplementation((...args) => {
+      late += 61_000;
+      return read(...args);
+    });
+
+    await sortNewPairs(ctx, result);
+
+    expect(asked).toEqual([]);
+    expect(await mark()).toMatchObject({ id: 'mem_old' });
+
+    slow.mockRestore();
+    await sortNewPairs(ctx, result);
+
+    expect(await rows()).toEqual(['mem_old > mem_new REPLACED']);
+  });
+
   it('asks no more in that sleep after a time-out', async () => {
     saveStandup();
     save('mem_s1', 3, 'Search indexing runs on the Harbor cluster.', { scope: 'team:a' });
