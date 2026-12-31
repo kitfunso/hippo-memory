@@ -33,6 +33,9 @@ const SECRET = 'AKIA' + 'Q7'.repeat(8);
 const BEARER = 'b'.repeat(24);
 const JWT = `eyJ${'h'.repeat(12)}.eyJ${'p'.repeat(12)}.sig`;
 const TEXT = `the deploy key is ${SECRET} for prod, header Bearer ${BEARER}, session ${JWT}`;
+// Keys as people type them, which only the wider redaction catches.
+const TYPED = runtimeJoin('q8Zt4LmP0vXc', '2Rk9Yw7B');
+const TYPED_KEYS = `API key: \`${TYPED}\` and --token ${TYPED}`;
 const ENV = ['HIPPO_LLM_RERANKER_URL', 'HIPPO_LLM_RERANKER_KEY', 'TYPESAFE_API_KEY', 'OPENAI_API_KEY'];
 let bodies: string[];
 let root: string;
@@ -142,7 +145,7 @@ describe('secret redaction before memory text leaves the box', () => {
     const openBlock = runtimeJoin('-----BEGIN ', 'PRIVATE KEY-----');
     const inBlock = runtimeJoin('MIIBOgIB', 'AAJBAKj34');
     for (const content of [
-      `the postgres migration rollback plan starts when ${TEXT}`,
+      `the postgres migration rollback plan starts when ${TEXT} ${TYPED_KEYS}`,
       `the postgres migration rollback plan keeps ${openBlock} ${inBlock}`,
       'the postgres migration rollback plan waits for the dba',
     ]) {
@@ -156,12 +159,13 @@ describe('secret redaction before memory text leaves the box', () => {
       {
         pinnedOnly: true,
         currentProject: 'proj-a',
-        prompt: `how should the postgres migration rollback plan work with Bearer ${BEARER} ${openBlock} ${inBlock}`,
+        prompt: `how should the postgres migration rollback plan work with Bearer ${BEARER} ${TYPED_KEYS} ${openBlock} ${inBlock}`,
         askModelBy: Date.now() + 20_000,
       },
     );
 
     expectScrubbed(1);
+    expect(bodies[0]).not.toContain(TYPED);
     expect(bodies[0]).not.toContain(inBlock);
     for (const kept of ['how should the postgres', 'starts when', 'rollback plan keeps', 'waits for the dba']) {
       expect(bodies[0]).toContain(kept);

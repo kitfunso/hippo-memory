@@ -197,12 +197,12 @@ Other memory tools run what you save through a language model, an LLM on top of 
 
 Counts come from each product's public code and docs, 13 Nov 2026.
 
-Three commands, and one switch that is off by default, call a model when `ANTHROPIC_API_KEY` is set:
+These call a model when `ANTHROPIC_API_KEY` is set:
 
 - **`hippo sleep`** sends memory text to Anthropic. `{"extraction":{"enabled":false}}` in a store's `config.json` turns this off for that store.
 - **`hippo remember --extract`** sends the one memory that you save. `{"extraction":{"enabled":true}}` does the same for every `hippo remember`.
 - **`hippo refine`** sends each merged memory that it rewrites.
-- **`{"smallModel":{"checkRecall":true}}`** in a store's `config.json` has a small model check the found memories before the prompt hook sends them. A memory that does not help with the prompt is left out. A model that you set for this also makes `hippo sleep` send memory text to it, unless `{"extraction":{"enabled":false}}` is set.
+- **`{"smallModel":{"checkRecall":true}}`** in a store's `config.json`, off by default, has a small model check the found memories before the prompt hook sends them. A memory that does not help with the prompt is left out. A model that you set for this also makes `hippo sleep` send memory text to it, unless `{"extraction":{"enabled":false}}` is set.
 
 With `HIPPO_LLM_BASE_URL` and `HIPPO_LLM_MODEL` set, the text goes to that OpenAI-compatible endpoint instead, and never to Anthropic.
 
@@ -210,7 +210,7 @@ With `smallModel.checkRecall` on, each prompt sends its first 4,000 characters a
 
 - **Cost.** Each prompt can wait up to 3 seconds more. It asks the model at most one question, and none when it finds no memory. Hippo may send a question that fails up to 3 times in all. On a slow start hippo skips the check for that prompt. When the model is late or fails, the prompt gets the memories it gets with the switch off.
 - **What is masked.** Hippo masks what it reads as a secret in the text. It does not read the tags: a memory that you tag `secret` or `password` goes out as written when its text matches no secret pattern.
-- **Where it runs.** The check runs in the `hippo context` prompt hook and in `POST /v1/context/prompt`, not in an add-on that calls `buildPromptHookContext`. For the served hook, hippo's own server asks the model and reads the key from its own environment.
+- **Where it runs.** The check runs in the `hippo context` prompt hook and in `POST /v1/context/prompt`, not in an add-on that calls `promptHookContext`. For the served hook, hippo's own server asks the model and reads the key from its own environment.
 - **With no model set** the check does nothing. Hippo says so in its log, but the Claude Code plugin does not show that message.
 - **Before you turn it on,** run `hippo hook install claude-code`, which raises the hook's time limit. On an install that still has the 5-second limit, a late model and a locked store together can lose the pinned rules of that prompt.
 

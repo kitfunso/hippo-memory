@@ -5,7 +5,7 @@ import type { Llm } from '../../base/ports/llm.js';
 import { PROMPT_RECALL_MAX_CHARS } from '../../base/rank/prompt-recall.js';
 import { wallMs } from '../../base/util/deadline.js';
 import { log } from '../../base/util/log.js';
-import { redactSecretsStrict } from '../../base/util/secret-detect.js';
+import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { localDay } from '../../base/util/token-text.js';
 import { askModel } from '../../domain/llm/ask-model.js';
 import { readMarks } from '../../domain/llm/marks.js';
@@ -52,7 +52,7 @@ const oneLine = (text: string): string => text.replace(/[\n\v\f\r\u0085\u2028\u2
 function notesToAsk(ranked: readonly MemoryEntry[]): Note[] {
   const notes: Note[] = [];
   for (const entry of ranked) {
-    const masked = redactSecretsStrict(shownText(entry));
+    const masked = redactSecretsWide(shownText(entry));
     if (masked.length > MAX_NOTE_CHARS) continue;
     notes.push({ id: entry.id, text: oneLine(masked) });
     if (notes.length === MAX_NOTES) break;
@@ -61,7 +61,7 @@ function notesToAsk(ranked: readonly MemoryEntry[]): Note[] {
 }
 
 function questionOf(prompt: string, now: Date, notes: readonly Note[]): string {
-  const message = oneLine(redactSecretsStrict(prompt).slice(0, PROMPT_RECALL_MAX_CHARS));
+  const message = oneLine(redactSecretsWide(prompt).slice(0, PROMPT_RECALL_MAX_CHARS));
   const cases = [
     `MESSAGE 1 (today is ${localDay(now.toISOString())}): ${message}`,
     ...notes.map(({ text }, at) => `1.${at + 1}  ${text}`),
