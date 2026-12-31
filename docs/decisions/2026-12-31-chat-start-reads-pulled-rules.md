@@ -41,6 +41,7 @@ This replaces one sentence of the record on deleted notes: "`hippo remember`, an
 - A clone with no `origin/HEAD` gets nothing at a chat start. A clone made by `git init` and `git remote add` with a Git before 2.48 has none.
 - "Main branch" means `origin/HEAD`. If `origin` is your own fork, a chat start gets nothing until the main branch of the fork holds the file. If no remote has the name `origin`, a chat start gets nothing. `hippo init` still reads it in.
 - A file that the store keeps refusing, such as a deleted rule that is still in Git, makes each chat start ask Git again. This takes about 70 ms. The chat start also checks the file again. If such files alone take 2 seconds, the files after them wait for `hippo init`.
+- A chat start reads 10 files at a time and looks at the clock between them. With 38 deleted notes, 10 new files of 1,500 words each took 6 seconds. An old installation that still stops its hooks after 5 seconds then prints no rule. `hippo init` reads the files in, and `hippo hook install claude-code` raises the limit.
 - A newer rule of a teammate that holds words which you deleted stays out at a chat start. `hippo init` reads it in.
 - Each open of a store with no memory row reads every file, also the files of a checked-out branch, as before.
 - The delete of a private note counts only in the scope of that note, as before. The same words in an open rule of a teammate show.
