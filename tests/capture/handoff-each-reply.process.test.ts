@@ -423,11 +423,29 @@ describe('a private chat', () => {
     'Never push to the public GitHub repo',
     'Do not store it in a shared cache',
     'do not add shared helpers',
+    'Do not add anything public to the interface',
+    'Do not add anything public in the Alder module',
+    'Do not add anything shared to the worker',
+    'Do not put this in a shared in-memory cache',
+    'Do not push to the public at-rest bucket',
+    'Never store tokens anywhere shared code can read them',
+    'Do not put the button in the shared right panel',
+    'Do not put the login in the shared before hook',
+    'Never store tokens anywhere public without encryption',
+    'Never save the state anywhere shared as plain text',
   ])('is not one that says %j', (message) => {
     expect(chatAsksPrivate(message)).toBe(false);
   });
 
-  it.each(['Keep this private', 'Do not put this in the team memory', 'Do not share this with the team'])(
+  it.each([
+    'Keep this private',
+    'Do not put this in the team memory',
+    'Do not share this with the team',
+    "Don't put this anywhere public until I say",
+    'Do not post this anywhere public for now',
+    'Do not publish this to the public because it names a client',
+    'Do not post this in public before Friday',
+  ])(
     'is one that says %j',
     (message) => {
       expect(chatAsksPrivate(message)).toBe(true);
