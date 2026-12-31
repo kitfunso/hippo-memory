@@ -705,7 +705,7 @@ hippo handoff show 1              # show a specific handoff by ID
 hippo session resume              # re-inject latest handoff as context
 ```
 
-The prompt hook and the text of `hippo context` never give a chat the handoff that hippo read from its own transcript. Inside a chat, `hippo handoff latest` and `hippo session resume` give the newest handoff of another chat first, and the chat's own when there is no other.
+The prompt hook and the text of `hippo context` never give a chat the handoff that hippo read from its own transcript. Inside a chat, `hippo handoff latest` and `hippo session resume` give the newest handoff of another chat first, and the one hippo read from the chat itself when there is no other.
 
 At the start of a new chat, the per-prompt hook (Claude Code and Codex) prints one line that names another chat's handoff and the command that shows it. It prints the line once, only for an unfinished handoff of this project that is at most 72 hours old. To see it later, run `hippo context --auto`.
 

@@ -6,6 +6,6 @@
 
 - **A chat leaves its handoff when each reply ends.** A chat that dies, or is still open, can be picked up in another agent. The handoff keeps your first message and your newest one.
 - **A chat never gets its own handoff back.** `hippo context`, `hippo handoff latest` and `hippo session resume` look to another chat first.
-- **A private chat leaves no handoff.** When a message you type asks for privacy, hippo writes none and deletes the ones it took from that chat. A wish such as "not anywhere public until I say" counts; a limit on code such as "no public method" does not.
+- **A private chat leaves no handoff.** When a message you type asks for privacy, hippo writes none and deletes the ones it took from that chat. "Keep this private" counts. A limit such as "no public method" or "nowhere public until I say" does not: your next chat needs it.
 
 No ledger row: a new feature, not the repair of a defect.

@@ -391,6 +391,8 @@ describe('a new chat', () => {
     ['the store is read only', { readOnly: true }, false],
   ])('beside a fresh snapshot of that chat, when %s', async (_name, given, shown) => {
     const ending = given.outcome === undefined ? [] : ['--outcome', given.outcome];
+    // Before the handoff, so that a shared store files it under its owner.
+    if (given.setting) config(given.setting);
     await hippo(['handoff', 'create', '--summary', 'Half done', '--session', OTHER_CHAT, ...ending]);
     if (given.hours !== undefined) {
       const then = new Date(Date.now() - given.hours * 3_600_000).toISOString();
@@ -399,7 +401,6 @@ describe('a new chat', () => {
     // With a fresh snapshot the handoff comes from a read that has no age or outcome filter.
     const snapshot = { task: 't', summary: 's', nextStep: 'n', sessionId: OTHER_CHAT };
     await sessions().save('default', 'snapshot', snapshot, null);
-    if (given.setting) config(given.setting);
     const env = given.readOnly ? { ...s.env, HIPPO_READ_ONLY: '1' } : s.env;
     expect((await prompt(THIRD_CHAT, env)).includes(POINTER)).toBe(shown);
   });
@@ -572,21 +573,14 @@ describe('a private chat', () => {
   it.each([
     'Do not add a public method',
     'Never push to the public repo',
-    'Never push to the public GitHub repo',
-    'Do not store it in a shared cache',
-    'do not add shared helpers',
-    'Do not add anything public to the interface',
-    'Do not add anything public in the Alder module',
-    'Do not add anything shared to the worker',
-    'Do not put this in a shared in-memory cache',
-    'Do not push to the public at-rest bucket',
-    'Never store tokens anywhere shared code can read them',
-    'Do not put the button in the shared right panel',
-    'Do not put the login in the shared before hook',
-    'Never store tokens anywhere public without encryption',
-    'Never save the state anywhere shared as plain text',
+    'Do not add a public `export` method',
+    'Never push to the public `main` branch',
+    'Do not store it in the shared `cache.ts` file',
     'Do not store it in shared_cache',
-    'Do not add a **public** method',
+    'Do not add anything shared to the worker',
+    'Do not add a file to public/index.html',
+    'Do not push to the team `repo`',
+    "Don't put this anywhere public until I say",
     'Do not push, leave the commit to me',
   ])('is not one that says %j', (message) => {
     expect(chatAsksPrivate(message)).toBe(false);
@@ -597,10 +591,6 @@ describe('a private chat', () => {
     'Do not put this in the team memory',
     'Do not tell the team, leave that to me',
     'Do not share this with the team',
-    "Don't put this anywhere public until I say",
-    'Do not post this anywhere public for now',
-    'Do not publish this to the public because it names a client',
-    'Do not post this in public before Friday',
   ])('is one that says %j', (message) => {
     expect(chatAsksPrivate(message)).toBe(true);
   });

@@ -23,7 +23,7 @@ Three causes:
 - A chat never gets back the handoff that hippo read from its own transcript. One written by hand still prints. JSON stays whole.
 - The prompt hook of Claude Code and Codex prints the pointer line for another chat's handoff, once for each chat, and only while the chat has no handoff of its own. It replaces "no pointer" in the 1 November record. That record dropped the line for its cost: about 50 tokens on every prompt. Now a chat pays it once, so a chat of one prompt pays it again.
 - The summary holds the typed messages first, up to 1,000 characters, and always the first and the newest one.
-- A chat in which a typed message asks for privacy gets no handoff from its transcript, and loses the ones it had. A limit about code, such as "do not add a public method", is not such a wish. "public" or "shared" stays a wish after `anywhere`, `somewhere` or `nowhere`, and "public" after `in` or `the`, when a word such as `until` or `because` follows.
+- A chat in which a typed message asks for privacy gets no handoff from its transcript, and loses the ones it had. A limit about code, such as "do not add a public method", is not such a wish. Nor is "do not put this anywhere public": a handoff is read only by the same person in their own store, and the next chat needs that limit.
 
 ## Consequences
 
@@ -34,8 +34,6 @@ Three causes:
 - `hippo_context` through MCP gives no session id, so it can print the chat's own handoff. It prints another chat's whole, not as one line.
 - A third chat after "go on" sees the handoff of the second chat. Its first message is "go on", not the first person's limit.
 - Words such as "mark them private" about code also stop the handoff of that chat.
-- A limit about code can read as a wish and cost the handoff: "public" as the last word of a sentence or before "and" or "or", and "to the public until ...".
-- Some wishes still leave a handoff: those that name a place ("the shared folder", "the public Slack", "the public repo", "the public site"), "to public until I say", "in public without asking" and "anywhere public as ...".
 - A snapshot saved by hand that is still active at a clean end becomes the handoff, as before. A resumed chat cannot change that row at a later reply.
 - A privacy wish typed in a reply that never ends leaves the handoff of the replies before it.
 - A correction can fall outside the newest messages that fit in 1,000 characters.
@@ -48,7 +46,6 @@ Three causes:
 - A program's chat that ends after the person's last reply is the newest, so a new chat is told of it and not of the person's.
 - A note removed with `hippo forget --archive` stays in the handoff of its chat.
 - A skill command with no words after it is not a typed message, so that chat has no handoff until the person types.
-- "public/index.html" and "shared.ts" at the end of a limit read as a privacy wish.
 - After `hippo session complete --outcome success`, a later task in the same chat keeps that outcome, so no new chat is told of it.
 - The task snapshot that a compaction saves does not read the words after a skill command, as before.
 - A session end that a program sends with its own state does not check the privacy words.
