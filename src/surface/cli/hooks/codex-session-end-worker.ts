@@ -86,7 +86,8 @@ async function captureCodexTranscript({
   logFile,
 }: CaptureCodexTranscriptOptions): Promise<void> {
   try {
-    const transcriptPath = codexTranscriptPath(flags);
+    const logLine: LineLog = (line, opts) => appendSessionEndCloseLog(logFile, line, opts);
+    const transcriptPath = codexTranscriptPath(flags, logLine);
     // No Codex transcript must not fall through to the scan of Claude Code projects.
     if (!transcriptPath) {
       appendSessionEndCloseLog(logFile, 'skip capture: no Codex transcript for this session');
@@ -98,7 +99,7 @@ async function captureCodexTranscript({
   }
 }
 
-function codexTranscriptPath(flags: CliFlags): string | undefined {
+function codexTranscriptPath(flags: CliFlags, logLine: LineLog): string | undefined {
   const codexHome = stringFlag(flags, 'codex-home') ?? resolveCodexWrapperPaths().codexHome;
   const historyPath = stringFlag(flags, 'history-path') ?? path.join(codexHome, 'history.jsonl');
   const startOffsetBytes = parseCountFlag(flags, 'start-offset');
@@ -110,6 +111,7 @@ function codexTranscriptPath(flags: CliFlags): string | undefined {
       startOffsetBytes,
       startedAtMs,
       cwd: process.cwd(),
+      log: logLine,
     }) ?? undefined
   );
 }

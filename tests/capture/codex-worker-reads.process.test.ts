@@ -140,4 +140,28 @@ describe('what the worker after a Codex session reads', () => {
     expect(closeWindow(['own']).storeOpens).toBeLessThanOrEqual(8);
     expect(saved().join()).toContain('Alder tool 59');
   });
+
+  it('is the next chat when one is locked or gone, and only a locked one is named in the log', () => {
+    const troubles = {
+      'a locked chat': { locked: ['theirs.jsonl'] },
+      'a locked folder': { locked: ['theirs'] },
+      'a chat gone before its size is read': { goneBeforeStat: 'theirs.jsonl' },
+      'a chat gone before its first line is read': { goneAfterStat: 'theirs.jsonl' },
+    } satisfies Record<string, Trouble>;
+    const outcomes = Object.entries(troubles).map(([name, trouble]) => {
+      newFolder();
+      writeOwnChat();
+      fs.mkdirSync(path.join(sessions, 'theirs'));
+      writeChat('theirs.jsonl', firstLine(path.join(root, 'theirs')));
+      closeWindow(['theirs'], trouble);
+      const named = fs.readFileSync(log(), 'utf8').match(/codex sessions: skipped .*/g) ?? [];
+      return [name, saved().join().includes('Alder') ? 'saved' : 'lost', named.length];
+    });
+    expect(outcomes).toEqual([
+      ['a locked chat', 'saved', 1],
+      ['a locked folder', 'saved', 1],
+      ['a chat gone before its size is read', 'saved', 0],
+      ['a chat gone before its first line is read', 'saved', 0],
+    ]);
+  });
 });
