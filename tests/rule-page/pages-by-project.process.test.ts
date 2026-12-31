@@ -253,17 +253,20 @@ describe('the rule page of one project', () => {
     await hippo(early, ['rules', 'build']);
     const [, , [three]] = numbered(await hippo(early, ['rules']));
     await hippo(early, ['rules', 'drop', String(three)]);
-    git(early, 'remote', 'add', 'origin', 'https://example.invalid/walrus/early.git');
     expect(await atStart(early)).toContain('Walrus one rule.');
+    git(early, 'remote', 'add', 'origin', 'https://example.invalid/walrus/early.git');
+    // This process still knows `early` without its remote; a folder below it is read now.
+    const below = folder('early/src');
+    expect(await atStart(below)).toContain('Walrus one rule.');
 
     const before = prompts().length;
-    chat(early, 'Stop the walrus one rule.');
+    chat(below, 'Stop the walrus one rule.');
     // The join gives the dropped line again, and leaves out the one that the person took back.
     joinSays(['Walrus two rule.', 'Walrus three rule.'].map((rule) => ({ rule, from: [1] })));
-    await hippo(early, ['rules', 'build']);
+    await hippo(below, ['rules', 'build']);
     expect(prompts().slice(before).join('\n')).toContain('Walrus one rule.');
-    expect((await atStart(early)).match(/^- .+$/gm)).toEqual(['- Walrus two rule.']);
-    expect(numbered(await hippo(early, ['rules'])).map(([, text]) => text)).toEqual(['Walrus two rule.']);
+    expect((await atStart(below)).match(/^- .+$/gm)).toEqual(['- Walrus two rule.']);
+    expect(numbered(await hippo(below, ['rules'])).map(([, text]) => text)).toEqual(['Walrus two rule.']);
   });
 
   it('keeps the number of a line only while its words stay', async () => {
