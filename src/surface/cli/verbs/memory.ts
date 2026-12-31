@@ -373,6 +373,8 @@ export const MEMORY_VERBS = {
                            With HIPPO_LLM_BASE_URL and HIPPO_LLM_MODEL set it sends memory text to that
                            endpoint for fact extraction, else with ANTHROPIC_API_KEY set to Anthropic;
                            {"extraction":{"enabled":false}} turns that off
+                           With {"smallModel":{"sortPairs":true}} it also sends pairs of notes to that
+                           model, which {"extraction":{"enabled":false}} does not turn off
     --dry-run              Preview without writing
     --no-learn             Skip auto git-learn and the agent memory import before consolidation
     --no-share             Skip auto-sharing to global store in this run;

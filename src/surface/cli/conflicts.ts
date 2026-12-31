@@ -47,11 +47,20 @@ export async function handleConflicts({
   const ctx = cliApiContext(hippoRoot, tenantId);
   const read = (page: api.ConflictPageOptions) =>
     api.conflictList(ctx, status, { everyTenant: true }, page);
+  // The small model's report shows only while its switch is on; `--status` does not change it.
+  const report = ctx.config.smallModel.sortPairs ? await import('./sorted-pairs.js') : null;
   if (boolFlag(flags, 'json')) {
-    await printJsonList('conflicts', wirePages(api.conflictPages(read)));
+    const sorted = await report?.sortedField(ctx);
+    await printJsonList('conflicts', wirePages(api.conflictPages(read)), sorted);
     return;
   }
+  await printConflictList(read);
+  await report?.printSortedPairs(ctx);
+}
 
+async function printConflictList(
+  read: (page: api.ConflictPageOptions) => Promise<api.ConflictPage>,
+): Promise<void> {
   // The header leads with the count, so a list past one page is read once to count and again from
   // page 2 to print.
   let total = 0;

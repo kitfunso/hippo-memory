@@ -200,6 +200,7 @@ Counts come from each product's public code and docs, 13 Nov 2026.
 Three commands do call a model when `ANTHROPIC_API_KEY` is set:
 
 - **`hippo sleep`** sends memory text to Anthropic. `{"extraction":{"enabled":false}}` in a store's `config.json` turns this off for that store.
+  - With `{"smallModel":{"sortPairs":true}}` (off by default), a sleep also asks the model how each new note stands to an older one. The first run takes only the newest 20 notes, and a backlog of more than 200 is cut to its newest 60. A note over 2,000 characters and an imported note are not taken as new. Nor is a note that you approve from the review queue after a sleep has sorted a later note. With `ANTHROPIC_API_KEY`, this step asks `claude-sonnet-5-6`, whatever `extraction.model` says. `hippo conflicts` shows the report; no note and no search result changes. A sleep asks at most 3 questions. At the end of a chat they run before hippo saves the chat, so that save can come up to 3 minutes later. The automatic sleep that `hippo serve` or `hippo mcp` starts does not run this step. `{"extraction":{"enabled":false}}` does not turn it off.
 - **`hippo remember --extract`** sends the one memory that you save. `{"extraction":{"enabled":true}}` does the same for every `hippo remember`.
 - **`hippo refine`** sends each merged memory that it rewrites.
 
@@ -1250,7 +1251,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo learn --git --days <n>` | Scan N days back (default: 7) |
 | `hippo learn --git --repos <paths>` | Scan multiple repos (comma-separated) |
 | `hippo daily-runner` | Sleep the global store, then sweep registered workspaces and run daily learn+sleep |
-| `hippo conflicts` | List detected open memory conflicts |
+| `hippo conflicts` | List detected open memory conflicts and, with `smallModel.sortPairs` on, the pairs a small model sorted |
 | `hippo conflicts --json` | Output conflicts as JSON |
 | `hippo resolve <id>` | Show both conflicting memories for comparison |
 | `hippo resolve <id> --keep <mem_id>` | Resolve: keep winner, weaken loser |
@@ -1522,7 +1523,7 @@ Yes, for short standing rules such as build commands and code style. Claude Code
 
 ### Where does hippo keep my data?
 
-On your machine, in SQLite, as `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (`capture.followUpRules`), `hippo rules build`, `hippo refine`, `hippo remember --extract`, or `hippo sleep` when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set. `{"extraction":{"enabled":false}}` in `.hippo/config.json` turns that last one off.
+On your machine, in SQLite, as `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read and commit. Recall makes no network call by default. Text leaves your machine only through an API embedder, a reranker, model-read rule capture (`capture.followUpRules`), `hippo rules build`, `hippo refine`, `hippo remember --extract`, or `hippo sleep` when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set. `{"extraction":{"enabled":false}}` in `.hippo/config.json` turns that last one off. With `smallModel.sortPairs` on (off by default), `hippo sleep` also sends pairs of notes to that model, and the extraction setting does not stop this. Only a whole note of 2,000 characters or fewer goes out, with known secrets masked.
 
 ### What does hippo cost?
 

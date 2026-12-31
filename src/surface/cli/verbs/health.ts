@@ -178,8 +178,9 @@ export const HEALTH_VERBS = {
     usage: [
       `
   conflicts                List detected open memory conflicts
-    --status <status>      Filter by status (default: open)
-    --json                 Output as JSON`,
+                           With smallModel.sortPairs on, also the pairs a small model sorted
+    --status <status>      Filter the conflicts by status (default: open), not the pairs
+    --json                 Output as JSON, with the pairs in "sorted"`,
     ],
   }),
   resolve: verb(() => import('../conflicts.js'), 'handleResolve', {

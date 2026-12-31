@@ -9,7 +9,7 @@ import { cliGlobalRoot } from './cli-global.js';
 import { replayCompactions } from '../capture/compaction-record.js';
 import type { Log } from '../../infra/spool-files.js';
 import { pruneSessionFiles } from '../capture/session-worker.js';
-import { envSessionHook } from '../../base/util/env.js';
+import { envSessionHook, noModelLine } from '../../base/util/env.js';
 import * as api from '../../api/index.js';
 import { cliConfig, cliApiContext, cliStore, cliSyncOptions, cliMachine } from './api-context.js';
 import { saveVectorGraphFile } from '../open-store.js';
@@ -163,6 +163,13 @@ async function learnBeforeSleep(
   }
 }
 
+// With `smallModel.sortPairs` on, says why a sleep sorted no pairs.
+function noteUnsortedPairs({ config, infra }: api.Context, dryRun: boolean): void {
+  if (!config.smallModel.sortPairs) return;
+  if (dryRun) console.log('Dry run: no pairs were sorted by the model.');
+  else if (!infra.llm) console.log(noModelLine('smallModel.sortPairs is true', 'pair sorting'));
+}
+
 /** True when another sleep held the store's claim, so this one consolidated nothing. */
 async function runSleepCommand(
   hippoRoot: string,
@@ -201,6 +208,7 @@ async function runSleepCommand(
   });
   renderSleepResult(result, hippoRoot);
   const refused = sleepWasRefused(result);
+  if (!refused) noteUnsortedPairs(ctx, result.dryRun);
   // A store with no `hippo serve` gets its saved vector graph from its sleeps.
   if (!result.dryRun && !refused) {
     await saveVectorGraphFile(hippoRoot, cliGlobalRoot(), {

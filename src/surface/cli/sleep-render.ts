@@ -24,7 +24,14 @@ export function sleepResultLines(result: api.SleepResult, globalFlag = ''): stri
     ...sleepDedupeAndAuditLines(result),
     ...sleepShareAndGraphLines(result),
     ...embeddedLines(result, globalFlag),
+    ...sortedPairLines(result),
   ];
+}
+
+function sortedPairLines({ sortedPairs }: api.SleepResult): string[] {
+  if (!sortedPairs) return [];
+  const { replaced, clash, same } = sortedPairs;
+  return [`\nSorted pairs: ${replaced} replaced, ${clash} clash, ${same} same (hippo conflicts)`];
 }
 
 function embeddedLines({ embedded }: api.SleepResult, globalFlag: string): string[] {

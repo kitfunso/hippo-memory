@@ -123,9 +123,11 @@ export {
   conflictList,
   conflictListOpen,
   conflictResolve,
+  sortedPairPages,
 } from './memories/conflicts.js';
 export type {
   ConflictPage,
+  SortedPairPage,
   ConflictPageOptions,
   ResolveMemoryConflictOptions,
   ResolveMemoryConflictResult,
