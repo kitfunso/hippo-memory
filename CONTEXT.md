@@ -41,8 +41,9 @@ _Avoid_: zero-fact tag, extracted flag
 **Day of saving**:
 The local day on which the words of a memory were saved (`savedAt` in `src/base/memory/saved-day.ts`),
 printed once beside its text and sent as `savedOn` in JSON. A row made from other memories takes the
-day of its oldest source. Hippo prints no day when that day is not known, or when the text changed
-at a connector after the first save.
+day of its oldest source. A note said again in the same words takes the day it was first said.
+Hippo prints no day when that day is not known, or when the text changed at a connector after the
+first save.
 _Avoid_: created date (the row's own stamp, which can be the day of a sleep), event date, valid from
 
 **File note**:
