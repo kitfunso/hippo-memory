@@ -86,7 +86,9 @@ export const mcpFailureLine = (file: string, failure: McpFailure, fix: string): 
 const INSTALL_LINES = {
   added: (file) => [`Added the "hippo" MCP server -> ${file}`],
   present: (file) => [`The "hippo" MCP server is already in ${file}`],
-  kept: (file) => [`hippo's MCP server is already in ${file}, set up by hand; left as it is`],
+  kept: (file) => [
+    `hippo's MCP server is already in ${file}, set up or changed by hand; left as it is`,
+  ],
   'user-owned': (file, target, paste) =>
     withTail(
       `Left the "hippo" MCP server in ${file} as it is: hippo did not write it`,
@@ -115,7 +117,7 @@ const REMOVE_LINES = {
   removed: (file) => [`Removed the "hippo" MCP server from ${file}`],
   absent: (file) => [`No hippo MCP server found in ${file}`],
   kept: (file) => [
-    `Left hippo's MCP server in ${file}: it was set up by hand, ` +
+    `Left hippo's MCP server in ${file}: it was set up or changed by hand, ` +
       'so remove it by hand if you want it gone',
   ],
   'user-owned': (file) => [`Left the "hippo" MCP server in ${file}: hippo did not write it`],

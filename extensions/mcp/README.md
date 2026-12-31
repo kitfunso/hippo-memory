@@ -49,7 +49,7 @@ Add to `.mcp.json` in your project root:
 }
 ```
 
-### Windsurf / Cline / Any MCP Client
+### Windsurf / Any MCP Client
 
 Same pattern: point at `hippo mcp` as the command.
 

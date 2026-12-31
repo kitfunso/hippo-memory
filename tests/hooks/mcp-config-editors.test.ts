@@ -288,7 +288,8 @@ describe.each(TABLE_KEYS)('%s settings without comments', (tool, key) => {
   ])('leaves %s as it is, names the file and prints the lines to paste', (_label, text, readOnly) => {
     write(fileOf(tool), text);
     if (readOnly) {
-      // Root may write a read-only file, so the refusal comes from the call that asks.
+      // Windows asks only for a file with the read-only mark. Root may write one, so the refusal comes from the call.
+      fs.chmodSync(fileOf(tool), 0o444);
       vi.spyOn(fs, 'accessSync').mockImplementation(() => {
         throw Object.assign(new Error('EACCES: read only'), { code: 'EACCES', errno: -13, syscall: 'access' });
       });
