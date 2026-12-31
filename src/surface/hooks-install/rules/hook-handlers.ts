@@ -74,11 +74,30 @@ export function handlerCommands(groups: JsonValue[]): string[] {
   );
 }
 
+/** True when a handler written as command plus string args holds the marker, or hippo and its verb. */
+function argsRunHippo(handler: JsonValue, marker: string): boolean {
+  if (!isJsonObjectLiteral(handler) || !Array.isArray(handler.args)) return false;
+  const command = handlerCommand(handler);
+  const args = handler.args.filter(isJsonString);
+  if (command === null || args.length === 0) return false;
+  const line = [command, ...args].join(' ');
+  const [, verb = ''] = marker.split(' ');
+  // No slash may sit between hippo and the verb, so a folder named hippo is no hit.
+  const launcher = `(?<![a-z])hippo[^\\s/\\\\]*[ _-]${escapeRegex(verb)}(?![a-z])`;
+  return line.includes(marker) || new RegExp(launcher, 'i').test(line);
+}
+
 /** The loose "already installed?" test, on purpose weaker than isHippoCommand: a launcher or env
  * prefix still counts, and a false hit only skips an append. */
 export function hookArrayContains(hookArray: JsonValue | undefined, marker: string): boolean {
+  if (!Array.isArray(hookArray)) return false;
   return (
-    Array.isArray(hookArray) &&
-    handlerCommands(hookArray).some((command) => command.includes(marker))
+    handlerCommands(hookArray).some((command) => command.includes(marker)) ||
+    hookArray.some(
+      (group) =>
+        isJsonObjectLiteral(group) &&
+        Array.isArray(group.hooks) &&
+        group.hooks.some((handler) => argsRunHippo(handler, marker)),
+    )
   );
 }

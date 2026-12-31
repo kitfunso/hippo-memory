@@ -2259,6 +2259,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0121",
+    "patch": "tests/property/plants/DI-0121.patch",
+    "files": ["src/surface/hooks-install/rules/hook-handlers.ts"],
+    "owner": "tests/hooks/own-prompt-hook.test.ts",
+    "assertion": "an install adds no second prompt hook beside the one of the user",
+    "failure": "expected true to be false",
+    "build": "none"
+  },
+  {
     "id": "DI-1103",
     "patch": "tests/property/plants/DI-1103.patch",
     "files": ["src/cli.ts"],
