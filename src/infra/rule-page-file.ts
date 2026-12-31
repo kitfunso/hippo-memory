@@ -44,6 +44,8 @@ const objectOf =
     isJsonObject(value) &&
     Object.entries(fields).every(([k, check]) => check(value[k]));
 
+const droppedLines = listOf(objectOf({ text, at: text }));
+
 // A page: the whole file of an older hippo, and one value of `pages` today.
 const pageCheck = objectOf({
   version: (value) => value === 1,
@@ -62,7 +64,7 @@ const pageCheck = objectOf({
       lines: listOf(objectOf({ n: num, text, project: orNull(text), from: listOf(num) })),
     }),
   ),
-  dropped: listOf(objectOf({ text, at: text })),
+  dropped: droppedLines,
 });
 
 const bookCheck = objectOf({
@@ -72,6 +74,8 @@ const bookCheck = objectOf({
     value !== undefined && isJsonObject(value) && Object.values(value).every(pageCheck),
   nextLine: num,
   readTo: orNull(date),
+  rebuild: (value) => value === undefined || value === true,
+  droppedBefore: (value) => value === undefined || droppedLines(value),
 });
 
 const isRulePage = (value: JsonValue): value is JsonValue & RulePage => pageCheck(value);

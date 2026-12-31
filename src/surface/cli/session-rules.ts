@@ -1,11 +1,11 @@
 // `hippo session-rules`: the SessionStart hook that sends the rule page and the rules the person
-// taught, and reminds them when the page is old.
+// taught, and tells them when the pages need a build.
 import { inGlobalStore, type ProjectRef } from '../../base/scope/project-identity.js';
 import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import { latest, linesOf, pagesFor } from '../../domain/rule-page/book.js';
+import { latest, linesOf, pagesFor, type RuleBook } from '../../domain/rule-page/book.js';
 import { linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
@@ -26,6 +26,9 @@ import { workingFolder } from './shared.js';
 const CONTEXT_CHARS = 10_000;
 // Claude Code deletes session files after 30 days, so a page needs a build before that.
 const REMIND_DAYS = 14;
+export const REBUILD_NOTICE =
+  'rules now show only in the project where you said them. ' +
+  'Build your pages again: hippo rules build';
 
 /** Why this call may neither show nor build a rule page, or null. */
 export function noPageReason(tenantId: string): string | null {
@@ -44,10 +47,23 @@ export function noPageReason(tenantId: string): string | null {
 interface SessionPage {
   readonly text: string;
   readonly lines: number;
-  readonly reminder?: string;
+  readonly reminder?: string | undefined;
 }
 
 const NO_PAGE: SessionPage = { text: '', lines: 0 };
+
+/** The one line for the person: build again after the update, or the page is old. */
+function reminderFor(book: RuleBook, now: number): string | undefined {
+  const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
+  // `rules build` is refused with either switch off, so nothing asks for one.
+  if (!capture.userMessages || !pinnedInject.enabled) return undefined;
+  if (book.rebuild) return `hippo: ${REBUILD_NOTICE}`;
+  const built = latest(Object.values(book.pages).map((p) => p.page?.builtAt));
+  if (built === null) return undefined;
+  const days = Math.floor(daysBetween(built, now));
+  if (days < REMIND_DAYS) return undefined;
+  return `hippo: your rule page is ${days} days old. Refresh it: hippo rules build`;
+}
 
 /** `ownRoot` is the folder's own store, which can hold settings and no database. */
 function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): SessionPage {
@@ -64,21 +80,9 @@ function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): Ses
     });
   }
   if (file.kind !== 'book') return NO_PAGE;
-  const built = latest(Object.values(file.book.pages).map((p) => p.page?.builtAt));
-  if (built === null) return NO_PAGE;
   const text = pageText(linesOf(pagesFor(file.book, inGlobalStore(current))), PAGE_TOKENS);
-  const lines = linesIn(text);
-  const days = Math.floor(daysBetween(built, ctx.infra.clock().getTime()));
-  const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
-  // `rules build` is refused with either switch off, so nothing asks for one.
-  if (days < REMIND_DAYS || !capture.userMessages || !pinnedInject.enabled) {
-    return { text, lines };
-  }
-  return {
-    text,
-    lines,
-    reminder: `hippo: your rule page is ${days} days old. Refresh it: hippo rules build`,
-  };
+  const reminder = reminderFor(file.book, ctx.infra.clock().getTime());
+  return { text, lines: linesIn(text), reminder };
 }
 
 /** The typed rules as text: `kept` of `total`, with a line for the rest. */

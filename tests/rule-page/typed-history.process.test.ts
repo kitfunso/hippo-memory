@@ -362,7 +362,7 @@ describe('messages of deleted folders', () => {
     session('a', line('zebraword jo.roe@example.com', { cwd: deleted('northwind') }));
     const { normal, asked } = await bothBuilds();
     expect([normal.messages, normal.leftOut]).toEqual([[], GONE]);
-    expect(asked.messages).toMatchObject([{ project: 'northwind (deleted folder)' }]);
+    expect(asked.messages).toMatchObject([{ project: 'work/northwind (deleted folder)' }]);
     expect(asked.messages[0].text).toContain('zebraword');
     expect(asked.messages[0].text).not.toContain('jo.roe');
     expect(asked.leftOut).toEqual(NONE);
@@ -392,7 +392,7 @@ describe('messages of deleted folders', () => {
         folders: () => [dir('b'), deleted('contoso')],
         normal: [0, GONE],
         asked: [1, NONE],
-        project: /^contoso \(deleted folder\)$/,
+        project: /^work\/contoso \(deleted folder\)$/,
       },
     ],
     [
@@ -410,7 +410,7 @@ describe('messages of deleted folders', () => {
         folders: () => [deleted('northwind'), fake.home],
         normal: [0, GONE],
         asked: [1, NONE],
-        project: /^northwind \(deleted folder\)$/,
+        project: /^work\/northwind \(deleted folder\)$/,
       },
     ],
     [

@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RulePage } from '../../src/domain/rule-page/page.js';
 import { fakeClaudeAnswers, fakeClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
@@ -12,6 +13,7 @@ const WALRUS = 'From now on always run the walrus sandbox before a release';
 const HERON = 'From now on always run the heron linter before a commit';
 const OTTER = 'From now on always write the otter dates in full';
 const BADGER = 'From now on always sort the badger list by name';
+const REBUILD = 'rules now show only in the project where you said them. Build your pages again: hippo rules build';
 
 let dir: string;
 let home: string;
@@ -96,15 +98,18 @@ async function taught(cwd: string, text: string): Promise<void> {
   await hippo(cwd, ['__session-end-worker', '--transcript', file, '--session-id', id]);
 }
 
-async function hook(cwd: string, args: string[]): Promise<string> {
+async function hookJson(cwd: string, args: string[]) {
   const input = JSON.stringify({
     session_id: `reader-${++sessions}`,
     prompt: 'walrus sandbox, heron linter, otter dates, badger list',
   });
   const out = await hippo(cwd, args, input);
-  // A call with only a reminder to say carries no context.
-  return out === '' ? '' : (JSON.parse(out).hookSpecificOutput?.additionalContext ?? '');
+  return out === '' ? {} : JSON.parse(out);
 }
+
+// A call with only a reminder to say carries no context.
+const hook = async (cwd: string, args: string[]): Promise<string> =>
+  (await hookJson(cwd, args)).hookSpecificOutput?.additionalContext ?? '';
 
 const atStart = (cwd: string): Promise<string> => hook(cwd, ['session-rules']);
 const atPrompt = (cwd: string): Promise<string> =>
@@ -118,6 +123,16 @@ const prompts = (): string[] =>
         .split('\n')
         .map((line) => String(JSON.parse(line).stdin))
     : [];
+
+/** The file as an older hippo wrote it: one page for all projects. */
+const oldPage = (page: Omit<RulePage, 'version'>): void =>
+  fs.writeFileSync(path.join(global, 'rule-page.json'), JSON.stringify({ version: 1, ...page }));
+
+/** Makes the fake answer each join with these rows. */
+function joinSays(rows: object[]): void {
+  const stdout = JSON.stringify({ type: 'result', is_error: false, result: JSON.stringify(rows) });
+  answerWith({ join: { echo: false, stdout } });
+}
 
 /** The numbered lines that `hippo rules` prints. */
 const numbered = (out: string): [number, string][] =>
@@ -175,8 +190,7 @@ describe('the rule page of one project', () => {
       { n: 3, text: 'Walrus two and heron two.', project: null, from: [3, 4] },
     ];
     const page = { builtAt: at, joinedTo: at, lines };
-    const old = { version: 1, readTo: at, nextId: 5, notes, page, dropped: [] };
-    fs.writeFileSync(path.join(global, 'rule-page.json'), JSON.stringify(old));
+    oldPage({ readTo: at, nextId: 5, notes, page, dropped: [] });
     const shown = async (cwd: string): Promise<string[]> => (await atStart(cwd)).match(/^- .+$/gm) ?? [];
 
     expect(await shown(inA)).toEqual(['- Walrus one.']);
@@ -227,5 +241,86 @@ describe('the rule page of one project', () => {
     expect(numbered(await hippo(inB, ['rules']))).toEqual(others);
     expect(after).toEqual([first[1], [expect.any(Number), 'Walrus new rule.']]);
     expect([...first, ...others].map(([n]) => n)).not.toContain(after[1][0]);
+  });
+
+  it('shows a note of an older page with no project nowhere until a build, and tells the person', async () => {
+    const at = '2026-12-02T10:00:00.000Z';
+    const notes = [{ id: 1, rule: WALRUS, applies: 'always', at, project: null, quote: WALRUS }];
+    const lines = [{ n: 1, text: WALRUS, project: null, from: [1] }];
+    oldPage({ readTo: at, nextId: 2, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
+    chat(inA, `${WALRUS}.`);
+    chat(inB, `${WALRUS}.`);
+    for (const cwd of [home, inA, inB]) {
+      const start = await hookJson(cwd, ['session-rules']);
+      expect.soft(JSON.stringify(start), cwd).not.toContain('walrus');
+      expect.soft(start.systemMessage, cwd).toBe(`hippo: ${REBUILD}`);
+    }
+    expect.soft((await hippo(inA, ['rules'])).split('\n')).toContain(REBUILD);
+    // The two settings that stop the reminder of an old page stop this line too.
+    const config = path.join(global, 'config.json');
+    for (const off of [{ capture: { userMessages: false } }, { pinnedInject: { enabled: false } }]) {
+      fs.writeFileSync(config, JSON.stringify(off));
+      expect.soft((await hookJson(home, ['session-rules'])).systemMessage).toBeUndefined();
+    }
+    fs.rmSync(config);
+
+    await hippo(inA, ['rules', 'build']);
+    for (const cwd of [inA, inB]) expect.soft(await atStart(cwd), cwd).toContain('walrus');
+    expect.soft(await atStart(home)).not.toContain('walrus');
+    expect.soft((await hookJson(inA, ['session-rules'])).systemMessage).toBeUndefined();
+    expect.soft(await hippo(inA, ['rules'])).not.toContain(REBUILD);
+  });
+
+  it.each([
+    ['stays off, as no note is later', '2026-12-02T10:00:00.000Z', false],
+    ['comes back, as a later note states it', '2026-11-30T10:00:00.000Z', true],
+  ])('a line taken off an older page: no call of another project holds it, and it %s', async (_name, at, back) => {
+    const read = '2026-12-01T09:00:00.000Z';
+    const taken = 'Walrus tusks stay in the freezer.';
+    const notes = [{ id: 2, rule: HERON, applies: 'always', at: read, project: 'heron-house', quote: HERON }];
+    const page = { builtAt: read, joinedTo: read, lines: [{ n: 2, text: HERON, project: null, from: [2] }] };
+    oldPage({ readTo: read, nextId: 3, notes, page, dropped: [{ text: taken, at }] });
+    chat(inB, `${BADGER}.`);
+    await hippo(inB, ['rules', 'build']);
+    expect(prompts()).not.toEqual([]);
+    expect.soft(prompts().filter((prompt) => /tusks|freezer/.test(prompt))).toEqual([]);
+
+    // The model says the sentence for this project by itself.
+    chat(inB, `${OTTER}.`);
+    joinSays([{ rule: taken, from: [1] }]);
+    await hippo(inB, ['rules', 'build']);
+    expect((await atStart(inB)).includes(taken)).toBe(back);
+  });
+
+  it('keeps the number of a line only while its words stay', async () => {
+    const rows = (...rules: string[]) => rules.map((rule) => ({ rule, from: [1] }));
+    chat(inA, `${WALRUS}.`);
+    joinSays(rows('Walrus one.', 'Walrus two.'));
+    await hippo(inA, ['rules', 'build']);
+    chat(inA, `${BADGER}.`);
+    joinSays(rows('Walrus two.', 'Walrus three.'));
+    await hippo(inA, ['rules', 'build']);
+    expect(numbered(await hippo(inA, ['rules']))).toEqual([
+      [2, 'Walrus two.'],
+      [3, 'Walrus three.'],
+    ]);
+  });
+
+  it('keeps two deleted folders of one name on two pages', async () => {
+    chat(path.join(dir, 'old', 'api'), 'Walrus one rule.');
+    chat(path.join(dir, 'new', 'api'), 'Heron one rule.');
+    await hippo(inA, ['rules', 'build', '--deleted-folders']);
+    const all = await hippo(inA, ['rules', '--all']);
+    expect(all).toContain('old/api (deleted folder)');
+    expect(all).toContain('new/api (deleted folder)');
+  });
+
+  it('uses no number of a taken-off line again when an older page has no line left', async () => {
+    const at = '2026-12-01T09:00:00.000Z';
+    const dropped = ['Heron one.', 'Heron two.'].map((text) => ({ text, at }));
+    oldPage({ readTo: at, nextId: 3, notes: [], page: { builtAt: at, joinedTo: at, lines: [] }, dropped });
+    chat(inA, 'Walrus one rule.');
+    await hippo(inA, ['rules', 'build']);
+    expect(numbered(await hippo(inA, ['rules']))).toEqual([[3, 'Walrus one rule.']]);
   });
 });

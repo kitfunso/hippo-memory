@@ -84,9 +84,9 @@ export const joinMark = ({ readTo, deletedReadTo, deletedRead }: RulePage): stri
 const DELETED = ' (deleted folder)';
 
 /** The project of a folder that is deleted. No live project has this name, so its rules stay out
- * of other projects. */
+ * of other projects. Two parts of the path, since `old/api` and `new/api` are two folders. */
 export const deletedFolder = (cwd: string): string =>
-  `${cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? ''}${DELETED}`;
+  `${cwd.split(/[\\/]/).filter(Boolean).slice(-2).join('/')}${DELETED}`;
 
 const ofDeleted = ({ project }: { readonly project: string | null }): boolean =>
   project?.endsWith(DELETED) ?? false;
@@ -311,7 +311,7 @@ export function parseLines(
 }
 
 /** False for a line that the user took off, unless a later note states the rule again. */
-function mayStay({ line, cited }: Found, dropped: RulePage['dropped']): boolean {
+export function mayStay({ line, cited }: Found, dropped: RulePage['dropped']): boolean {
   const isLater = (note: Note, at: string): boolean => Date.parse(note.at) > Date.parse(at);
   return dropped.every(
     (d) => letters(d.text) !== letters(line.text) || cited.some((note) => isLater(note, d.at)),

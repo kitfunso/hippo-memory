@@ -563,9 +563,9 @@ const NORTHWIND = 'northwind (deleted folder)';
 const CONTOSO = 'contoso (deleted folder)';
 
 describe('the owner of a line from a deleted folder', () => {
-  it('is named by the last part of the path, on either kind of path', () => {
+  it('is named by the last two parts of the path, on either kind of path', () => {
     for (const cwd of ['/work/northwind', 'C:\\work\\northwind', '/work/northwind/']) {
-      expect(deletedFolder(cwd)).toBe(NORTHWIND);
+      expect(deletedFolder(cwd)).toBe(`work/${NORTHWIND}`);
     }
   });
 

@@ -44,7 +44,7 @@ import { cliGlobalRoot } from './cli-global.js';
 import { CliExit, fail } from './exit.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import { printError } from './output.js';
-import { noPageReason } from './session-rules.js';
+import { noPageReason, REBUILD_NOTICE } from './session-rules.js';
 import { workingFolder } from './shared.js';
 
 const USAGE =
@@ -136,6 +136,7 @@ function currentProject(): ProjectRef {
 function show(globalRoot: string, all: boolean): void {
   const book = storedBook(globalRoot);
   if (book === null) return say(NO_PAGE);
+  if (book.rebuild) say(REBUILD_NOTICE);
   const mine = pagesFor(book, currentProject());
   if (mine.length === 0) say('No rules for this project yet.');
   else showPages(mine);
@@ -368,7 +369,7 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
   if (!deletedFolders) {
     // Each project is read now, so the newest page says how far the book is read.
     const readTo = latest([book.readTo, ...Object.values(book.pages).map((p) => p.readTo)]);
-    book = { ...book, readTo };
+    book = { ...book, readTo, rebuild: undefined };
     writeRuleBook(globalRoot, book);
   }
   sayBuilt(

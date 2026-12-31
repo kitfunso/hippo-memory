@@ -360,7 +360,7 @@ describe('hippo rules', () => {
   const gone = (name: string): string => path.join(dir, name);
 
   it('keeps the date of the page when a build reads deleted folders', async () => {
-    const key = 'one (deleted folder)';
+    const key = `${path.basename(dir)}/one (deleted folder)`;
     writeRuleBook(global, bookWith(pageOf(), key));
     session('old', ['answer first please', 'short words please'], '2026-12-01', gone('one'));
     await ok('build', '--deleted-folders');
@@ -368,22 +368,22 @@ describe('hippo rules', () => {
   });
 
   it('reads a folder that was deleted after the last build of deleted folders from its start', async () => {
-    const first = gone(path.join('old', 'api'));
-    const later = gone(path.join('new', 'api'));
+    const first = gone(path.join('old', 'work', 'api'));
+    const later = gone(path.join('new', 'work', 'api'));
     fs.mkdirSync(path.join(later, '.git'), { recursive: true });
     session('first', ['answer first please', 'short words please'], '2026-12-03', first);
     session('second', ['use a table'], '2026-12-01', later);
     await ok('build', '--deleted-folders');
-    const mark = onFile('api (deleted folder)').deletedReadTo;
-    expect(onFile('api (deleted folder)').deletedRead).toEqual({ [first]: mark });
+    const mark = onFile('work/api (deleted folder)').deletedReadTo;
+    expect(onFile('work/api (deleted folder)').deletedRead).toEqual({ [first]: mark });
     fs.rmSync(later, { recursive: true, force: true });
     const before = starts();
     const out = await ok('build', '--deleted-folders');
     expect(out).toContain('1 message from 1 project since 1 Dec.');
     // The build read only old messages, and still joined them.
     expect(starts()).toBeGreaterThan(before + 1);
-    expect(onFile('api (deleted folder)').deletedReadTo).toBe(mark);
-    expect(onFile('api (deleted folder)').deletedRead).toEqual({
+    expect(onFile('work/api (deleted folder)').deletedReadTo).toBe(mark);
+    expect(onFile('work/api (deleted folder)').deletedRead).toEqual({
       [first]: mark,
       [later]: '2026-12-01T10:00:00.000Z',
     });
@@ -391,18 +391,18 @@ describe('hippo rules', () => {
   });
 
   it('marks the folders of an old page at a build with nothing new, so a later deleted folder is read', async () => {
-    const first = gone(path.join('old', 'api'));
-    const later = gone(path.join('new', 'api'));
+    const first = gone(path.join('old', 'work', 'api'));
+    const later = gone(path.join('new', 'work', 'api'));
     fs.mkdirSync(path.join(later, '.git'), { recursive: true });
     session('first', ['answer first please', 'short words please'], '2026-12-03', first);
     session('second', ['use a table'], '2026-12-01', later);
     await ok('build', '--deleted-folders');
     // The file as an older release wrote it: one page, and one mark for all deleted folders.
-    const { deletedRead: _marks, ...old } = onFile('api (deleted folder)');
+    const { deletedRead: _marks, ...old } = onFile('work/api (deleted folder)');
     const onePage = { ...old, page: { ...old.page!, joinedTo: joinMark(old) } };
     fs.writeFileSync(rulePagePath(global), JSON.stringify(onePage));
     expect(await ok('build', '--deleted-folders')).toContain('Nothing new to read.');
-    expect(onFile('api (deleted folder)').deletedRead).toEqual({
+    expect(onFile('work/api (deleted folder)').deletedRead).toEqual({
       [first]: old.deletedReadTo,
     });
     const before = starts();
@@ -717,7 +717,7 @@ describe('hippo rules build --deleted-folders', () => {
     expect([starts(), bytes()]).toEqual(before);
 
     await ok('build', '--deleted-folders');
-    const contosoPage = onFile('Contoso (deleted folder)');
+    const contosoPage = onFile('old/Contoso (deleted folder)');
     expect([onDisk().readTo, contosoPage.deletedReadTo]).toEqual([readTo, '2026-12-02T10:00:00.000Z']);
     const contoso = await context(project('contoso'));
     expect(contoso).not.toContain(NORTHWIND);

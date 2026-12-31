@@ -1,7 +1,7 @@
 // One rule page for each project: which pages a reader gets, how the one page of an older hippo comes
 // apart, and the line numbers that stay with their rules. Pure.
 import { projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
-import type { Line, RulePage } from './page.js';
+import { joinMark, mayStay, type Line, type RulePage } from './page.js';
 
 export interface RuleBook {
   /** An older hippo does not know this number, so it neither reads the file nor writes over it. */
@@ -12,6 +12,10 @@ export interface RuleBook {
   readonly nextLine: number;
   /** Typed builds read each project up to here; null before the first finished one. */
   readonly readTo: string | null;
+  /** Set from an older page with a note of no project, until a typed build ends. */
+  readonly rebuild?: true;
+  /** The dropped lines of an older hippo. They name no project, so no prompt holds them. */
+  readonly droppedBefore?: RulePage['dropped'];
 }
 
 /** The key of a project's page. A Mac and a Linux computer spell one accent apart. */
@@ -36,36 +40,58 @@ export const latest = (times: readonly (string | null | undefined)[]): string | 
     .at(-1) ?? null;
 
 /** The part of the one page that the notes of one project made. */
-function partOf(old: RulePage, key: string, keys: ReadonlyMap<number, string>): RulePage {
+function partOf(
+  old: RulePage,
+  key: string,
+  keys: ReadonlyMap<number, string>,
+  readTo: string | null,
+): RulePage {
   const notes = old.notes.filter((note) => keys.get(note.id) === key);
-  const part: RulePage = { ...old, notes };
+  // A dropped line names no project: on a page, it would enter that project's model calls.
+  const part: RulePage = { ...old, readTo, notes, dropped: [] };
   if (old.page === null) return part;
   const touched = old.page.lines.filter((line) => line.from.some((id) => keys.get(id) === key));
   const lines = touched.filter((line) => line.from.every((id) => keys.get(id) === key));
   // A part that lost a line is due for a join, which makes that rule again from its notes.
-  const joinedTo = lines.length === touched.length ? old.page.joinedTo : null;
-  return { ...part, page: { ...old.page, lines, joinedTo } };
+  const joined = lines.length === touched.length && old.page.joinedTo === joinMark(old);
+  // '' is no join mark, so the join is due also when there is no read mark.
+  return { ...part, page: { ...old.page, lines, joinedTo: joined ? joinMark(part) : '' } };
 }
 
-/** The one page of an older hippo, taken apart by the project of its notes. A line stays when all its
- * notes are of one project. */
+/** The one page of an older hippo, taken apart by the project of its notes. A note with no project
+ * goes, and a line stays when all its notes are of one named project. */
 export function bookOf(old: RulePage): RuleBook {
-  const keys = new Map(old.notes.map((note) => [note.id, pageKey(note.project)]));
-  const projects = [...new Set(keys.values())];
-  // A dropped line names no project: beside a second one, it could enter that one's model call.
-  const whose = { ...old, dropped: projects.length === 1 ? old.dropped : [] };
-  const pages = Object.fromEntries(projects.map((key) => [key, partOf(whose, key, keys)]));
+  const named = old.notes.filter((note) => note.project !== null);
+  // The file cannot say where a note with no project was typed, so the messages are read again.
+  const rebuild = named.length < old.notes.length;
+  const readTo = rebuild ? null : old.readTo;
+  const keys = new Map(named.map((note) => [note.id, pageKey(note.project)]));
+  const pages = Object.fromEntries(
+    [...new Set(keys.values())].map((key) => [key, partOf(old, key, keys, readTo)]),
+  );
   const numbers = old.page?.lines.map((line) => line.n) ?? [];
-  return { version: 2, pages, nextLine: Math.max(0, ...numbers) + 1, readTo: old.readTo };
+  return {
+    version: 2,
+    pages,
+    // With no line left, the dropped lines still tell how many numbers were used.
+    nextLine: Math.max(old.dropped.length, ...numbers) + 1,
+    readTo,
+    ...(rebuild && { rebuild }),
+    ...(old.dropped.length > 0 && { droppedBefore: old.dropped }),
+  };
 }
 
-/** `book` with the page of one project. A line that shares a note with an old line keeps its number,
- * and each other line gets one that was never used. */
+/** `book` with the page of one project, less the lines that `droppedBefore` holds off. A line with the
+ * words of an old line of the page keeps its number, and each other line gets one never used. */
 export function withPage(book: RuleBook, key: string, page: RulePage): RuleBook {
   const free = linesOf([pageAt(book, key)]);
   let { nextLine } = book;
-  const lines = (page.page?.lines ?? []).map((line) => {
-    const at = free.findIndex((was) => was.from.some((id) => line.from.includes(id)));
+  const stays = (line: Line): boolean => {
+    const cited = page.notes.filter((note) => line.from.includes(note.id));
+    return mayStay({ line, cited }, book.droppedBefore ?? []);
+  };
+  const lines = (page.page?.lines ?? []).filter(stays).map((line) => {
+    const at = free.findIndex((was) => was.text === line.text);
     return { ...line, n: at < 0 ? nextLine++ : free.splice(at, 1)[0].n };
   });
   const numbered = page.page === null ? page : { ...page, page: { ...page.page, lines } };
