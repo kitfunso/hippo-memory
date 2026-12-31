@@ -20,11 +20,8 @@ import {
 import { READ_PAGE_ROWS, rowsInPages } from '../../../base/util/pages.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { compactionOrigins, restampCompactionOrigin } from '../capture/compaction-rows.js';
-import {
-  dormantSnapshotsWhere,
-  insertDormantRow,
-  replaceDormantEntry,
-} from '../dormant/dormant-rows.js';
+import { dormantSnapshotsWhere, replaceDormantEntry } from '../dormant/dormant-rows.js';
+import { moveToDormantInTx } from '../dormant/move-to-dormant.js';
 import { readEntriesByIds, countByOrigin } from '../entries/entry-reads.js';
 import {
   deleteEntryRowInTx,
@@ -219,13 +216,16 @@ interface RetireOptions {
 
 /** A live row to dormant storage, restorable, as sleep's dormant move does. */
 function retire(db: DatabaseSyncLike, { files, row, actor, now }: RetireOptions): void {
-  insertDormantRow(db, {
+  const move = {
     entry: row,
     strength: calculateStrength(row, now, files.strength),
     reason: 'project-repair',
     dormantAt: now.toISOString(),
+  } as const;
+  moveToDormantInTx(db, [move], { op: 'dormant_move', actor }, () => {
+    deleteEntryRowInTx(db, row, actor);
+    return true;
   });
-  deleteEntryRowInTx(db, row, actor);
 }
 
 function repair(

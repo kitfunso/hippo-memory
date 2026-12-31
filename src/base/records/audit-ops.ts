@@ -52,6 +52,7 @@ export const AUDIT_OPS = [
   'conflict_resolve',
   'half_life_migrate',
   'dormant_restore',
+  'dormant_move',
   'auth_grant',
   'auth_ungrant',
   'quarantine',

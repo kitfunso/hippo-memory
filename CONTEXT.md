@@ -115,7 +115,8 @@ _Avoid_: summary memory (the summary lives in the compaction record), snapshot (
 
 **Keep rule**:
 A tag and a source prefix that together keep a memory out of automatic deletion; today one pair
-per imported agent memory tool. Both must match, because a merge copies a source's tags onto
+per imported agent memory tool, and one for an imported note that a person restored from
+dormant storage (tag `restored-note`). Both must match, because a merge copies a source's tags onto
 a row whose source is `consolidation`. `canAutoDelete` (`src/base/memory/keep-rules.ts`) and
 `AUTO_DELETABLE` (`src/store/sqlite/runtime/rule-sql.ts`) apply it and change together.
 `hippo forget` and `hippo supersede` still work on a kept memory.

@@ -19,7 +19,7 @@ import {
   withoutLostMerges,
   type RowRemoval,
 } from './merge-sources.js';
-import { insertDormantRow } from '../dormant/dormant-rows.js';
+import { moveToDormantInTx } from '../dormant/move-to-dormant.js';
 import { log } from '../../../base/util/log.js';
 import { MEMORY_SELECT_COLUMNS, type MemoryRow, rowToEntry } from '../runtime/rows.js';
 import { audit } from '../audit/audit-event.js';
@@ -485,17 +485,17 @@ function moveDormantAndDelete(
       movable.push(byId.get(row.id)!);
     }
   }
-  for (const move of movable) {
-    insertDormantRow(db, move);
-  }
   const doomed = [...deletable.map((row) => row.id), ...movable.map((m) => m.entry.id)];
-  for (const chunk of chunked(doomed)) {
-    const ids = JSON.stringify(chunk);
-    deleteMemoryOnlyGraphRows(db, { sql: 'SELECT value FROM json_each(?)', params: [ids] });
-    cachedStatement(db, 'DELETE FROM memories WHERE id IN (SELECT value FROM json_each(?))').run(
-      ids,
-    );
-  }
+  moveToDormantInTx(db, movable, { op: 'dormant_move', actor: 'sleep-batch' }, () => {
+    for (const chunk of chunked(doomed)) {
+      const ids = JSON.stringify(chunk);
+      deleteMemoryOnlyGraphRows(db, { sql: 'SELECT value FROM json_each(?)', params: [ids] });
+      cachedStatement(db, 'DELETE FROM memories WHERE id IN (SELECT value FROM json_each(?))').run(
+        ids,
+      );
+    }
+    return true;
+  });
   unlinkRemovedRows(db, [
     ...deletable.map((r) => [r.tenant_id ?? DEFAULT_TENANT_ID, r.id, r.dag_level ?? 0] as const),
     ...movable.map((m) => [m.entry.tenantId, m.entry.id, m.entry.dagLevel] as const),

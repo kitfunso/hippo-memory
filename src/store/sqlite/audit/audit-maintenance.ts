@@ -1,12 +1,13 @@
 // hippo.db's AuditMaintenance group: the quality audit and repair, object-backed ids, automatic
 // deletes and the audit prune.
-import { appendAuditEvents, pruneAuditRows } from './audit.js';
+import { pruneAuditRows } from './audit.js';
 import { withBackup } from '../../../db/backup.js';
 import { withTrialScope, withWriteScope } from '../../../db/busy.js';
 import type { DatabaseSyncLike } from '../../../db/sqlite.js';
 import { tableColumns } from '../../../db/tables.js';
 import { assertBinaryCompatible } from '../../../db/migrate.js';
-import { dormantSnapshotsByIds, insertDormantRow } from '../dormant/dormant-rows.js';
+import { dormantSnapshotsByIds } from '../dormant/dormant-rows.js';
+import { moveToDormantInTx } from '../dormant/move-to-dormant.js';
 import { calculateStrength } from '../../../base/memory/strength.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import {
@@ -246,31 +247,25 @@ function setAsideIssue(
 ): boolean {
   const { now, backup } = move;
   const actor = 'quality-repair';
-  const removed = deleteEntryCore(db, entry.id, entry.tenantId, {
-    actor,
-    automatic: true,
-    suppressForgetAudit: true,
-  });
-  if (removed === null) return false;
-  insertDormantRow(db, {
+  const dormant = {
     entry,
     strength: calculateStrength(entry, now, move.rules.strength),
     reason: 'quality-repair',
     dormantAt: now.toISOString(),
-  });
-  if (getMeta(db, META_KEY.fts5Available, '0') === '1' && ftsRowExists(db, entry.id)) {
-    throw new Error(`Quality repair could not remove the full-text row for ${entry.id}`);
-  }
-  appendAuditEvents(db, [
-    {
-      tenantId: entry.tenantId,
+  } as const;
+  const line = { op: 'quality_repair', actor, detail: { reason, backup } } as const;
+  return moveToDormantInTx(db, [dormant], line, () => {
+    const removed = deleteEntryCore(db, entry.id, entry.tenantId, {
       actor,
-      op: 'quality_repair',
-      targetId: entry.id,
-      metadata: { reason, backup },
-    },
-  ]);
-  return true;
+      automatic: true,
+      suppressForgetAudit: true,
+    });
+    if (removed === null) return false;
+    if (getMeta(db, META_KEY.fts5Available, '0') === '1' && ftsRowExists(db, entry.id)) {
+      throw new Error(`Quality repair could not remove the full-text row for ${entry.id}`);
+    }
+    return true;
+  });
 }
 
 /** The plan's set-aside rows read again and judged as they stand now, by id; a row gone or

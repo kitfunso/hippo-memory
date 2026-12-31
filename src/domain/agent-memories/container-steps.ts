@@ -1,6 +1,7 @@
 // A container plan as the store's steps, the rows each writes built here, and the tally read back
 // from the outcomes.
 import { CHURN_STALE_TAG, Layer, createMemory, type MemoryEntry } from '../../base/memory/entry.js';
+import { RESTORED_NOTE_TAG } from '../../base/memory/keep-rules.js';
 import { INVALIDATED_TAG } from '../../base/memory/stale-mark.js';
 import { calculateStrength } from '../../base/memory/strength.js';
 import type { ImportStep, StepOutcome } from '../../base/ports/store/agent-import.js';
@@ -90,7 +91,11 @@ function newRow(s: StoreSession, w: ContainerWork, item: MemoryItem): MemoryEntr
 }
 
 /** Marks hippo put on the old text, which the edit may have mended. */
-const OLD_TEXT_MARKS: ReadonlySet<string> = new Set([INVALIDATED_TAG, CHURN_STALE_TAG]);
+const OLD_TEXT_MARKS: ReadonlySet<string> = new Set([
+  INVALIDATED_TAG,
+  CHURN_STALE_TAG,
+  RESTORED_NOTE_TAG,
+]);
 
 /** An edited note keeps the pin and the tags its user gave the rows it replaces. */
 function withUserMarks(

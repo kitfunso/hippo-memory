@@ -4,7 +4,7 @@ import { appendAuditEvents } from '../audit/audit.js';
 import type { StoreModel } from '../runtime/open.js';
 import { SYNC_ACTOR } from '../../../base/memory/agent-memory-tools.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
-import { insertDormantRow } from '../dormant/dormant-rows.js';
+import { moveToDormantInTx } from '../dormant/move-to-dormant.js';
 import { calculateStrength } from '../../../base/memory/strength.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import { deleteEntryRowInTx, setEntryTagsInTx } from './entry-writes.js';
@@ -43,14 +43,17 @@ export function setAsideRow(
     return { kind: 'untagged', entry: untagged };
   }
   const now = handleNow(db);
-  // Sleep's dormant move skips kept rows, so the steps are written out here without its filter.
-  insertDormantRow(db, {
+  const move = {
     entry: untagged,
     strength: calculateStrength(row, now, rules.strength),
     reason: 'source-deleted',
     dormantAt: now.toISOString(),
+  } as const;
+  const line = { op: 'agent_memory_set_aside', actor: SYNC_ACTOR, detail: { why } } as const;
+  // Sleep's dormant move skips kept rows, so the row is deleted here without its filter.
+  moveToDormantInTx(db, [move], line, () => {
+    deleteEntryRowInTx(db, row, SYNC_ACTOR);
+    return true;
   });
-  deleteEntryRowInTx(db, row, SYNC_ACTOR);
-  audit({ why });
   return { kind: 'dormant', id: row.id };
 }

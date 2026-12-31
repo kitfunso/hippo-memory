@@ -360,7 +360,7 @@ describe('a row in the personal scope of somebody else', () => {
     const reply = JSON.stringify((await take(apiCtx(root), gone!)) ?? {});
 
     expect(kept.map((entry) => readEntry(root, entry.id))).toEqual(before);
-    const audit = JSON.stringify(onHandle(root, (db) => auditRowsOn(db)).filter((entry) => entry.op !== 'remember'));
+    const audit = JSON.stringify(onHandle(root, auditRowsOn).filter((e) => !/^(remember|dormant_move)$/.test(e.op)));
     for (const { id } of [...kept, ...asleep]) {
       expect(reply).not.toContain(id);
       expect(audit).not.toContain(id);
