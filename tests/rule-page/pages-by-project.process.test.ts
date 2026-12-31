@@ -248,13 +248,14 @@ describe('the rule page of one project', () => {
 
   it('goes on from the page that a project had before it got its remote', async () => {
     const early = folder('early');
-    git(early, 'init', '-q');
+    const config = path.join(folder('early/.git'), 'config');
+    fs.writeFileSync(config, '');
     chat(early, 'Walrus one rule.', 'Walrus two rule.', 'Walrus three rule.');
     await hippo(early, ['rules', 'build']);
     const [, , [three]] = numbered(await hippo(early, ['rules']));
     await hippo(early, ['rules', 'drop', String(three)]);
     expect(await atStart(early)).toContain('Walrus one rule.');
-    git(early, 'remote', 'add', 'origin', 'https://example.invalid/walrus/early.git');
+    fs.writeFileSync(config, '[remote "origin"]\n\turl = https://example.invalid/walrus/early.git\n');
     // This process still knows `early` without its remote; a folder below it is read now.
     const below = folder('early/src');
     expect(await atStart(below)).toContain('Walrus one rule.');
