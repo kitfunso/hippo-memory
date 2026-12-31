@@ -25,7 +25,7 @@ const when = (at: string | null): string =>
   at ? `${at.slice(0, 10)} (${at.slice(11, 19)} UTC)` : NONE;
 
 function inspectBlock(act: RetiredAct, link: string | null): string[] {
-  // inspect has always printed the note's own link, whoever may read the row it names.
+  // A reader of this note gets its own link, also when the row it names is not theirs to read.
   const id = act.replacedBy ?? (act.link ? link : null);
   const hides = id === link ? ' (recall hides this memory)' : '';
   return [
