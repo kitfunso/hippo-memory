@@ -1,4 +1,4 @@
-// Moves what hippo itself saved from one chat out of a store that other people can read.
+// Moves what was saved from one chat out of a store that other people can read.
 import { NotFoundError } from '../../base/errors/api-errors.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
@@ -13,7 +13,7 @@ import { reportRemoval } from './removal.js';
 
 const REASON = 'the person asked for privacy in this chat';
 
-/** Every row that hippo saved from the chat, retired ones too. */
+/** Every row that was saved from the chat, retired ones too. */
 export function chatRows(ctx: Context, sessionId: string): Promise<MemoryEntry[]> {
   const filter = { tenantId: ctx.tenantId, sessionId };
   return readAll((after: EntryCursor | undefined) =>
@@ -26,6 +26,12 @@ export function chatRows(ctx: Context, sessionId: string): Promise<MemoryEntry[]
 function belongsHome(row: MemoryEntry): boolean {
   if (row.kind === 'raw' || isSessionDigestRow(row) || isQuarantineScope(row.scope)) return false;
   return !detectSecret(row).flagged;
+}
+
+/** Whether the row may leave the project's store. A verified one was saved by hand, so it goes only
+ * when the home store takes a copy; `home` says whether there is one. */
+export function mayGo(row: MemoryEntry, home: boolean): boolean {
+  return row.confidence !== 'verified' || (home && belongsHome(row));
 }
 
 /** Writes `rows` of one chat into the person's `home` store as notes of `project`, the name of the

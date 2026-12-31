@@ -1262,7 +1262,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo share --auto` | Share each high-scoring memory that you or an agent saved; for a captured, git-learned or imported one, or a pulled one that you rewrote, use `hippo share <id>`. After you rename the project, first run `hippo projects merge <old name> <new name> --apply` |
 | `hippo share --auto --dry-run` | Preview what would be shared |
 | `hippo peers` | List projects contributing to global store |
-| `hippo sync` | Pull global memories into local project; a pulled copy goes dormant when a person removed the memory that it was shared from, unless it is pinned |
+| `hippo sync` | Pull global memories into local project; a note of one project comes only when it was shared or promoted; a pulled copy goes dormant when a person removed the memory that it was shared from, unless it is pinned |
 | `hippo invalidate "<pattern>"` | Actively weaken memories matching an old pattern |
 | `hippo invalidate "<pattern>" --dry-run` | Preview what would be weakened, without writing |
 | `hippo invalidate --id <id>` | Weaken exactly one memory |

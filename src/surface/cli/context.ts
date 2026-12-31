@@ -2,6 +2,7 @@
 // command table.
 
 import { envActiveScope } from '../../base/util/env.js';
+import { log } from '../../base/util/log.js';
 import type { DeliveryRecorder } from '../../api/delivery/delivery-recorder.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { autoDetectContext } from '../../api/context/context-auto.js';
@@ -388,12 +389,20 @@ async function notePrivacy(
   root: string,
   flags: CliFlags,
 ): Promise<string | undefined> {
-  const { prompt, payloadSessionId } = resolveContextSession(stdinText);
+  const { prompt, payloadSessionId, transcriptPath } = resolveContextSession(stdinText);
   if (prompt === undefined || payloadSessionId === undefined) return undefined;
   const { asksPrivate } = await import('../../api/private-asks.js');
   if (!asksPrivate(prompt)) return undefined;
   const { notePrivateAsk } = await import('./private-store.js');
   const line = notePrivateAsk(payloadSessionId, root);
+  if (line !== undefined && transcriptPath !== undefined) {
+    // Now, not at the reply's end: the agent can commit the notes in this reply.
+    const { startTurnCapture } = await import('./hooks/turn-capture.js');
+    const { defaultSleepLogPath } = await import('../hooks-install/json-hooks.js');
+    const chat = { sessionId: payloadSessionId, transcriptPath, runtime: hookRuntime(flags) };
+    const failed = startTurnCapture({ ...chat, logFile: defaultSleepLogPath(), close: 'notes' });
+    if (failed !== null) log.debug(`private chat: ${failed}`);
+  }
   // Any other format is text for the model alone.
   return stringFlagOrExit(flags, 'format') === 'additional-context' ? line : undefined;
 }

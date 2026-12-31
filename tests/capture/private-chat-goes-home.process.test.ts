@@ -8,6 +8,8 @@ import { chatWorld, type ChatWorld, type ChatWorldOptions } from '../_helpers/ch
 import { summaryWith } from '../_helpers/compaction-hooks.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
+import { serve } from '../_helpers/store-switch.js';
+import { waitFor } from '../_helpers/wait-for.js';
 
 const RULE = 'No: never run the tests on port 5432, because my own database is there. Please fix it.';
 const ASK = 'Keep that between us, please.';
@@ -72,6 +74,15 @@ async function chatStart(w: ChatWorld, session: string): Promise<string> {
   });
   return (await w.hippo(['session-rules'], { input })).stdout;
 }
+
+/** The environment of a command that the agent runs in chat s1, for the built program. */
+const agentEnv = (w: ChatWorld): NodeJS.ProcessEnv => ({
+  ...process.env,
+  HIPPO_HOME: homeRoot(w),
+  HOME: w.home,
+  USERPROFILE: w.home,
+  CLAUDE_CODE_SESSION_ID: 's1',
+});
 
 /** One failed command of the agent. */
 async function failedCommand(w: ChatWorld): Promise<void> {
@@ -207,6 +218,20 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     expect(homeRows(w)).toEqual([]);
   });
 
+  it('keeps a note that was saved by hand when it has no private place for a copy', async () => {
+    const w = chatWorld(options);
+    fs.writeFileSync(path.join(homeRoot(w), 'config.json'), JSON.stringify({ sharedStore: true }));
+    const byHand = 'the lemur service needs port 7000';
+    await w.hippo(['remember', byHand, '--pin'], { env: { CLAUDE_CODE_SESSION_ID: 's1' } });
+    w.say('user', RULE);
+    await w.end();
+    expect(w.holding(FACT)).not.toEqual([]);
+    expect(await prompt(w, ASK)).toContain('saved by hand');
+    await w.end();
+    expect(w.rows().map((row) => row.content)).toEqual([byHand]);
+    expect(inHome(w)).toEqual([]);
+  });
+
   it('hears a private save of the tool after /clear, and leaves the chat before it alone', async () => {
     const w = chatWorld(options);
     const before = path.join(w.home, 's0.jsonl');
@@ -221,6 +246,64 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     expect(w.holding(FACT)).toEqual([]);
     expect(w.holding('linter')).not.toEqual([]);
     expect(inHome(w)).toHaveLength(1);
+  });
+
+  it('tells the person how to find a note of the tool that it cannot place after /clear', async () => {
+    const w = chatWorld(options);
+    await saveTool(w, { text: 'my own queue is on port 5672' }, { serverChat: 's0' });
+    const told = await prompt(w, ASK);
+    await w.end();
+    expect(w.holding('my own queue')).toHaveLength(1);
+    expect(told).toContain('After /clear');
+    await w.hippo(['forget', w.rows()[0]!.id]);
+    expect(w.rows()).toEqual([]);
+  });
+
+  it('takes back a note that the agent saved while hippo serve ran', async () => {
+    const w = chatWorld(options);
+    const server = await serve({ hippoRoot: w.root, port: 0, autoSleep: false });
+    try {
+      const saved = ['remember', 'my own database is on port 5432'];
+      await hippoRunAsync(saved, { cwd: w.folder, env: agentEnv(w) });
+    } finally {
+      await server.stop();
+    }
+    expect(w.holding(FACT)).toHaveLength(1);
+    w.say('user', ASK);
+    await w.end();
+    expect(w.rows()).toEqual([]);
+    expect(inHome(w)).toHaveLength(1);
+  });
+
+  it('keeps the notes of the chat at home when the person runs hippo sync', async () => {
+    const w = chatWorld(options);
+    const byHand = 'my own database is on port 5432';
+    await w.hippo(['remember', byHand, '--pin'], { env: { CLAUDE_CODE_SESSION_ID: 's1' } });
+    // In git the sleep at this end shares the note with the home store.
+    await w.end();
+    await prompt(w, ASK);
+    await w.end();
+    expect(inHome(w).map((row) => row.source.startsWith('shared:'))).toEqual([false]);
+    await w.hippo(['sync']);
+    await w.hippo(['sync', '--cross-project']);
+    expect(w.rows()).toEqual([]);
+    expect(othersGet(w, options)).not.toContain('5432');
+  });
+
+  it('takes the notes back at the request, before the agent can commit them in its reply', async () => {
+    const w = chatWorld(options);
+    w.say('user', RULE);
+    await w.end();
+    await w.hippo(['remember', 'my own queue is on port 5672'], { env: { CLAUDE_CODE_SESSION_ID: 's1' } });
+    const chat = { session_id: 's1', cwd: w.folder, transcript_path: path.join(w.home, 'chat.jsonl') };
+    const input = JSON.stringify({ hook_event_name: 'UserPromptSubmit', ...chat, prompt: ASK });
+    const args = ['context', '--pinned-only', '--format', 'additional-context'];
+    await hippoRunAsync(args, { cwd: w.folder, input, env: agentEnv(w) });
+    await waitFor(() => w.rows().length === 0, { what: 'an empty project store', retryOnThrow: true });
+    // The worker can still hold the database for a moment.
+    const clean = () => !/5432|5672/.test(othersGet(w, options));
+    await waitFor(clean, { what: 'no private word in the project', retryOnThrow: true });
+    expect(inHome(w, 'port 5')).toHaveLength(2);
   });
 
   it('leaves an ordinary chat as it was', async () => {
@@ -266,6 +349,21 @@ describe('a private request beside git', () => {
     fs.writeFileSync(path.join(w.home, '.gitignore'), '/.hippo/\n');
     expect(await prompt(w, `${RULE} ${ASK}`)).toContain(FOR_YOU);
     await w.end();
+    expect(inHome(w)).toHaveLength(1);
+  });
+});
+
+describe('a store that one person reads', () => {
+  it('holds no private note when the person shares it later', async () => {
+    const w = chatWorld({ git: false });
+    const told = await chatStart(w, 's1');
+    w.say('user', RULE);
+    w.say('user', 'solo preference, that one');
+    // An agent answers with these words only when hippo told it to.
+    w.say('assistant', told.includes('Kept for you only.') ? 'Done. Kept for you only.' : 'Done.');
+    await w.end();
+    fs.writeFileSync(path.join(w.root, 'config.json'), JSON.stringify({ sharedStore: true }));
+    expect(othersGet(w, { git: false })).not.toContain('5432');
     expect(inHome(w)).toHaveLength(1);
   });
 });

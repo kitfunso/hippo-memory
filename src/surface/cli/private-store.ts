@@ -16,9 +16,12 @@ import { fail } from './exit.js';
 import { hookStoreRoot } from './hook-runtime.js';
 
 const KEPT_LINE =
-  'Hippo keeps the notes of this chat for you only. To share one, ask the agent to save it with scope "open".';
+  'Hippo keeps the notes of this chat for you only. To share one, ask the agent to save it with scope "open". ' +
+  'After /clear, a note that the agent saved with hippo_remember can still be in the project: ' +
+  '`hippo recall <words>` finds it, and `hippo forget <id>` removes it.';
 export const NO_PLACE_LINE =
-  'Hippo saves nothing from this chat. Other people can read your home store too, so there is no private place.';
+  'Hippo saves nothing from this chat. Other people can read your home store too, so there is no private place. ' +
+  'A note that was saved by hand before stays in the project.';
 
 /** Whether git can take the store's notes: it lies in a checkout that does not ignore them. */
 function gitCanTake(root: string): boolean {
@@ -44,14 +47,10 @@ export function privateStoreRoot(ownRoot: string): string | null {
   return home;
 }
 
-/** What the agent reads at a chat start when other people can read the folder's store. */
-export function privacyLine(ownRoot: string): string {
-  if (!isSharedStore(ownRoot) && !gitCanTake(ownRoot)) return '';
-  return (
-    `Other people can read hippo's notes of this project. When ${PRIVATE_WISH}, write "${KEPT_FOR_YOU}" in your ` +
-    'reply: hippo then keeps the notes of this chat for them alone. Not sure? Write it too, and do not ask first.'
-  );
-}
+/** What the agent reads at each chat start, since a store that one person reads now can be shared later. */
+export const PRIVACY_LINE =
+  `Hippo's notes of this project can reach other people. When ${PRIVATE_WISH}, write "${KEPT_FOR_YOU}" in your ` +
+  'reply: hippo then keeps the notes of this chat for them alone. Not sure? Write it too, and do not ask first.';
 
 interface NotesPlace {
   readonly root: string;

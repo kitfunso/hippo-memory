@@ -13,4 +13,5 @@ export const HOOK_PATH = [
   'dist/surface/hooks-install/rules/codex-wrapper.js',
   'dist/api/context/context-meaning.js',
   'dist/api/private-asks.js',
+  'dist/surface/cli/hooks/turn-capture.js',
 ];

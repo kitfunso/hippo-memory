@@ -127,6 +127,7 @@ interface AuditedQuery {
 }
 
 const SHARED_COPIES = 'shared:';
+const GIVEN_COPIES = [SHARED_COPIES, 'promoted:'];
 
 /** A pulled copy leaves recall once a person's removal took its global row, as `hippo share`
  * promises. It goes dormant, since a forget in one project must not delete another's row for good. */
@@ -234,6 +235,9 @@ function copiesOf(
     if (detectSecret(entry).flagged) continue;
     // A copy would carry no review record, so no person could ever decide it.
     if (isQuarantineScope(entry.scope)) continue;
+    // A project's row that nobody shared, such as a note of a private chat, is for this person alone.
+    if (entry.originProject && !GIVEN_COPIES.some((from) => entry.source.startsWith(from)))
+      continue;
     if (
       rules.includeCrossProject !== true &&
       classifyOriginProject(entry.originProject, inGlobalStore(rules.project)) === 'cross-project'

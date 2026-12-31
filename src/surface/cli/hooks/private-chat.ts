@@ -1,6 +1,6 @@
 // The save of a chat in which the person asked for privacy.
 import * as path from 'node:path';
-import { chatRows, copyRowsHome, takeBackRows } from '../../../api/memories/take-back.js';
+import { chatRows, copyRowsHome, mayGo, takeBackRows } from '../../../api/memories/take-back.js';
 import { chatAsksPrivate } from '../../../api/private-asks.js';
 import { Layer } from '../../../base/memory/entry.js';
 import { plural } from '../../../base/util/format.js';
@@ -76,7 +76,7 @@ async function takeBack(
     { status: 'session-ended', sessionId },
     null,
   );
-  const rows = await chatRows(ctx, sessionId);
+  const rows = (await chatRows(ctx, sessionId)).filter((row) => mayGo(row, home !== null));
   if (rows.length === 0) return;
   if (home !== null) {
     const project = ctx.infra.machine.globalOrigin(path.dirname(ownRoot));

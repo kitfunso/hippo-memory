@@ -143,15 +143,15 @@ const STORE_ONLY_SWITCHES = [
 ] as const;
 
 async function rememberWrites(
-  hippoRoot: string,
-  tenantId: string,
-  flags: CliFlags,
+  { hippoRoot, tenantId, flags }: Pick<CommandContext, 'hippoRoot' | 'tenantId' | 'flags'>,
+  { sessionId }: RememberRequest,
 ): Promise<MemoryWrites> {
   if (boolFlag(flags, 'global')) {
     cliInitGlobal();
     return localWrites(cliGlobalRoot(), tenantId);
   }
-  if (STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name))) {
+  // A server would not learn the chat, and a later request for privacy could not find the note.
+  if (sessionId !== undefined || STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name))) {
     return localWrites(hippoRoot, tenantId);
   }
   return pickWrites(hippoRoot, tenantId);
@@ -314,7 +314,7 @@ export async function handleRemember({
   const useGlobal = boolFlag(flags, 'global');
   const request = rememberRequest(text, flags, useGlobal);
   if (await rememberPrivately(request, { hippoRoot, tenantId })) return;
-  const writes = await rememberWrites(hippoRoot, tenantId, flags);
+  const writes = await rememberWrites({ hippoRoot, tenantId, flags }, request);
   await printRemembered(await writes.remember(request), useGlobal);
   notePrivateLookalike(request.scope);
   // Loaded late, so it adds nothing to the command's start.

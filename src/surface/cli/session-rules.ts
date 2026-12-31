@@ -7,7 +7,7 @@ import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
 import { linesFor, linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
-import { isInitialized } from '../../host/project-identity.js';
+import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { readRulePage } from '../../infra/rule-page-file.js';
 import { userRulesGet } from '../../api/index.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
@@ -144,9 +144,9 @@ async function printSessionRules(
     printedTokens(userRuleLine(e)),
   );
   // Loaded only here, so `hippo rules`, which shares this file, starts without it.
-  const privacy = isInitialized(ownRoot)
-    ? (await import('./private-store.js')).privacyLine(ownRoot)
-    : '';
+  const othersCan =
+    isInitialized(ownRoot) && (!isGlobalStoreRoot(ownRoot) || isSharedStore(ownRoot));
+  const privacy = othersCan ? (await import('./private-store.js')).PRIVACY_LINE : '';
   const room = page.text === '' ? Infinity : CONTEXT_CHARS - page.text.length - privacy.length - 4;
   while (kept.length > 0 && typedText(kept, rules.length).length > room) kept = kept.slice(1);
   const text = [page.text, typedText(kept, rules.length), privacy]
