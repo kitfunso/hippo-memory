@@ -5,7 +5,13 @@ import type { ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import type { Llm, LlmFailure, LlmReply, LlmRequest, LlmUsage } from '../base/ports/llm.js';
 import { processEnv } from '../base/util/env.js';
-import { isJsonObject, isJsonString, tryParseJson, type JsonObject } from '../base/util/json.js';
+import {
+  isJsonObject,
+  isJsonString,
+  tryParseJson,
+  type JsonObject,
+  type JsonValue,
+} from '../base/util/json.js';
 import { MAX_REPLY_BYTES, truncateCodePointSafe } from '../base/util/limits.js';
 import { errorCode, errorFields, errorMessage, log } from '../base/util/log.js';
 import { redactSecretsStrict } from '../base/util/secret-detect.js';
@@ -13,6 +19,18 @@ import { killTree } from '../host/kill-tree.js';
 import { spawnArgv } from '../host/spawn-argv.js';
 
 const TIMEOUT_MS = 7 * 60_000;
+const AUTH_TIMEOUT_MS = 10_000;
+const AUTH_ARGV = [
+  'claude',
+  '--setting-sources',
+  'project',
+  '--settings',
+  '{"disableAllHooks":true}',
+  'auth',
+  'status',
+  '--json',
+];
+const PLANS: ReadonlySet<string> = new Set(['pro', 'max', 'team']);
 const DETAIL_CHARS = 300;
 
 export interface ClaudeCodeOptions {
@@ -72,23 +90,59 @@ function startFailure(error: Error): LlmReply {
   return failed({ kind: 'request', message, cause: error });
 }
 
+/** One run of `claude`, and how its output becomes a reply. */
+interface Call {
+  readonly argv: readonly string[];
+  readonly cwd: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly timeoutMs: number;
+  readonly read: (stdout: string, stderr: string, code: number | null) => LlmReply;
+}
+
+type Input = Pick<LlmRequest, 'prompt' | 'signal'>;
+
 async function sendPrint(options: ClaudeCodeOptions, request: LlmRequest): Promise<LlmReply> {
   if (request.signal?.aborted) return stopped();
+  const env = {
+    ...processEnv(),
+    CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+  };
+  const argv = printArgv(options.system);
+  const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
+  return run({ argv, cwd: options.cwd, env, timeoutMs, read: readAnswer }, request);
+}
+
+async function run(call: Call, request: Input): Promise<LlmReply> {
   let child: ChildProcess;
   try {
-    child = spawnArgv(printArgv(options.system), {
-      cwd: options.cwd,
-      env: {
-        ...processEnv(),
-        CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
-        CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
-      },
+    child = spawnArgv(call.argv, {
+      cwd: call.cwd,
+      env: call.env ?? processEnv(),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
   } catch (err) {
     return startFailure(err instanceof Error ? err : new Error(errorMessage(err)));
   }
-  return watch(child, request, options.timeoutMs ?? TIMEOUT_MS);
+  return watch(child, request, call);
+}
+
+function payerOf(status: JsonValue | undefined): 'plan' | 'login' | 'none' {
+  if (!isJsonObject(status) || status.loggedIn !== true || status.authMethod !== 'claude.ai') {
+    return 'none';
+  }
+  const plan = status.subscriptionType;
+  return isJsonString(plan) && PLANS.has(plan) ? 'plan' : 'login';
+}
+
+/** Who pays for a call with these flags: a plan by name, a login that names no such plan, or neither. */
+export async function claudePayer(cwd: string): Promise<'plan' | 'login' | 'none'> {
+  // The answer holds the person's email address, so no other field of it is read or passed on.
+  const read: Call['read'] = (stdout, _stderr, code) =>
+    code === 0 ? { ok: true, text: stdout } : failed({ kind: 'request', message: 'not signed in' });
+  const call = { argv: AUTH_ARGV, cwd, timeoutMs: AUTH_TIMEOUT_MS, read };
+  const reply = await run(call, { prompt: '' });
+  return reply.ok ? payerOf(tryParseJson(reply.text)) : 'none';
 }
 
 /** Keeps a stream's text up to the reply cap, and says when it is passed. */
@@ -103,7 +157,7 @@ function capture(stream: Readable | null, onOverflow: () => void): () => string 
   return () => Buffer.concat(chunks).toString('utf8');
 }
 
-function watch(child: ChildProcess, request: LlmRequest, timeoutMs: number): Promise<LlmReply> {
+function watch(child: ChildProcess, request: Input, call: Call): Promise<LlmReply> {
   return new Promise((resolve) => {
     let done = false;
 
@@ -127,7 +181,7 @@ function watch(child: ChildProcess, request: LlmRequest, timeoutMs: number): Pro
     };
     const onAbort = (): void => stop(stopped());
     const late: LlmFailure = { kind: 'unreadable', message: 'no answer in 7 minutes' };
-    const timer = setTimeout(() => stop(failed(late)), timeoutMs);
+    const timer = setTimeout(() => stop(failed(late)), call.timeoutMs);
     request.signal?.addEventListener('abort', onAbort, { once: true });
 
     const tooLarge = (): void =>
@@ -138,7 +192,7 @@ function watch(child: ChildProcess, request: LlmRequest, timeoutMs: number): Pro
     child.on('close', (code) => {
       if (done) return;
       done = true;
-      finish(readAnswer(out(), err(), code));
+      finish(call.read(out(), err(), code));
     });
     // claude can exit before it reads the whole prompt; its answer still decides.
     child.stdin?.on('error', (error) =>

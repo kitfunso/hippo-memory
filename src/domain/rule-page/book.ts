@@ -12,7 +12,16 @@ export interface RuleBook {
   readonly nextLine: number;
   /** No build reads a message up to here; null until a build ends or a person delete sets it. */
   readonly readTo: string | null;
+  /** Automatic builds; absent until hippo looks. The two `-next` states wait for a person's chat. */
+  readonly auto?:
+    | 'told-next' // a plan pays: the next chat start prints the line
+    | 'ask-next' // a company plan, or no plan name: the next chat start asks through the agent
+    | 'off'
+    | { readonly since: string; readonly anyLogin?: true }; // on, for messages typed after `since`
 }
+
+/** The switch when automatic is on, else undefined. */
+export const switchedOn = (auto: RuleBook['auto']) => (auto instanceof Object ? auto : undefined);
 
 /** The key of a project's page. A Mac and a Linux computer spell one accent apart. */
 export const pageKey = (project: string | null): string => project?.normalize('NFC') ?? '';

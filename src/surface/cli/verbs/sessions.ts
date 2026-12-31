@@ -458,7 +458,10 @@ export const SESSION_VERBS = {
                            Claude Code, on your plan or key
       --dry-run            Print the size and stop: no call, nothing written
     rules drop <n>         Take line <n> off its page
-    rules forget           Delete the pages, their notes and the one page of an older hippo`,
+    rules forget           Delete the pages, their notes and the one page of an older hippo
+    rules on               Switch automatic builds on, on your Claude plan. hippo does not build
+                           by itself yet
+    rules off              Switch automatic builds off; your pages stay`,
     ],
   }),
   'session-end': verb(() => import('../hooks/session-end.js'), 'handleSessionEnd', {

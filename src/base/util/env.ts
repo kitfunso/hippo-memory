@@ -123,6 +123,9 @@ export function processEnv(): NodeJS.ProcessEnv {
   return process.env;
 }
 
+/** How Claude Code was started; it sets this for its hooks. */
+export const envClaudeEntrypoint = text('CLAUDE_CODE_ENTRYPOINT');
+
 /** A variable whose name comes from configuration, such as an embedding provider's key variable. */
 export function envByName(name: string): string | undefined {
   return raw(name);

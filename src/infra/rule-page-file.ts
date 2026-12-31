@@ -71,8 +71,20 @@ const pageCheck = objectOf({
   dropped: listOf(objectOf({ text, at: text })),
 });
 
+const onCheck = objectOf({
+  since: date,
+  anyLogin: (value) => value === undefined || value === true,
+});
+const autoCheck: Check = (value) =>
+  value === undefined ||
+  value === 'told-next' ||
+  value === 'ask-next' ||
+  value === 'off' ||
+  onCheck(value);
+
 const bookCheck = objectOf({
   version: (value) => value === 2,
+  auto: autoCheck,
   pages: (value) =>
     value !== undefined && isJsonObject(value) && Object.values(value).every(pageCheck),
   nextLine: num,
@@ -128,14 +140,17 @@ export const writeRuleBook = (globalRoot: string, book: RuleBook): void =>
 export const writeOldPage = (globalRoot: string, page: RulePage): void =>
   writeJson(oldPagePath(globalRoot), page);
 
-/** Deletes the pages and the old page; says which of the two were there. */
-export function deleteRulePages(globalRoot: string) {
-  const gone = (file: string): boolean => {
+/** Deletes the pages and the old page; says which of the two were there. With `keep`, that book is
+ * written in place of the pages. */
+export function deleteRulePages(globalRoot: string, keep?: RuleBook) {
+  const gone = (file: string, left?: RuleBook): boolean => {
     const there = fs.existsSync(file);
-    if (there) removeFile(file);
+    // Written over, not deleted first, so the switch is never off the disk.
+    if (left) writeJson(file, left);
+    else if (there) removeFile(file);
     return there;
   };
-  return { pages: gone(rulePagesPath(globalRoot)), old: gone(oldPagePath(globalRoot)) };
+  return { pages: gone(rulePagesPath(globalRoot), keep), old: gone(oldPagePath(globalRoot)) };
 }
 
 export function takeRulePageLock(globalRoot: string) {

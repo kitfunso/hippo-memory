@@ -62,8 +62,8 @@ const DELETED = [
 const SET_ASIDE = new RegExp(`^${SPOOL_DIR}/[^/]+\\.(?:bad|tmp)$`);
 const BACKUP = /^backups\/[^/]+\.db$/;
 
-// A note's project is a folder path, which stays like every folder name.
-const PAGE_STAYS: ReadonlySet<string> = new Set(['project', 'joinedTo']);
+// A note's project is a folder path, which stays like every folder name; `auto` holds hippo's words.
+const PAGE_STAYS: ReadonlySet<string> = new Set(['project', 'joinedTo', 'auto']);
 
 /** `page` with `change` made to each string that the clean-up may change. */
 function mapPage<T>(page: T, change: (text: string) => string): T {

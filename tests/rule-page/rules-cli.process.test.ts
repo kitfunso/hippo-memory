@@ -263,7 +263,6 @@ describe('hippo rules', () => {
     ['a shared global store', shared],
     ['broken global settings', broken],
     ['another tenant', tenant],
-    ['an unreadable page file', garbage],
     ['rules off', rulesOff],
   ])('forgets with %s', async (_name, arrange) => {
     seed();

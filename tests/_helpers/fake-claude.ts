@@ -46,6 +46,8 @@ export interface FakeAnswer {
   /** Exits 1 for a prompt that holds this word. */
   failOn?: string;
   join?: FakeAnswer;
+  /** The answer of `claude auth status`. */
+  auth?: FakeAnswer;
 }
 
 /** Sets what the fake under `dir` answers; a file, because Linux caps one variable at 128 KB. */

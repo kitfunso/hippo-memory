@@ -12,6 +12,7 @@ import {
   pageAt,
   pageKey,
   pagesFor,
+  switchedOn,
   withPage,
   type RuleBook,
 } from '../../domain/rule-page/book.js';
@@ -30,7 +31,7 @@ import {
 import { loadConfig } from '../../host/config-file.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
 import { resolveCommand } from '../../host/spawn-argv.js';
-import { claudeCodeLlm } from '../../infra/claude-code-llm.js';
+import { claudeCodeLlm, claudePayer } from '../../infra/claude-code-llm.js';
 import {
   deleteRulePages,
   hasOldPage,
@@ -39,6 +40,7 @@ import {
   rulePagesPath,
   takeRulePageLock,
   writeRuleBook,
+  type RulePageFile,
 } from '../../infra/rule-page-file.js';
 import { typedHistory, type LeftOutReason, type TypedHistory } from '../capture/typed-history.js';
 import { hippoPluginIsOn, resolveJsonHookPaths } from '../hooks-install/json-hooks.js';
@@ -52,11 +54,17 @@ import { workingFolder } from './shared.js';
 
 const USAGE =
   'Usage: hippo rules [--all] | hippo rules build [--dry-run] | ' +
-  'hippo rules drop <n> | hippo rules forget';
+  'hippo rules drop <n> | hippo rules forget | hippo rules on | hippo rules off';
 // The flag stays accepted, so a script that passes it does not fail.
 const NO_DELETED_BUILD =
   'A rule now shows only in the project where you typed it, so a deleted folder has no page. Nothing was read.';
 const NO_PAGE = 'No page yet: hippo rules build';
+const NO_HOOK =
+  'No session-start hook is set, so no session gets the page yet: run hippo hook install claude-code';
+const START_IT = 'Start it: hippo rules on';
+const NOT_A_PLAN =
+  'Claude Code is not signed in with a Claude plan, so automatic stays off. ' +
+  'hippo rules build works with your key.';
 const UNFINISHED = 'The build did not finish: run hippo rules build again';
 const PROGRESS_MS = 3_000;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
@@ -139,11 +147,25 @@ function currentProject(): ProjectRef {
   return inGlobalStore(infra.machine.projectIdentity(workingFolder({ infra })));
 }
 
+/** The last line of `hippo rules`; none until hippo looked at automatic builds. */
+function sayAuto(auto: RuleBook['auto']): void {
+  if (auto === undefined) return;
+  if (auto === 'told-next') return say('Automatic starts with your next chat.');
+  say(switchedOn(auto) ? 'Automatic: on.' : `Automatic: off. ${START_IT}`);
+}
+
 function show(globalRoot: string, all: boolean): void {
   const book = storedBook(globalRoot);
+  showBook(globalRoot, book, all);
+  sayAuto(book?.auto);
+}
+
+function showBook(globalRoot: string, book: RuleBook | null, all: boolean): void {
   const notice = oldPageNotice(globalRoot, book);
   if (notice !== null) say(notice);
-  if (book === null) return notice === null ? say(NO_PAGE) : undefined;
+  if (book === null || Object.keys(book.pages).length === 0) {
+    return notice === null ? say(NO_PAGE) : undefined;
+  }
   const mine = pagesFor(book, currentProject());
   if (mine.length === 0) say('No rules for this project yet.');
   else showPages(mine);
@@ -163,7 +185,7 @@ function show(globalRoot: string, all: boolean): void {
 async function drop(globalRoot: string, n: number): Promise<void> {
   await locked(globalRoot, () => {
     const book = storedBook(globalRoot);
-    if (book === null) fail(NO_PAGE);
+    if (book === null || Object.keys(book.pages).length === 0) fail(NO_PAGE);
     for (const [key, page] of Object.entries(book.pages)) {
       const line = page.page?.lines.find((l) => l.n === n);
       if (line === undefined) continue;
@@ -177,12 +199,49 @@ async function drop(globalRoot: string, n: number): Promise<void> {
   });
 }
 
+/** What `forget` leaves: the switch with no pages, and off for a file that hippo cannot read. */
+function switchOnly(file: RulePageFile): RuleBook | undefined {
+  if (file.kind === 'unreadable') return { ...NO_BOOK, auto: 'off' };
+  const auto = file.kind === 'book' ? file.book.auto : undefined;
+  if (auto === undefined) return undefined;
+  const on = switchedOn(auto);
+  if (!on) return { ...NO_BOOK, auto };
+  // On from now, so no automatic build reads a forgotten message again.
+  return { ...NO_BOOK, auto: { ...on, since: cliInfra().clock().toISOString() } };
+}
+
 async function forget(globalRoot: string): Promise<void> {
   await locked(globalRoot, () => {
-    const { pages, old } = deleteRulePages(globalRoot);
+    const file = readRuleBook(globalRoot);
+    const { pages, old } = deleteRulePages(globalRoot, switchOnly(file));
     if (pages) say(`Deleted your rule pages and their notes: ${rulePagesPath(globalRoot)}`);
     if (old) say(`Deleted your old page: ${oldPagePath(globalRoot)}`);
     if (!pages && !old) say('No page yet, so nothing to delete.');
+    if (file.kind === 'unreadable') say(`Automatic is off. ${START_IT}`);
+  });
+}
+
+/** `hippo rules on`: the login that pays now is the one the person says yes to. */
+async function turnOn(globalRoot: string): Promise<void> {
+  await locked(globalRoot, async () => {
+    const book = storedBook(globalRoot) ?? NO_BOOK;
+    const who = await claudePayer(globalRoot);
+    if (who === 'none') fail(NOT_A_PLAN);
+    const was = switchedOn(book.auto);
+    const since = was?.since ?? cliInfra().clock().toISOString();
+    const auto = who === 'plan' ? { since } : { since, anyLogin: true as const };
+    writeRuleBook(globalRoot, { ...book, auto });
+    say(was ? 'Automatic is on already.' : 'Automatic is on, from your next message.');
+    if (!sessionRulesHookIsOn()) say(NO_HOOK);
+  });
+}
+
+async function turnOff(globalRoot: string): Promise<void> {
+  await locked(globalRoot, () => {
+    const book = storedBook(globalRoot) ?? NO_BOOK;
+    writeRuleBook(globalRoot, { ...book, auto: 'off' });
+    const kept = linesOf(Object.values(book.pages)).length > 0;
+    say(`Automatic is off.${kept ? ' Your pages stay.' : ''}`);
   });
 }
 
@@ -322,11 +381,7 @@ async function buildPages(pages: Pages, each: EachBuild): Promise<RuleBook> {
 async function build(globalRoot: string, dryRun: boolean): Promise<void> {
   const stored = storedBook(globalRoot) ?? NO_BOOK;
   const hookIsOn = sessionRulesHookIsOn();
-  if (!hookIsOn) {
-    say(
-      'No session-start hook is set, so no session gets the page yet: run hippo hook install claude-code',
-    );
-  }
+  if (!hookIsOn) say(NO_HOOK);
   const history = await scan(stored);
   sayHistory(history);
   const due = dueProjects(stored, history);
@@ -356,17 +411,20 @@ async function build(globalRoot: string, dryRun: boolean): Promise<void> {
   }
 }
 
-/** The form the words name, or null when they are none of the four. */
+const ONE_WORD = ['build', 'forget', 'on', 'off'] as const;
+
+/** The form the words name, or null when they are none of them. */
 function wordsOf(
   args: readonly string[],
-): { sub: 'show' | 'build' | 'forget' } | { sub: 'drop'; n: number } | null {
+): { sub: 'show' | (typeof ONE_WORD)[number] } | { sub: 'drop'; n: number } | null {
   const [sub, word, ...rest] = args;
   if (sub === undefined) return { sub: 'show' };
   if (rest.length > 0) return null;
   if (sub === 'drop') {
     return word !== undefined && /^\d+$/.test(word) ? { sub, n: Number(word) } : null;
   }
-  return word === undefined && (sub === 'build' || sub === 'forget') ? { sub } : null;
+  const one = ONE_WORD.find((name) => name === sub);
+  return word === undefined && one !== undefined ? { sub: one } : null;
 }
 
 function refuseWrongWords(args: readonly string[]): never {
@@ -395,10 +453,12 @@ export async function handleRules({ tenantId, args, flags }: CommandContext): Pr
   if (envReadOnly() && words.sub !== 'show' && !dryRun) fail(READ_ONLY_REFUSAL);
   // The file belongs to the person of this computer account, so no tenant or settings check stops it.
   if (words.sub === 'forget') return forget(globalRoot);
+  if (words.sub === 'off') return turnOff(globalRoot);
   refuseNoPage(tenantId);
   if (words.sub === 'show') return show(globalRoot, all);
   if (words.sub === 'drop') return drop(globalRoot, words.n);
   refuseBuild(globalRoot);
+  if (words.sub === 'on') return turnOn(globalRoot);
   const run = (): Promise<void> => build(globalRoot, dryRun);
   return dryRun ? run() : locked(globalRoot, run);
 }
