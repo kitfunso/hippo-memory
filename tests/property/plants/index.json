@@ -1710,6 +1710,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0060",
+    "patch": "tests/property/plants/DI-0060.patch",
+    "files": ["src/store/sqlite/capture/compactions-record.ts"],
+    "owner": "tests/capture/forgotten-note.process.test.ts",
+    "assertion": "leaves its words in no record of a later summary",
+    "failure": "to match object [",
+    "build": "dist"
+  },
+  {
     "id": "DI-0051",
     "patch": "tests/property/plants/DI-0051.patch",
     "files": ["src/store/sqlite/entries/entry-writes.ts"],

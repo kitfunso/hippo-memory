@@ -2400,6 +2400,14 @@
       "plant": "tests/property/plants/DI-0050.patch"
     },
     {
+      "id": "DI-0060",
+      "behaviour": "After hippo forget, a later summary of the same chat left the deleted words in its own record when they became no note.",
+      "sources": ["changelog.d/fix-deleted-text-leaves-summary-record.md"],
+      "state": "proved",
+      "test": "tests/capture/forgotten-note.process.test.ts",
+      "plant": "tests/property/plants/DI-0060.patch"
+    },
+    {
       "id": "DI-0061",
       "behaviour": "A forgotten, rejected or archived memory lived on inside a merged memory.",
       "sources": ["65c0237ea"],

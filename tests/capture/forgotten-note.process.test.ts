@@ -14,6 +14,12 @@ const PROMISE = 'Hippo will not save these words again as a note from what was s
 const FULL_DISK =
   "CREATE TRIGGER no_mark BEFORE INSERT ON forgotten_values BEGIN SELECT RAISE(ABORT, 'the disk is full'); END";
 
+/** As many facts as one summary saves as notes. */
+const TEN = 'red blue green pink grey teal gold plum lime navy'
+  .split(' ')
+  .map((colour) => `Decision: the ${colour} team owns the ${colour} page`);
+const EMPTIED = { status: 'done', summary: null, items_json: null };
+
 /** A note saved by hand and deleted, as the person asks for in a chat. */
 async function savedAndForgotten(w: ChatWorld, text: string): Promise<string> {
   const id = idIn(await w.hippo(['remember', text]));
@@ -220,9 +226,24 @@ describe('each save from a chat asks about the deleted note', () => {
     await w.hippo(['post-compact'], { input });
     expect(w.holding('Alder')).toEqual([]);
     expect(w.holding('UTC')).toHaveLength(1);
-    expect(compactionRows(w.root)).toMatchObject([
-      { status: 'done', summary: null, items_json: JSON.stringify([items[1]]) },
-    ]);
+    expect(compactionRows(w.root)).toMatchObject([EMPTIED]);
+  });
+
+  // A record holds what becomes no note: an item after the tenth, one too long, the text around the list.
+  it('leaves its words in no record of a later summary', async () => {
+    const w = chatWorld();
+    await savedAndForgotten(w, RULE);
+    const summaries = [
+      summaryWith([...TEN, `Decision: ${RULE}`]),
+      summaryWith([`${RULE}. ${'We said more. '.repeat(60)}`]),
+      summaryWith(TEN, `1. Primary Request: ${RULE}.`),
+    ];
+    for (const [i, summary] of summaries.entries()) {
+      await w.hippo(['post-compact'], { input: postCompactPayload(`s${i}`, w.folder, summary) });
+    }
+    expect(compactionRows(w.root)).toMatchObject([EMPTIED, EMPTIED, EMPTIED]);
+    expect(w.holding('Alder')).toEqual([]);
+    expect(w.holding('team owns')).toHaveLength(TEN.length);
   });
 });
 
@@ -257,6 +278,7 @@ describe('what the agent says in its own words, which carry no time', () => {
     await w.end();
     expect(sources(w, 'cookie')).toEqual(['compaction', 'session-digest']);
     expect(sources(w, 'port 4000')).toEqual(['capture', 'compaction', 'session-digest']);
+    expect(compactionRows(w.root)[0].items_json).toBe(JSON.stringify([COOKIE, PORT]));
   });
 
   it.each([

@@ -159,6 +159,13 @@ function marksState(db: DatabaseSyncLike, tenantId: string): MarksState {
 export const saidAfter = (saidAt: string | undefined, forgottenAt: string): boolean =>
   Date.parse(saidAt ?? '') > Date.parse(forgottenAt);
 
+/** Whether a note or a person was deleted after this time, or at any time for a text with none. */
+export const deletedSince = (
+  db: DatabaseSyncLike,
+  tenantId: string,
+  saidAt: string | undefined,
+): boolean => marksState(db, tenantId).lengths.some(({ newest }) => !saidAfter(saidAt, newest));
+
 interface Asked {
   readonly marks: readonly string[];
   readonly saidAt: string | undefined;

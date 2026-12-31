@@ -235,7 +235,6 @@ export function markSnapshotSavedRow(
 interface Progress {
   readonly status: CompactionStatus;
   readonly items_written: number;
-  readonly summary: string | null;
 }
 
 export function compactionProgress(
@@ -246,8 +245,16 @@ export function compactionProgress(
   // SAFETY: the SELECT names each column of Progress.
   return cachedStatement(
     db,
-    `SELECT status, items_written, summary FROM compactions WHERE tenant_id = ? AND id = ?`,
+    `SELECT status, items_written FROM compactions WHERE tenant_id = ? AND id = ?`,
   ).get(tenantId, id) as Progress | undefined;
+}
+
+/** Takes the summary and the list out of one record whose notes are saved. */
+export function emptyRecord(db: DatabaseSyncLike, tenantId: string, id: string): void {
+  cachedStatement(
+    db,
+    "UPDATE compactions SET summary = NULL, items_json = NULL WHERE tenant_id = ? AND id = ? AND status = 'summarised'",
+  ).run(tenantId, id);
 }
 
 export function markCompactionDone(
@@ -255,15 +262,7 @@ export function markCompactionDone(
   tenantId: string,
   id: string,
   itemsWritten: number,
-  kept?: readonly string[],
 ): void {
-  // The full summary can repeat the refused item outside the list.
-  if (kept) {
-    cachedStatement(
-      db,
-      "UPDATE compactions SET summary = NULL, items_json = ? WHERE tenant_id = ? AND id = ? AND status = 'summarised'",
-    ).run(JSON.stringify(kept), tenantId, id);
-  }
   moveOneStatus(db, 'compactionDone', {
     tenantId,
     id,
