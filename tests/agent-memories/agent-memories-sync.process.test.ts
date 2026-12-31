@@ -188,6 +188,13 @@ describe('agent memory sync', () => {
     expect(claude(await sync())).toMatchObject({ setAside: 1 });
     const again = await dormantRestore(ctxFor(w.local), imported.find((row) => row.content === bodies[0])!.id);
     expect(again.tags).toEqual(['restored-note']);
+
+    note(projectNotes(w), 'deploy-0.md', bodies[0]);
+    await sync();
+    note(projectNotes(w), 'deploy-0.md', DEPLOY);
+    await sync();
+    // Nobody restored the new text.
+    expect(liveRows(w.local).find((row) => row.content === DEPLOY)?.tags).toEqual(['claude-code-memory']);
   });
 
   it('a missing folder changes nothing', async () => {
