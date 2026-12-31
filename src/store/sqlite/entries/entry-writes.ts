@@ -3,10 +3,9 @@
 import { deleteMemoryOnlyGraphRows } from '../graph/graph-writes.js';
 import {
   DAG_LEVEL,
-  isUnhomedUserRule,
-  markRetrieved,
   type MemoryEntry,
-  USER_RULE_TAG,
+  markRetrieved,
+  tagsAtPin,
 } from '../../../base/memory/entry.js';
 import { entryAfterOutcome } from '../../../base/memory/keep-rules.js';
 import {
@@ -747,13 +746,7 @@ function commitPinned(db: DatabaseSyncLike, pin: PinWrite): MemoryEntry {
       assertMayChange(db, pin, id);
       const entry = readEntriesByIds(db, [id], tenantId).get(id);
       if (!entry) throw notFound(id);
-      // A rule from before the tag is known only by its pin, so the tag goes on as the pin comes off.
-      const untagged = !pinned && isUnhomedUserRule(entry) && !entry.tags.includes(USER_RULE_TAG);
-      const updated = {
-        ...entry,
-        pinned,
-        tags: untagged ? [...entry.tags, USER_RULE_TAG] : entry.tags,
-      };
+      const updated = { ...entry, pinned, tags: tagsAtPin(entry, pinned) };
       writeEntryDbOnly(db, updated, { actor });
       appendAuditEvents(db, [{ tenantId, actor, op: 'pin', targetId: id, metadata: { pinned } }]);
       return updated;

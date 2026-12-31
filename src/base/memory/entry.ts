@@ -159,6 +159,13 @@ export function isUnhomedUserRule(e: {
   return pinned === true && /^(?:capture$|shared:)/.test(source);
 }
 
+/** The tags of a row whose pin is set to `pinned`: a rule from before the tag is known only by its
+ * pin, so the tag goes on as the pin comes off. */
+export function tagsAtPin(entry: MemoryEntry, pinned: boolean): string[] {
+  const untagged = !pinned && isUnhomedUserRule(entry) && !entry.tags.includes(USER_RULE_TAG);
+  return untagged ? [...entry.tags, USER_RULE_TAG] : entry.tags;
+}
+
 /** Tag and category of a later statement capture keeps with no rule word. */
 export const CAPTURED_NOTE_TAG = 'captured-note';
 
