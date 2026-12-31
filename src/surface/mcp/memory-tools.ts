@@ -6,9 +6,10 @@ import {
   learn as apiLearn,
   MCP_LEARN,
 } from '../../api/index.js';
+import { tellsPrivate } from '../../api/personal-items.js';
 import { isWithheld, recentPrivateReads } from '../../api/private-reads.js';
 import { admitProjectWrite } from '../../api/project-write-gate.js';
-import { isRestrictedScope } from '../../base/scope/recall-scope.js';
+import { isRestrictedScope, personalScopeOf } from '../../base/scope/recall-scope.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { ERROR_TAG } from '../../base/memory/entry.js';
 import { sharedStoreOf, type Context } from '../../api/types.js';
@@ -57,6 +58,17 @@ async function chosenScope(
   throw new ToolRefusal(lines.join('\n'));
 }
 
+/** Whether `said` tells what the person asked to keep private. A scope that the agent names is a
+ * choice, so a person who changes their mind can still share it. */
+function staysPersonal(ctx: Context, scope: string | undefined, said: string): boolean {
+  if (scope !== undefined || !tellsPrivate(ctx, said)) return false;
+  if (personalScopeOf(ctx.actor) !== null) return true;
+  throw new ToolRefusal(
+    'Not saved. The person asked to keep this private, and this key belongs to no person. ' +
+      'To share it, send it again with scope: "open".',
+  );
+}
+
 export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> {
   const text = stringArg(args, 'text', MAX_CONTENT_LEN);
   if (!text) return 'No text provided.';
@@ -64,16 +76,19 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
   if (boolArg(args, 'error')) tags.push(ERROR_TAG);
   const tag = stringArg(args, 'tag', MAX_ID_LEN);
   if (tag) tags.push(tag);
-  const personal = boolArg(args, 'personal');
+  const leadIn = optionalStringArg(args, 'lead_in', MAX_CONTENT_LEN);
   const asked = stringArg(args, 'scope', MAX_ID_LEN) || undefined;
   const apiCtx = mcpApiContext(ctx);
+  const chosen = boolArg(args, 'personal');
+  const kept = !chosen && staysPersonal(apiCtx, asked, `${leadIn ?? ''}\n${text}`);
+  const personal = chosen || kept;
   const scope = await chosenScope(apiCtx, asked, personal, ctx?.project);
   // Route through api/index.ts so audit_log captures the caller identity like CLI/REST: the
   // auth-resolved ctx.actor under HTTP-MCP, 'mcp' for stdio. It also starts the root's auto-sleep
   // when one is due.
   const result = await apiRemember(apiCtx, {
     content: text,
-    leadIn: optionalStringArg(args, 'lead_in', MAX_CONTENT_LEN),
+    leadIn,
     tags,
     personal,
     scope,
@@ -87,13 +102,16 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
     return `Quarantined [${result.id}] for admin review (reason: ${reason}, tags: ${tagStr})${warnings}`;
   }
   const where = result.scope === undefined ? '' : `, scope: ${result.scope}`;
+  const alone = kept
+    ? '\nKept for this person alone, as they asked. To share it, send it again with scope: "open".'
+    : '';
   const everywhere =
     ctx.stdio && !personal && isGlobalStoreRoot(ctx.hippoRoot)
       ? '\nSaved in the global store, so every project sees it. ' +
         'For notes of one project, run `hippo init` in its folder.'
       : '';
   const saved = `Remembered [${result.id}] (half-life: ${result.halfLifeDays}d, tags: ${tagStr}${where})`;
-  return `${saved}${everywhere}${warnings}`;
+  return `${saved}${alone}${everywhere}${warnings}`;
 }
 
 export async function runOutcomeTool({ args, ctx }: ToolCall): Promise<string> {

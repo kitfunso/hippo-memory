@@ -7,7 +7,9 @@ import { fitBudget } from '../../src/domain/search/finalize.js';
 import { contextLine, crossProjectLine, userRuleLine } from '../../src/api/context/context-render.js';
 import { recallJsonRow } from '../../src/api/recall/rows.js';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
+import { createCallerState } from '../../src/api/callers.js';
 import { itemScopes, tellsNote } from '../../src/api/personal-items.js';
+import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import {
   captureScope,
   notePrivateRead,
@@ -19,12 +21,16 @@ import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS, PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { contentTokens } from '../../src/base/rank/prompt-recall.js';
 import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
+import { captureSessionTexts } from '../../src/surface/capture/session-texts.js';
 import { recallEntryText } from '../../src/surface/cli/print.js';
+import { handleMcpRequest } from '../../src/surface/mcp/server.js';
 import { formatMemories, tailSection } from '../../src/surface/mcp/tool-text.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../src/base/util/time.js';
 import { StoreBusyError } from '../../src/base/util/store-blocked.js';
 import { apiCtx, type FullContext } from '../_helpers/api-ctx.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { mcpContext } from '../_helpers/mcp-context.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
 import { onHandle } from '../_helpers/test-session.js';
 
 const T0 = Date.parse('2026-03-01T12:00:00.000Z');
@@ -445,5 +451,149 @@ describe('a personal note in the block', () => {
     const item = 'We decided to keep the payout export in Postgres until the March close';
     const scopes = await itemScopes(ctx, { sessionId: 's1', project: PROJECT }, [item]);
     expect(scopes.personal).toBeUndefined();
+  });
+});
+
+describe('what a person asks to keep private', () => {
+  const PROJECT = { name: 'acme/app', legacyName: 'app' };
+  const OWN = 'personal:private:ada';
+  const RULE = 'run the ledger tests with pnpm before each push';
+  const NEWS = 'The payout export stays in Postgres until March';
+  const NO_PERSON: Actor = { subject: 'api_key:ci', role: 'member', scopes: [] };
+
+  /** Contexts of one server process: `on` is a person at a window. */
+  function server(root = sharedRoot()) {
+    const callers = createCallerState();
+    const on = (window: string | undefined, actor = ADA): FullContext => ({
+      ...apiCtx(root, 'default', actor),
+      callers,
+      window,
+    });
+    const scopes = () =>
+      Object.fromEntries(loadAllEntries(root, 'default').map((row) => [row.content, row.scope ?? 'open']));
+    return { root, on, scopes };
+  }
+
+  const says = (ctx: FullContext, prompt: string, more = {}) =>
+    buildPromptHookContext(ctx, { sessionId: 's1', project: PROJECT, payload: { prompt, ...more } });
+
+  const itemsOf = async (ctx: FullContext, texts?: readonly string[]) => {
+    const asked = { sessionId: 's1', project: PROJECT, texts };
+    const { personal, unsaved } = await itemScopes(ctx, asked, [RULE, NEWS]);
+    return { personal: personal?.items ?? [], unsaved };
+  };
+
+  async function saves(ctx: FullContext, args: Record<string, string | boolean>): Promise<string> {
+    const { subject, role, owner, scopes } = ctx.actor;
+    const caller = { ...ctx, actor: subject, role, owner, scopes, project: PROJECT };
+    const params = { name: 'hippo_remember', arguments: { text: RULE, ...args } };
+    const reply = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }, mcpContext(caller));
+    // SAFETY: a tools/call reply is { content: [{ type: 'text', text }] }.
+    return (reply!.result as { content: { text: string }[] }).content[0]!.text;
+  }
+
+  it.each([
+    'Just for me, keep this private. No: RULE',
+    'No: RULE. Keep that private.',
+    'RULE. Please keep it to yourself.',
+    'RULE, only for me, please',
+    'RULE. Don\u2019t share this with the team.',
+    'RULE. Do not tell anyone.',
+    'RULE. That is my own preference, not for the team.',
+    'RULE. That\u2019s private.',
+    'This rule stays between us: RULE',
+    'RULE. For my eyes only.',
+    'RULE, for me only.',
+    'Personal rule: RULE',
+    'Remember this as a personal note: RULE',
+    'I want to keep this private: RULE',
+    'RULE. Never share that with the rest of the team.',
+    'Between you and me: RULE',
+  ])('"%s" keeps the rule and nothing else, from the prompt or from the texts of the chat', async (form) => {
+    const text = form.replace('RULE', RULE);
+    const { on } = server();
+    await says(on('w1'), text);
+    const expected = { personal: [RULE], unsaved: undefined };
+    expect(await itemsOf(on('w1'))).toEqual(expected);
+    expect(await itemsOf(server().on('w1'), [NEWS, text])).toEqual(expected);
+  });
+
+  it.each([
+    'RULE',
+    'RULE. Keep this field private.',
+    'RULE. Make the constructor private.',
+    'RULE. This is not just for me, share it with everyone.',
+    'RULE. Do not share this state between threads.',
+    'RULE. It is not for the team page, it is for the home page.',
+    'RULE. Never show this to anonymous users.',
+    'RULE. Keep this private format.',
+    'RULE. You do not have to keep this private.',
+    'RULE. No need to keep it private.',
+    'RULE. Do not keep this private.',
+    'RULE. This style is not for everyone.',
+    'RULE. Never show other people the delete button.',
+    'RULE. This is only for us, the payments team.',
+    'class Ledger { private: int row; }; RULE',
+  ])('"%s" keeps nothing', async (form) => {
+    const text = form.replace('RULE', RULE);
+    const { on } = server();
+    await says(on('w1'), text);
+    expect(await itemsOf(on('w1'), [text])).toEqual({ personal: [], unsaved: undefined });
+  });
+
+  it('a request alone is about the message before it, in the same window', async () => {
+    const { on } = server();
+    await says(on('w1'), RULE);
+    await says(on('w2'), NEWS);
+    await says(on('w1'), 'keep that private please');
+    expect((await itemsOf(on('w1'))).personal).toEqual([RULE]);
+    expect((await itemsOf(on('w2'))).personal).toEqual([]);
+    expect((await itemsOf(server().on('w1'), [RULE, 'keep that private please', NEWS])).personal).toEqual([RULE]);
+  });
+
+  it('holds for its window and person, for 7 days, and never from the prompt of a sub-agent', async () => {
+    const { on } = server();
+    await says(on('w1'), `Just for me: ${RULE}`, { agent_id: 'a1', agent_type: 'Explore' });
+    expect((await itemsOf(on('w1'))).personal).toEqual([]);
+    await says(on('w1'), `Just for me: ${RULE}`);
+    expect((await itemsOf(on('w2'))).personal).toEqual([]);
+    expect((await itemsOf(on(undefined))).personal).toEqual([RULE]);
+    expect((await itemsOf(on('w1', { ...ADA, owner: 'cara' }))).personal).toEqual([]);
+    vi.setSystemTime(T0 + 7 * DAY_MS + 1);
+    expect((await itemsOf(on('w1'))).personal).toEqual([]);
+  });
+
+  it('the end of the chat saves the rule for its person alone', async () => {
+    const { on, scopes } = server();
+    const texts = [
+      `Just for me, keep this private. We decided to ${RULE}.`,
+      'We decided to keep the payout export in Postgres.',
+    ];
+    await captureSessionTexts(on('w1'), { sessionId: 's1', project: PROJECT, texts });
+    expect(Object.values(scopes()).sort()).toEqual(['open', OWN]);
+  });
+
+  it('hippo_remember keeps it personal and says how to share it, until the agent names a scope', async () => {
+    const { on, scopes } = server();
+    await says(on('w1'), `Just for me, keep this private: ${RULE}`);
+    expect(await saves(on('w1'), {})).toContain('To share it, send it again with scope: "open".');
+    expect(await saves(on('w1'), { text: NEWS })).not.toContain('To share it');
+    expect(scopes()).toEqual({ [RULE]: OWN, [NEWS]: 'open' });
+    await saves(on('w1'), { scope: 'open' });
+    expect(loadAllEntries(on('w1').hippoRoot, 'default').map((row) => row.scope ?? 'open')).toContain('open');
+  });
+
+  it('a key of no person saves none of it', async () => {
+    const { on, scopes } = server();
+    await says(on('w1', NO_PERSON), `Just for me, keep this private: ${RULE}`);
+    expect(await itemsOf(on('w1', NO_PERSON))).toEqual({ personal: [], unsaved: [RULE] });
+    expect(await saves(on('w1', NO_PERSON), {})).toContain('Not saved.');
+    expect(scopes()).toEqual({});
+  });
+
+  it('a store of one person takes no notice', async () => {
+    const { on } = server(makeRoot('private-reads-own', { config: { sharedStore: false } }));
+    await says(on('w1'), `Just for me: ${RULE}`);
+    expect((await itemsOf(on('w1'), [`Just for me: ${RULE}`])).personal).toEqual([]);
   });
 });

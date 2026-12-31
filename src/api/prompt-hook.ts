@@ -480,6 +480,12 @@ export async function buildPromptHookContext(
   assertPromptHookRequest(req);
   if (opts.sharedStore || sharedStoreOf(ctx)) assertCallerProject(req.project);
   const subagent = req.payload !== undefined && isSubagentPayload(JSON.stringify(req.payload));
+  const prompt = req.payload?.prompt;
+  // A sub-agent's prompt is its parent agent's, so no person said it. Loaded here, as only a store
+  // of many people needs it.
+  if (!subagent && isJsonString(prompt) && sharedStoreOf(ctx)) {
+    (await import('./personal-items.js')).noteSaid(ctx, prompt);
+  }
   const rec = subagent ? null : await forwardedRecorder(ctx, req, opts.sharedStore);
   const reply = await promptHookReply(ctx, req, opts, { subagent, rec });
   await flushForwardedDelivery(rec);

@@ -1,10 +1,11 @@
 // What a root keeps for the callers it serves. A server, the stdio host and a CLI process each
 // build one and hand it down on the Context, so no module holds caller state and no test resets
 // one.
-import { RecentRecalls } from './recall/last-recalled.js';
+import { RecentCallers } from './recall/last-recalled.js';
 import type { RecallSurface, RingBuffer } from './recall/session-rings.js';
 import type { AutoSleepRunner } from './sleep/auto-sleep.js';
 import type { StoreWith } from '../base/ports/store.js';
+import type { Said } from './personal-items.js';
 
 /** How a write starts a background sleep of one folder: the server runs it in its sleep queue's
  * child, stdio in its own process. Consolidation runs on hippo.db, so only a root whose store is
@@ -40,6 +41,8 @@ export interface CallerState {
   /** Each client's last shown ids, keyed by `Context.clientKey`, so its next outcome with no ids
    * lands on them. */
   readonly lastShown: Map<string, string[]>;
+  /** The words of what each person asked to keep private, so that no save opens them. */
+  readonly saidPrivate?: Map<string, readonly Said[]>;
   /** Absent where a write starts no sleep: the CLI, or a server started with `autoSleep: false`. */
   readonly autoSleep?: AutoSleepHost;
 }
@@ -47,7 +50,8 @@ export interface CallerState {
 export function createCallerState(autoSleep?: AutoSleepStart): CallerState {
   return {
     rings: { cli: new Map(), mcp: new Map(), http: new Map() },
-    lastShown: new RecentRecalls(),
+    lastShown: new RecentCallers(),
+    saidPrivate: new RecentCallers(),
     ...(autoSleep !== undefined && { autoSleep: autoSleepHost(autoSleep) }),
   };
 }

@@ -44,8 +44,9 @@ export async function saveCompactionItemsForCaller(
   const key = await bindCaller(ctx, req.sessionId, req.project);
   if (await callerInHoldout(ctx, req.sessionId)) return { written: 0 };
   const items = scrubCompactionItems(req.items);
-  const { save, scope, personal } = await itemScopes(ctx, req, items);
+  const { save, scope, personal, unsaved = [] } = await itemScopes(ctx, req, items);
   if (!save) return req.items.length > 0 ? { written: 0, withheld: true } : { written: 0 };
+  const apart = new Set([...(personal?.items ?? []), ...unsaved]);
   const {
     written,
     notes,
@@ -55,7 +56,7 @@ export async function saveCompactionItemsForCaller(
     trigger: req.trigger,
     requestId: req.requestId,
     project: req.project.name,
-    items: personal ? items.filter((item) => !personal.items.includes(item)) : items,
+    items: items.filter((item) => !apart.has(item)),
     scope,
     personal,
     owner: ctx.actor.subject,

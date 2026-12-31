@@ -74,7 +74,8 @@ export async function captureSessionTexts(
   const items = extracted.slice(-MAX_ITEMS);
   if (items.length === 0) return { captured: 0, skipped: 0, rejected: 0 };
   const contents = items.map((item) => item.content);
-  const { save, scope, personal } = await itemScopes(ctx, req, contents);
+  const asked = { sessionId: req.sessionId, project: req.project, texts: scrubbed };
+  const { save, scope, personal, unsaved = [] } = await itemScopes(ctx, asked, contents);
   if (!save) {
     log.info(
       `session capture: ${extracted.length} item(s) not saved, under the restricted scope rule`,
@@ -83,7 +84,7 @@ export async function captureSessionTexts(
   }
   const twins = boldTwins(scrubbed, scrubForSharing);
   const own = new Set(personal?.items);
-  const team = items.filter((item) => !own.has(item.content));
+  const team = items.filter((item) => !own.has(item.content) && !unsaved.includes(item.content));
   const total = await captureInto(ctx, req, { items: team, twins, scope });
   const theirs = items.filter((item) => own.has(item.content));
   // An empty `theirs` writes nothing, whatever the scope says.
@@ -94,7 +95,7 @@ export async function captureSessionTexts(
   });
   return {
     captured: total.captured + kept.captured,
-    skipped: total.skipped + kept.skipped + extracted.length - items.length,
+    skipped: total.skipped + kept.skipped + extracted.length - items.length + unsaved.length,
     rejected: total.rejected + kept.rejected,
     ...(kept.captured > 0 && { personal: kept.captured }),
   };
