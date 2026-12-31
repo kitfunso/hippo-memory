@@ -429,11 +429,11 @@ export interface SessionDigestOptions {
   config: Pick<HippoConfig, 'defaultHalfLifeDays'>;
 }
 
-/** The store's folder, or its twin in a worktree beside the repo where the session ran. */
+/** The store's folder, or its twin in the worktree where the session ran. */
 function sessionCheckout(hippoRoot: string, cwd: string | null): string {
   // No network-path guard: this folder comes from the open store, not from transcript text.
   const repo = fs.realpathSync.native(path.dirname(hippoRoot));
-  const real = cwd === null || repoRelative(cwd, repo) !== null ? null : realFsPath(cwd);
+  const real = cwd === null ? null : realFsPath(cwd);
   return real === null ? repo : (worktreeFolderFor(real, hippoRoot) ?? repo);
 }
 

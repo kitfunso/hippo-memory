@@ -78,13 +78,19 @@ describe('a chat in a linked worktree', () => {
     ]);
   });
 
-  it('gets a session summary that names a changed file by its path there, as the main checkout does', async () => {
-    const m = machine();
-    initTestStore(m.globalRoot);
-    const { main, store, tree } = worktreeLayout(m);
-    for (const at of [tree, main]) await editedIn(m, at, path.join(at, 'src', 'rates.ts'));
-    expect(changedLines(store)).toEqual(['Changed: src/rates.ts', 'Changed: src/rates.ts']);
-  });
+  it.each<[string, Setup]>([
+    ['beside the project', {}],
+    ['inside it', { inside: true }],
+  ])(
+    '%s gets a session summary that names a changed file by its path there, as the main checkout does',
+    async (_at, setup) => {
+      const m = machine();
+      initTestStore(m.globalRoot);
+      const { main, store, tree } = worktreeLayout(m, setup);
+      for (const at of [tree, main]) await editedIn(m, at, path.join(at, 'src', 'rates.ts'));
+      expect(changedLines(store)).toEqual(['Changed: src/rates.ts', 'Changed: src/rates.ts']);
+    },
+  );
 
   it.each(KEPT_STORES)('%s keeps its store', async (_kind, build) => {
     const m = machine();
