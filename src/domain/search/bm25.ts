@@ -1,4 +1,5 @@
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import { searchTags } from '../../base/util/trust-tags.js';
 import { findableText } from '../../base/memory/lead-in.js';
 import { foldLatinAccents, indexTokenize, queryTokenize } from '../../base/util/tokenize.js';
 
@@ -16,7 +17,7 @@ const BM25_B = 0.75;
 
 /** The text BM25 indexes for an entry: its findable text followed by its tags. */
 export function entryText(entry: MemoryEntry): string {
-  return `${findableText(entry)} ${entry.tags.join(' ')}`;
+  return `${findableText(entry)} ${searchTags(entry.tags).join(' ')}`;
 }
 
 /** Whether an entry's indexed text holds a word of `query`, or a longer word around it. */

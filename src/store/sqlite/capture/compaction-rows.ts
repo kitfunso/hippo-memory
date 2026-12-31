@@ -248,7 +248,15 @@ export function markCompactionDone(
   tenantId: string,
   id: string,
   itemsWritten: number,
+  kept?: readonly string[],
 ): void {
+  // The full summary can repeat the refused item outside the list.
+  if (kept) {
+    cachedStatement(
+      db,
+      "UPDATE compactions SET summary = NULL, items_json = ? WHERE tenant_id = ? AND id = ? AND status = 'summarised'",
+    ).run(JSON.stringify(kept), tenantId, id);
+  }
   moveOneStatus(db, 'compactionDone', {
     tenantId,
     id,

@@ -1,6 +1,7 @@
 import { readTextFile } from '../../host/json-file.js';
 import { splitMarkdownItems } from '../../domain/agent-memories/markdown.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
+import { FILE_MARKS } from '../../base/util/trust-tags.js';
 import {
   type ImportChunk,
   type ImportResult,
@@ -36,5 +37,6 @@ export function importMarkdownInto(filePath: string, options: TargetedImport): I
     bySlug.set(slug, list);
   }
 
-  return importEntriesInto([...bySlug.values()].flat(), 'import:markdown', ['imported'], options);
+  const chunks = [...bySlug.values()].flat();
+  return importEntriesInto(chunks, 'import:markdown', ['imported'], options, FILE_MARKS);
 }

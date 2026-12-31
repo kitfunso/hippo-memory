@@ -26,8 +26,8 @@ Before you run anything in this step, tell the user what `hippo init` changes:
 
 - `.hippo/` in the project, seeded on the first run with lessons from the last 30 days of git history.
 - A hippo block in each project instruction file that already exists, such as `CLAUDE.md` or `AGENTS.md`. It never creates one.
-- When the project uses Claude Code, 9 hook entries in `~/.claude/settings.json`. When it uses OpenCode, a plugin at `~/.config/opencode/plugins/hippo.ts`.
-- When the project has `AGENTS.md` or `.codex` and Codex is installed, 2 hook entries in Codex's `hooks.json`. Codex runs them only after the user trusts them once in `/hooks`, so tell the user to do that, and never write Codex's trust settings yourself.
+- When the project uses Claude Code, 10 hook entries in `~/.claude/settings.json`. When it uses OpenCode, a plugin at `~/.config/opencode/plugins/hippo.ts`.
+- When the project has `AGENTS.md` or `.codex` and Codex is installed, 5 hook entries in Codex's `hooks.json`. Codex runs them only after the user trusts them once in `/hooks`, so tell the user to do that, and never write Codex's trust settings yourself.
 - When `$COPILOT_HOME` (else `~/.copilot`) or a VS Code User folder exists, whatever the project holds: hippo's `hooks/hippo.json`, a `hippo` server in `mcp-config.json`, and a block in `copilot-instructions.md`, which init creates if missing (`hippo hook uninstall copilot` removes what hippo wrote). When VS Code has a User folder, also the `hippo` server in its `mcp.json` and `prompts/hippo.instructions.md`.
 - When Junie, Antigravity, Grok Build or Muse Code has its folder in the home folder, a `hippo` server in its MCP config. When Hermes Agent is there, hippo's memory plugin.
 - When Zed, Cline or Warp has its folder on the machine, a `hippo` server in its MCP config: Zed's `settings.json`, Cline's `cline_mcp_settings.json` or `~/.warp/.mcp.json`.

@@ -1,7 +1,7 @@
 // The rules a session's working state follows once its fields are read: the scrub, the caps, the
 // fit after a mask and the merge with a saved snapshot. Its caller reads the transcript.
 import { maskEmails, redactSecretsStrict } from '../util/secret-detect.js';
-import { truncateCodePointSafe } from '../util/code-point-cut.js';
+import { truncateCodePointSafe } from '../util/limits.js';
 
 const PRE_COMPACT_TASK_CAP = 200;
 const PRE_COMPACT_SUMMARY_CAP = 2000;

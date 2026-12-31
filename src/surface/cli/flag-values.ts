@@ -54,6 +54,11 @@ export function parseBudgetFlag<F extends number | undefined>(
 
 export type CliFlags = Record<string, string | boolean | string[]>;
 
+/** An unset variable in a script can leave an empty word after the command's arguments. */
+export function spokenWords(words: readonly string[]): string[] {
+  return words.filter((word) => word.trim() !== '');
+}
+
 // Whole-arg digits only: parseInt alone reads "1abc" as 1 and a mutating verb would hit the wrong
 // row. Digits past 2^53 round to a neighboring id, so they are refused too.
 export function parsePositiveId(idRaw: string | undefined, label: string): number {
@@ -192,18 +197,34 @@ export function boolFlag(flags: CliFlags, name: string): boolean {
 }
 
 const EMPTY_OCCURRENCES = new WeakMap<CliFlags, Set<string>>();
+const BARE_OCCURRENCES = new WeakMap<CliFlags, Set<string>>();
 
-export function markValuelessFlag(flags: CliFlags, name: string): void {
-  let set = EMPTY_OCCURRENCES.get(flags);
+/** A later value can overwrite a missing one, or leave it out of a list. */
+export function markValuelessFlag(
+  flags: CliFlags,
+  name: string,
+  occurrence: 'bare' | 'empty',
+): void {
+  const marks = occurrence === 'bare' ? BARE_OCCURRENCES : EMPTY_OCCURRENCES;
+  let set = marks.get(flags);
   if (set === undefined) {
     set = new Set();
-    EMPTY_OCCURRENCES.set(flags, set);
+    marks.set(flags, set);
   }
   set.add(name);
 }
 
+/** True if the option was ever typed without a following value, even an empty one. */
+export function flagWasBare(flags: CliFlags, name: string): boolean {
+  return BARE_OCCURRENCES.get(flags)?.has(name) === true;
+}
+
 export function flagValueless(flags: CliFlags, name: string): boolean {
-  return flags[name] === true || EMPTY_OCCURRENCES.get(flags)?.has(name) === true;
+  return (
+    flags[name] === true ||
+    flagWasBare(flags, name) ||
+    EMPTY_OCCURRENCES.get(flags)?.has(name) === true
+  );
 }
 
 // Typed at all, bare or with a value.

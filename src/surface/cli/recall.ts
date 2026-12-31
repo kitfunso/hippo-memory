@@ -13,21 +13,19 @@ import type {
 import { type AnchoringHint } from '../../api/recall/anchoring.js';
 import type { AvailabilityHint } from '../../api/availability.js';
 import { untrustedField } from '../../domain/trust/instruction-detect.js';
-import { printedTokens } from '../../api/context/context-render.js';
 import { loadScopedContinuity, recallJsonRow } from '../../api/recall/rows.js';
 import { cliApiContext, cliSecondStore } from './api-context.js';
 import { printError } from './output.js';
 import { type CliFlags, type CommandContext, boolFlag, DASH_TEXT_HINT } from './flag-values.js';
 import { requireInit } from './shared.js';
-import { recallHeading } from './print.js';
 import { continuityJson, type ContinuityBlockJson } from '../../api/continuity/continuity-json.js';
 import { hostSessionId, hookStoreRoot } from './hook-runtime.js';
 import { fail } from './exit.js';
 import {
   fitRecallBlock,
   priceRecallEntries,
+  rankOptions,
   type FittedRecall,
-  type PricedEntries,
   type RankedRecall,
 } from './recall-block.js';
 import { parseRecallFlags, type ParsedRecallFlags } from './recall-flags.js';
@@ -80,47 +78,6 @@ async function printRecall({
   );
   if (!slot.presented) throw new Error('recall ranked but presented nothing');
   console.log(slot.presented.text);
-}
-
-/** The ranking core's options, from flags already checked. */
-function rankOptions(
-  query: string,
-  flags: CliFlags,
-  parsed: ParsedRecallFlags,
-  priced: PricedEntries,
-): api.CliCoreRecall['rank'] {
-  // Engines spend the budget on the text each result prints as, less the header, so selection and
-  // print agree.
-  const entryBudget = Math.max(
-    0,
-    parsed.budget - printedTokens(recallHeading(parsed.budget, parsed.budget, query)),
-  );
-  return {
-    budget: entryBudget,
-    cost: priced.printCost,
-    limit: parsed.limit,
-    why: parsed.showWhy,
-    includeSuperseded: parsed.includeSuperseded,
-    asOf: parsed.asOf,
-    explicitScope: parsed.explicitScope,
-    project: parsed.project,
-    countOthers: true,
-    activeScope: parsed.setting.activeScope,
-    ...parsed.engine,
-    multihop: boolFlag(flags, 'multihop') || parsed.config.multihop.enabled,
-    graphStream: parsed.graphStream,
-    minResults: parsed.minResults,
-    explain: false,
-    graphHops: parsed.stages.graphHops,
-    evcAdaptive: boolFlag(flags, 'evc-adaptive'),
-    filterConflicts: boolFlag(flags, 'filter-conflicts'),
-    valueAware: boolFlag(flags, 'value-aware'),
-    rerankUtility: boolFlag(flags, 'rerank-utility'),
-    reranker: parsed.stages.reranker,
-    salienceThreshold: parsed.stages.salienceThreshold,
-    outcome: parsed.stages.outcome,
-    layer: parsed.stages.layer,
-  };
 }
 
 /** The printed block and what `retrieveWithCliCore` records of it. */

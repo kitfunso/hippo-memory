@@ -16,9 +16,12 @@ import {
   type CliFlags,
   DASH_TEXT_HINT,
   boolFlag,
+  flagValueless,
+  flagWasBare,
   isBooleanFlag,
   isStringFlag,
   markValuelessFlag,
+  spokenWords,
 } from './surface/cli/flag-values.js';
 import {
   USAGE_HEADER,
@@ -75,11 +78,11 @@ function setGluedFlag(flags: CliFlags, key: string, value: string, kind: FlagKin
     if (value !== '') {
       pushRepeatableFlag(flags, key, value);
     } else {
-      markValuelessFlag(flags, key);
+      markValuelessFlag(flags, key, 'empty');
       if (!Array.isArray(flags[key])) flags[key] = true;
     }
   } else {
-    if (value === '') markValuelessFlag(flags, key);
+    if (value === '') markValuelessFlag(flags, key, 'empty');
     flags[key] = value === '' ? true : value;
   }
 }
@@ -106,7 +109,7 @@ function setSeparatedFlag(
   }
   if (!next || isFlagWord(next) || kind === 'switch') {
     const typedEmpty = next === '' && kind !== 'switch';
-    if (typedEmpty || kind === 'list') markValuelessFlag(flags, key);
+    if (kind !== 'switch') markValuelessFlag(flags, key, typedEmpty ? 'empty' : 'bare');
     if (!Array.isArray(flags[key])) flags[key] = true;
     // An empty value still used up its word, or it would count as an extra one.
     return typedEmpty ? 2 : 1;
@@ -116,7 +119,13 @@ function setSeparatedFlag(
   return 2;
 }
 
-export function parseArgs(argv: string[]) {
+interface ParsedLine {
+  readonly command: string;
+  readonly args: string[];
+  readonly flags: CliFlags;
+}
+
+export function parseArgs(argv: string[]): ParsedLine {
   const [, , command = '', ...rest] = argv;
   const args: string[] = [];
   const flags: CliFlags = {};
@@ -144,6 +153,9 @@ export function parseArgs(argv: string[]) {
       // passes one.
       flags['help'] = true;
       i++;
+    } else if (part === '#' && spec?.words && formOf(args, flags, spec.words) !== undefined) {
+      // cmd and the zsh of a Mac pass on the comment after a copied line; its options must not count.
+      break;
     } else {
       args.push(part);
       i++;
@@ -278,7 +290,12 @@ function rejectValuedSwitches(flags: CliFlags, declared: VerbFlags | undefined):
 
 const OTHER_STORE_FLAGS: ReadonlySet<string> = new Set(['global', 'tenant', 'tenant-id']);
 
-function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | undefined): void {
+function checkUnknownFlags(
+  command: string,
+  args: readonly string[],
+  flags: CliFlags,
+  spec: VerbSpec | undefined,
+): void {
   const declared = spec?.flags;
   // card checks its flags per subcommand, with a stricter message.
   if (command === 'card') return;
@@ -289,18 +306,19 @@ function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | un
   }
   const flagNames = (keys: readonly string[]): string => keys.map((key) => `--${key}`).join(', ');
   const unknown = Object.keys(flags).filter((key) => !isKnownFlag(key));
-  // A warning is too late for a flag that names another store: the wrong one would be changed.
-  const refused = declared
-    ? undeclaredFlags(declared, Object.keys(flags)).filter(
-        (key) => unknown.includes(key) || OTHER_STORE_FLAGS.has(key),
-      )
-    : unknown;
-  if (refused.length > 0 && spec?.destructive) {
+  const form = formOf(args, flags, spec?.strictFor);
+  const reads = form === undefined ? undefined : [...(spec?.strictFor?.[form] ?? []), 'dry-run'];
+  // A warning is too late for a flag that names another store or fewer notes: the wrong ones go.
+  const refused = undeclaredFlags(reads ? {} : (declared ?? {}), Object.keys(flags)).filter((key) =>
+    reads ? !reads.includes(key) : unknown.includes(key) || OTHER_STORE_FLAGS.has(key),
+  );
+  if (refused.length > 0 && (reads || spec?.destructive)) {
     const hint = refused.some((key) => key.includes(' '))
       ? ` Write each flag as a word of its own. ${DASH_TEXT_HINT}`
       : '';
+    const typed = form ? `${command} ${form}` : command;
     printError(
-      `Unknown flag ${flagNames(refused)} for hippo ${command}. Nothing was changed.${hint}`,
+      `Unknown flag ${flagNames(refused)} for hippo ${typed}. Nothing was changed.${hint}`,
     );
     throw new CliExit(2);
   }
@@ -316,16 +334,68 @@ function checkUnknownFlags(command: string, flags: CliFlags, spec: VerbSpec | un
   }
 }
 
+function rejectMissingValues(args: readonly string[], flags: CliFlags, spec: VerbSpec): void {
+  const { values, lists, mayBeBare } = spec.flags;
+  const strict = spec.strictFor
+    ? formOf(args, flags, spec.strictFor) !== undefined
+    : spec.destructive;
+  for (const [key, raw] of Object.entries(flags)) {
+    if (!values?.includes(key) && !lists?.includes(key)) continue;
+    const bare = key !== mayBeBare && flagWasBare(flags, key);
+    const required = strict && key !== 'reason';
+    const blank = Array.isArray(raw)
+      ? raw.some((item) => !item.trim())
+      : isStringFlag(raw) && !raw.trim();
+    if (bare || (required && (flagValueless(flags, key) || blank))) {
+      fail(`--${key} requires a value. Nothing was changed.`);
+    }
+  }
+}
+
+/** The typed form's key in a table of a verb row: its --flag, else its first word, else ''. */
+function formOf(
+  args: readonly string[],
+  flags: CliFlags,
+  table: Readonly<Record<string, number | readonly string[]>> = {},
+): string | undefined {
+  const first = spokenWords(args)[0] ?? '';
+  const byFlag = Object.keys(table).find(
+    (key) => key.startsWith('--') && Object.hasOwn(flags, key.slice(2)),
+  );
+  const form = byFlag ?? (first.startsWith('--') || !Object.hasOwn(table, first) ? '' : first);
+  return Object.hasOwn(table, form) ? form : undefined;
+}
+
+function rejectExtraWords(
+  command: string,
+  args: readonly string[],
+  flags: CliFlags,
+  spec: VerbSpec | undefined,
+): void {
+  const form = formOf(args, flags, spec?.words);
+  if (form === undefined) return;
+  const extra = spokenWords(args.slice(spec?.words?.[form]));
+  if (extra.length === 0) return;
+  const noun = extra.length === 1 ? 'word' : 'words';
+  const text = JSON.stringify(extra.join(' '));
+  printError(
+    `Unexpected ${noun} ${text} for hippo ${command}. Nothing was changed. ` +
+      'Put a text of several words in quotes; an option starts with --.',
+  );
+  throw new CliExit(2);
+}
+
 function refuseBadFlags(
   command: string,
   args: string[],
   flags: CliFlags,
   spec: VerbSpec | undefined,
 ): void {
+  if (spec && command !== 'card') rejectMissingValues(args, flags, spec);
   rejectEmptyScope(flags);
   rejectNonNumericFlags(flags, spec?.flags);
   rejectValuedSwitches(flags, spec?.flags);
-  checkUnknownFlags(command, flags, spec);
+  checkUnknownFlags(command, args, flags, spec);
   const refusal = Object.hasOwn(flags, 'dry-run')
     ? dryRunRefusal(command, spec, args, flags)
     : null;
@@ -333,6 +403,7 @@ function refuseBadFlags(
     printError(refusal);
     throw new CliExit(2);
   }
+  rejectExtraWords(command, args, flags, spec);
 }
 
 // Before the verb reads stdin or opens a store, so a hook leaves no row, mirror file or worker.
@@ -371,8 +442,8 @@ function answerWithoutStore(command: string, args: string[], flags: CliFlags): b
 
 async function main(command: string, args: string[], flags: CliFlags): Promise<void> {
   const spec = COMMAND_INDEX.get(command);
-  await maybeRepairCodexWrapper(command, flags);
   refuseBadFlags(command, args, flags, spec);
+  await maybeRepairCodexWrapper(command, flags);
   if (!spec) {
     printError(`Unknown command: ${command}`);
     printUsage();

@@ -193,9 +193,12 @@ export function writeFileAtomic(
   const old = fs.statSync(target, { throwIfNoEntry: false });
   if (old === undefined) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
-  } else if (opts.replaceReadOnly !== true) {
-    // A rename replaces a read-only file that the in-place write refused, and Windows would retry
-    // that refusal for a second.
+  } else if (
+    opts.replaceReadOnly !== true &&
+    (process.platform !== 'win32' || (old.mode & 0o200) === 0)
+  ) {
+    // A rename would replace a read-only file, so it is refused here. Windows looks only at a read-only
+    // one: a look at a file that another writer is replacing can throw EPERM there.
     unlessGone(target, () => fs.accessSync(target, fs.constants.W_OK));
   }
   if (inPlace && old !== undefined && old.nlink > 1) {

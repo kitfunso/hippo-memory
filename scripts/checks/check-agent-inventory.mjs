@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Fails when an agent hippo names in its docs is missing from docs/integrations/agent-inventory.json, or an entry overclaims.
+// Also reports, and never fails on, what the website and the README "Works with" line say about agents.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -132,6 +133,26 @@ for (const f of readdirSync(path.join(root, 'integrations')).filter((f) => f.end
 for (const d of readdirSync(path.join(root, 'extensions'), { withFileTypes: true }).filter((d) => d.isDirectory())) {
   if (!cited.has(`extensions/${d.name}`)) issues.push(`extensions/${d.name} is not in any entry's sources`);
 }
+
+function agentClaimsReport({ agentClaims }) {
+  const site = path.join(root, 'website/src');
+  const websiteFiles = (existsSync(site) ? readdirSync(site, { recursive: true }) : [])
+    .filter((file) => /\.(?:astro|mjs|[jt]sx?)$/.test(file))
+    .map((file) => `website/src/${file.replaceAll('\\', '/')}`);
+  const { readCount, over, unread, otherLines } = agentClaims({ read, websiteFiles, entries: inventory.entries });
+  const list = (title, lines) => (lines.length ? [title, ...lines.map((line) => `  - ${line}`)] : []);
+  return [
+    `agent claims (report only, never fails this check): ${readCount} read, ${over.length} of them say more than the inventory, ${unread.length} not read`,
+    ...list('Says more than docs/integrations/agent-inventory.json:', over),
+    ...list('Not read, so look by hand:', unread),
+    `${otherLines} more lines of code in website/src name an agent; none was read, and no other website file was searched.`,
+  ].join('\n');
+}
+// Loaded late and caught here, so neither a claim nor a missing package can change the exit code.
+await import('../lib/agent-claims.mjs')
+  .then(agentClaimsReport)
+  .catch((err) => `agent claims: no report, ${err.message}`)
+  .then(console.log);
 
 if (issues.length) {
   console.error(`agent inventory: ${issues.length} problem(s)\n${issues.map((i) => `  - ${i}`).join('\n')}`);

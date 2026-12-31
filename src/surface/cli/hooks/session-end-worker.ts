@@ -1,3 +1,4 @@
+import * as os from 'node:os';
 import { envCaptureScripted } from '../../../base/util/env.js';
 import {
   readSessionScan,
@@ -9,14 +10,14 @@ import { runCapture } from '../../capture/command.js';
 import { transcriptWorkingState, turnsWorkingState } from '../../capture/working-state.js';
 import { collectHandoffEvidence } from '../../capture/handoff-evidence.js';
 import { readTranscriptEvidence } from '../../capture/transcript-evidence.js';
-import type { SessionTurn } from '../../capture/transcript.js';
-import type { LineLog } from '../../../base/util/log.js';
+import { captureRuns, type SessionTurn } from '../../capture/transcript.js';
+import { errorFields, errorMessage, log, type LineLog } from '../../../base/util/log.js';
 import type { DeliveryRuntime } from '../../../base/session/delivery.js';
 import {
-  loadTurnPosition,
+  loadCursor,
   runSessionWorker,
   saveTurnPosition,
-  turnsAfter,
+  turnsToSave,
   type WorkerMode,
 } from '../../capture/session-worker.js';
 import {
@@ -24,6 +25,7 @@ import {
   type HeldLog,
   heldLog,
   sessionEndWork as runSessionEnd,
+  type SessionEndWork,
 } from '../../../api/session-end.js';
 import { isPointerSafeId } from '../../../base/util/session-id.js';
 import { cliApiContext, type CliContext } from '../api-context.js';
@@ -42,12 +44,31 @@ export async function handleSessionEndWorker({
   tenantId,
   flags,
 }: CommandContext): Promise<void> {
+  const logFile = stringFlag(flags, 'log-file') ?? null;
+  const named = stringFlag(flags, 'close') ?? 'full';
+  const close = CLOSES.find((known) => known === named);
+  if (close === undefined) {
+    appendSessionEndCloseLog(logFile, `skip: --close takes ${CLOSES.join(', ')}, not ${named}`);
+    return;
+  }
+  if (close === 'notes') yieldToTheChat();
   await runSessionWorker(
     stringFlag(flags, 'session-id') ?? null,
-    boolFlag(flags, 'turn') ? 'turn' : 'full',
+    close,
     (mode) => sessionEndWork(hippoRoot, tenantId, flags, mode),
-    (line, opts) => appendSessionEndCloseLog(stringFlag(flags, 'log-file') ?? null, line, opts),
+    (line, opts) => appendSessionEndCloseLog(logFile, line, opts),
   );
+}
+
+const CLOSES: readonly WorkerMode[] = ['full', 'turn', 'notes'];
+
+/** Not the lowest: a worker that waits long for a core holds the write lock meanwhile. */
+function yieldToTheChat(): void {
+  try {
+    os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch (err) {
+    log.debug(`session-end: priority not lowered: ${errorMessage(err)}`, errorFields(err));
+  }
 }
 
 async function sessionEndWork(
@@ -58,7 +79,14 @@ async function sessionEndWork(
 ): Promise<void> {
   const logFile = stringFlag(flags, 'log-file') ?? null;
   const held = heldLog((line) => appendSessionEndCloseLog(logFile, line));
-  await flushingOnExit(held, () => runSessionEndWork({ hippoRoot, tenantId, flags, mode, held }));
+  const work = () => runSessionEndWork({ hippoRoot, tenantId, flags, mode, held });
+  if (mode !== 'notes') return flushingOnExit(held, work);
+  try {
+    await work();
+  } catch (err) {
+    // Told here, so an end that waits behind this save still runs.
+    reportSessionEndFailure(logFile, 'session-end: capture', err);
+  }
 }
 
 interface RunSessionEndWorkOptions {
@@ -87,6 +115,20 @@ function workerRuntime(flags: CliFlags): DeliveryRuntime {
   return WORKER_RUNTIMES.find((runtime) => runtime === named) ?? 'unknown';
 }
 
+function sessionCursor(
+  flags: CliFlags,
+  logLine: LineLog,
+): SessionEndWork<SessionTurn, SessionScan>['cursor'] {
+  return {
+    toSave: ({ sessionId, transcriptPath, turns, close }, readAll) =>
+      turnsToSave(turns, readAll ? null : loadCursor(sessionId, transcriptPath), close),
+    save: ({ sessionId, transcriptPath, turns, close }) => {
+      const how = { runtime: cursorRuntime(flags, close), close };
+      saveTurnPosition(sessionId, transcriptPath, turns, logLine, how);
+    },
+  };
+}
+
 function runSessionEndWork({
   hippoRoot,
   tenantId,
@@ -109,10 +151,7 @@ function runSessionEndWork({
     sleep: () => sleepFolderStore(hippoRoot, tenantId, flags, logFile),
     importAgentNotes: () => logSessionEndImport(logFile, tenantId, transcriptPath),
     ...transcriptReads(transcriptPath),
-    cursor: {
-      after: (id, file, turns) => turnsAfter(turns, loadTurnPosition(id, file)),
-      save: (id, file, turns) => saveTurnPosition(id, file, turns, logLine),
-    },
+    cursor: sessionCursor(flags, logLine),
     currentProject: () => ctx.infra.machine.projectIdentity(workingFolder(ctx)),
     capture: async (into, turns, originProject, fromStart) => {
       const root = into === ctx ? hippoRoot : ctx.reach?.global?.root;
@@ -128,7 +167,7 @@ function runSessionEndWork({
         mode,
         saveMessages,
       };
-      return captureEndedSession(root, ended);
+      return captureInRuns(root, ended);
     },
     digest: (scan, key, log) =>
       recordSessionDigest(hippoRoot, ctx.store, scan, { key, tenantId, log, config: ctx.config }),
@@ -168,6 +207,32 @@ interface EndedCapture {
   readonly saveMessages: boolean;
 }
 
+/** The host that keeps a cursor name of its own. */
+function chatRuntime(flags: CliFlags): 'codex' | 'cursor' | undefined {
+  const named = stringFlag(flags, 'runtime');
+  return named === 'codex' || named === 'cursor' ? named : undefined;
+}
+
+/** VS Code shares the Copilot CLI's hook line, and only it has a whole close per reply there. */
+function cursorRuntime(flags: CliFlags, close: WorkerMode): string {
+  const chat = chatRuntime(flags);
+  return chat ?? (close === 'turn' ? 'vscode' : workerRuntime(flags));
+}
+
+/** Captures the turns in runs that capture reads whole; the first failure stops it, so the cursor
+ * stays and the next save reads them all again. */
+async function captureInRuns(store: string, ended: EndedCapture): Promise<boolean> {
+  const { turns, fromStart, mode, flags } = ended;
+  if (turns === undefined) return captureEndedSession(store, ended);
+  // A save before a compaction reads all the agent said since the last one.
+  const allReplies = mode === 'turn' && chatRuntime(flags) !== undefined;
+  for (const [i, run] of captureRuns(turns, allReplies).entries()) {
+    const part = { ...ended, turns: run, fromStart: fromStart && i === 0 };
+    if (!(await captureEndedSession(store, part))) return false;
+  }
+  return true;
+}
+
 /** True when capture ran to the end, so a turn close may move its cursor past these turns. */
 async function captureEndedSession(
   store: string,
@@ -187,7 +252,8 @@ async function captureEndedSession(
     await runCapture(captureTarget(store, mode), {
       source: 'last-session',
       transcriptPath,
-      logFile,
+      // A reply save that worked leaves no line: the Codex wrapper prints the whole log at its start.
+      logFile: mode === 'notes' ? null : logFile,
       dryRun: false,
       global: false,
       tenantId,

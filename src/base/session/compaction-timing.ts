@@ -2,7 +2,7 @@
 // schedule it.
 import { DAY_MS, MINUTE_MS } from '../util/time.js';
 
-/** PostCompact has 10 s in all (PreCompact 30 s), so a locked store must be given up on early. */
+/** Claude Code settings not yet raised give PostCompact 10 s, so a locked store is given up on early. */
 export const COMPACTION_DB_WAIT_MS = 2000;
 
 /** Long enough that a live hook has finished with its own record. */

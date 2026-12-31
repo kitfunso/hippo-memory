@@ -1,0 +1,8 @@
+{
+  "stdin": "{\"session_id\": \"thr_123\", \"transcript_path\": \"/workspace/.co",
+  "timedOut": false,
+  "expect": {
+    "status": "skipped",
+    "reason": "no PostCompact payload naming a session"
+  }
+}

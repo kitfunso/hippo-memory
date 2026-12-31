@@ -6,9 +6,14 @@ import {
   learn as apiLearn,
   MCP_LEARN,
 } from '../../api/index.js';
-import { isWithheld, recentPrivateReads } from '../../api/private-reads.js';
+import {
+  askedPrivate,
+  isWithheld,
+  notePrivateRead,
+  recentPrivateReads,
+} from '../../api/private-reads.js';
 import { admitProjectWrite } from '../../api/project-write-gate.js';
-import { isRestrictedScope } from '../../base/scope/recall-scope.js';
+import { isRestrictedScope, personalScopeOf } from '../../base/scope/recall-scope.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { ERROR_TAG } from '../../base/memory/entry.js';
 import { sharedStoreOf, type Context } from '../../api/types.js';
@@ -45,7 +50,10 @@ async function chosenScope(
   const where = scopes.length > 0 ? ` in ${scopes.join(', ')}` : '';
   const why =
     scope === undefined
-      ? `You may have seen restricted notes${where} in the last 24 hours.`
+      ? personalScopeOf(ctx.actor) === null
+        ? `In the last 24 hours the person asked for privacy, or you may have seen restricted notes${where}. ` +
+          'Ask them first.'
+        : `You may have seen restricted notes${where} in the last 24 hours.`
       : `"${scope}" is not a restricted scope${home === null ? ', so everyone could read the note' : ''}.`;
   const open =
     home === null ? 'everyone who uses this store' : `the team of this project (${home})`;
@@ -57,6 +65,25 @@ async function chosenScope(
   throw new ToolRefusal(lines.join('\n'));
 }
 
+/** The agent heard the person ask for privacy, or hippo did in the last 24 hours. A scope that the
+ * agent names is a choice, so a person who changes their mind can still share. */
+async function staysPersonal(
+  ctx: Context,
+  personal: boolean,
+  scope: string | undefined,
+): Promise<{ personal: boolean; line: string }> {
+  // With no note named, each automatic note of this chat stays with the person too.
+  if (personal) await notePrivateRead(ctx, [{ scope: personalScopeOf(ctx.actor) }]);
+  const since = ctx.infra.clock().getTime() - DAY_MS;
+  if (personal || scope !== undefined || !(await askedPrivate(ctx, since))) {
+    return { personal, line: '' };
+  }
+  const why =
+    'Saved for this person only, because they asked for privacy here in the last 24 hours.';
+  const how = 'Tell them: "saved for you only". To share it, send it again with scope: "open".';
+  return { personal: true, line: `\n${why} ${how}` };
+}
+
 export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> {
   const text = stringArg(args, 'text', MAX_CONTENT_LEN);
   if (!text) return 'No text provided.';
@@ -64,9 +91,9 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
   if (boolArg(args, 'error')) tags.push(ERROR_TAG);
   const tag = stringArg(args, 'tag', MAX_ID_LEN);
   if (tag) tags.push(tag);
-  const personal = boolArg(args, 'personal');
   const asked = stringArg(args, 'scope', MAX_ID_LEN) || undefined;
   const apiCtx = mcpApiContext(ctx);
+  const { personal, line } = await staysPersonal(apiCtx, boolArg(args, 'personal'), asked);
   const scope = await chosenScope(apiCtx, asked, personal, ctx?.project);
   // Route through api/index.ts so audit_log captures the caller identity like CLI/REST: the
   // auth-resolved ctx.actor under HTTP-MCP, 'mcp' for stdio. It also starts the root's auto-sleep
@@ -93,7 +120,7 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
         'For notes of one project, run `hippo init` in its folder.'
       : '';
   const saved = `Remembered [${result.id}] (half-life: ${result.halfLifeDays}d, tags: ${tagStr}${where})`;
-  return `${saved}${everywhere}${warnings}`;
+  return `${saved}${line}${everywhere}${warnings}`;
 }
 
 export async function runOutcomeTool({ args, ctx }: ToolCall): Promise<string> {

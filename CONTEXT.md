@@ -38,6 +38,20 @@ changes or 30 days pass, and the sleep result counts it in `extractionHeld`. Lat
 offered in its place.
 _Avoid_: zero-fact tag, extracted flag
 
+**Day of saving**:
+The local day on which the words of a memory were saved (`savedAt` in `src/base/memory/saved-day.ts`),
+printed once beside its text and sent as `savedOn` in JSON. A row made from other memories takes the
+day of its oldest source. Hippo prints no day when that day is not known, or when the text changed
+at a connector after the first save.
+_Avoid_: created date (the row's own stamp, which can be the day of a sleep), event date, valid from
+
+**File note**:
+A memory that `hippo import` made with `--file`, `--markdown` or `--vault`, so others can have written
+its words. It carries the tags `untrusted-origin` and `origin:file` and prints in a frame that says so.
+The frame is its only difference: search, rank and import treat it as before, and sleep keeps the
+person's own copy of the same text.
+_Avoid_: untrusted import (nothing is refused), quarantined note, external memory
+
 **Churn-stale memory**:
 A memory whose named file, code symbol or `npm run` script changed or disappeared in its own
 repo's git history after the memory was stored or last confirmed (`churnStaleness.enabled`, off by
@@ -106,6 +120,13 @@ a row whose source is `consolidation`. `canAutoDelete` (`src/base/memory/keep-ru
 `AUTO_DELETABLE` (`src/store/sqlite/runtime/rule-sql.ts`) apply it and change together.
 `hippo forget` and `hippo supersede` still work on a kept memory.
 _Avoid_: pin (a person sets that), retention policy, allowlist
+
+**Forgotten mark**:
+What the delete of a memory by a person leaves: a keyed hash (HMAC) of the words of the memory and
+of each of its sentences, with the time of the delete, in one tenant, scope and project. A save from
+a chat leaves out a text that was said before that time and holds those words. A mark holds no text,
+and `hippo remember`, an edit, an import and a sync never ask about it.
+_Avoid_: tombstone (the exact digest that `hippo reject` leaves), block list
 
 **Imported agent memory**:
 A memory hippo copied from another coding agent's own memory: a Claude Code auto memory note, a Codex memory, and the
@@ -279,8 +300,14 @@ _Avoid_: summary (one kind only), rollup
 **Quarantined memory**:
 Connector or member text held for review under a `quarantine:private:<original scope>` restricted
 scope. An admin, or over HTTP a reviewer of the scope, approves it (scope restored) or rejects it
-(stays hidden).
+(stays hidden, and its text becomes a rejected value unless a scope reviewer rejected it).
 _Avoid_: flagged memory, poisoned memory
+
+**Unscreened text**:
+A Slack or GitHub message in the store with no sign that the arrival screen read it: no
+`untrusted-origin` tag and no review record. One that hippo 1.50 to 2.x screened and passed looks the
+same. `hippo quarantine unscreened` lists them; recall still gives them.
+_Avoid_: old message, unsafe memory
 
 ### Work queue
 
@@ -344,10 +371,21 @@ hippo refuses the payload, or `unavailable` when the read timed out with nothing
 payload only; the hook command decides what still runs after a skip.
 _Avoid_: receipt on its own (a raw receipt is a memory), parse result
 
+**Reply save**:
+The save that starts when a reply ends. In Claude Code, Codex and the Copilot CLI it takes only what
+the person typed since the last save; in VS Code it is a whole close, because no session end comes.
+_Avoid_: turn capture, live save, autosave
+
 **Progress cursor**:
 How far capture has read one session's transcript. Capture saves it only after a run that reached
-the end, so a run that failed reads the same turns again.
+the end, so a run that failed reads the same turns again. It holds a second place for the words the
+person typed, which a reply save moves alone.
 _Avoid_: turn cursor, position file, bookmark
+
+**Turn file**:
+hippo's own copy of a chat, one masked line for each message, for a host that documents no format for
+its transcript. Capture reads it as it reads a transcript.
+_Avoid_: chat log, transcript (that one is the host's)
 
 **File lock**:
 A lock database whose RESERVED lock (taken with BEGIN IMMEDIATE) names the one process allowed to do a piece of local work;
@@ -395,7 +433,7 @@ _Avoid_: stub, teaser, short handoff
 
 **User rule**:
 A pinned memory that capture saved from a rule the person stated, carrying the `from-user` tag. It
-prints under `## Rules from the user` as the person's own words, less a lead label such as `No:`, with no strength or date, and
+prints under `## Rules from the user` as the person's own words, less a lead label such as `No:`, with no strength, its day of saving behind it, and
 `hippo session-rules` sends the newest of them that fit `pinnedInject.sessionRulesBudget`.
 _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule is a user rule)
 

@@ -19,6 +19,12 @@ export interface DryRunForm {
 export interface VerbRow {
   /** The flags this verb reads; any other flag still parses, and the verb says it ignores it. */
   readonly flags: VerbFlags;
+  /** Word limit by --flag, then by first word (included in the count), then by '' for every other
+   * form; a form with no limit checks its own words. */
+  readonly words?: Readonly<Record<string, number>>;
+  /** By form, as in `words`: the only options of a form that changes many notes at once. Another
+   * option or a blank value stops it; unset, a blank value stops each form of a destructive verb. */
+  readonly strictFor?: Readonly<Record<string, readonly string[]>>;
   /** Flags an earlier release took, each with what to do instead: typing one stops the run and
    * names the removal. */
   readonly removedFlags?: Readonly<Record<string, string>>;

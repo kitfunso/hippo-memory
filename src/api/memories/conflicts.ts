@@ -129,7 +129,8 @@ export async function conflictResolve(
   // first.
   if (!resolved) throw new ConflictError(`conflict ${conflictId} is already resolved`);
   const promoted = fate.kind === 'reject' ? 'remove' : 'keep';
-  const report = await reportRemoval(ctx, resolved.whole, resolved.alongside, { promoted });
+  const marked = resolved.marked && removed;
+  const report = await reportRemoval(ctx, resolved.whole, resolved.alongside, { promoted, marked });
   return { conflictId, keptId: keep.id, loserId: loser.id, ...report };
 }
 

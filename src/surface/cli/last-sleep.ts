@@ -7,7 +7,7 @@ import { spoolCounts } from '../../infra/spool-counts.js';
 import { defaultSleepLogPath } from '../hooks-install/json-hooks.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { ignoringCodes, PATH_UNREADABLE } from '../../base/util/expected-errors.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { printError } from './output.js';
 import { type CommandContext, boolFlag, stringFlag } from './flag-values.js';
 import { hookStoreRoot, sleepFailures } from './hook-runtime.js';

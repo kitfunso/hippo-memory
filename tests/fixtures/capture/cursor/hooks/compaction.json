@@ -1,0 +1,16 @@
+{
+  "stdin": "{\"conversation_id\": \"668320d2-2fd8-4888-b33c-2a466fec86e7\", \"generation_id\": \"490b90b7-a2ce-4c2c-bb76-cb77b125df2f\", \"model\": \"grok-4.5\", \"model_id\": \"grok-4.5\", \"model_params\": [{\"id\": \"effort\", \"value\": \"max\"}], \"hook_event_name\": \"preCompact\", \"cursor_version\": \"1.7.2\", \"workspace_roots\": [\"/workspace/birch\"], \"user_email\": null, \"transcript_path\": null, \"trigger\": \"auto\", \"context_usage_percent\": 85, \"context_tokens\": 120000, \"context_window_size\": 128000, \"message_count\": 45, \"messages_to_compact\": 30, \"is_first_compaction\": true}",
+  "timedOut": false,
+  "expect": {
+    "status": "received",
+    "input": {
+      "runtime": "cursor",
+      "manual": false,
+      "sessionId": "668320d2-2fd8-4888-b33c-2a466fec86e7",
+      "cwd": "/workspace/birch",
+      "transcriptPath": null,
+      "trigger": "auto",
+      "event": "pre-compact"
+    }
+  }
+}
