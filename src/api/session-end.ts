@@ -453,7 +453,10 @@ async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Tur
   }
 }
 
-export async function sessionEndWork<Turn, Scan extends ChatScan<Turn>>(ctx: ContextWith<'sessions' | 'reports'>, w: SessionEndWork<Turn, Scan>): Promise<void> {
+export async function sessionEndWork<Turn, Scan extends ChatScan<Turn>>(
+  ctx: ContextWith<'sessions' | 'reports'>,
+  w: SessionEndWork<Turn, Scan>,
+): Promise<void> {
   if (w.mode === 'notes') return replySave(ctx, w);
   const rereadLog = await bookSessionRereads(ctx, w.transcriptPath, w.sessionId).catch((err) => {
     log.warn(`session-end: re-read count failed: ${errorMessage(err)}`, errorFields(err));
