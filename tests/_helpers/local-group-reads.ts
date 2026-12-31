@@ -87,6 +87,11 @@ export async function seedLocalGroups(root: string): Promise<void> {
   });
   const s = sqliteStore(root);
   await s.consolidation.noteEmptyExtractions!({ mark: [{ id: NOTE, digest: EMPTY_DIGEST, at: EVER }], clear: [] });
+  await s.consolidation.noteSortedPairs!({
+    step: 'sortPairs',
+    mark: { created: EVER, id: NOTE, failures: 0 },
+    pairs: [{ older: 'mem_z_twin1', newer: 'mem_z_twin2', label: 'SAME', at: EVER }],
+  });
   await s.entryWrites.applyOutcome({ tenantId: TENANT, actor: ACTOR, ownScope: null, ids: [NOTE], good: true });
   // Folds the compaction records' stale project name into the seeded one, which leaves the merge's audit row.
   await s.projectTags.merge(
@@ -129,6 +134,8 @@ export const LOCAL_GROUP_READS: readonly Read[] = [
     (s) => s.consolidation.emptyExtractions!({ limit: 10 }),
     `digest: '${EMPTY_DIGEST}'`,
   ),
+  read('consolidation.smallModelMark', (s) => s.consolidation.smallModelMark!('sortPairs'), NOTE),
+  read('consolidation.sortedPairs', (s) => s.consolidation.sortedPairs!({ limit: 10 }), "label: 'SAME'"),
   read(
     'consolidation.unprofiledTopicSummaries',
     (s) => s.consolidation.unprofiledTopicSummaries({ limit: 10 }),

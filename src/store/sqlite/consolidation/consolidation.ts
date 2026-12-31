@@ -7,6 +7,8 @@ import {
   setMeta,
   SLEEP_DB_WAIT_MS,
 } from '../../../db/index.js';
+import { kindIn, liveIn, notSupersededIn } from '../../../db/sql-predicates.js';
+import { cachedStatement } from '../../../db/statement-cache.js';
 import { rejectedValues } from '../review/rejection.js';
 import { ftsDrift } from '../entries/entry-row.js';
 import { ALL_TENANTS } from '../../../base/util/tenant.js';
@@ -18,12 +20,15 @@ import {
   type HalfLifeRow,
   type HalfLifeRows,
 } from '../../../base/memory/half-life-plan.js';
-import type {
-  Consolidation,
-  SleepBegin,
-  SleepCommit,
-  SleepCommitted,
-  SleepStart,
+import {
+  PAIR_LABELS,
+  type Consolidation,
+  type SleepBegin,
+  type SleepCommit,
+  type SleepCommitted,
+  type SleepStart,
+  type SmallModelMark,
+  type SortedPair,
 } from '../../../base/ports/store/consolidation.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { removeUserMessageMirrors } from '../folder-files/mirrors.js';
@@ -212,6 +217,78 @@ function recordSleepBody(files: StoreFiles): Bodies<Pick<Consolidation, 'recordS
   };
 }
 
+// One `meta` row for each small-model step's mark, and one for each pair a model sorted.
+const STEP_MARK_KEY = 'small_model_mark:';
+const PAIR_KEY = 'small_model_pair:';
+// The first key past every pair key, as ';' follows ':'.
+const PAIR_END = 'small_model_pair;';
+
+// CASE keeps json_extract off a value that is not JSON.
+const jsonField = (value: string, name: string): string =>
+  `CASE WHEN json_valid(${value}) THEN json_extract(${value}, '$.${name}') END`;
+
+const STEP_MARK_SQL = `SELECT ${jsonField('value', 'created')} AS created,
+       ${jsonField('value', 'id')} AS id, ${jsonField('value', 'failures')} AS failures
+  FROM meta
+ WHERE key = ?`;
+
+function smallModelMark(db: DatabaseSyncLike, step: string): SmallModelMark | null {
+  // SAFETY: only noteSortedPairs writes this key, with a whole SmallModelMark.
+  const row = cachedStatement(db, STEP_MARK_SQL).get(`${STEP_MARK_KEY}${step}`) as
+    | SmallModelMark
+    | undefined;
+  return row ? { created: row.created, id: row.id, failures: row.failures } : null;
+}
+
+// CROSS JOIN keeps the pair rows as the driving side.
+const PAIRS_SQL = `SELECT substr(p.key, ${PAIR_KEY.length + 1}) AS pair,
+       o.id AS older, n.id AS newer,
+       ${jsonField('p.value', 'label')} AS label, ${jsonField('p.value', 'at')} AS at
+  FROM meta p
+ CROSS JOIN memories o ON o.id = ${jsonField('p.value', 'older')}
+ CROSS JOIN memories n ON n.id = ${jsonField('p.value', 'newer')}
+ WHERE p.key > ? AND p.key < '${PAIR_END}' AND ${liveIn('o.')} AND ${liveIn('n.')}
+ ORDER BY p.key
+ LIMIT ?`;
+
+function sortedPairs(
+  db: DatabaseSyncLike,
+  page: { readonly limit: number; readonly after?: string },
+): Awaited<ReturnType<NonNullable<Consolidation['sortedPairs']>>> {
+  // SAFETY: the SQL names these five columns, and only noteSortedPairs writes the rows.
+  const rows = cachedStatement(db, PAIRS_SQL).all(
+    `${PAIR_KEY}${page.after ?? ''}`,
+    page.limit + 1,
+  ) as Array<{ pair: string; older: string; newer: string; label: string; at: string }>;
+  const kept = rows.slice(0, page.limit);
+  const pairs = kept.flatMap(({ older, newer, label, at }): SortedPair[] => {
+    const known = PAIR_LABELS.find((l) => l === label);
+    return known ? [{ older, newer, label: known, at }] : [];
+  });
+  return { pairs, next: rows.length > page.limit ? (kept.at(-1)?.pair ?? null) : null };
+}
+
+// A pair stays only while both notes are stored, not archived and not replaced.
+const SWEEP_PAIRS_SQL = `DELETE FROM meta
+ WHERE key > '${PAIR_KEY}' AND key < '${PAIR_END}'
+   AND (SELECT COUNT(*) FROM memories m
+         WHERE m.id IN (${jsonField('meta.value', 'older')}, ${jsonField('meta.value', 'newer')})
+           AND ${kindIn('m.')} != 'archived' AND ${notSupersededIn('m.')}) < 2`;
+
+function noteSortedPairs(
+  db: DatabaseSyncLike,
+  { step, mark, pairs }: Parameters<NonNullable<Consolidation['noteSortedPairs']>>[0],
+): void {
+  withWriteScope(db, 'small_model_pairs', () => {
+    for (const { older, newer, label, at } of pairs) {
+      const both = older < newer ? `${older}:${newer}` : `${newer}:${older}`;
+      setMeta(db, `${PAIR_KEY}${both}`, JSON.stringify({ older, newer, label, at }));
+    }
+    cachedStatement(db, SWEEP_PAIRS_SQL).run();
+    setMeta(db, `${STEP_MARK_KEY}${step}`, JSON.stringify(mark));
+  });
+}
+
 type BareBodies =
   | 'rejected'
   | 'particleIds'
@@ -221,6 +298,9 @@ type BareBodies =
   | 'noteRebuildFailures'
   | 'emptyExtractions'
   | 'noteEmptyExtractions'
+  | 'smallModelMark'
+  | 'sortedPairs'
+  | 'noteSortedPairs'
   | 'dirtyGraphTenants';
 
 const bareBodies: Bodies<Pick<Consolidation, BareBodies | 'markGraphDrained'>> = {
@@ -235,6 +315,9 @@ const bareBodies: Bodies<Pick<Consolidation, BareBodies | 'markGraphDrained'>> =
   noteRebuildFailures,
   emptyExtractions,
   noteEmptyExtractions,
+  smallModelMark,
+  sortedPairs,
+  noteSortedPairs,
   dirtyGraphTenants: listPendingExtractionTenants,
   markGraphDrained: markPendingProcessedUpTo,
 };

@@ -55,6 +55,9 @@ export interface SleepResult {
   graph?: { tenants: number; entities: number; relations: number };
   /** Notes that got their missing search vector; `more` when the sleep stopped at its limit. */
   embedded?: { notes: number; more: boolean };
+  /** Pairs of notes a small model sorted this sleep (config `smallModel.sortPairs`), a report only;
+   * absent when it labelled none. */
+  sortedPairs?: { replaced: number; clash: number; same: number };
   /** What the sleep did, in order. */
   events?: SleepEvent[];
   /** Set when another sleep held the store's claim since that ISO time, so this one did nothing and
