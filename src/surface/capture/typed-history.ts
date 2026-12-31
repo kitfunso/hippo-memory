@@ -177,7 +177,7 @@ export async function typedHistory(
           continue;
         }
         const mark = marks?.(choice.project)?.readTo;
-        // By the clock: older versions saved a mark as the session file wrote it.
+        // By the clock: one moment has more than one text form.
         if (mark && Date.parse(typed.at) <= Date.parse(mark)) continue;
         const text = ownWords(typed.text);
         if (!text) continue;

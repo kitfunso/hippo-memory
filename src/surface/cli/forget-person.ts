@@ -30,6 +30,7 @@ import {
   findPersonFiles,
   type PersonFilesQuery,
 } from '../../infra/files/person-files.js';
+import { isRulePageFile } from '../../infra/rule-page-file.js';
 import { replayCompactions } from '../capture/compaction-record.js';
 import { personFileStore } from '../open-store.js';
 import { cliApiContext, type CliContext } from './api-context.js';
@@ -365,7 +366,7 @@ async function deleteOne(
   try {
     const { cleaned, left } = cleanPersonFiles(folder.files);
     // The rule page has no row behind it, so an undo cannot write its old text.
-    const lost = cleaned.filter(({ file, fate }) => fate === 'delete' || file === 'rule-page.json');
+    const lost = cleaned.filter(({ file, fate }) => fate === 'delete' || isRulePageFile(file));
     const filesGone = lost.map(({ file }) => file);
     const again = { ...look, found: removed.left ?? look.found, files: left };
     const state = removed.left === null ? 'unsearched' : isToDo(again, false) ? 'left' : 'done';

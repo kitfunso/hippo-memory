@@ -455,7 +455,7 @@ describe('a store that cannot be used, or is not there', () => {
     expect(stdout).toContain('✓ Hippo searched again: 0 places left to clean');
     expect(stdout).toContain('the home folder: the file episodic/mem_file.md');
     expect([existsSync(log), existsSync(join(world.home, 'hippo.db'))]).toEqual([false, false]);
-    expect(readFileSync(join(world.home, 'rule-page.json'), 'utf8')).not.toContain('Anouk');
+    expect(readFileSync(join(world.home, 'rule-pages.json'), 'utf8')).not.toContain('Anouk');
     expect((await undo()).stdout).toContain('Not back: the name in the rule page.');
   });
 });
@@ -515,7 +515,7 @@ describe('a delete that cannot do all of its work', () => {
       if (held.kind === 'taken') held.lock.release();
     }
     expect((await forget()).status).toBe(0);
-    expect(readFileSync(join(world.home, 'rule-page.json'), 'utf8')).not.toContain(NAME);
+    expect(readFileSync(join(world.home, 'rule-pages.json'), 'utf8')).not.toContain(NAME);
   });
 
   it('a run whose end cannot be written still says what is deleted and where the undo files are', async () => {
@@ -579,7 +579,7 @@ describe('what may stay is no work', () => {
 
     const first = await forget();
     expect(first.stdout).toContain('✓ Hippo searched again: 0 places left to clean');
-    expect(first.stdout).toContain('the global store: the file rule-page.json');
+    expect(first.stdout).toContain('the global store: the file rule-pages.json');
     const again = await forget();
     expect([again.status, again.asked]).toEqual([0, []]);
   });

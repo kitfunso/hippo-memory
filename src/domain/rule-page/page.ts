@@ -278,7 +278,7 @@ export function parseLines(
 }
 
 /** False for a line that the user took off, unless a later note states the rule again. */
-export function mayStay({ line, cited }: Found, dropped: RulePage['dropped']): boolean {
+function mayStay({ line, cited }: Found, dropped: RulePage['dropped']): boolean {
   const isLater = (note: Note, at: string): boolean => Date.parse(note.at) > Date.parse(at);
   return dropped.every(
     (d) => letters(d.text) !== letters(line.text) || cited.some((note) => isLater(note, d.at)),

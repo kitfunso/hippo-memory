@@ -5,11 +5,11 @@ import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import { latest, linesOf, pagesFor, type RuleBook } from '../../domain/rule-page/book.js';
+import { isBuilt, latest, linesOf, pagesFor, type RuleBook } from '../../domain/rule-page/book.js';
 import { linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
-import { readRuleBook } from '../../infra/rule-page-file.js';
+import { hasOldPage, readRuleBook } from '../../infra/rule-page-file.js';
 import { userRulesGet } from '../../api/index.js';
 import { printedTokens, userRuleLine, userRuleLines } from '../../api/context/context-render.js';
 import { newestWithin, sessionRulesBudgetOf } from '../../domain/context/select-policy.js';
@@ -26,17 +26,13 @@ import { workingFolder } from './shared.js';
 const CONTEXT_CHARS = 10_000;
 // Claude Code deletes session files after 30 days, so a page needs a build before that.
 const REMIND_DAYS = 14;
-/** What session start and `hippo rules` say until the page of an older hippo is built again. */
-export function rebuildNotice(lost: number): string {
-  const [lines, show] = lost === 1 ? ['1 line', 'shows'] : [`${lost} lines`, 'show'];
-  const what =
-    `${lines} of your old page came from two projects, your home folder or a deleted folder, ` +
-    `and ${show} nowhere now. `;
-  return (
-    'rules now show only in the project where you said them. ' +
-    `${lost > 0 ? what : ''}Build your pages again: hippo rules build`
-  );
-}
+const OLD_PAGE_NOTICE =
+  'each project now has a rule page of its own, and your old page is not used any more. ' +
+  'Make the new pages once: hippo rules build';
+
+/** What session start and `hippo rules` say until a typed build has made the new pages, else null. */
+export const oldPageNotice = (globalRoot: string, book: RuleBook | null): string | null =>
+  !isBuilt(book) && hasOldPage(globalRoot) ? OLD_PAGE_NOTICE : null;
 
 /** Why this call may neither show nor build a rule page, or null. */
 export function noPageReason(tenantId: string): string | null {
@@ -60,13 +56,17 @@ interface SessionPage {
 
 const NO_PAGE: SessionPage = { text: '', lines: 0 };
 
-/** The one line for the person: build again after the update, or the page is old. */
-function reminderFor(book: RuleBook, now: number): string | undefined {
+/** The one line for the person: build the new pages after the update, or the pages are old. */
+function reminderFor(
+  book: RuleBook | null,
+  notice: string | null,
+  now: number,
+): string | undefined {
   const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
   // `rules build` is refused with either switch off, so nothing asks for one.
   if (!capture.userMessages || !pinnedInject.enabled) return undefined;
-  if (book.lostLines !== undefined) return `hippo: ${rebuildNotice(book.lostLines)}`;
-  const built = latest(Object.values(book.pages).map((p) => p.page?.builtAt));
+  if (notice !== null) return `hippo: ${notice}`;
+  const built = latest(Object.values(book?.pages ?? {}).map((p) => p.page?.builtAt));
   if (built === null) return undefined;
   const days = Math.floor(daysBetween(built, now));
   if (days < REMIND_DAYS) return undefined;
@@ -76,7 +76,9 @@ function reminderFor(book: RuleBook, now: number): string | undefined {
 /** `ownRoot` is the folder's own store, which can hold settings and no database. */
 function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): SessionPage {
   const file = readRuleBook(cliGlobalRoot());
-  if (file.kind === 'none') return NO_PAGE;
+  const book = file.kind === 'book' ? file.book : null;
+  const notice = oldPageNotice(cliGlobalRoot(), book);
+  if (file.kind === 'none' && notice === null) return NO_PAGE;
   if (noPageReason(ctx.tenantId) !== null) return NO_PAGE;
   if (!loadConfig(ownRoot).pinnedInject.enabled) return NO_PAGE;
   // A folder with no database of its own obeys the global switch too.
@@ -87,9 +89,10 @@ function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): Ses
       path: file.path,
     });
   }
-  if (file.kind !== 'book') return NO_PAGE;
-  const text = pageText(linesOf(pagesFor(file.book, inGlobalStore(current))), PAGE_TOKENS);
-  const reminder = reminderFor(file.book, ctx.infra.clock().getTime());
+  if (file.kind === 'unreadable') return NO_PAGE;
+  const lines = book === null ? [] : linesOf(pagesFor(book, inGlobalStore(current)));
+  const text = pageText(lines, PAGE_TOKENS);
+  const reminder = reminderFor(book, notice, ctx.infra.clock().getTime());
   return { text, lines: linesIn(text), reminder };
 }
 

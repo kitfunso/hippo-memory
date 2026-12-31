@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeRuleBook, takeRulePageLock } from '../../src/infra/rule-page-file.js';
+import { readRuleBook, takeRulePageLock, writeRuleBook } from '../../src/infra/rule-page-file.js';
 import { cleanPersonFiles, findPersonFiles } from '../../src/infra/files/person-files.js';
 import type { RulePage } from '../../src/domain/rule-page/page.js';
 import { handleForget } from '../../src/surface/cli/curate.js';
@@ -70,9 +70,8 @@ const pageOf = (project: string, n: number): RulePage => ({
 
 const rulePages = (root: string): string => {
   const pages = { shop: pageOf('shop', 1), desk: pageOf('desk', 2) };
-  const droppedBefore = [{ text: SAID, at: '2026-01-02' }];
-  writeRuleBook(root, { version: 2, pages, nextLine: 3, readTo: null, droppedBefore });
-  return 'rule-page.json';
+  writeRuleBook(root, { version: 2, pages, nextLine: 3, readTo: null });
+  return 'rule-pages.json';
 };
 
 const snapshot = async (root: string): Promise<string> => {
@@ -113,7 +112,6 @@ it.each<[string, 'delete' | 'rewrite', Plant]>([
   ['the recent-session file', 'rewrite', trail],
   ['the rule pages', 'rewrite', rulePages],
   ['the one rule page of an older hippo', 'rewrite', plain('rule-page.json', JSON.stringify(pageOf('shop', 1)))],
-  ['the copy of an old rule page', 'delete', plain('backups/rule-page-1.json', JSON.stringify(pageOf('shop', 1)))],
   ['index.json', 'rewrite', plain('index.json', JSON.stringify({ entries: { a: { tags: [NAME] } } }))],
   ['a log', 'delete', plain('logs/last-sleep.log')],
   ['a set-aside spool file', 'delete', plain('compactions-spool/1.a3.bad')],
@@ -136,39 +134,28 @@ it.each<[string, 'delete' | 'rewrite', Plant]>([
   expect(existsSync(bystander)).toBe(true);
 });
 
-it('the copy of an older rule page never holds the name, also from a line that the move takes off', async () => {
+const EARLY = '2026-01-01T00:00:00.000Z';
+const OLD = '2026-01-02T00:00:00.000Z';
+const LATE = '2026-01-03T00:00:00.000Z';
+const oldBytes = JSON.stringify({ ...pageOf('shop', 1), readTo: OLD, notes: [], page: null, dropped: [] });
+
+it.each<[string, string | null | undefined, string, string | undefined]>([
+  ['are not there yet', undefined, oldBytes, OLD],
+  ['have none', null, oldBytes, OLD],
+  ['have an earlier one', EARLY, oldBytes, OLD],
+  ['have a later one', LATE, oldBytes, LATE],
+  ['are not there, and the old page cannot be parsed', undefined, '{ "readTo": ', undefined],
+])('a person delete gives the new pages the read time of the old one: they %s', async (_name, had, old, want) => {
   const root = makeRoot('person-files');
-  const at = '2026-01-02';
-  const note = (id: number, project: string) => ({
-    id,
-    rule: 'ship it',
-    applies: 'always',
-    at,
-    project,
-    quote: 'ship',
-  });
-  // The line has notes of two projects, so the move takes it off, and no note names the person.
-  const page = { builtAt: at, joinedTo: at, lines: [{ n: 1, text: SAID, project: 'shop', from: [1, 2] }] };
-  const notes = [note(1, 'shop'), note(2, 'desk')];
-  put(root, 'rule-page.json', JSON.stringify({ version: 1, readTo: at, nextId: 3, notes, page, dropped: [] }));
-
-  expect(cleanPersonFiles(await query(root))).toEqual({
-    cleaned: [{ file: 'rule-page.json', fate: 'rewrite' }],
-    left: [],
-  });
-
-  for (const file of ['rule-page.json', 'backups/rule-page-1.json']) {
-    expect(readFileSync(join(root, file), 'utf8'), file).not.toContain('Anouk');
-  }
-});
-
-it('a copy of an older rule page that would hold the name in a project name is not kept', async () => {
-  const root = makeRoot('person-files');
-  put(root, 'rule-page.json', JSON.stringify(pageOf(`${NAME}/shop`, 1)));
+  put(root, 'rule-page.json', old);
+  if (had !== undefined) writeRuleBook(root, { version: 2, pages: {}, nextLine: 1, readTo: had });
 
   cleanPersonFiles(await query(root));
 
-  expect(existsSync(join(root, 'backups/rule-page-1.json'))).toBe(false);
+  const file = readRuleBook(root);
+  expect(file.kind === 'book' ? file.book.readTo : undefined).toBe(want);
+  // The old page does not name the person, so no byte of it changes.
+  expect(readFileSync(join(root, 'rule-page.json'), 'utf8')).toBe(old);
 });
 
 it('a backup that an older hippo made, with fewer columns and tables, goes too', async () => {
@@ -227,7 +214,7 @@ it('a file under a lock does not stop the rest, and the result names it', async 
   const result = cleanPersonFiles(await query(root));
   held.lock.release();
 
-  expect(result.left).toEqual([{ file: 'rule-page.json', fate: 'rewrite' }]);
+  expect(result.left).toEqual([{ file: 'rule-pages.json', fate: 'rewrite' }]);
   expect(existsSync(log)).toBe(false);
 });
 

@@ -6,6 +6,7 @@ import { envAnthropicApiKey, envReadOnly } from '../../base/util/env.js';
 import { errorMessage } from '../../base/util/log.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import {
+  isBuilt,
   latest,
   linesOf,
   pageAt,
@@ -31,8 +32,11 @@ import { tryReadJsonFile } from '../../host/json-file.js';
 import { resolveCommand } from '../../host/spawn-argv.js';
 import { claudeCodeLlm } from '../../infra/claude-code-llm.js';
 import {
-  deleteRulePage,
+  deleteRulePages,
+  hasOldPage,
+  oldPagePath,
   readRuleBook,
+  rulePagesPath,
   takeRulePageLock,
   writeRuleBook,
 } from '../../infra/rule-page-file.js';
@@ -43,7 +47,7 @@ import { cliGlobalRoot } from './cli-global.js';
 import { CliExit, fail } from './exit.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import { printError } from './output.js';
-import { noPageReason, rebuildNotice } from './session-rules.js';
+import { noPageReason, oldPageNotice } from './session-rules.js';
 import { workingFolder } from './shared.js';
 
 const USAGE =
@@ -107,12 +111,6 @@ function refuseNoPage(tenantId: string): void {
   if (reason !== null) fail(reason);
 }
 
-/** Writes the pages, and says once where the page of an older hippo went. */
-function saveBook(globalRoot: string, book: RuleBook): void {
-  const copy = writeRuleBook(globalRoot, book);
-  if (copy !== undefined) say(`Your old page is kept in ${copy}`);
-}
-
 function sayLines(lines: readonly Line[], detail: string): void {
   say(`Your rules    ${count(lines.length, 'line')}, ${detail}`);
   for (const line of lines) say(`${String(line.n).padStart(3)}  ${line.text}`);
@@ -143,8 +141,9 @@ function currentProject(): ProjectRef {
 
 function show(globalRoot: string, all: boolean): void {
   const book = storedBook(globalRoot);
-  if (book === null) return say(NO_PAGE);
-  if (book.lostLines !== undefined) say(rebuildNotice(book.lostLines));
+  const notice = oldPageNotice(globalRoot, book);
+  if (notice !== null) say(notice);
+  if (book === null) return notice === null ? say(NO_PAGE) : undefined;
   const mine = pagesFor(book, currentProject());
   if (mine.length === 0) say('No rules for this project yet.');
   else showPages(mine);
@@ -169,7 +168,7 @@ async function drop(globalRoot: string, n: number): Promise<void> {
       const line = page.page?.lines.find((l) => l.n === n);
       if (line === undefined) continue;
       const without = dropLine(page, n, cliInfra().clock().toISOString());
-      saveBook(globalRoot, { ...book, pages: { ...book.pages, [key]: without } });
+      writeRuleBook(globalRoot, { ...book, pages: { ...book.pages, [key]: without } });
       return say(`Removed: ${line.text}`);
     }
     const pages = Object.values(book.pages);
@@ -180,10 +179,10 @@ async function drop(globalRoot: string, n: number): Promise<void> {
 
 async function forget(globalRoot: string): Promise<void> {
   await locked(globalRoot, () => {
-    const { page, copy } = deleteRulePage(globalRoot);
-    if (page) say('Deleted the page and its notes.');
-    if (copy) say('Deleted the copy of your old page.');
-    if (!page && !copy) say('No page yet, so nothing to delete.');
+    const { pages, old } = deleteRulePages(globalRoot);
+    if (pages) say(`Deleted your rule pages and their notes: ${rulePagesPath(globalRoot)}`);
+    if (old) say(`Deleted your old page: ${oldPagePath(globalRoot)}`);
+    if (!pages && !old) say('No page yet, so nothing to delete.');
   });
 }
 
@@ -308,7 +307,7 @@ async function buildPages(pages: Pages, each: EachBuild): Promise<RuleBook> {
       messages,
       save: (page) => {
         book = withPage(book, key, page);
-        saveBook(globalRoot, book);
+        writeRuleBook(globalRoot, book);
       },
       ...(index === 0 && { payer: payer() }),
     });
@@ -344,13 +343,17 @@ async function build(globalRoot: string, dryRun: boolean): Promise<void> {
   if (dryRun) return;
   // Each project is read now, so the newest page says how far the book is read.
   const readTo = latest([book.readTo, ...Object.values(book.pages).map((p) => p.readTo)]);
-  book = { ...book, readTo, lostLines: undefined, readBefore: undefined };
-  saveBook(globalRoot, book);
+  book = { ...book, readTo };
+  writeRuleBook(globalRoot, book);
   sayBuilt(
     book,
     due.map(([key]) => key),
     hookIsOn,
   );
+  // Once: after the first finished build the old page needs no word.
+  if (!isBuilt(stored) && hasOldPage(globalRoot)) {
+    say(`Your old page stays in ${oldPagePath(globalRoot)}. hippo rules forget deletes it.`);
+  }
 }
 
 /** The form the words name, or null when they are none of the four. */

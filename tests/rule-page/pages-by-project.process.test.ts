@@ -4,7 +4,9 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { sharedId } from '../../src/base/scope/project-identity.js';
 import type { RulePage } from '../../src/domain/rule-page/page.js';
+import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { cleanPersonFiles } from '../../src/infra/files/person-files.js';
 import { personFileStore } from '../../src/surface/open-store.js';
 import { fakeClaudeAnswers, fakeClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
@@ -15,13 +17,9 @@ const WALRUS = 'From now on always run the walrus sandbox before a release';
 const HERON = 'From now on always run the heron linter before a commit';
 const OTTER = 'From now on always write the otter dates in full';
 const BADGER = 'From now on always sort the badger list by name';
-const ONLY = 'rules now show only in the project where you said them. ';
-const BUILD = 'Build your pages again: hippo rules build';
-const REBUILD = ONLY + BUILD;
-const lost = (lines: string, show: string): string =>
-  `${ONLY}${lines} of your old page came from two projects, your home folder or a deleted folder, ` +
-  `and ${show} nowhere now. ${BUILD}`;
-const ONE_LOST = lost('1 line', 'shows');
+const NOTICE =
+  'each project now has a rule page of its own, and your old page is not used any more. ' +
+  'Make the new pages once: hippo rules build';
 
 let dir: string;
 let home: string;
@@ -133,11 +131,8 @@ const prompts = (): string[] =>
         .map((line) => String(JSON.parse(line).stdin))
     : [];
 
-/** The marks of deleted folders that an older hippo could keep on its page. */
-type OldMarks = { deletedReadTo?: string; deletedRead?: Record<string, string> };
-
 /** The file as an older hippo wrote it: one page for all projects. */
-const oldPage = (page: Omit<RulePage, 'version'> & OldMarks): void =>
+const oldPage = (page: Omit<RulePage, 'version'>): void =>
   fs.writeFileSync(path.join(global, 'rule-page.json'), JSON.stringify({ version: 1, ...page }));
 
 /** Makes the fake answer each join with these rows. */
@@ -185,39 +180,6 @@ describe('the rule page of one project', () => {
     expect(new Set(held.flat())).toEqual(new Set(words));
   });
 
-  it('takes a page of an older hippo apart, and the next build brings a mixed line back to each project', async () => {
-    const at = '2026-12-02T10:00:00.000Z';
-    const rules = ['Walrus one.', 'Heron one.', 'Walrus two.', 'Heron two.'];
-    const notes = rules.map((rule, i) => ({
-      id: i + 1,
-      rule,
-      applies: 'always',
-      at,
-      project: rule.startsWith('Walrus') ? 'walrus-works' : 'heron-house',
-      quote: rule,
-    }));
-    const lines = [
-      { n: 1, text: 'Walrus one.', project: null, from: [1] },
-      { n: 2, text: 'Heron one.', project: null, from: [2] },
-      { n: 3, text: 'Walrus two and heron two.', project: null, from: [3, 4] },
-    ];
-    const page = { builtAt: at, joinedTo: at, lines };
-    oldPage({ readTo: at, nextId: 5, notes, page, dropped: [] });
-    const shown = async (cwd: string): Promise<string[]> => (await atStart(cwd)).match(/^- .+$/gm) ?? [];
-    const told = async (cwd: string) => (await hookJson(cwd, ['session-rules'])).systemMessage;
-
-    expect(await shown(inA)).toEqual(['- Walrus one.']);
-    expect(await shown(inB)).toEqual(['- Heron one.']);
-    expect(await shown(home)).toEqual([]);
-    for (const cwd of [inA, inB]) expect.soft(await told(cwd), cwd).toBe(`hippo: ${ONE_LOST}`);
-
-    await hippo(inA, ['rules', 'build']);
-    for (const cwd of [inA, inB]) expect.soft(await told(cwd), cwd).toBeUndefined();
-    expect(await shown(inA)).toEqual(['- Walrus one.', '- Walrus two.']);
-    expect(await shown(inB)).toEqual(['- Heron one.', '- Heron two.']);
-    expect(await shown(home)).toEqual([]);
-  });
-
   it('keeps the first project when a build stops in the second, and reads only the second again', async () => {
     chat(inA, `${WALRUS}.`);
     chat(inB, `${HERON}.`);
@@ -258,76 +220,6 @@ describe('the rule page of one project', () => {
     expect([...first, ...others].map(([n]) => n)).not.toContain(after[1][0]);
   });
 
-  it('shows a note of an older page with no project nowhere until a build, and tells the person', async () => {
-    const at = '2026-12-02T10:00:00.000Z';
-    const notes = [{ id: 1, rule: WALRUS, applies: 'always', at, project: null, quote: WALRUS }];
-    const lines = [{ n: 1, text: WALRUS, project: null, from: [1] }];
-    oldPage({ readTo: at, nextId: 2, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
-    chat(inA, `${WALRUS}.`);
-    chat(inB, `${WALRUS}.`);
-    for (const cwd of [home, inA, inB]) {
-      const start = await hookJson(cwd, ['session-rules']);
-      expect.soft(JSON.stringify(start), cwd).not.toContain('walrus');
-      expect.soft(start.systemMessage, cwd).toBe(`hippo: ${ONE_LOST}`);
-    }
-    expect.soft((await hippo(inA, ['rules'])).split('\n')).toContain(ONE_LOST);
-    // The two settings that stop the reminder of an old page stop this line too.
-    const config = path.join(global, 'config.json');
-    for (const off of [{ capture: { userMessages: false } }, { pinnedInject: { enabled: false } }]) {
-      fs.writeFileSync(config, JSON.stringify(off));
-      expect.soft((await hookJson(home, ['session-rules'])).systemMessage).toBeUndefined();
-    }
-    fs.rmSync(config);
-
-    await hippo(inA, ['rules', 'build']);
-    for (const cwd of [inA, inB]) expect.soft(await atStart(cwd), cwd).toContain('walrus');
-    expect.soft(await atStart(home)).not.toContain('walrus');
-    expect.soft((await hookJson(inA, ['session-rules'])).systemMessage).toBeUndefined();
-    expect.soft(await hippo(inA, ['rules'])).not.toContain(ONLY);
-  });
-
-  it.each([
-    ['names the person', `${WALRUS} with Anouk`],
-    ['does not name the person', WALRUS],
-  ])('after a person delete, no build reads an old message again: the older page %s', async (_name, rule) => {
-    chat(home, `${rule}.`, 'Anouk broke the build.');
-    const at = '2026-12-02T10:00:00.000Z';
-    const notes = [{ id: 1, rule, applies: 'always', at, project: null, quote: rule }];
-    const lines = [{ n: 1, text: rule, project: null, from: [1] }];
-    oldPage({ readTo: at, nextId: 2, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
-    const store = await personFileStore(global, 'default');
-    expect(cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Anouk'], store }).left).toEqual([]);
-    expect((await hookJson(home, ['session-rules'])).systemMessage).toBe(`hippo: ${ONE_LOST}`);
-
-    minute = 24 * 60;
-    chat(home, `${OTTER}.`);
-    await hippo(home, ['rules', 'build']);
-    expect(prompts().join('\n')).toContain('otter');
-    expect(prompts().filter((prompt) => prompt.includes('Anouk'))).toEqual([]);
-    expect(fs.readFileSync(path.join(global, 'rule-page.json'), 'utf8')).not.toContain('Anouk');
-  });
-
-  it.each([
-    ['stays off, as no note is later', '2026-12-02T10:00:00.000Z', false],
-    ['comes back, as a later note states it', '2026-11-30T10:00:00.000Z', true],
-  ])('a line taken off an older page: no call of another project holds it, and it %s', async (_name, at, back) => {
-    const read = '2026-12-01T09:00:00.000Z';
-    const taken = 'Walrus tusks stay in the freezer.';
-    const notes = [{ id: 2, rule: HERON, applies: 'always', at: read, project: 'heron-house', quote: HERON }];
-    const page = { builtAt: read, joinedTo: read, lines: [{ n: 2, text: HERON, project: null, from: [2] }] };
-    oldPage({ readTo: read, nextId: 3, notes, page, dropped: [{ text: taken, at }] });
-    chat(inB, `${BADGER}.`);
-    await hippo(inB, ['rules', 'build']);
-    expect(prompts()).not.toEqual([]);
-    expect.soft(prompts().filter((prompt) => /tusks|freezer/.test(prompt))).toEqual([]);
-
-    // The model says the sentence for this project by itself.
-    chat(inB, `${OTTER}.`);
-    joinSays([{ rule: taken, from: [1] }]);
-    await hippo(inB, ['rules', 'build']);
-    expect((await atStart(inB)).includes(taken)).toBe(back);
-  });
-
   it('keeps the number of a line only while its words stay', async () => {
     const rows = (...rules: string[]) => rules.map((rule) => ({ rule, from: [1] }));
     chat(inA, `${WALRUS}.`);
@@ -341,136 +233,141 @@ describe('the rule page of one project', () => {
       [3, 'Walrus three.'],
     ]);
   });
+});
 
-  it.each([
-    ['before the first typed build', false],
-    ['after it', true],
-  ])('a deleted folder is not read again after a person delete, %s', async (_name, typedFirst) => {
-    const gone = path.join(dir, 'work', 'old', 'api');
-    chat(gone, 'From now on always send the report to Anouk.');
-    const at = '2026-12-02T10:00:00.000Z';
-    const project = 'api (deleted folder)';
-    const notes = [{ id: 1, rule: WALRUS, applies: 'always', at, project, quote: WALRUS }];
-    const page = { builtAt: at, joinedTo: `${at} ${at} 1`, lines: [{ n: 1, text: WALRUS, project, from: [1] }] };
-    oldPage({ readTo: at, deletedReadTo: at, deletedRead: { [gone]: at }, nextId: 2, notes, page, dropped: [] });
-    minute = 24 * 60;
-    chat(home, `${OTTER}.`);
-    if (typedFirst) await hippo(home, ['rules', 'build']);
-    const store = await personFileStore(global, 'default');
-    expect(cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Anouk'], store }).left).toEqual([]);
+describe('after the page of an older hippo', () => {
+  const file = (): string => path.join(global, 'rule-page.json');
 
-    await hippo(home, ['rules', 'build', '--deleted-folders']);
-    expect.soft(prompts().filter((prompt) => prompt.includes('Anouk'))).toEqual([]);
-    expect.soft(fs.readFileSync(path.join(global, 'rule-page.json'), 'utf8')).not.toContain('Anouk');
-  });
-
-  it('asks for a build and counts the line that a live project and a deleted folder made', async () => {
-    const api = folder('api');
-    folder('api/.git');
-    named(api, 'api');
-    const at = '2026-12-02T10:00:00.000Z';
-    const notes = ['api', 'sib/api-feat (deleted folder)'].map((project, i) => ({
-      id: i + 1,
-      rule: WALRUS,
-      applies: 'always',
-      at,
-      project,
-      quote: WALRUS,
-    }));
-    const lines = [{ n: 1, text: WALRUS, project: 'api', from: [1, 2] }];
-    const page = { builtAt: at, joinedTo: `${at} ${at} 1`, lines };
-    oldPage({ readTo: at, deletedReadTo: at, deletedRead: {}, nextId: 3, notes, page, dropped: [] });
-    const told = async () => (await hookJson(api, ['session-rules'])).systemMessage;
-
-    expect(await told()).toBe(`hippo: ${ONE_LOST}`);
-    await hippo(api, ['rules', 'build']);
-    expect(await told()).toBeUndefined();
-  });
-
-  it.each([
-    ['no line is lost, but one showed everywhere', [[1]], REBUILD],
-    [
-      'two lines are lost',
-      [
-        [1, 2],
-        [1, 2],
-      ],
-      lost('2 lines', 'show'),
-    ],
-  ])('asks for a build after the move when %s', async (_name, from, told) => {
-    const at = '2026-12-02T10:00:00.000Z';
-    const notes = ['walrus-works', 'heron-house'].map((project, i) => ({
-      id: i + 1,
-      rule: WALRUS,
-      applies: 'always',
-      at,
-      project,
-      quote: WALRUS,
-    }));
-    const lines = from.map((ids, i) => ({ n: i + 1, text: WALRUS, project: null, from: ids }));
-    oldPage({ readTo: at, nextId: 3, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
-    expect((await hookJson(inA, ['session-rules'])).systemMessage).toBe(`hippo: ${told}`);
-  });
-
-  const pageFile = (): string => path.join(global, 'rule-page.json');
-  const copyFile = (): string => path.join(global, 'backups', 'rule-page-1.json');
-
-  /** A page of an older hippo with one line, of the project A. */
-  function oneLinePage(): Buffer {
-    const at = '2026-12-02T10:00:00.000Z';
-    const notes = [{ id: 1, rule: WALRUS, applies: 'always', at, project: 'walrus-works', quote: WALRUS }];
-    const lines = [{ n: 1, text: WALRUS, project: 'walrus-works', from: [1] }];
-    oldPage({ readTo: at, nextId: 2, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
-    return fs.readFileSync(pageFile());
+  /** A git folder with no remote and no project file, as `name`. */
+  function repo(name: string): string {
+    folder(`${name}/.git`);
+    return folder(name);
   }
 
-  it.each([['build'], ['drop', '1']])(
-    'keeps a copy of the older page at the first write, by rules %s, and forget deletes it',
-    async (...words) => {
-      const was = oneLinePage();
-      expect(await hippo(inA, ['rules', ...words])).toContain(`Your old page is kept in ${copyFile()}`);
-      expect(fs.readFileSync(copyFile())).toEqual(was);
-      expect(await hippo(inA, ['rules', 'build'])).not.toContain('Your old page is kept');
-      expect(await hippo(inA, ['rules', 'forget'])).toBe(
-        'Deleted the page and its notes.\nDeleted the copy of your old page.\n',
-      );
-      expect(fs.existsSync(copyFile())).toBe(false);
-    },
-  );
-
-  it('writes nothing over the older page when its copy fails', async () => {
-    const was = oneLinePage();
-    fs.writeFileSync(path.join(global, 'backups'), 'a file, so no folder can be made');
-    const r = await runCliAs(['rules', 'drop', '1'], { cwd: inA });
-    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining('could not be copied')]);
-    expect(fs.readFileSync(pageFile())).toEqual(was);
-  });
-
-  it('after a person delete on an older page, shows no page as a build that stopped', async () => {
+  /** The one page of an older hippo: a note and a line for each rule, under its label. */
+  function pageWith(rows: ReadonlyArray<readonly [rule: string, project: string | null]>): void {
     const at = '2026-12-02T10:00:00.000Z';
-    const notes = ['walrus-works', null].map((project, i) => ({
-      id: i + 1,
-      rule: WALRUS,
-      applies: 'always',
-      at,
-      project,
-      quote: WALRUS,
-    }));
-    const lines = [{ n: 1, text: WALRUS, project: 'walrus-works', from: [1] }];
-    oldPage({ readTo: at, nextId: 3, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
-    const store = await personFileStore(global, 'default');
-    cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Anouk'], store });
-    const shown = await hippo(inA, ['rules']);
-    expect(shown).toContain(WALRUS);
-    expect(shown).not.toContain('The last build did not finish.');
+    const notes = rows.map(([rule, project], i) => ({ id: i + 1, rule, applies: 'always', at, project, quote: rule }));
+    const lines = rows.map(([text, project], i) => ({ n: i + 1, text, project, from: [i + 1] }));
+    const page = { builtAt: at, joinedTo: at, lines };
+    oldPage({ readTo: at, nextId: rows.length + 1, notes, page, dropped: [] });
+  }
+
+  const told = async (cwd: string): Promise<string> => (await hookJson(cwd, ['session-rules'])).systemMessage ?? '';
+
+  it.each([
+    ['a plain folder name', false],
+    ['a plain folder name, beside a note of the newer name~hash', true],
+  ])('a rule of an older page under %s shows in its folder after one build', async (_name, both) => {
+    const api = repo('api');
+    const newer = sharedId(resolveProjectIdentity(api));
+    expect(newer).toMatch(/^api~/);
+    const rows = [[WALRUS, 'api'] as const, ...(both ? [[BADGER, newer] as const] : [])];
+    chat(api, ...rows.map(([rule]) => `${rule}.`));
+    pageWith(rows);
+    expect(await told(api)).toContain('hippo rules build');
+
+    await hippo(api, ['rules', 'build']);
+
+    const shown = await atStart(api);
+    for (const [rule] of rows) expect.soft(shown).toContain(rule);
+    expect.soft(await told(api)).toBe('');
   });
 
-  it('uses no number of a taken-off line again when an older page has no line left', async () => {
-    const at = '2026-12-01T09:00:00.000Z';
-    const dropped = ['Heron one.', 'Heron two.'].map((text) => ({ text, at }));
-    oldPage({ readTo: at, nextId: 3, notes: [], page: { builtAt: at, joinedTo: at, lines: [] }, dropped });
-    chat(inA, 'Walrus one rule.');
-    await hippo(inA, ['rules', 'build']);
-    expect(numbered(await hippo(inA, ['rules']))).toEqual([[3, 'Walrus one rule.']]);
+  it('starts empty, shows each rule only where it was typed, and leaves the old file as it was', async () => {
+    const api = repo('api');
+    const places = [
+      [api, WALRUS],
+      [repo('web'), HERON],
+      [home, OTTER],
+    ] as const;
+    for (const [cwd, rule] of places) chat(cwd, `${rule}.`);
+    pageWith([
+      [WALRUS, 'api'],
+      [HERON, 'web'],
+      [OTTER, null],
+    ]);
+    const was = fs.readFileSync(file());
+    for (const [cwd] of places) expect.soft(await atStart(cwd), cwd).toBe('');
+
+    await hippo(api, ['rules', 'build']);
+
+    for (const [cwd, own] of places) {
+      const shown = (await atStart(cwd)).match(/^- .+$/gm) ?? [];
+      expect.soft(shown, cwd).toEqual([`- ${own}.`]);
+    }
+    const [[n]] = numbered(await hippo(api, ['rules']));
+    await hippo(api, ['rules', 'drop', String(n)]);
+    await hippo(api, ['rules']);
+    expect(fs.readFileSync(file())).toEqual(was);
+  });
+
+  const pagesFile = (): string => path.join(global, 'rule-pages.json');
+  const stays = (): string => `Your old page stays in ${file()}. hippo rules forget deletes it.`;
+
+  it('asks in one sentence until a build ends, at a chat start and in hippo rules, and then says once where the old page stays', async () => {
+    const api = repo('api');
+    chat(api, `${WALRUS}.`);
+    // A person who never had a page is asked for nothing.
+    expect([await told(api), await hippo(api, ['rules'])]).toEqual(['', 'No page yet: hippo rules build\n']);
+
+    pageWith([[WALRUS, 'api']]);
+    expect([await told(api), await hippo(api, ['rules'])]).toEqual([`hippo: ${NOTICE}`, `${NOTICE}\n`]);
+    const config = path.join(global, 'config.json');
+    const quiet = [{ capture: { userMessages: false } }, { pinnedInject: { enabled: false } }, { sharedStore: true }];
+    for (const off of quiet) {
+      fs.writeFileSync(config, JSON.stringify(off));
+      expect.soft(await told(api), JSON.stringify(off)).toBe('');
+    }
+    fs.rmSync(config);
+    vi.stubEnv('HIPPO_TENANT', 'other');
+    expect.soft(await told(api)).toBe('');
+    vi.stubEnv('HIPPO_TENANT', '');
+
+    expect(await hippo(api, ['rules', 'build'])).toContain(stays());
+    expect.soft(await told(api)).toBe('');
+    expect.soft(await hippo(api, ['rules'])).not.toContain(NOTICE);
+    chat(api, `${BADGER}.`);
+    expect.soft(await hippo(api, ['rules', 'build'])).not.toContain('Your old page stays');
+  });
+
+  it.each([
+    ['both files', true, true],
+    ['the old page alone', true, false],
+    ['the new pages alone', false, true],
+  ])('rules forget deletes and names %s', async (_name, old, built) => {
+    chat(inA, `${WALRUS}.`);
+    if (built) await hippo(inA, ['rules', 'build']);
+    if (old) pageWith([[WALRUS, 'walrus-works']]);
+
+    const said = await hippo(inA, ['rules', 'forget']);
+
+    const gone = [
+      ...(built ? [`Deleted your rule pages and their notes: ${pagesFile()}`] : []),
+      ...(old ? [`Deleted your old page: ${file()}`] : []),
+    ];
+    expect(said).toBe(`${gone.join('\n')}\n`);
+    expect([fs.existsSync(file()), fs.existsSync(pagesFile())]).toEqual([false, false]);
+  });
+
+  it.each([
+    ['names the person', `${WALRUS} with Anouk`],
+    ['does not name the person', WALRUS],
+  ])('after a person delete, a build reads nothing that the older hippo read: its page %s', async (_name, rule) => {
+    chat(home, `${rule}.`, 'Anouk broke the build.');
+    pageWith([[rule, null]]);
+    const store = await personFileStore(global, 'default');
+    expect(cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Anouk'], store }).left).toEqual([]);
+    for (const at of [file(), pagesFile()]) expect.soft(fs.readFileSync(at, 'utf8'), at).not.toContain('Anouk');
+    // A read time with no page is no build, so the chat still asks.
+    expect.soft(await told(home)).toBe(`hippo: ${NOTICE}`);
+
+    minute = 24 * 60;
+    chat(home, `${OTTER}.`);
+    expect(await hippo(home, ['rules', 'build'])).toContain(stays());
+
+    expect(prompts().join('\n')).toContain('otter');
+    expect(prompts().filter((prompt) => /Anouk|walrus/.test(prompt))).toEqual([]);
+    expect(await told(home)).toBe('');
   });
 });

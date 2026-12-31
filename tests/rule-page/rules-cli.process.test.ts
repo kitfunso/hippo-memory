@@ -8,7 +8,7 @@ import { estimateTokens } from '../../src/base/util/token-text.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import type { RuleBook } from '../../src/domain/rule-page/book.js';
 import type { Line, RulePage } from '../../src/domain/rule-page/page.js';
-import { readRuleBook, rulePagePath, writeRuleBook } from '../../src/infra/rule-page-file.js';
+import { readRuleBook, rulePagesPath, writeRuleBook } from '../../src/infra/rule-page-file.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { fakeClaudeAnswers, fakeClaudeOnPath, noClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -122,8 +122,10 @@ const seed = (lines?: readonly Line[], over?: Partial<RulePage>): void => {
   writeRuleBook(global, bookWith(pageOf(lines, over)));
 };
 
+const forgotten = (): string => `Deleted your rule pages and their notes: ${rulePagesPath(global)}\n`;
+
 const bytes = (): string | null =>
-  fs.existsSync(rulePagePath(global)) ? fs.readFileSync(rulePagePath(global), 'utf8') : null;
+  fs.existsSync(rulePagesPath(global)) ? fs.readFileSync(rulePagesPath(global), 'utf8') : null;
 
 function onDisk(): RuleBook {
   const file = readRuleBook(global);
@@ -176,7 +178,7 @@ describe('hippo rules', () => {
     expect(starts()).toBe(6);
     expect(onFile().page?.lines.map((l) => l.text)).toEqual([FIRST]);
 
-    expect(await ok('forget')).toBe('Deleted the page and its notes.\n');
+    expect(await ok('forget')).toBe(forgotten());
     expect(bytes()).toBeNull();
     expect(await ok()).toBe('No page yet: hippo rules build\n');
     expect(starts()).toBe(6);
@@ -190,7 +192,7 @@ describe('hippo rules', () => {
     expect(out).toContain('About 3 calls');
     expect(out).toContain('ANTHROPIC_API_KEY is set: that key pays.');
     expect(out).not.toContain('not-to-be-printed');
-    expect([starts(), bytes(), fs.existsSync(`${rulePagePath(global)}.lock`)]).toEqual([0, null, false]);
+    expect([starts(), bytes(), fs.existsSync(`${rulePagesPath(global)}.lock`)]).toEqual([0, null, false]);
   });
 
   it.each([[['forget', '3']], [['drop']], [['drop', 'abc']], [['drop', '1', '2']], [['build', 'now']], [['nonsense']]])(
@@ -226,11 +228,11 @@ describe('hippo rules', () => {
   const readOnly = (): void => void vi.stubEnv('HIPPO_READ_ONLY', '1');
   const noSaving = (): void => config(global, { capture: { userMessages: false } });
   const rulesOff = (): void => config(global, { pinnedInject: { enabled: false } });
-  const garbage = (): void => fs.writeFileSync(rulePagePath(global), 'not json');
+  const garbage = (): void => fs.writeFileSync(rulePagesPath(global), 'not json');
   const later = (): void =>
-    fs.writeFileSync(rulePagePath(global), JSON.stringify({ ...bookWith(pageOf()), version: 3 }));
+    fs.writeFileSync(rulePagesPath(global), JSON.stringify({ ...bookWith(pageOf()), version: 3 }));
   const noDate = (): void => seed(TWO, { page: { builtAt: 'yesterday', joinedTo: READ_TO, lines: TWO } });
-  const lockBroken = (): void => void fs.mkdirSync(`${rulePagePath(global)}.lock`);
+  const lockBroken = (): void => void fs.mkdirSync(`${rulePagesPath(global)}.lock`);
 
   it.each([
     ['another tenant', tenant, [['build'], ['drop', '1'], []], 'default tenant'],
@@ -243,7 +245,7 @@ describe('hippo rules', () => {
     ['saving is off', noSaving, [['build'], ['build', '--dry-run']], 'hippo rules forget deletes it'],
     ['rules are off', rulesOff, [['build']], 'pinnedInject.enabled is false'],
     ['no claude', noClaudeOnPath, [['build']], 'install Claude Code'],
-    ['a lock that cannot be used', lockBroken, [['build'], ['drop', '1'], ['forget']], 'rule-page.json.lock'],
+    ['a lock that cannot be used', lockBroken, [['build'], ['drop', '1'], ['forget']], 'rule-pages.json.lock'],
   ])('refuses with %s, calls nothing and writes nothing', async (_name, arrange, runs, says) => {
     typed();
     seed();
@@ -266,7 +268,7 @@ describe('hippo rules', () => {
   ])('forgets with %s', async (_name, arrange) => {
     seed();
     arrange();
-    expect(await ok('forget')).toBe('Deleted the page and its notes.\n');
+    expect(await ok('forget')).toBe(forgotten());
     expect(bytes()).toBeNull();
   });
 
@@ -324,11 +326,11 @@ describe('hippo rules', () => {
   it('names the path when the file cannot be written, and leaves it whole', async () => {
     seed();
     const before = bytes();
-    fs.chmodSync(rulePagePath(global), 0o444);
+    fs.chmodSync(rulePagesPath(global), 0o444);
     const r = await rules('drop', '1');
-    fs.chmodSync(rulePagePath(global), 0o600);
+    fs.chmodSync(rulePagesPath(global), 0o600);
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain(rulePagePath(global));
+    expect(r.stderr).toContain(rulePagesPath(global));
     expect(bytes()).toBe(before);
   });
 
@@ -529,7 +531,7 @@ describe('the page at session start', () => {
   it('prints the page on a machine with no store, and makes none', async () => {
     noStore();
     expect(await context()).toContain(`- ${FIRST}\n- ${SECOND}`);
-    expect(fs.readdirSync(global)).toEqual(['rule-page.json']);
+    expect(fs.readdirSync(global)).toEqual(['rule-pages.json']);
   });
 
   it('keeps the page out of git when the folder has no database', async () => {
@@ -537,7 +539,7 @@ describe('the page at session start', () => {
     typed();
     await ok('build');
     expect(fs.existsSync(path.join(global, 'hippo.db'))).toBe(false);
-    expect(fs.readFileSync(path.join(global, '.gitignore'), 'utf8')).toContain('rule-page.json*\n');
+    expect(fs.readFileSync(path.join(global, '.gitignore'), 'utf8')).toContain('rule-pages.json*\n');
   });
 
   it.each([
@@ -554,7 +556,7 @@ describe('the page at session start', () => {
     seed();
     arrange();
     const before = (await hookRun()).stdout;
-    fs.rmSync(rulePagePath(global));
+    fs.rmSync(rulePagesPath(global));
     expect(before).toBe((await hookRun()).stdout);
     expect(before).not.toContain('rule page');
   });
@@ -562,13 +564,13 @@ describe('the page at session start', () => {
   it('logs one line with the path for an unreadable file, and prints the typed rules', async () => {
     taught();
     const without = (await hookRun()).stdout;
-    fs.writeFileSync(rulePagePath(global), '{"secretword": ');
+    fs.writeFileSync(rulePagesPath(global), '{"secretword": ');
     const r = await hookRun();
     expect([r.status, r.stdout]).toEqual([0, without]);
     const logged = r.stderr.trim().split('\n');
     expect(logged).toHaveLength(1);
     expect(logged[0]).toContain('SyntaxError');
-    expect(logged[0]).toContain('rule-page.json');
+    expect(logged[0]).toContain('rule-pages.json');
     expect(logged[0]).not.toContain('secretword');
   });
 
@@ -649,7 +651,7 @@ describe('hippo rules build --deleted-folders', () => {
     const first = await run();
     expect(onFile().page?.builtAt).toBe(BUILT);
     expect([first, await run('--dry-run'), starts(), bytes()]).toEqual([[0, SAID], [0, SAID], 0, before]);
-    fs.rmSync(rulePagePath(global));
+    fs.rmSync(rulePagesPath(global));
     expect([await run(), bytes()]).toEqual([[0, SAID], null]);
   });
 });

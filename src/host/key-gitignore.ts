@@ -22,6 +22,7 @@ export const MACHINE_FILES = [
   'hippo-folder.json',
   'import.lock.db*',
   'rule-page.json*',
+  'rule-pages.json*',
   'server.pid',
   'sessions/',
   'sleep.lock.db*',

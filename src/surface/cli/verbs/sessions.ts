@@ -458,7 +458,7 @@ export const SESSION_VERBS = {
                            Claude Code, on your plan or key
       --dry-run            Print the size and stop: no call, nothing written
     rules drop <n>         Take line <n> off its page
-    rules forget           Delete the page and its notes`,
+    rules forget           Delete the pages, their notes and the one page of an older hippo`,
     ],
   }),
   'session-end': verb(() => import('../hooks/session-end.js'), 'handleSessionEnd', {
