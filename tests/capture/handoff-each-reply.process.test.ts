@@ -375,6 +375,13 @@ describe('a new chat', () => {
     expect(await prompt(THIRD_CHAT)).toBe('');
   });
 
+  it('gets no line on a shared store', async () => {
+    // Set before the handoff, so that the store files it under its owner.
+    config({ sharedStore: true });
+    await hippo(['handoff', 'create', '--summary', 'Half done', '--session', OTHER_CHAT]);
+    expect(await prompt(THIRD_CHAT)).not.toContain(POINTER);
+  });
+
   interface Given {
     readonly outcome?: string;
     readonly hours?: number;
@@ -387,12 +394,9 @@ describe('a new chat', () => {
     ['its chat finished well', { outcome: 'success' }, false],
     ['it is older than 72 hours', { hours: 73 }, false],
     ['the hook injects nothing', { setting: { pinnedInject: { enabled: false } } }, false],
-    ['the store is shared', { setting: { sharedStore: true } }, false],
     ['the store is read only', { readOnly: true }, false],
   ])('beside a fresh snapshot of that chat, when %s', async (_name, given, shown) => {
     const ending = given.outcome === undefined ? [] : ['--outcome', given.outcome];
-    // Before the handoff, so that a shared store files it under its owner.
-    if (given.setting) config(given.setting);
     await hippo(['handoff', 'create', '--summary', 'Half done', '--session', OTHER_CHAT, ...ending]);
     if (given.hours !== undefined) {
       const then = new Date(Date.now() - given.hours * 3_600_000).toISOString();
@@ -401,6 +405,7 @@ describe('a new chat', () => {
     // With a fresh snapshot the handoff comes from a read that has no age or outcome filter.
     const snapshot = { task: 't', summary: 's', nextStep: 'n', sessionId: OTHER_CHAT };
     await sessions().save('default', 'snapshot', snapshot, null);
+    if (given.setting) config(given.setting);
     const env = given.readOnly ? { ...s.env, HIPPO_READ_ONLY: '1' } : s.env;
     expect((await prompt(THIRD_CHAT, env)).includes(POINTER)).toBe(shown);
   });
