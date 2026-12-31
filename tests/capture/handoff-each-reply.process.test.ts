@@ -524,6 +524,15 @@ describe('the summary of a handoff', () => {
     expect(summary).not.toContain('a'.repeat(500));
   });
 
+  it('gives a long first message the room that the others leave', () => {
+    const long = `ALDER ${'a'.repeat(690)} never touch the config`;
+    expect(summaryOf([`${long} ${'z'.repeat(400)}`], LONG_REPLY)).toContain(long);
+    const short = ['looks good', NEWEST];
+    const summary = summaryOf([`${long} ${'z'.repeat(400)}`, ...short], LONG_REPLY);
+    expect(summary).toContain(long);
+    expect(summary).toContain(`\n- looks good\n- ${NEWEST}\n`);
+  });
+
   it('cuts the replies and not the typed words when a second mask makes the text longer', () => {
     const typed = `# Session Summary\n\n## User Messages\n- ${FIRST}\n\n## Assistant Responses\n`;
     const grown = { task: '', summary: typed + 'x\n'.repeat(2000), next_step: '' };
@@ -576,6 +585,9 @@ describe('a private chat', () => {
     'Do not put the login in the shared before hook',
     'Never store tokens anywhere public without encryption',
     'Never save the state anywhere shared as plain text',
+    'Do not store it in shared_cache',
+    'Do not add a **public** method',
+    'Do not push, leave the commit to me',
   ])('is not one that says %j', (message) => {
     expect(chatAsksPrivate(message)).toBe(false);
   });
@@ -583,6 +595,7 @@ describe('a private chat', () => {
   it.each([
     'Keep this private',
     'Do not put this in the team memory',
+    'Do not tell the team, leave that to me',
     'Do not share this with the team',
     "Don't put this anywhere public until I say",
     'Do not post this anywhere public for now',

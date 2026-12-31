@@ -101,15 +101,16 @@ function fitSummary(summary: string): string {
 function typedLines(typed: readonly string[]): string[] {
   const listed = (text: string): string => `- ${text}`;
   if (typed.join(LIST_JOIN).length <= TYPED_CAP) return typed.map(listed);
-  // The first message states the task and its limits, so it never falls off.
-  const first = truncateCodePointSafe(typed[0]!, FIRST_TYPED_CAP);
   const rest = typed.slice(1);
+  const restLength = rest.reduce((sum, text) => sum + text.length + LIST_JOIN.length, 0);
+  // The first message states the task and its limits, so it never falls off.
+  const firstCap = Math.max(FIRST_TYPED_CAP, TYPED_CAP - restLength);
+  const first = truncateCodePointSafe(typed[0]!, firstCap);
   const newest: string[] = [];
   let room = TYPED_CAP - first.length;
   for (const text of [...rest].reverse()) {
     if (text.length + LIST_JOIN.length > room) {
-      const cut = truncateCodePointSafe(text, room - LIST_JOIN.length);
-      if (newest.length === 0) newest.push(cut);
+      if (newest.length === 0) newest.push(truncateCodePointSafe(text, room - LIST_JOIN.length));
       break;
     }
     newest.unshift(text);

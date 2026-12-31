@@ -30,7 +30,16 @@ const TEAM_OF_CODE = new RegExp(
   'gi',
 );
 
+/** "leave the commit to me" says who does the work. */
+const LEFT_TO_ME = /\bleave (?:[^\s.,!?;:]+ ){1,6}?to me\b/gi;
+
 /** `asksPrivate`, deaf to `public`, `shared` and `team` where they describe code. */
 export function chatAsksPrivate(message: string): boolean {
-  return asksPrivate(message.replace(PUBLIC_OR_SHARED, 'other').replace(TEAM_OF_CODE, 'other'));
+  // asksPrivate reads `_` and `*` as spaces, so `shared_cache` must be two words here too.
+  const plain = message.replace(/[ \t*_]+/g, ' ');
+  const wishes = [PUBLIC_OR_SHARED, TEAM_OF_CODE, LEFT_TO_ME].reduce(
+    (text, limit) => text.replace(limit, 'other'),
+    plain,
+  );
+  return asksPrivate(wishes);
 }

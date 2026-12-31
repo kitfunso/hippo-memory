@@ -39,8 +39,8 @@ Three causes:
 - A snapshot saved by hand that is still active at a clean end becomes the handoff, as before. A resumed chat cannot change that row at a later reply.
 - A privacy wish typed in a reply that never ends leaves the handoff of the replies before it.
 - A correction can fall outside the newest messages that fit in 1,000 characters.
-- A limit after character 500 of a long first message is cut when the typed messages together pass 1,000, also when it is the only message. A clean end before this change kept it.
-- The privacy words are those of the rest of hippo, so plain wishes such as "this chat is private", "keep our chat private", "do not save this chat" or "forget this chat" are not read. The rule fails to the private side too: "just for my understanding", "leave the commit to me" or "do not send mail to the team" costs a chat its handoff.
+- When the typed messages together pass 1,000 characters, the first one keeps 500, and more when the others leave room. A limit after that is cut. A clean end before this change kept it when it was the only message.
+- The privacy words are those of the rest of hippo, so plain wishes such as "this chat is private", "keep our chat private", "do not save this chat" or "forget this chat" are not read. The rule fails to the private side too: "just for my understanding", "do not repeat this query for each row" or "do not send mail to the team" costs a chat its handoff.
 - Only the newest 64 MB of a transcript are read. In a larger chat the first message, its limit and an early privacy wish are not seen.
 - The task snapshot that a compaction saved for a private chat stays, and a new chat is still pointed to it.
 - A private chat has no handoff of its own, so the one line can reach it at a later prompt.
