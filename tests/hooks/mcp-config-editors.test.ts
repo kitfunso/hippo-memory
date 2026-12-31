@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import type { Homes } from '../../src/base/util/agent-homes.js';
 import type { JsonObject } from '../../src/base/util/json.js';
@@ -69,9 +70,13 @@ describe('the Warp key guard', () => {
     write(fileOf('warp'), text);
     const result = install('warp');
     expect([result.status, read(fileOf('warp'))]).toEqual(['invalid', text]);
-    expect(mcpInstallLines(result.file, result.status, rowNamed('warp'), 'snippet')[0]).toContain(
-      'it has an "mcp", "servers" or "mcp_servers" key',
-    );
+    for (const paste of ['snippet', 'hint'] as const) {
+      const [move, add] = mcpInstallLines(result.file, result.status, rowNamed('warp'), paste);
+      expect(move).toContain('it has an "mcp", "servers" or "mcp_servers" key');
+      expect(move).toContain('Then run `hippo hook install warp`');
+      const entry = `"hippo": ${JSON.stringify(SERVER)}`;
+      expect(add).toBe(`Or, after you moved them, add this under "mcpServers" by hand: ${entry}`);
+    }
     write(fileOf('warp'), JSON.stringify({ [key]: {}, mcpServers: { hippo: SERVER } }));
     expect(uninstall('warp').status).toBe('removed');
     expect(readJson(fileOf('warp'))).toEqual({ [key]: {} });
@@ -174,13 +179,6 @@ describe('Zed settings with comments', () => {
     expect(installed.replace(added, '')).toBe(text);
   });
 
-  it.each([['{}'], ['{ "context_servers": {} }\n']])('leaves no empty table behind for %j', (text) => {
-    write(file(), text);
-    install('zed');
-    uninstall('zed');
-    expect(parseJsonc(read(file()))).toEqual({});
-  });
-
   it('takes the comma before an entry that was moved to the end', () => {
     const moved = `// c\n{\n  "context_servers": {\n    "x": {},\n    "hippo": ${JSON.stringify(SERVER)}\n  }\n}\n`;
     write(file(), moved);
@@ -221,15 +219,19 @@ describe('Zed settings with comments', () => {
 
   it('gives any commented settings back after install and uninstall', async () => {
     const member = pick(['"theme": "One // Dark"', '"n": 1.0', '"l": [1, "}", {}]', '"o": { "context_servers": 2 }']);
-    const table = pick(['', '"context_servers": { "x": { "url": "a{2,}" } }', '"context_servers": {\n// c\n}']);
+    const table = pick([
+      '',
+      '"context_servers": { "x": { "url": "a{2,}" } }',
+      '"context_servers": {\n// c\n}',
+      '"context_servers": {}',
+      '"context_servers": {\n  }',
+    ]);
     const note = pick(['// { "hippo"', '/* } , */', '//', '/* two\nlines */']);
     const gen = both(both(arr(member, 0, 3), table), both(arr(both(int(0, 12), note), 0, 5), pick([',', ''])));
     await forAll(7, 200, gen, ([[members, servers], [notes, trailing]]) => {
       const all = [...new Set(members), ...(servers === '' ? [] : [servers])];
       const lines = `{\n  ${all.join(',\n  ')}${all.length > 0 ? trailing : ''}\n}`.split('\n');
       for (const [where, text] of notes) lines.splice(where % (lines.length + 1), 0, text);
-      // An empty root with no comment keeps a line end, the one stated exception.
-      if (all.length === 0 && notes.length === 0) lines.splice(1, 0, '// c');
       const text = `${lines.join('\n')}\n`;
       const installed = insertServer(text, 'context_servers', 'hippo', SERVER);
       expect(parseJsonc(installed)).toEqual(withServer(text));
@@ -242,5 +244,62 @@ describe('Zed settings with comments', () => {
     expect(install('zed').status).toBe('added');
     expect(readJson(file())).toEqual({ context_servers: { hippo: SERVER } });
     expect(file().startsWith(homes.home)).toBe(true);
+  });
+});
+
+const TABLE_KEYS = [
+  ['zed', 'context_servers'],
+  ['cline', 'mcpServers'],
+  ['warp', 'mcpServers'],
+] as const;
+
+describe.each(TABLE_KEYS)('%s settings without comments', (tool, key) => {
+  it.each([
+    ['a one-line file', `{"${key}":{"x":{"command":"x"}},"n":1}`],
+    ['one-line lists', `{\n  "${key}": {\n    "x": { "command": "x", "args": ["a", "b"] }\n  }\n}\n`],
+    ['CRLF line ends', `{\r\n  "n": [1, 2],\r\n  "${key}": { "x": {} }\r\n}\r\n`],
+    ['an empty server table', `{\n  "${key}": {}\n}\n`],
+    ['a one-line empty table', `{"${key}":{}}`],
+    ['an empty table over two lines', `{\n  "${key}": {\n  }\n}\n`],
+    ['an empty object', '{}'],
+    ['an empty object and a line end', '{}\n'],
+    ['tabs, a BOM, no table and no last line end', `${BOM}{\n\t"n": 1.0\n}`],
+  ])('come back byte for byte after install and uninstall: %s', (_label, text) => {
+    write(fileOf(tool), text);
+    expect(install(tool).status).toBe('added');
+    const installed = read(fileOf(tool));
+    expect(parseJsonc(installed)).toHaveProperty([key, 'hippo'], SERVER);
+    expect([install(tool).status, read(fileOf(tool))]).toEqual(['present', installed]);
+    expect(uninstall(tool).status).toBe('removed');
+    expect(read(fileOf(tool))).toBe(text);
+  });
+
+  // An empty table stays only when hippo's own entry sits against its brace.
+  it('drops a one-line table that held only the entry before hippo saw the file', () => {
+    write(fileOf(tool), JSON.stringify({ n: 1, [key]: { hippo: SERVER } }));
+    expect(uninstall(tool).status).toBe('removed');
+    expect(readJson(fileOf(tool))).toEqual({ n: 1 });
+  });
+
+  it.each([
+    ['broken JSON', `{"${key}": `, false],
+    ['a server table that is a list', `{"${key}": []}`, false],
+    ['a read-only file', `{"${key}": {}}\n`, true],
+  ])('leaves %s as it is, names the file and prints the lines to paste', (_label, text, readOnly) => {
+    write(fileOf(tool), text);
+    if (readOnly) {
+      // Root may write a read-only file, so the refusal comes from the call that asks.
+      vi.spyOn(fs, 'accessSync').mockImplementation(() => {
+        throw Object.assign(new Error('EACCES: read only'), { code: 'EACCES', errno: -13, syscall: 'access' });
+      });
+      syncBuiltinESMExports();
+    }
+    const added = install(tool);
+    const said = mcpInstallLines(added.file, added.status, rowNamed(tool), 'hint').join('\n');
+    expect(read(fileOf(tool))).toBe(text);
+    expect(said).toContain(`${added.file} `);
+    expect(said).toContain(`add this under "${key}" by hand: "hippo": ${JSON.stringify(SERVER)}`);
+    expect(uninstall(tool).status).not.toBe('removed');
+    expect(read(fileOf(tool))).toBe(text);
   });
 });

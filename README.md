@@ -1178,7 +1178,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | Command | What it does |
 |---------|-------------|
 | `hippo init` | Create `.hippo/`, install agent hooks and the daily run ([what it changes](#what-hippo-init-changes)) |
-| `hippo init --use-parent` | In a folder below another store, or in a git worktree of a repo with a store, use that store; plain `init` stops there and changes nothing |
+| `hippo init --use-parent` | In a folder below another store, use that parent store; plain `init` stops there and changes nothing |
 | `hippo init --global` | Create global store at `~/.hippo/` |
 | `hippo init --no-hooks` | Create `.hippo/` without auto-installing hooks |
 | `hippo setup` | Detect installed AI tools, install their hooks and import each agent's user-level memories |
@@ -1346,13 +1346,17 @@ Init patches a project's instruction file only if it already exists. It also set
 
 Setup guides on the website: [Claude Code](https://hippo-memory.com/claude-code/) · [Codex](https://hippo-memory.com/codex/) · [Cursor](https://hippo-memory.com/cursor/).
 
-### Orca, Zed, Cline and Warp
+### Zed, Cline and Warp
 
-Orca needs no setup of its own. Set hippo up once for the agents that Orca runs, such as Claude Code or Codex. A worktree with no `.hippo` in it or in a folder above it reads the store of the main checkout. A repo that keeps `.hippo` in Git gives each worktree its own store.
+| Tool | How hippo gets in | Whose notes it reads | Agent gets your rules by itself | Chat saved by itself | Tried in the real app |
+|---|---|---|---|---|---|
+| Zed | `hippo` MCP server in Zed's `settings.json` | The project's; `hippo_context` adds your global notes | No | No: the agent calls `hippo_remember`, or you run `hippo remember` | not yet |
+| Cline | `hippo` MCP server in `cline_mcp_settings.json` | CLI: those of the folder it starts in; `hippo_context` adds global ones. In an editor: global only (see below) | No | No: the agent calls `hippo_remember`, or you run `hippo remember` | not yet |
+| Warp | `hippo` MCP server in `~/.warp/.mcp.json` | Your global notes only (see below) | No | No: the agent calls `hippo_remember`, or you run `hippo remember` | not yet |
 
-Zed, Cline and Warp use the hippo MCP server. Zed reads the project's notes. The Cline CLI reads the notes of the folder it starts in. Cline in an IDE and Warp read the global store, because the server starts outside the project. All of them read `AGENTS.md`, so the hippo block there reaches the project notes.
+If an app tells the server which folder is open (MCP roots), Warp and Cline in an editor read that project's notes too. We did not check whether they do.
 
-If you switch the server off and on in the editor, the entry counts as yours, and uninstall leaves it.
+`hippo init` and `hippo setup` add the server when the tool's folder exists, and `hippo hook install zed|cline|warp` adds it for one tool. `hippo hook uninstall zed|cline|warp` takes the entry out and leaves the rest of the file as it was. If you switch the server off and on in the editor, the entry counts as yours, and uninstall leaves it. In a project with an `AGENTS.md`, `hippo init` adds a block there that asks an agent to run `hippo context` and `hippo remember`.
 
 ### Manual install
 

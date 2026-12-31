@@ -792,7 +792,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `conflictLosers`: A resolved conflict with no audit row (before v1.31.0, or found stale) names no winner, so both sides count.
 
 ### src/surface/hooks-install/rules/jsonc.ts
-- `module header`: edits one server entry in a settings file with comments; a comment inside hippo's own entry goes with it on uninstall.
+- `module header`: edits one server entry in place in a settings file, so uninstall gives the file back byte for byte; a comment inside hippo's own entry goes with it on uninstall.
 
 ### src/surface/hooks-install/rules/claude-hooks.ts
 - `hasLegacySplitSessionEnd`: Returns true when `hooks.SessionEnd` still contains either of the legacy v0.22.x split entries (bare `hippo sleep` / `hippo capture --last-session`) without the current consolidated `hippo session-end` entry.
@@ -930,7 +930,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 
 ### src/host/project-identity.ts
 - `module header`: Project identity resolution for memory scope isolation (ROADMAP.md Part I [Committed] "Memory scope isolation"; plan docs/plans/2026-07-01-memory-scope-isolation.md S1).
-- `findHippoStoreDir`: Design notes: https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-09-05-ancestor-walk-up-store-discovery.md. A linked git worktree with no store above it reads its main checkout's, only when git's link names that worktree.
+- `findHippoStoreDir`: Design notes: https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-09-05-ancestor-walk-up-store-discovery.md
 - `resolveProjectIdentity`: the origin a write stamps is its project name, or '' (user-global) outside a project. NULL means no known project: a legacy row with no evidence, or a write to a shared store that named none; ambient context treats it as deny (see plan docs/plans/2026-07-01-memory-scope-isolation.md "Origin model").
 - `fallbackOrigin` (src/host/host.ts): the origin for a write that names none. A store whose `config.json` sets `"sharedStore": true` gets NULL, because its folder is no caller's project; any other store gets its folder's project.
 

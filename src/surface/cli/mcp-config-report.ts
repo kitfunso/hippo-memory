@@ -44,7 +44,7 @@ function pasteLines(target: McpReportTarget, paste: McpPaste): string[] {
 function unreadableReason(format: McpConfigFormat): string {
   if (format.kind !== 'json') return 'is not a TOML file hippo can change safely';
   const object = 'is not a JSON object hippo can change';
-  return format.host.comments === true ? object : `has comments or ${object}`;
+  return format.host.edit === 'jsonc' ? object : `has comments or ${object}`;
 }
 
 const addIfNoServer = (format: McpConfigFormat, tableKey?: McpConfigHost['key']): string[] =>
@@ -72,6 +72,11 @@ const invalidReason = (format: McpConfigFormat): string =>
   (format.kind === 'json' ? format.host.invalid?.reason : undefined) ??
   'is not a config the host accepts';
 
+const pasteAfterMove = (format: McpConfigFormat): string[] =>
+  format.kind === 'json' && format.host.invalid?.paste
+    ? snippetLines(format, 'add').map((line) => `Or, after you moved them, ${line}`)
+    : [];
+
 const withTail = (head: string, tail: string[]): string[] =>
   tail.length === 0 ? [head] : [`${head}; ${tail[0]}`, ...tail.slice(1)];
 
@@ -95,6 +100,7 @@ const INSTALL_LINES = {
   invalid: (file, target) => [
     `WARNING: ${file} was left unchanged: it ${invalidReason(target.format)}. ` +
       `Then run \`hippo hook install ${target.name}\``,
+    ...pasteAfterMove(target.format),
   ],
   'conflicting-keys': (file, target) => [
     `WARNING: ${file} was left unchanged: it defines both ${conflictKeys(target.format)}. ` +

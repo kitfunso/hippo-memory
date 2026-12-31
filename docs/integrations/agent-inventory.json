@@ -320,7 +320,8 @@
       "integration": ["mcp-recipe"],
       "sources": ["extensions/mcp",
         "src/surface/hooks-install/rules/mcp-config.ts",
-        "src/surface/hooks-install/mcp-config.ts"],
+        "src/surface/hooks-install/mcp-config.ts",
+        "src/surface/hooks-install/rules/jsonc.ts"],
       "claims": ["extensions/mcp/README.md", "README.md", "website/src/pages/mcp.astro"],
       "routes": { "promptContext": "MCP tools the model chooses to call", "toolFailureCapture": null, "preLossSave": null, "postCompactExtract": null, "sessionEndCapture": null, "compactResume": null },
       "upstream": { "preLossEvent": null, "beforeTrimOrReset": null },
@@ -393,7 +394,8 @@
       ],
       "sources": [
         "src/surface/hooks-install/rules/mcp-config.ts",
-        "src/surface/hooks-install/mcp-config.ts"
+        "src/surface/hooks-install/mcp-config.ts",
+        "src/surface/hooks-install/rules/jsonc.ts"
       ],
       "claims": [
         "README.md"
@@ -425,48 +427,6 @@
       ],
       "owner": "maintainer",
       "nextAction": "Start a live Warp session with the hippo server written by hippo setup and confirm the hippo_recall tool loads.",
-      "roadmap": "AZ4"
-    },
-    {
-      "id": "orca",
-      "checked": "2026-12-29",
-      "names": [
-        "Orca"
-      ],
-      "integration": [
-        "none"
-      ],
-      "sources": [],
-      "claims": [
-        "README.md"
-      ],
-      "routes": {
-        "promptContext": null,
-        "toolFailureCapture": null,
-        "preLossSave": null,
-        "postCompactExtract": null,
-        "sessionEndCapture": null,
-        "compactResume": null
-      },
-      "upstream": {
-        "preLossEvent": null,
-        "beforeTrimOrReset": null
-      },
-      "setup": "none needed: a worktree with no .hippo folder of its own reads the store of the main checkout",
-      "store": null,
-      "maxSaveDelay": null,
-      "interface": null,
-      "modes": [
-        {
-          "name": "Worktree agents",
-          "checkpointBeforeLoss": "planned",
-          "lessonsBeforeLoss": "planned",
-          "fixtureEvidence": [],
-          "liveEvidence": []
-        }
-      ],
-      "owner": "maintainer",
-      "nextAction": "Run an agent in an Orca worktree and confirm that it reads the store of the main checkout.",
       "roadmap": "AZ4"
     },
     {

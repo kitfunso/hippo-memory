@@ -55,7 +55,7 @@ Same pattern: point at `hippo mcp` as the command.
 
 ### Zed / Cline / Warp
 
-`hippo setup` writes the `hippo` server into the tool's own file when its folder exists. `hippo hook install zed`, `cline` or `warp` writes it for one tool.
+`hippo setup` writes the `hippo` server into the tool's own file when its folder exists. `hippo hook install zed`, `cline` or `warp` writes it for one tool. Zed reads the project's notes, the Cline CLI those of the folder it starts in, and Cline in an editor and Warp only the global store, unless the app tells the server which folder is open (MCP roots). None of them saves the chat by itself: the agent calls `hippo_remember`, or you run `hippo remember`.
 
 ## Tools
 

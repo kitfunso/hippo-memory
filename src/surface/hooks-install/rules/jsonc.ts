@@ -76,11 +76,12 @@ export function insertServer(text: string, key: string, name: string, server: Js
   const { eol, indent } = jsonTextStyle(bare.trimStart());
   const depth = table === undefined ? 1 : 2;
   const [label, value] = table === undefined ? [key, { [name]: server }] : [name, server];
-  const line = eol + indent.repeat(depth);
+  // Against the brace of an empty table: the sign `removeServer` reads to leave the user's table in place.
+  const theirs = table !== undefined && /^\{\s*\}/.test(text.slice(open));
+  const line = eol + indent.repeat(theirs ? 1 : depth);
   const body = JSON.stringify(value, null, indent).replace(/\n/g, line);
   const comma = members(bare, open).length > 0 ? ',' : '';
-  const close = text[open + 1] === '}' ? eol + indent.repeat(depth - 1) : '';
-  const added = `${line}${JSON.stringify(label)}: ${body}${comma}${close}`;
+  const added = `${theirs ? '' : line}${JSON.stringify(label)}: ${body}${comma}`;
   return text.slice(0, open + 1) + added + text.slice(open + 1);
 }
 
@@ -102,10 +103,17 @@ function cutMember(text: string, open: number, name: string): string {
   return cuts.reduceRight((out, [from, to]) => out.slice(0, from) + out.slice(to), text);
 }
 
-/** The reverse of `insertServer`; a table that then holds only blanks goes too. */
+/** The reverse of `insertServer`; a table it added that then holds only blanks goes too. */
 export function removeServer(text: string, key: string, name: string): string {
   const open = tableOpen(blank(text), key);
   if (open === undefined) return text;
+  const entry = members(blank(text), open)
+    .filter((member) => member.name === name)
+    .at(-1);
+  // One line against the brace is a hand-written or minified table, which goes as before.
+  const theirs = entry?.start === open + 1 && text.slice(entry.start, entry.end).includes('\n');
   const next = cutMember(text, open, name);
-  return /^\{\s*\}/.test(next.slice(open)) ? cutMember(next, blank(next).indexOf('{'), key) : next;
+  return !theirs && /^\{\s*\}/.test(next.slice(open))
+    ? cutMember(next, blank(next).indexOf('{'), key)
+    : next;
 }

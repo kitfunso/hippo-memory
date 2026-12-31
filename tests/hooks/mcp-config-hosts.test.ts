@@ -264,9 +264,9 @@ describe.each(JSON_HOSTS)('%s JSON host', (name) => {
     const original = dress({ ...BASE[name], theme: 'dark', [KEY[name]]: { theirs: USER_SERVER } });
     write(fileOf(name), original);
     expect(install(name).status).toBe('added');
-    // Zed's file is edited in place, so the entry goes first in its table.
     const both = { theirs: USER_SERVER, hippo: SERVER[name] };
-    const servers = name === 'zed' ? { hippo: SERVER[name], theirs: USER_SERVER } : both;
+    // A host edited in place puts hippo first.
+    const servers = ['zed', 'cline', 'warp'].includes(name) ? { hippo: SERVER[name], theirs: USER_SERVER } : both;
     expect(read(fileOf(name))).toBe(dress({ ...BASE[name], theme: 'dark', [KEY[name]]: servers }));
     expect(install(name).status).toBe('present');
     expect(uninstall(name).status).toBe('removed');

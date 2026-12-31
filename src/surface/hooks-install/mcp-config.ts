@@ -48,7 +48,7 @@ function readText(file: string): string | null {
 
 /** A blank file has nothing to keep, so it is written whole like any other. */
 function textToEdit(text: string | null, host: McpConfigHost): string | null {
-  return host.comments === true && text !== null && text.trim() !== '' ? text : null;
+  return host.edit !== undefined && text !== null && text.trim() !== '' ? text : null;
 }
 
 function readMcpConfig(
@@ -57,9 +57,10 @@ function readMcpConfig(
 ): McpConfig | 'conflicting-keys' | null {
   let config: JsonValue = host.seed?.() ?? {};
   if (text !== null) {
-    const parsed = textToEdit(text, host)
-      ? parseJsonc(text)
-      : tryParseJson(jsonTextStyle(text).bom ? text.slice(1) : text);
+    const parsed =
+      host.edit === 'jsonc' && textToEdit(text, host)
+        ? parseJsonc(text)
+        : tryParseJson(jsonTextStyle(text).bom ? text.slice(1) : text);
     if (parsed !== undefined) config = parsed;
     else if (text.trim() !== '') return null;
   }

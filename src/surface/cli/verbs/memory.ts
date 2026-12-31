@@ -54,8 +54,7 @@ export const MEMORY_VERBS = {
                            levels below it, and init each
     --days <n>             Days of git history to seed (default: ${SEED_DAYS_HELP})
     --global               Init the global store ($HIPPO_HOME or ~/.hippo/)
-    --use-parent           Carry on with a store found in a parent folder or a git worktree's
-                           main checkout (init stops without it)
+    --use-parent           Carry on with a store found in a parent folder (init stops without it)
     --no-hooks             Skip auto-detecting and installing agent hooks
                            (HIPPO_SKIP_AUTO_INTEGRATIONS=1 does the same)
     --no-schedule          Skip auto-creating the machine-level daily runner

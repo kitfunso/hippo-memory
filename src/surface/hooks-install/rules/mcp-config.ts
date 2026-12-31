@@ -16,13 +16,15 @@ export interface McpConfigHost {
   readonly key: 'mcpServers' | 'servers' | 'mcp_servers' | 'context_servers';
   readonly altKey?: 'mcpServers';
   readonly subsetMatch?: true;
-  /** The file may hold comments, so it is edited in place. */
-  readonly comments?: true;
+  /** Edit the text in place, so it comes back byte for byte; 'jsonc' also allows comments. */
+  readonly edit?: 'json' | 'jsonc';
   seed?(): JsonObject;
   server(): JsonObject;
   readonly invalid?: {
     readonly when: (config: JsonObject) => boolean;
     readonly reason: string;
+    /** Print the line to paste too, for a user who moves the entries by hand. */
+    readonly paste?: true;
   };
 }
 
@@ -34,20 +36,22 @@ const stdioServer = (): JsonObject => ({ command: hippoCommand(), args: ['mcp'] 
 
 const JUNIE_MCP: McpConfigHost = { key: 'mcpServers', server: stdioServer };
 const ANTIGRAVITY_MCP: McpConfigHost = { key: 'mcpServers', server: stdioServer };
-const CLINE_MCP: McpConfigHost = { key: 'mcpServers', server: stdioServer };
-const ZED_MCP: McpConfigHost = { key: 'context_servers', comments: true, server: stdioServer };
+const CLINE_MCP: McpConfigHost = { key: 'mcpServers', edit: 'json', server: stdioServer };
+const ZED_MCP: McpConfigHost = { key: 'context_servers', edit: 'jsonc', server: stdioServer };
 
 // Warp can read its servers from any of these keys, so adding "mcpServers" beside one could hide them.
 const WARP_OTHER_KEYS = ['mcp', 'servers', 'mcp_servers'];
 
 const WARP_MCP: McpConfigHost = {
   key: 'mcpServers',
+  edit: 'json',
   server: stdioServer,
   invalid: {
     when: (config) => WARP_OTHER_KEYS.some((key) => config[key] !== undefined),
     reason:
       'has an "mcp", "servers" or "mcp_servers" key, which Warp can read instead of "mcpServers"; ' +
       'move those servers under "mcpServers"',
+    paste: true,
   },
 };
 
