@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with: { ref: b24f0ce44f99f4246faeba6f2d69f67f7d34da51, fetch-depth: 2, path: new }
+        with: { ref: 84fdf342a0e8b52e68292f3ba1042ecae72578bc, fetch-depth: 2, path: new }
       - uses: actions/checkout@v4
         with: { ref: 7d8daf8200a88d035597d7557d67b381b9d73c6d, path: old }
       - uses: actions/setup-node@v4
