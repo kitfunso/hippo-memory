@@ -1,11 +1,17 @@
 hippo: one memory for every agent you'll ever use
 Skip to content hippo-memory N is outSee the source &rarr;
-hippo Product
-Benchmarks
+hippo NIn action
+NBenchmarks
+NOne memory
+NProduct
+NZero calls
+NThree readers
+NYou own
 Enterprise
 Docs
 GitHub
-Install
+Enterprise Install
+NIn actionNBenchmarksNOne memoryNProductNZero callsNThree readersNYou own
 One memory for every agent you'll ever use
 Inspired by the human hippocampus, hippo saves what you teach one coding agent in your repo, and your other agents read it, so switching agents stops meaning starting over.
 Install hippo Copy setup prompt
@@ -24,109 +30,6 @@ next session starts with
 config.json
 episodic/
 Run it on your own repo: npm install -g hippo-memory then hippo initCopy both install commands
-Skip to N &darr;
-N Follow one memory
-Scroll to follow one rule you gave your agent.
-NYou correct your agent once
-Say always, never or from now on, and hippo's session-end hook pins it.
-NNext session, it's already there
-Your rules load before your first prompt.
-NEvery agent reads it
-All your agents read one store, so switching loses nothing.
-NEach prompt gets what's relevant
-Your pinned rules come with your first prompt. Each prompt gets up to N memories that fit it, by shared words or by meaning.
-NA wrong memory gets weaker
-After a bad answer, hippo outcome --bad weakens the memories behind it.
-NA new fact replaces the old
-With hippo supersede, the old one leaves recall but stays on record.
-NUnused fades, pinned stays
-Unused memories weaken over a year or two, and pinned ones never fade.
-N What hippo does
-Capture. Rules and errors from each session, found by word patterns.
-SessionEnd hook
-Recall. Keyword search, plus search by meaning when the local embedder is installed. --why shows the match.
-hippo recall "why did the deploy break" --why
-Outcomes. A bad mark weakens a memory, and each recall keeps it longer.
-hippo outcome --bad
-Mirror. A markdown copy of every lesson to grep, commit and review.
-.hippo/
-Dashboard. Memory health by project, on localhost.
-hippo dashboard
-Git history. Learns from the last N days of commits, then each day's.
-hippo learn --git --days N
-Sleep. Merges related memories and stores faded ones, ready to restore.
-hippo sleep
-Import. Brings in the notes your agents already keep, unchanged.
-hippo import --agents
-N functions.
-One memory.
-See all N
-What it notices
-Your corrections Say always or never in Claude Code, and hippo keeps it as a rule.
-What you type Facts you mention in passing in Claude Code are saved and come back later.
-Failed commands When a command fails in Claude Code, hippo keeps the lesson for next time.
-Lessons from replies Decisions and lessons in Claude Code's replies are still there tomorrow.
-Git history Recent fix commits with enough detail become lessons for new agents.
-Other agents' notes Notes from Claude Code, Codex, Gemini CLI and others reach all your agents.
-Old memories and files Start with your ChatGPT memories, CLAUDE.md, Cursor rules or any text file.
-What it checks first
-Secret mask Known secret formats and email addresses in your messages are covered before saving.
-Never-again list Reject a text once, and hippo refuses it if it ever comes back.
-Review queue Turn it on, and you approve junk clean-ups and merges first.
-Trust labels Each memory says how sure it is: checked, seen, guessed or old.
-Clash finder When two memories clash, like always against never, hippo lists both for you.
-Junk check One command clears hippo's own notes that are empty, too short or noise.
-Outside text is quoted Text from Slack or GitHub reaches your agent in quote marks, as data.
-Where it keeps things
-New memories Each new memory is kept with a date and a strength.
-Merged lessons Merged notes on one topic can reach your agent as one list.
-Pinned rules A pinned rule never fades with time, and it goes to your agent first.
-Decisions and playbooks Decisions, policies, step lists, skills and incidents each get their own drawer.
-Link map See how decisions, policies, customer notes and project briefs connect, on one page.
-Dormant shelf A faded memory waits N days on a shelf, and you can restore it.
-Readable copy Your lessons are also plain text files you can read, search and commit.
-How it tidies up
-Daily run Hippo tidies up by itself every morning, and after each Claude Code session.
-Merge Notes about the same thing are gathered into one, and the originals fade sooner.
-Remove twins If two memories are the same, the stronger one stays.
-Fading Memories you never use get weaker, so the noise goes quiet by itself.
-Tool switch When you switch tools, one command makes notes about the old one fade faster.
-Share up Share your best lessons with one store that any project can search.
-How it brings things back
-Before every message Claude Code, and Codex once you allow it, get fitting memories with each message.
-Words and meaning Find a note by its words, or by the same idea in other words.
-Token budget Set a limit on the text, and the best matches go in first.
-Why this one See which words matched and where each memory came from.
-New fact wins Replace an old fact, and your agent sees only the new one.
-Time travel Ask which of your saved memories were current on a past day.
-Says when it saw it A memory can show its date, so your agent takes it as a hint.
-How it learns
-Good or bad mark Mark what helped: good memories last longer, and bad ones fade faster.
-Use makes it last A useful memory fades a little slower each time an agent looks it up.
-Token counter See how much text hippo gave your agents, and how much it saved.
-Delivery log Turn it on to record why a memory was sent or left out.
-Predictions Write down a guess, add what happened, and learn how good your guesses are.
-Checkup One command checks your install and shows the fix for common problems.
-With and without Switch it on: some sessions get no memory from hooks, so you can compare.
-How you continue
-Task snapshot Save your task, and the next session gets the command that opens it.
-Event trail Log the steps of a session, and see the last ones in a list.
-Handoff Leave a note in Claude Code, and Codex can ask hippo for it.
-Long chats When Claude Code shortens a long chat, hippo puts your task back.
-Scratchpad Short notes for the job at hand stay apart from the long-term store.
-Who shares it
-One store, many agents Switch between Claude Code, Codex, Cursor and more, and keep the same memories.
-Dashboard See what your agents learned this week, then pin or forget it.
-Answer on your phone Run the dashboard over Tailscale, tell agents to ask through hippo, then tap answers.
-Work cards An agent takes a card, and others leave it alone while it checks in.
-Travels with the code Commit the text copies, and a teammate's first hippo init loads them.
-Team server Run a team server, and each agent can look up what the others saved, each person with their own key.
-Slack and GitHub Connect Slack or GitHub, and the answers your team wrote can become memories.
-What it stands on
-One file, your computer Each project's memories live in one small file, with no cloud account needed.
-Zero LLM calls to save Saving a memory calls no language model, so it costs nothing.
-Runs on its own Hippo needs no other package; one extra adds search by meaning.
-Many ways in Type commands, plug it in with MCP, or run its local web server.
 N Repeat mistakes per N chances
 AI-PsychosisBench (opens in new tab): real Claude Code sessions on N repositories, with the plan registered before each run.
 Hippo with saving off
@@ -463,6 +366,109 @@ InMind, applicationShare of tasks judged right, gpt-N-mini answers and judges Nt
 MEME, Table Nean of six task accuracies, gpt-N-mini answers, gpt-No judge Nnd of Nembedder, top N NK filler N (MemN published score, opens in a new tab)gpt-N-mini------- N (Graphiti, published score, opens in a new tab)Graphiti
 TriggerBench, Table N BaseProspective memory accuracy, gpt-N answers, gpt-No judge Nst of Nembedder, top N N of N (N test items never scored) N (MemN published score, opens in a new tab)gpt-N------- N (A-Mem, published score, opens in a new tab)A-Mem
 How we test &rarr;
+Skip to N &darr;
+N Follow one memory
+Scroll to follow one rule you gave your agent.
+NYou correct your agent once
+Say always, never or from now on, and hippo's session-end hook pins it.
+NNext session, it's already there
+Your rules load before your first prompt.
+NEvery agent reads it
+All your agents read one store, so switching loses nothing.
+NEach prompt gets what's relevant
+Your pinned rules come with your first prompt. Each prompt gets up to N memories that fit it, by shared words or by meaning.
+NA wrong memory gets weaker
+After a bad answer, hippo outcome --bad weakens the memories behind it.
+NA new fact replaces the old
+With hippo supersede, the old one leaves recall but stays on record.
+NUnused fades, pinned stays
+Unused memories weaken over a year or two, and pinned ones never fade.
+N What hippo does
+Capture. Rules and errors from each session, found by word patterns.
+SessionEnd hook
+Recall. Keyword search, plus search by meaning when the local embedder is installed. --why shows the match.
+hippo recall "why did the deploy break" --why
+Outcomes. A bad mark weakens a memory, and each recall keeps it longer.
+hippo outcome --bad
+Mirror. A markdown copy of every lesson to grep, commit and review.
+.hippo/
+Dashboard. Memory health by project, on localhost.
+hippo dashboard
+Git history. Learns from the last N days of commits, then each day's.
+hippo learn --git --days N
+Sleep. Merges related memories and stores faded ones, ready to restore.
+hippo sleep
+Import. Brings in the notes your agents already keep, unchanged.
+hippo import --agents
+N functions.
+One memory.
+See all N
+What it notices
+Your corrections Say always or never in Claude Code, and hippo keeps it as a rule.
+What you type Facts you mention in passing in Claude Code are saved and come back later.
+Failed commands When a command fails in Claude Code, hippo keeps the lesson for next time.
+Lessons from replies Decisions and lessons in Claude Code's replies are still there tomorrow.
+Git history Recent fix commits with enough detail become lessons for new agents.
+Other agents' notes Notes from Claude Code, Codex, Gemini CLI and others reach all your agents.
+Old memories and files Start with your ChatGPT memories, CLAUDE.md, Cursor rules or any text file.
+What it checks first
+Secret mask Known secret formats and email addresses in your messages are covered before saving.
+Never-again list Reject a text once, and hippo refuses it if it ever comes back.
+Review queue Turn it on, and you approve junk clean-ups and merges first.
+Trust labels Each memory says how sure it is: checked, seen, guessed or old.
+Clash finder When two memories clash, like always against never, hippo lists both for you.
+Junk check One command clears hippo's own notes that are empty, too short or noise.
+Outside text is quoted Text from Slack or GitHub reaches your agent in quote marks, as data.
+Where it keeps things
+New memories Each new memory is kept with a date and a strength.
+Merged lessons Merged notes on one topic can reach your agent as one list.
+Pinned rules A pinned rule never fades with time, and it goes to your agent first.
+Decisions and playbooks Decisions, policies, step lists, skills and incidents each get their own drawer.
+Link map See how decisions, policies, customer notes and project briefs connect, on one page.
+Dormant shelf A faded memory waits N days on a shelf, and you can restore it.
+Readable copy Your lessons are also plain text files you can read, search and commit.
+How it tidies up
+Daily run Hippo tidies up by itself every morning, and after each Claude Code session.
+Merge Notes about the same thing are gathered into one, and the originals fade sooner.
+Remove twins If two memories are the same, the stronger one stays.
+Fading Memories you never use get weaker, so the noise goes quiet by itself.
+Tool switch When you switch tools, one command makes notes about the old one fade faster.
+Share up Share your best lessons with one store that any project can search.
+How it brings things back
+Before every message Claude Code, and Codex once you allow it, get fitting memories with each message.
+Words and meaning Find a note by its words, or by the same idea in other words.
+Token budget Set a limit on the text, and the best matches go in first.
+Why this one See which words matched and where each memory came from.
+New fact wins Replace an old fact, and your agent sees only the new one.
+Time travel Ask which of your saved memories were current on a past day.
+Says when it saw it A memory can show its date, so your agent takes it as a hint.
+How it learns
+Good or bad mark Mark what helped: good memories last longer, and bad ones fade faster.
+Use makes it last A useful memory fades a little slower each time an agent looks it up.
+Token counter See how much text hippo gave your agents, and how much it saved.
+Delivery log Turn it on to record why a memory was sent or left out.
+Predictions Write down a guess, add what happened, and learn how good your guesses are.
+Checkup One command checks your install and shows the fix for common problems.
+With and without Switch it on: some sessions get no memory from hooks, so you can compare.
+How you continue
+Task snapshot Save your task, and the next session gets the command that opens it.
+Event trail Log the steps of a session, and see the last ones in a list.
+Handoff Leave a note in Claude Code, and Codex can ask hippo for it.
+Long chats When Claude Code shortens a long chat, hippo puts your task back.
+Scratchpad Short notes for the job at hand stay apart from the long-term store.
+Who shares it
+One store, many agents Switch between Claude Code, Codex, Cursor and more, and keep the same memories.
+Dashboard See what your agents learned this week, then pin or forget it.
+Answer on your phone Run the dashboard over Tailscale, tell agents to ask through hippo, then tap answers.
+Work cards An agent takes a card, and others leave it alone while it checks in.
+Travels with the code Commit the text copies, and a teammate's first hippo init loads them.
+Team server Run a team server, and each agent can look up what the others saved, each person with their own key.
+Slack and GitHub Connect Slack or GitHub, and the answers your team wrote can become memories.
+What it stands on
+One file, your computer Each project's memories live in one small file, with no cloud account needed.
+Zero LLM calls to save Saving a memory calls no language model, so it costs nothing.
+Runs on its own Hippo needs no other package; one extra adds search by meaning.
+Many ways in Type commands, plug it in with MCP, or run its local web server.
 N Zero model calls to store a memory
 Other memory tools run what you save through a language model, an LLM on top of your LLM.
 MemNcalls to store LoCoMo
@@ -523,4 +529,8 @@ set up hippo with your agent Install hippo-memory for me by following https://gi
 or by handnpm install -g hippo-memoryCopy the install command
 then, in your projecthippo initCopy the init command
 Read llms-install.md View on GitHub
+Agents
+Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
+hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
+QuickstartHow it worksBenchmarksFAQ
 hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso
