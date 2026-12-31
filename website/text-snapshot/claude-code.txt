@@ -35,7 +35,7 @@ Install hippo-memory and run hippo init in your repository. Hippo captures rules
 How do I give Claude Code memory between sessions? +
 Run npm install -g hippo-memory, then hippo init in the project. Init adds a short block to an existing CLAUDE.md and installs hooks that keep pinned memories in context, save your task before compaction, store failed tool calls and run hippo sleep when the session ends.
 Agents
-Claude CodeCursorCodexShared memoryMCP server Compare
+Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
 QuickstartHow it worksBenchmarksFAQ
 hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso

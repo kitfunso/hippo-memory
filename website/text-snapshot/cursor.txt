@@ -23,7 +23,7 @@ Install hippo-memory, run hippo init in your repo and connect the Cursor plugin 
 How do I give Cursor memory between sessions? +
 hippo init adds its instructions to AGENTS.md if the project has one, which Cursor reads. Add hippo mcp to .cursor/mcp.json and Cursor's agent gets tools to recall and store memories. hippo import --cursor .cursor/rules turns your existing rules into memories.
 Agents
-Claude CodeCursorCodexShared memoryMCP server Compare
+Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
 QuickstartHow it worksBenchmarksFAQ
 hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso

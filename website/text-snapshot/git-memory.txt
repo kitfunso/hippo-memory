@@ -51,7 +51,7 @@ Run hippo init in the same folder after the pull. It reads in the committed memo
 Does sharing agent memory through Git need a cloud account? +
 No. Your team shares the memories through the Git remote it already uses. Hippo needs no account and no API key, and each machine keeps its own SQLite store.
 Agents
-Claude CodeCursorCodexShared memoryMCP server Compare
+Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
 QuickstartHow it worksBenchmarksFAQ
 hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso
