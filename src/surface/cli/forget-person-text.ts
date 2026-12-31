@@ -548,6 +548,16 @@ function barredLine(done: readonly FolderUndone[]): string[] {
   return ['Someone forgot or rejected a text after the delete.', ...notes, ...rows];
 }
 
+/** A delete writes what is left of a joined note as a new one; the undo keeps it if it changed. */
+function stayedLine(done: readonly FolderUndone[]): string[] {
+  const ids = done.flatMap(({ result }) => result?.stayed ?? []);
+  return count(ids.length, (n) =>
+    n === 1
+      ? `  1 note changed after the delete, so it stays beside its old form: ${ids[0]}`
+      : `  ${n} notes changed after the delete, so they stay beside their old forms: ${ids.join(', ')}`,
+  );
+}
+
 function countsByTable(done: readonly FolderUndone[], key: 'missed' | 'barredRecords') {
   const counts = new Map<string, number>();
   for (const [table, n] of done.flatMap(({ result }) => Object.entries(result?.[key] ?? {}))) {
@@ -577,6 +587,7 @@ export function undoneText(undone: readonly FolderUndone[]): string {
       (n) => `✓ The id is back on ${plural(n, 'team note')}.`,
     ),
     '  Notes that you saved after the delete stay.',
+    ...stayedLine(done),
     ...barredLine(done),
     ...count(
       sum(done, keysBack),

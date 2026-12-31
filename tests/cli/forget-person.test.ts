@@ -489,7 +489,7 @@ describe('a delete that cannot do all of its work', () => {
 
     const { status, stdout } = await forget();
 
-    expect(stdout).toContain('1 chat summary that waits to be saved');
+    expect(stdout).toContain('This name is in 2 places.');
     expect([status, existsSync(file), texts(world.shop)]).toEqual([0, false, []]);
     await undo();
     expect(texts(world.shop).join()).toContain(NAME);

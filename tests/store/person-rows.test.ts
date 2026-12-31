@@ -330,7 +330,48 @@ describe('undo and later deletes', () => {
   });
 });
 
+it.each([
+  ['a pin', 'pinned = 1'],
+  ['a tag', `tags_json = '["billing"]'`],
+  ['a link', "artifact_ref = 'docs/deploy.md'"],
+  ['a newer note in its place', "superseded_by = 'mem_newer'"],
+])('an undo keeps the note that the delete wrote after somebody gave it %s', async (_, set) => {
+  const root = makeRoot('person-touched');
+  const note = joined(
+    root,
+    [NAMED, CLEAN, OTHER].map((text) => createMemory(text)),
+  );
+  const undo = await deletePerson(root);
+  const [made, ...more] = loadAllEntries(root, 'default');
+  expect([made!.id === note.id, more]).toEqual([false, []]);
+  onHandle(root, (db) => db.prepare(`UPDATE memories SET ${set} WHERE id = ?`).run(made!.id));
+
+  const result = await undo();
+
+  const ids = loadAllEntries(root, 'default').map((row) => row.id);
+  expect(ids).toEqual(expect.arrayContaining([made!.id, note.id]));
+  expect([result.stayed, result.missed]).toEqual([[made!.id], {}]);
+});
+
 describe('which texts an undo checks', () => {
+  it.each<[string, string, Fields]>([
+    ['live', 'lead-in', { leadIn: NAME }],
+    ['live', 'tag', { tags: [NAME] }],
+    ['live', 'link', { artifactRef: NAME }],
+    ['faded', 'lead-in', { leadIn: NAME }],
+    ['faded', 'tag', { tags: [NAME] }],
+    ['faded', 'link', { artifactRef: NAME }],
+  ])('leaves a %s note out when its %s was rejected later', async (state, _, fields) => {
+    const root = makeRoot('person-part');
+    const note = add(root, CLEAN, fields);
+    if (state === 'faded') fade(root, note);
+    const undo = await deletePerson(root);
+    await reject(apiCtx(root), { value: NAME, reason: 'wrong' });
+
+    expect((await undo()).barred).toEqual([note.id]);
+    expect(await goes(root)).toEqual([]);
+  });
+
   it('restores the named process step when only the unchanged step was forgotten later', async () => {
     const root = makeRoot('person-steps');
     const steps = JSON.stringify([NAMED, CLEAN]);

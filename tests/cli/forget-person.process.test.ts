@@ -64,10 +64,32 @@ async function hippoForget(flags: Record<string, string | boolean>, hippoRoot = 
 
 const RULE = `Always ask ${NAME} before deploying the Cedar service`;
 
+it('deletes nothing when a note about the person came in after the list', async () => {
+  add(shop, NAMED);
+  const late = () => {
+    add(shop, `${NAMED} too`);
+    return Promise.resolve(NAME);
+  };
+  const command = { hippoRoot: shop, tenantId: 'default', args: [], flags: { person: NAME } };
+
+  const first = await runInProcess(() => forgetPersonCommand(command, { isPerson: () => true, ask: late }));
+
+  expect([first.status, texts(shop).length]).toEqual([1, 2]);
+  expect(first.stdout).toContain('1 note about this person came in after the list was shown.');
+  expect((await hippoForget({ person: NAME })).status).toBe(0);
+  expect(texts(shop)).toEqual([]);
+});
+
 describe('a person deleted while a chat is open', () => {
-  it.each(['J. Zindle', 'J. K. Zindle'])('keeps the sentence naming %s out when the open chat ends', async (person) => {
+  const ask = 'Please ask @ before deploying the Cedar service.';
+  it.each([
+    ['J. Zindle', ask],
+    ['J. K. Zindle', ask],
+    ['Dr. J. Zindle', ask],
+    ['Zindle', `Before you deploy ${'the Cedar service and '.repeat(12)}the site, ask @.`],
+  ])('keeps the sentence naming %s out when the open chat ends: %s', async (person, form) => {
     const w = chatWorld();
-    const sentence = `Please ask ${person} before deploying the Cedar service.`;
+    const sentence = form.replace('@', person);
     w.say('user', sentence, -5);
     add(w.root, `${sentence} The orchard gates open at dawn.`);
     expect((await hippoForget({ person }, w.root)).status).toBe(0);

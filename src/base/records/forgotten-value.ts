@@ -112,11 +112,16 @@ function wordsOf(text: string): Word[] {
 
 const joined = (words: readonly Word[]): string => words.map(({ w }) => w).join(' ');
 
-/** A long sentence can fill the mark before the name appears. */
+/** The words that a mark holds: the first ones, or in a long text the first run with the name. */
 function form(text: string, named?: Named['named']): string {
-  const words = wordsOf(text).slice(0, MAX_FORM_WORDS);
-  const mark = joined(words);
-  return named && words.length === MAX_FORM_WORDS && !named(mark) ? '' : mark;
+  const words = wordsOf(text);
+  const run = (at: number): string => joined(words.slice(at, at + MAX_FORM_WORDS));
+  if (!named || words.length <= MAX_FORM_WORDS) return run(0);
+  // Half a run at a time, so each name of up to 20 words stands whole in one of them.
+  for (let at = 0; at < words.length; at += MAX_FORM_WORDS / 2) {
+    if (named(run(at))) return run(at);
+  }
+  return '';
 }
 
 function withoutLead(text: string): string {
@@ -132,24 +137,10 @@ const size = (f: string): number =>
 // The mark between a text and its lead-in is no space, so it would join two words.
 const saidText = (row: Said): string => identityText(row).replaceAll(LEAD_IN_MARK, '\n');
 
-/** An initial can put a sentence break inside the name being forgotten. */
-function sentences(text: string, named?: Named['named']): string[] {
-  const said = clean(text);
-  if (!named) return said.split(SENTENCE);
-  const parts = said.replace(/(?<![\p{L}\p{N}])(\p{L})\.(?=\s+\p{L}\.)/gu, '$1').split(SENTENCE);
-  const out: string[] = [];
-  for (const part of parts) {
-    const last = out.at(-1);
-    if (last && !named(last) && !named(part) && named(`${last} ${part}`)) {
-      out[out.length - 1] = `${last} ${part}`;
-    } else out.push(part);
-  }
-  return out;
-}
-
 /** Adds the forms of each sentence and line, also without a label before it or a source after it. */
 function addSentences(out: Set<string>, text: string, named?: Named['named']): void {
-  const parts = sentences(text, named)
+  const parts = clean(text)
+    .split(SENTENCE)
     .flatMap((part) => [part, ...part.split('\n')])
     .filter((part) => !part.trimEnd().endsWith(':'));
   for (const part of new Set(parts)) {

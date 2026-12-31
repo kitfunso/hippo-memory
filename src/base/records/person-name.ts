@@ -123,8 +123,8 @@ export function tester(patterns: readonly string[]): (text: string) => boolean {
   return (text) => any.test(folded(text));
 }
 
-/** `text` with each of `names` it holds replaced by `mark`, and nothing else changed. */
-export function cutNames(text: string, names: readonly string[], mark: string): string {
+/** `text` with each of `names` it holds put through `swap`, and nothing else changed. */
+function eachName(text: string, names: readonly string[], swap: (name: string) => string): string {
   const { low, from, to } = placed(text);
   const spans = namePatterns(names)
     .flatMap((pattern) =>
@@ -137,11 +137,19 @@ export function cutNames(text: string, names: readonly string[], mark: string): 
   let out = '';
   let done = 0;
   for (const { start, end } of spans) {
-    if (start >= done) out += text.slice(done, start) + mark;
+    if (start >= done) out += text.slice(done, start) + swap(text.slice(start, end));
     done = Math.max(done, end);
   }
   return out + text.slice(done);
 }
+
+/** `text` with each of `names` it holds replaced by `mark`. */
+export const cutNames = (text: string, names: readonly string[], mark: string): string =>
+  eachName(text, names, () => mark);
+
+/** `text` with no sentence end inside a name: "Dr. J. Zindle" becomes "Dr J Zindle". */
+export const joinNames = (text: string, names: readonly string[]): string =>
+  eachName(text, names, (name) => name.replace(/\.(?=\s)/g, ''));
 
 /** Takes `names` out of a line for a log or an error text. */
 export const without =

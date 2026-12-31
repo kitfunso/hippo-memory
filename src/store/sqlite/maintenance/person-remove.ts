@@ -1,6 +1,8 @@
 // Takes a person out of hippo.db in one write, whose undo file is on disk before the commit.
 import * as path from 'node:path';
+import { ConflictError } from '../../../base/errors/api-errors.js';
 import type { PersonQuery, PersonRemoved } from '../../../base/ports/store/person.js';
+import { joinNames } from '../../../base/records/person-name.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { normalizeValueForRejection } from '../../../base/records/rejection-digest.js';
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
@@ -115,6 +117,12 @@ function applyPlan(
   plan: Plan,
 ): Done {
   const { tenantId, query, undoPath, actor } = leaving;
+  const { listed } = query;
+  const more = listed ? plan.rows.goes.filter((id) => !listed.includes(id)).length : 0;
+  if (more > 0) {
+    const notes = more === 1 ? 'note' : 'notes';
+    throw new ConflictError(`${more} ${notes} about this person came in after the list was shown.`);
+  }
   const deletedAt = handleStamp(db);
   const recording = recordChanges(db);
   try {
@@ -198,7 +206,7 @@ function refuseTexts(
   for (const [digest, { id, text }] of refusedDigests(db, tenantId, rows, query)) {
     markForgotten(db, {
       tenantId,
-      row: { content: text, named },
+      row: { content: joinNames(text, query.names), named },
       root: digest,
       places: [EVERYWHERE],
     });

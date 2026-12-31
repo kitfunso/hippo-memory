@@ -18,6 +18,8 @@ export interface UndoResult {
   readonly restored: number;
   /** By table, the changes that could not be taken back. */
   readonly missed: Readonly<Record<string, number>>;
+  /** Notes the delete wrote that somebody changed since: each stays, beside the old note. */
+  readonly stayed: readonly string[];
   /** Notes left out with their records because someone forgot or rejected one of their texts. */
   readonly barred: readonly string[];
   /** Other rows left as they are for the same reason, by table. */

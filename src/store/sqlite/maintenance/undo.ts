@@ -28,7 +28,10 @@ import { liveColumns, quoted } from './change-recorder.js';
 import { isNoteTable, placeOf } from './person-places.js';
 
 // Normal use writes a note's other columns each day, so only these say it is still as made.
-const NOTE_COLUMNS = ['id', 'content', 'lead_in', 'kind', 'source', 'scope', 'owner'];
+const NOTE_COLUMNS =
+  'id content lead_in kind source scope owner tags_json pinned artifact_ref superseded_by'.split(
+    ' ',
+  );
 // Daily work rewrites these and they hold nothing a person wrote: a newer value there is no loss.
 const DAILY_COLUMNS = new Set(
   [
@@ -212,9 +215,14 @@ function placement({ scope, origin_project }: Row | JsonObject) {
   };
 }
 
-function noteText(row: Row) {
+/** The columns of a note; a faded one keeps them in its JSON copy. */
+function noteCells(row: Row): JsonObject | Row {
   const copy = isStringValue(row.entry_json) ? tryParseJson(row.entry_json) : undefined;
-  const note = isJsonObject(copy) ? copy : row;
+  return isJsonObject(copy) ? { ...copy, tags_json: JSON.stringify(copy.tags ?? []) } : row;
+}
+
+function noteText(row: Row) {
+  const note = noteCells(row);
   const { content, lead_in, source } = note;
   if (!isStringValue(content)) return undefined;
   return {
@@ -225,33 +233,43 @@ function noteText(row: Row) {
   };
 }
 
+/** The texts of `before` that `after` does not hold, from the columns that `counts` lets through. */
+function textsBack(
+  before: JsonObject | Row,
+  after: JsonObject | Row,
+  counts: (column: string) => boolean = () => true,
+): string[] {
+  const texts = Object.entries(before).flatMap(([column, value]) => {
+    const now = after[column];
+    if (!isStringValue(value) || value === now || !counts(column)) return [];
+    const stands = new Set(isStringValue(now) ? textsIn(now) : []);
+    return textsIn(value).filter((text) => !stands.has(text));
+  });
+  return [...new Set(texts)];
+}
+
+// The kind or the folder of a note is no text that a person can have rejected.
+const canName = (column: string): boolean =>
+  ['name', 'json'].includes(placeOf('memories', column) ?? '');
+
 function textsToRestore(change: Change): ForgottenCheck['row'][] {
   if (isRefusal(change) || ('made' in change && !change.replaces)) return [];
   const before = rowBefore(change);
+  const after = 'after' in change ? change.after : {};
   if (!isNoteTable(change.table)) {
-    const place = placement(before);
-    return Object.entries(before).flatMap(([column, value]) => {
-      const after = 'after' in change ? change.after[column] : undefined;
-      if (!isStringValue(value) || value === after) return [];
-      const cells = new Set(textsIn(value));
-      if (isStringValue(after)) {
-        for (const text of textsIn(after)) cells.delete(text);
-      }
-      return [...cells].map((content) => ({ content, ...place }));
-    });
+    return textsBack(before, after).map((content) => ({ content, ...placement(before) }));
   }
-  const row = noteText(before);
-  if (!row) return [];
-  const texts = [row];
-  if ('after' in change) {
-    const after = noteText(change.after);
-    const same = row.content === after?.content && row.leadIn === after.leadIn;
-    if (same && before.id === change.after.id) return [];
-    if (after) texts.push(after);
-  }
-  const parts = heldTexts(row);
-  if (row.leadIn) parts.push(row.content);
-  return [...texts, ...parts.map((content) => ({ ...row, content, leadIn: null }))];
+  const note = noteText(before);
+  if (!note) return [];
+  const now = noteText(after);
+  const same =
+    before.id === after.id && note.content === now?.content && note.leadIn === now.leadIn;
+  const whole = same ? [] : now ? [note, now] : [note];
+  const parts = [
+    ...textsBack(noteCells(before), noteCells(after), canName),
+    ...(same ? [] : heldTexts(note)),
+  ];
+  return [...whole, ...parts.map((content) => ({ ...note, content, leadIn: null }))];
 }
 
 interface DeleteContext {
@@ -318,6 +336,7 @@ function undoChanges(
   );
   const run: Run = { db, tables: new Map(), lost: new Set(), tenantId, noteTenants };
   const missed: Record<string, number> = {};
+  const stayed: string[] = [];
   let restored = 0;
   let records = 0;
   let owners = 0;
@@ -329,6 +348,7 @@ function undoChanges(
       if (!refused(error)) throw error;
     }
     if (back) restored += 1;
+    else if ('made' in change && change.table === 'memories') stayed.push(String(change.made.id));
     // A refusal that changed since is a newer one, so it stays on purpose.
     else if (!isRefusal(change)) missed[change.table] = (missed[change.table] ?? 0) + 1;
     if (back && isRecordChange(change)) records += 1;
@@ -344,7 +364,8 @@ function undoChanges(
   reindex(db, tenantId, [...notes.values()]);
   markMirrorsDue(db, ids);
   refreshGraph(db, tenantId, ids);
-  return { restored, missed, records, owners, barred, barredRecords, lostColumns: [...run.lost] };
+  const lostColumns = [...run.lost];
+  return { restored, missed, stayed, records, owners, barred, barredRecords, lostColumns };
 }
 
 /** The notes `changes` touched, each with the row it was before the first of them. */
