@@ -602,6 +602,16 @@ describe('the notes that are asked about', () => {
     expect(line.length).toBeLessThanOrEqual('MESSAGE 1 (today is 2000-01-01): '.length + 4000);
   });
 
+  it('asks about no pin and no copy of a pin', async () => {
+    seed(GATED);
+    seed(CUT, { pinned: true });
+    seed(CUT);
+
+    await recall();
+
+    expect(notesOf(asked[0]!.question)).toEqual([GATED]);
+  });
+
   it('never sends a private note of another scope', async () => {
     seed(GATED);
     seed('the legal team signs each deploy first', { scope: 'slack:private:C1' });
