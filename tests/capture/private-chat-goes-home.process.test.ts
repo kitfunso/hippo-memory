@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { claudeFolderName } from '../../src/base/util/claude-session.js';
 import { chatWorld, type ChatWorld, type ChatWorldOptions } from '../_helpers/chat-world.js';
+import { summaryWith } from '../_helpers/compaction-hooks.js';
 import { loadAllEntries } from '../_helpers/root-forms.js';
 import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
 
@@ -77,8 +78,7 @@ async function failedCommand(w: ChatWorld): Promise<void> {
 async function compaction(w: ChatWorld, ...items: string[]): Promise<void> {
   const base = { session_id: 's1', cwd: w.folder, trigger: 'auto', transcript_path: path.join(w.home, 'chat.jsonl') };
   await w.hippo(['pre-compact'], { input: JSON.stringify({ hook_event_name: 'PreCompact', ...base }) });
-  const compact_summary = `<memories>\n${items.map((item) => `- ${item}\n`).join('')}</memories>`;
-  const after = { hook_event_name: 'PostCompact', ...base, compact_summary };
+  const after = { hook_event_name: 'PostCompact', ...base, compact_summary: summaryWith(items) };
   await w.hippo(['post-compact'], { input: JSON.stringify(after) });
 }
 

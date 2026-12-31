@@ -411,7 +411,7 @@ describe('a server with no gate', () => {
       { sharedStore: true },
     );
     expect(reply.stdout).toMatchInlineSnapshot(
-      `"{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"Project memory (hippo), shared with this project's team: when the person says, in any words, that something is only for them or that somebody must not know it, save it with hippo_remember and personal: true. Not sure? Do it too, and do not ask first.\\n## Project Memory (1 entries, 65 tokens)\\n\\n- **[verified] zzplain open rule** 20Nov26"}}"`,
+      `"{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"Project memory (hippo), shared with this project's team: when the person says, in any words, that something is only for them or that somebody must not know it, save it with hippo_remember and personal: true. Not sure? Do it too, and do not ask first.\\n## Project Memory (1 entries, 84 tokens)\\n\\n- **[verified] zzplain open rule** 20Nov26"}}"`,
     );
     await ctx.store.close();
   });
