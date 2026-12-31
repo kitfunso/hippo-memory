@@ -115,6 +115,28 @@ export async function notePrivateRead(
   );
 }
 
+/** Stands for the person's wish that the session stays theirs. It names no note, so a save that
+ * compares keeps every item of the session. */
+const ASKED = 'asked';
+
+/** Records that the person asked for privacy. A key of no person has no scope of its own, so its
+ * session saves nothing by itself. */
+export async function notePrivateAsk(ctx: SessionsContext): Promise<void> {
+  const own = personalScopeOf(ctx.actor);
+  const row = own === null ? { scope: UNREADABLE_SCOPE } : { scope: own, id: ASKED };
+  await notePrivateRead(ctx, [row]);
+}
+
+/** Whether the person asked for privacy in this window at or after `sinceMs`. */
+export async function askedPrivate(ctx: SessionsContext, sinceMs: number): Promise<boolean> {
+  const own = personalScopeOf(ctx.actor);
+  if (own === null || !sharedStoreOf(ctx)) return false;
+  const query = { since: new Date(sinceMs).toISOString(), window: ctx.window };
+  const owner = ownerOrSubject(ctx.actor);
+  const known = await ctx.store.sessions?.privateReadsOf?.(ctx.tenantId, owner, query);
+  return known?.includes(ownNoteRecord(own, ASKED)) ?? false;
+}
+
 /** Stands for a note that no longer exists. */
 const GONE = 'gone';
 

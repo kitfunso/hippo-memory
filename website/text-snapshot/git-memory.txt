@@ -1,0 +1,55 @@
+Keep your coding agents' memory in Git | hippo
+Skip to content hippo Product
+Benchmarks
+Enterprise
+Docs
+GitHub
+Install
+Keep your coding agents' memory in Git
+Commit what your agents learn next to the code, and each worktree starts with the same lessons. So does each new clone. Hippo saves every lesson as a markdown file, and hippo init loads the committed ones for Claude Code, Codex and Cursor.
+Set up shared memory in the repo
+This set-up needs hippo N or later, so install it and check the version:
+$ npm install -g hippo-memory $ hippo --version Copy
+It is for a repo that does not have .hippo in Git yet. If yours has it, run hippo init and follow the lines that it prints.
+Now create the store, save a first lesson and push it:
+$ hippo init $ hippo remember "Invoice fixtures use pence: N means GBP N" $ git add .hippo $ git commit -m "Share what the agents learned" $ git push Copy
+hippo init writes .hippo/.gitignore, which keeps the database, keys and backups out of Git. The memories go in as markdown files, so your team can review them in a pull request.
+Start a teammate or a second agent
+A teammate runs git clone as usual, then this in the new folder:
+$ hippo init $ hippo recall "invoice fixtures" Copy
+Recall finds the lesson that came with the repo:
+Invoice fixtures use pence: N means GBP N To give a second agent its own branch and folder on your machine, add a git worktree and load the memory there:
+$ git worktree add ../shop-task -b shop-task $ cd ../shop-task $ hippo init $ hippo recall "invoice fixtures" Copy
+Change shop-task to the name of your task. Agents that work in the same folder share one store, so they need no extra step.
+Share a new lesson
+When an agent has saved something the others should know, commit it like any other change:
+$ git add .hippo $ git commit -m "Share what the agents learned" $ git push Copy
+Get the team's newest lessons
+$ git pull $ hippo init Copy
+Run both in the folder you already use. The pull brings the files, and hippo init reads the new ones into your store. A new git worktree add with hippo init works too.
+Save a lesson for every folder on one machine
+$ hippo remember "Deploy only from the release branch" --global Copy
+--global puts the lesson in ~/.hippo/, the store that all your projects and worktrees on this machine can recall from.
+Connect each agent over MCP
+Hippo runs a local MCP server, so every agent can read and save memories with the same tools. For Codex:
+$ codex mcp add hippo-memory -- hippo mcp Copy
+For Claude Code, in the project:
+$ claude mcp add hippo-memory -- hippo mcp Copy
+For Cursor, put this in .cursor/mcp.json:
+{ "mcpServers": { "hippo-memory": { "command": "hippo", "args": ["mcp"] } } } Copy
+The shared memory guide shows what each agent gets from hippo.
+What we've measured
+On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both. The benchmarks page has the full results.
+Questions about memory in Git
+All N questions →
+How do several AI coding agents share memory on one repo? +
+Install hippo-memory, run hippo init in the repo and commit the .hippo folder. The memories are markdown files, so they travel with the code. In a clone or a git worktree, hippo init reads the committed memories in, and Claude Code, Codex and Cursor recall them from the same local store.
+How do I load new memories after a git pull? +
+Run hippo init in the same folder after the pull. It reads in the committed memories that are new to that folder, and your agents can recall them straight away.
+Does sharing agent memory through Git need a cloud account? +
+No. Your team shares the memories through the Git remote it already uses. Hippo needs no account and no API key, and each machine keeps its own SQLite store.
+Agents
+Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
+hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
+QuickstartHow it worksBenchmarksFAQ
+hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso
