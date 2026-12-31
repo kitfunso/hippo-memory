@@ -10,19 +10,22 @@ import { ignoringCodes, PATH_UNREADABLE } from '../../base/util/expected-errors.
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { printError } from './output.js';
 import { type CommandContext, boolFlag, stringFlag } from './flag-values.js';
-import { hookStoreRoot, sleepFailures } from './hook-runtime.js';
+import { hookStoreRoot, lostSessions, sleepFailures } from './hook-runtime.js';
 import { plural } from '../../base/util/format.js';
 
 const FAILURE_CHARS = 240;
 
 /**
- * The line the user sees when the last sleep failed, a spool step hit an unexpected error, or the
- * spool holds `.bad` files; null when none did.
+ * The line the user sees when a session was not saved, the last sleep failed, a spool step hit an
+ * unexpected error, or the spool holds `.bad` files; null when none did.
  */
 export function sleepProblems(logText: string, bad: number): string | null {
   const lines = logText.split(/\r?\n/);
   const errors = lines.filter((line) => line.includes(SPOOL_PROBLEM)).length;
   const parts = [
+    ...lostSessions(logText).map(
+      (loss) => `the last session was not saved (${truncateCodePointSafe(loss, FAILURE_CHARS)})`,
+    ),
     ...sleepFailures(logText).map(
       (failure) => `the last sleep failed (${truncateCodePointSafe(failure, FAILURE_CHARS)})`,
     ),

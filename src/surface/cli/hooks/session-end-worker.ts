@@ -35,6 +35,7 @@ import {
   appendSessionEndCloseLog,
   captureTarget,
   flushingOnExit,
+  logLostSession,
   logSessionEndImport,
   reportSessionEndFailure,
 } from '../hook-runtime.js';
@@ -266,6 +267,12 @@ async function captureEndedSession(
     return true;
   } catch (err) {
     reportSessionEndFailure(logFile, 'session-end: capture', err);
+    // The next save reads the words of a failed reply save again, so only an end loses them.
+    if (mode === 'full' && transcriptPath) {
+      // Without the path the text is the same for every chat, and the log keeps each text once.
+      const reason = errorMessage(err).replace(transcriptPath, () => 'the chat file');
+      logLostSession(logFile, store, reason);
+    }
     return false;
   }
 }

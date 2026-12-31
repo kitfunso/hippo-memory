@@ -1,0 +1,12 @@
+diff --git a/src/surface/cli/hooks/session-end-worker.ts b/src/surface/cli/hooks/session-end-worker.ts
+index b8e176190..3b0f5ecd2 100644
+--- a/src/surface/cli/hooks/session-end-worker.ts
++++ b/src/surface/cli/hooks/session-end-worker.ts
+@@ -271,7 +271,6 @@ async function captureEndedSession(
+     if (mode === 'full' && transcriptPath) {
+       // Without the path the text is the same for every chat, and the log keeps each text once.
+       const reason = errorMessage(err).replace(transcriptPath, () => 'the chat file');
+-      logLostSession(logFile, store, reason);
+     }
+     return false;
+   }

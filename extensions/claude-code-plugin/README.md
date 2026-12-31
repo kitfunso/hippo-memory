@@ -99,7 +99,7 @@ The `Stop` hook runs `hippo session-end --turn --runtime claude-code`. A detache
 
 ### Sleep at session end
 
-The `SessionEnd` hook runs `hippo session-end`, which starts a detached `hippo sleep` and `hippo capture --last-session` and writes their output to `~/.hippo/logs/last-sleep.log`. The next session start prints that log through `hippo last-sleep` on stderr, so the log stays out of the model's context. To see what was consolidated, start `claude --debug` and read `~/.claude/debug/<session-id>.txt`. When the last sleep failed or a compaction summary was set aside, you see one line on screen that points you to `hippo doctor`.
+The `SessionEnd` hook runs `hippo session-end`, which starts a detached `hippo sleep` and `hippo capture --last-session` and writes their output to `~/.hippo/logs/last-sleep.log`. The next session start prints that log through `hippo last-sleep` on stderr, so the log stays out of the model's context. To see what was consolidated, start `claude --debug` and read `~/.claude/debug/<session-id>.txt`. When the last session was not saved, the last sleep failed or a compaction summary was set aside, you see one line on screen that points you to `hippo doctor`. For a session that was not saved, the line names the store and the reason.
 
 ### MCP tools
 
