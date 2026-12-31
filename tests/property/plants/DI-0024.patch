@@ -1,13 +1,13 @@
 diff --git a/src/surface/capture/typed-history.ts b/src/surface/capture/typed-history.ts
-index 57150f455..873183d8d 100644
+index 504d0c249..5e91824e4 100644
 --- a/src/surface/capture/typed-history.ts
 +++ b/src/surface/capture/typed-history.ts
-@@ -80,7 +80,7 @@ function choose(
-   if ('leftOut' in place) return { cwd, leftOut: place.leftOut };
-   const gone = first.gone || place.gone;
-   const folder = first.gone ? start : cwd;
--  if (gone && !deletedFolders) return { cwd: folder, leftOut: 'folder is gone' };
-+  if (gone) return { cwd: folder, leftOut: 'folder is gone' };
-   // A line typed in home names no project, so it takes the deleted folder its session started in.
-   const project = place.project ?? (first.gone ? first.project : null);
-   return gone === deletedFolders ? { project, folder } : null;
+@@ -46,7 +46,7 @@ function placeOf(cwd: string): Place {
+       if (store && !loadConfig(store).capture.userMessages) return { leftOut: 'saving is off' };
+     }
+     // A deleted folder that lies in no project cannot say that its owner allows reading.
+-    if (project === null && !fs.existsSync(cwd)) return { leftOut: 'folder is gone' };
++    if (!fs.existsSync(cwd)) return { leftOut: 'folder is gone' };
+     return { project };
+   } catch (error) {
+     // Settings or a link that hippo cannot read count as off.

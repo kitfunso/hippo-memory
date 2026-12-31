@@ -242,7 +242,10 @@ export const SESSION_VERBS = {
     --reason "<why>"       Reason to record (required with --archive)
     --person "<name>"      In place of <id>: show each place that names a person, in every
                            project and the global store. In a terminal you then type the name
-                           again to delete: their notes go, records stay without the name
+                           again to delete: their notes go, records stay without the name.
+                           Claude Code's own session files stay, so a later hippo rules build
+                           can read the name in a message that no build has read, or in every
+                           message after hippo rules forget
     --also <name|user:id>  With --person: one more name, or an id that hippo saved; repeatable
     --keep <id>            With --person: a note that stays; repeatable
     --all                  With --person: list every note that goes
@@ -453,7 +456,6 @@ export const SESSION_VERBS = {
     --all                  Show the pages of the other projects too
     rules build            Make or refresh it. Reads your Claude Code sessions and calls your own
                            Claude Code, on your plan or key
-      --deleted-folders    Read the messages typed in folders that are deleted now
       --dry-run            Print the size and stop: no call, nothing written
     rules drop <n>         Take line <n> off its page
     rules forget           Delete the page and its notes`,

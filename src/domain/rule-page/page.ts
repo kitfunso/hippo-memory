@@ -8,7 +8,6 @@ import {
   isJsonString,
   type JsonValue,
 } from '../../base/util/json.js';
-import { maskHomePaths } from '../../base/util/home-path.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { sanitizeLogMessage } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
@@ -53,14 +52,10 @@ export interface RulePage {
   readonly version: 1;
   /** Time of the newest message in a finished part; null before the first. */
   readonly readTo: string | null;
-  /** The same for deleted folders. Absent until the first build of them. */
-  readonly deletedReadTo?: string;
-  /** Deleted folder to the time of the newest message read for it. Absent on a 3.42.0 page. */
-  readonly deletedRead?: Readonly<Record<string, string>>;
   /** A note id is never used again. */
   readonly nextId: number;
   readonly notes: readonly Note[];
-  /** null until the first join; `joinedTo` is `joinMark` at that join. */
+  /** null until the first join; `joinedTo` is `readTo` at that join. */
   readonly page: null | {
     readonly builtAt: string;
     readonly joinedTo: string | null;
@@ -69,40 +64,13 @@ export interface RulePage {
   readonly dropped: readonly { readonly text: string; readonly at: string }[];
 }
 
-/** Messages of this deleted folder up to this time are read. A folder with no mark is read whole. */
-export const folderMark = (
-  { deletedRead, deletedReadTo }: Pick<RulePage, 'deletedRead' | 'deletedReadTo'>,
-  folder: string,
-): string | undefined => (deletedRead === undefined ? deletedReadTo : deletedRead[folder]);
-
-/** What a join has seen: both read marks, and how many deleted folders. */
-export const joinMark = ({ readTo, deletedReadTo, deletedRead }: RulePage): string | null => {
-  if (deletedReadTo === undefined) return readTo;
-  const marks = `${readTo ?? ''} ${deletedReadTo}`;
-  return deletedRead === undefined ? marks : `${marks} ${Object.keys(deletedRead).length}`;
-};
-
-const DELETED = ' (deleted folder)';
-
-/** The project of a folder that is deleted. No live project has this name, so its rules stay out
- * of other projects. Two parts of the path, since `old/api` and `new/api` are two folders. */
-export const deletedFolder = (cwd: string): string =>
-  `${maskHomePaths(cwd).split(/[\\/]/).filter(Boolean).slice(-2).join('/')}${DELETED}`;
-
-const ofDeleted = ({ project }: { readonly project: string | null }): boolean =>
-  project?.endsWith(DELETED) ?? false;
-
 /** One project has two names when a Mac and a Linux computer spell an accent in it apart. */
 const sameProject = (a: string | null, b: string | null): boolean =>
   a?.normalize('NFC') === b?.normalize('NFC');
 
-/** The one project of messages or cited notes, oldest first; else null. Beside a deleted folder, null
- * does not count: the live projects decide, and with none the newest label does. */
+/** The one project of messages or cited notes; else null. */
 function ownerOf(cited: readonly { readonly project: string | null }[]): string | null {
-  const gone = cited.filter(ofDeleted);
-  const live = gone.length === 0 ? cited : cited.filter((c) => c.project !== null && !ofDeleted(c));
-  const from = live.length > 0 ? live : gone.slice(-1);
-  return from.every((c) => sameProject(c.project, from[0].project)) ? from[0].project : null;
+  return cited.every((c) => sameProject(c.project, cited[0].project)) ? cited[0].project : null;
 }
 
 const PART_CHARS = 45_000;
@@ -272,11 +240,9 @@ interface Found {
   readonly cited: readonly Note[];
 }
 
-/** The project of a line that the model gave a name; null shows it in every project. When a deleted
- * folder is cited, the notes say which project it is, since the model leaves the label out. */
+/** The project of a line that the model gave a name; null shows it in every project. */
 function lineProject(named: string | null, cited: readonly Note[]): string | null {
   if (named === null) return null;
-  if (cited.some(ofDeleted)) return ownerOf(byTime(cited));
   return cited.every((note) => sameProject(note.project, named)) ? cited[0].project : null;
 }
 

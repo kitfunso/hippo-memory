@@ -11,7 +11,7 @@ import {
 import { errorCode, errorMessage } from '../base/util/log.js';
 import { bookOf, type RuleBook } from '../domain/rule-page/book.js';
 import type { RulePage } from '../domain/rule-page/page.js';
-import { writeFileAtomic } from '../host/atomic-write.js';
+import { removeFile, writeFileAtomic } from '../host/atomic-write.js';
 import { takeFileLock } from '../host/file-lock.js';
 import { readTextFile } from '../host/json-file.js';
 import { ignoreMachineFiles } from '../host/key-gitignore.js';
@@ -19,10 +19,15 @@ import { PRIVATE_DIR } from '../host/private-dir.js';
 
 export type RulePageFile =
   | { readonly kind: 'none' }
-  | { readonly kind: 'book'; readonly book: RuleBook }
+  // `old`: the file is still the one page of an older hippo.
+  | { readonly kind: 'book'; readonly book: RuleBook; readonly old?: true }
   | { readonly kind: 'unreadable'; readonly path: string; readonly cause: unknown };
 
 export const rulePagePath = (globalRoot: string): string => path.join(globalRoot, 'rule-page.json');
+
+/** Where the page of an older hippo is kept when it is written over. */
+export const oldPagePath = (globalRoot: string): string =>
+  path.join(globalRoot, 'backups', 'rule-page-1.json');
 
 type Check = (value: JsonValue | undefined) => boolean;
 
@@ -50,9 +55,6 @@ const droppedLines = listOf(objectOf({ text, at: text }));
 const pageCheck = objectOf({
   version: (value) => value === 1,
   readTo: orNull(date),
-  deletedReadTo: (value) => value === undefined || date(value),
-  deletedRead: (value) =>
-    value === undefined || (isJsonObject(value) && Object.values(value).every(date)),
   nextId: num,
   notes: listOf(
     objectOf({ id: num, rule: text, applies: text, at: text, project: orNull(text), quote: text }),
@@ -74,7 +76,7 @@ const bookCheck = objectOf({
     value !== undefined && isJsonObject(value) && Object.values(value).every(pageCheck),
   nextLine: num,
   readTo: orNull(date),
-  rebuild: (value) => value === undefined || value === true,
+  lostLines: (value) => value === undefined || num(value),
   readBefore: (value) => value === undefined || date(value),
   droppedBefore: (value) => value === undefined || droppedLines(value),
 });
@@ -89,7 +91,7 @@ export function readRuleBook(globalRoot: string): RulePageFile {
     const value = parseJson(readTextFile(file));
     if (isRuleBook(value)) return { kind: 'book', book: value };
     if (!isRulePage(value)) throw new TypeError('not the form of a rule page');
-    return { kind: 'book', book: bookOf(value) };
+    return { kind: 'book', book: bookOf(value), old: true };
   } catch (error) {
     const code = errorCode(error);
     if (code === 'ENOENT' || code === 'ENOTDIR') return { kind: 'none' };
@@ -97,10 +99,20 @@ export function readRuleBook(globalRoot: string): RulePageFile {
   }
 }
 
-export function writeRuleBook(globalRoot: string, book: RuleBook): void {
-  const file = rulePagePath(globalRoot);
+/** The file when an older hippo wrote it, else null. */
+function oldPageIn(file: string): RulePage | null {
   try {
-    writeFileAtomic(file, `${JSON.stringify(book, null, 2)}\n`, { mode: 0o600, inPlace: false });
+    const value = parseJson(readTextFile(file));
+    return isRulePage(value) ? value : null;
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+function writeJson(file: string, value: RuleBook | RulePage): void {
+  try {
+    writeFileAtomic(file, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, inPlace: false });
   } catch (error) {
     throw new Error(`The rule page was not saved to ${file}: ${errorMessage(error)}`, {
       cause: error,
@@ -108,15 +120,44 @@ export function writeRuleBook(globalRoot: string, book: RuleBook): void {
   }
 }
 
-/** False when there was no file. */
-export function deleteRulePage(globalRoot: string): boolean {
+/** Copies the page of an older hippo before it is written over; the copy's path when one was made. */
+function keepOldPage(globalRoot: string): string | undefined {
+  const file = rulePagePath(globalRoot);
+  if (oldPageIn(file) === null) return undefined;
+  const copy = oldPagePath(globalRoot);
   try {
-    fs.unlinkSync(rulePagePath(globalRoot));
-    return true;
+    fs.mkdirSync(path.dirname(copy), PRIVATE_DIR);
+    writeFileAtomic(copy, fs.readFileSync(file), { mode: 0o600, inPlace: false });
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') return false;
-    throw error;
+    const why = `your old page could not be copied to ${copy}: ${errorMessage(error)}`;
+    throw new Error(`The rule page was not saved, as ${why}`, { cause: error });
   }
+  return copy;
+}
+
+/** The path of the copy when this write was the first over the page of an older hippo. */
+export function writeRuleBook(globalRoot: string, book: RuleBook): string | undefined {
+  const copy = keepOldPage(globalRoot);
+  writeJson(rulePagePath(globalRoot), book);
+  return copy;
+}
+
+/** Changes the page of an older hippo in its own form, so that a later copy of it has the change. */
+export function changeOldPage(globalRoot: string, change: (page: RulePage) => RulePage): void {
+  const file = rulePagePath(globalRoot);
+  const old = oldPageIn(file);
+  if (old !== null) writeJson(file, change(old));
+}
+
+/** Deletes the pages and the copy of an older one; says which of the two were there. */
+export function deleteRulePage(globalRoot: string) {
+  const gone = (file: string): boolean => {
+    const there = fs.existsSync(file);
+    // A file where the `backups` folder belongs must not stop `rules forget`.
+    if (there) removeFile(file);
+    return there;
+  };
+  return { page: gone(rulePagePath(globalRoot)), copy: gone(oldPagePath(globalRoot)) };
 }
 
 export function takeRulePageLock(globalRoot: string) {

@@ -17,7 +17,6 @@ import {
 import { buildRulePage, type BuildInput } from '../../domain/rule-page/build.js';
 import {
   dropLine,
-  joinMark,
   JOIN_SYSTEM,
   linesIn,
   PAGE_TOKENS,
@@ -44,12 +43,15 @@ import { cliGlobalRoot } from './cli-global.js';
 import { CliExit, fail } from './exit.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import { printError } from './output.js';
-import { noPageReason, REBUILD_NOTICE } from './session-rules.js';
+import { noPageReason, rebuildNotice } from './session-rules.js';
 import { workingFolder } from './shared.js';
 
 const USAGE =
-  'Usage: hippo rules [--all] | hippo rules build [--deleted-folders] [--dry-run] | ' +
+  'Usage: hippo rules [--all] | hippo rules build [--dry-run] | ' +
   'hippo rules drop <n> | hippo rules forget';
+// The flag stays accepted, so a script that passes it does not fail.
+const NO_DELETED_BUILD =
+  'A rule now shows only in the project where you typed it, so a deleted folder has no page. Nothing was read.';
 const NO_PAGE = 'No page yet: hippo rules build';
 const UNFINISHED = 'The build did not finish: run hippo rules build again';
 const PROGRESS_MS = 3_000;
@@ -105,6 +107,12 @@ function refuseNoPage(tenantId: string): void {
   if (reason !== null) fail(reason);
 }
 
+/** Writes the pages, and says once where the page of an older hippo went. */
+function saveBook(globalRoot: string, book: RuleBook): void {
+  const copy = writeRuleBook(globalRoot, book);
+  if (copy !== undefined) say(`Your old page is kept in ${copy}`);
+}
+
 function sayLines(lines: readonly Line[], detail: string): void {
   say(`Your rules    ${count(lines.length, 'line')}, ${detail}`);
   for (const line of lines) say(`${String(line.n).padStart(3)}  ${line.text}`);
@@ -116,7 +124,7 @@ function sayLines(lines: readonly Line[], detail: string): void {
 
 const pageName = (key: string): string => (key === '' ? 'Home and folders with no project' : key);
 const isUnjoined = (page: RulePage): boolean =>
-  page.page === null || page.page.joinedTo !== joinMark(page);
+  page.page === null || page.page.joinedTo !== page.readTo;
 
 /** The pages of one project: its own, and those under the ids it had before. */
 function showPages(pages: readonly RulePage[]): void {
@@ -136,7 +144,7 @@ function currentProject(): ProjectRef {
 function show(globalRoot: string, all: boolean): void {
   const book = storedBook(globalRoot);
   if (book === null) return say(NO_PAGE);
-  if (book.rebuild) say(REBUILD_NOTICE);
+  if (book.lostLines !== undefined) say(rebuildNotice(book.lostLines));
   const mine = pagesFor(book, currentProject());
   if (mine.length === 0) say('No rules for this project yet.');
   else showPages(mine);
@@ -161,7 +169,7 @@ async function drop(globalRoot: string, n: number): Promise<void> {
       const line = page.page?.lines.find((l) => l.n === n);
       if (line === undefined) continue;
       const without = dropLine(page, n, cliInfra().clock().toISOString());
-      writeRuleBook(globalRoot, { ...book, pages: { ...book.pages, [key]: without } });
+      saveBook(globalRoot, { ...book, pages: { ...book.pages, [key]: without } });
       return say(`Removed: ${line.text}`);
     }
     const pages = Object.values(book.pages);
@@ -172,19 +180,14 @@ async function drop(globalRoot: string, n: number): Promise<void> {
 
 async function forget(globalRoot: string): Promise<void> {
   await locked(globalRoot, () => {
-    say(
-      deleteRulePage(globalRoot)
-        ? 'Deleted the page and its notes.'
-        : 'No page yet, so nothing to delete.',
-    );
+    const { page, copy } = deleteRulePage(globalRoot);
+    if (page) say('Deleted the page and its notes.');
+    if (copy) say('Deleted the copy of your old page.');
+    if (!page && !copy) say('No page yet, so nothing to delete.');
   });
 }
 
-async function scan(book: RuleBook, deletedFolders: boolean): Promise<TypedHistory> {
-  // For deleted folders this date only bounds what counts as left out: each page has its own marks.
-  const since = deletedFolders
-    ? latest(Object.values(book.pages).map((p) => p.deletedReadTo))
-    : book.readTo;
+async function scan(book: RuleBook): Promise<TypedHistory> {
   say('Looking through your Claude Code sessions.');
   let last = performance.now();
   const onProgress = (done: number, of: number): void => {
@@ -193,10 +196,10 @@ async function scan(book: RuleBook, deletedFolders: boolean): Promise<TypedHisto
     say(`Read ${done.toLocaleString('en-US')} of ${count(of, 'session file')}.`);
   };
   const marks = (project: string | null) => pageAt(book, pageKey(project));
-  return typedHistory(since, { deletedFolders, marks, onProgress });
+  return typedHistory(book.readTo, { marks, onProgress });
 }
 
-function sayHistory(history: TypedHistory, deletedFolders: boolean): void {
+function sayHistory(history: TypedHistory): void {
   const { messages, leftOut, unreadFiles } = history;
   if (messages.length === 0) say('No new messages.');
   else {
@@ -207,18 +210,15 @@ function sayHistory(history: TypedHistory, deletedFolders: boolean): void {
   for (const [reason, folders] of leftOut) {
     const [one, many] = LEFT_OUT[reason];
     say(`${count(folders, 'folder is', 'folders are')} left out: ${folders === 1 ? one : many}.`);
-    if (reason === 'folder is gone' && !deletedFolders) {
-      say('To read them: hippo rules build --deleted-folders');
-    }
   }
   for (const file of unreadFiles) say(`Cannot read a session file, so it is left out: ${file}`);
 }
 
-function payer(command: string): string {
+function payer(): string {
   const who = envAnthropicApiKey()
     ? 'ANTHROPIC_API_KEY is set: that key pays.'
     : 'Runs on your Claude plan or key, as Claude Code is set up.';
-  return `${who} ${command} --dry-run stops before any call.`;
+  return `${who} hippo rules build --dry-run stops before any call.`;
 }
 
 function refuseBuild(globalRoot: string): void {
@@ -272,27 +272,18 @@ function sayBuilt(book: RuleBook, read: readonly string[], hookIsOn: boolean): v
   say(`Wrong line? hippo rules drop ${last.n}`);
 }
 
-interface BuildFlags {
-  readonly dryRun: boolean;
-  readonly deletedFolders: boolean;
-}
-
 /** A project to build, with its new messages; none for a join that did not finish. */
 type Due = readonly [key: string, messages: readonly Message[]];
 
-/** The projects with new messages, then each page with a join that did not finish. A build of deleted
- * folders also gives a page with one mark for all of them a mark for each. */
-function dueProjects(book: RuleBook, { messages, folders }: TypedHistory): Due[] {
+/** The projects with new messages, then each page with a join that did not finish. */
+function dueProjects(book: RuleBook, { messages }: TypedHistory): Due[] {
   const keys = new Set(messages.map((m) => pageKey(m.project)));
   const due = [...keys].map((key): Due => [
     key,
     messages.filter((m) => pageKey(m.project) === key),
   ]);
   for (const [key, page] of Object.entries(book.pages)) {
-    const oneMark = page.deletedReadTo !== undefined && page.deletedRead === undefined;
-    if (!keys.has(key) && (isUnjoined(page) || (oneMark && folders.length > 0))) {
-      due.push([key, []]);
-    }
+    if (!keys.has(key) && isUnjoined(page)) due.push([key, []]);
   }
   return due;
 }
@@ -303,15 +294,12 @@ interface Pages {
   readonly globalRoot: string;
   readonly book: RuleBook;
   readonly due: readonly Due[];
-  readonly command: string;
 }
 
 /** One build for each project, so no model call holds the words of two. */
 async function buildPages(pages: Pages, each: EachBuild): Promise<RuleBook> {
-  const { globalRoot, due, command } = pages;
+  const { globalRoot, due } = pages;
   let { book } = pages;
-  // A page first made from deleted folders takes the date of the last build: no live message was read.
-  const built = latest(Object.values(book.pages).map((p) => p.page?.builtAt));
   for (const [index, [key, messages]] of due.entries()) {
     if (due.length > 1) say(`\n${pageName(key)} (${index + 1} of ${due.length})`);
     const result = await buildRulePage({
@@ -320,22 +308,19 @@ async function buildPages(pages: Pages, each: EachBuild): Promise<RuleBook> {
       messages,
       save: (page) => {
         book = withPage(book, key, page);
-        writeRuleBook(globalRoot, book);
+        saveBook(globalRoot, book);
       },
-      ...(index === 0 && { payer: payer(command) }),
-      ...(each.mark === 'deletedReadTo' && !pageAt(book, key)?.page && { now: built ?? each.now }),
+      ...(index === 0 && { payer: payer() }),
     });
     if (result.kind === 'stopped') {
-      fail(
-        `The build stopped: ${result.cause}. Finished parts are saved; ${command} goes on from there.`,
-      );
+      const next = 'Finished parts are saved; hippo rules build goes on from there.';
+      fail(`The build stopped: ${result.cause}. ${next}`);
     }
   }
   return book;
 }
 
-async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags): Promise<void> {
-  const command = `hippo rules build${deletedFolders ? ' --deleted-folders' : ''}`;
+async function build(globalRoot: string, dryRun: boolean): Promise<void> {
   const stored = storedBook(globalRoot) ?? NO_BOOK;
   const hookIsOn = sessionRulesHookIsOn();
   if (!hookIsOn) {
@@ -343,8 +328,8 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
       'No session-start hook is set, so no session gets the page yet: run hippo hook install claude-code',
     );
   }
-  const history = await scan(stored, deletedFolders);
-  sayHistory(history, deletedFolders);
+  const history = await scan(stored);
+  sayHistory(history);
   const due = dueProjects(stored, history);
   // With nothing due, one page still goes to the builder, which says so and dates it.
   const work: Due[] = due.length > 0 ? due : [[Object.keys(stored.pages)[0] ?? '', []]];
@@ -352,26 +337,15 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
   const now = cliInfra().clock().toISOString();
   let book = await stoppable((signal) =>
     buildPages(
-      { globalRoot, book: stored, due: work, command },
-      {
-        mark: deletedFolders ? 'deletedReadTo' : 'readTo',
-        folders: history.folders,
-        read: llm(READ_SYSTEM),
-        join: llm(JOIN_SYSTEM),
-        say,
-        now,
-        signal,
-        dryRun,
-      },
+      { globalRoot, book: stored, due: work },
+      { read: llm(READ_SYSTEM), join: llm(JOIN_SYSTEM), say, now, signal, dryRun },
     ),
   );
   if (dryRun) return;
-  if (!deletedFolders) {
-    // Each project is read now, so the newest page says how far the book is read.
-    const readTo = latest([book.readTo, ...Object.values(book.pages).map((p) => p.readTo)]);
-    book = { ...book, readTo, rebuild: undefined, readBefore: undefined };
-    writeRuleBook(globalRoot, book);
-  }
+  // Each project is read now, so the newest page says how far the book is read.
+  const readTo = latest([book.readTo, ...Object.values(book.pages).map((p) => p.readTo)]);
+  book = { ...book, readTo, lostLines: undefined, readBefore: undefined };
+  saveBook(globalRoot, book);
   sayBuilt(
     book,
     due.map(([key]) => key),
@@ -414,6 +388,7 @@ export async function handleRules({ tenantId, args, flags }: CommandContext): Pr
     printError(`--deleted-folders goes with hippo rules build only. Nothing was changed. ${USAGE}`);
     throw new CliExit(2);
   }
+  if (deletedFolders) return say(NO_DELETED_BUILD);
   if (envReadOnly() && words.sub !== 'show' && !dryRun) fail(READ_ONLY_REFUSAL);
   // The file belongs to the person of this computer account, so no tenant or settings check stops it.
   if (words.sub === 'forget') return forget(globalRoot);
@@ -421,6 +396,6 @@ export async function handleRules({ tenantId, args, flags }: CommandContext): Pr
   if (words.sub === 'show') return show(globalRoot, all);
   if (words.sub === 'drop') return drop(globalRoot, words.n);
   refuseBuild(globalRoot);
-  const run = (): Promise<void> => build(globalRoot, { dryRun, deletedFolders });
+  const run = (): Promise<void> => build(globalRoot, dryRun);
   return dryRun ? run() : locked(globalRoot, run);
 }

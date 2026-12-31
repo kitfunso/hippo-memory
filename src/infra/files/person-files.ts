@@ -14,7 +14,13 @@ import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.j
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { removeFile } from '../../host/atomic-write.js';
 import { readOnce, type RuleBook } from '../../domain/rule-page/book.js';
-import { readRuleBook, rulePagePath, takeRulePageLock, writeRuleBook } from '../rule-page-file.js';
+import {
+  changeOldPage,
+  readRuleBook,
+  rulePagePath,
+  takeRulePageLock,
+  writeRuleBook,
+} from '../rule-page-file.js';
 import { SPOOL_DIR } from '../spool-files.js';
 
 export interface PersonFilesQuery {
@@ -49,6 +55,7 @@ const DELETED = [
   /^logs\/[^/]+\.log$/,
   /^embeddings\.json\.imported-[^/]*$/,
   /^workspaces\.json\.corrupt-[^/]*$/,
+  /^backups\/rule-page-1\.json$/,
 ];
 const SET_ASIDE = new RegExp(`^${SPOOL_DIR}/[^/]+\\.(?:bad|tmp)$`);
 const BACKUP = /^backups\/[^/]+\.db$/;
@@ -159,17 +166,18 @@ export function findPersonFiles({
 }
 
 /** The rule page without the names and with no old message to read again; null when that is what the
- * file holds. */
-function cleanBook(folder: string, names: readonly string[]): RuleBook | null {
+ * file holds, which the page of an older hippo never does. */
+function cleanBook(folder: string, cut: (text: string) => string): RuleBook | null {
   const read = readRuleBook(folder);
   if (read.kind !== 'book') return null;
-  const clean = mapPage(readOnce(read.book), (text) => cutNames(text, names, MARK));
-  return JSON.stringify(clean) === JSON.stringify(read.book) ? null : clean;
+  const clean = mapPage(readOnce(read.book), cut);
+  return read.old || JSON.stringify(clean) !== JSON.stringify(read.book) ? clean : null;
 }
 
 /** The rule page has no row behind it, so the name is cut from the page itself, under its lock. */
 function cleanRulePage(folder: string, names: readonly string[]): void {
-  if (cleanBook(folder, names) === null) return;
+  const cut = (text: string): string => cutNames(text, names, MARK);
+  if (cleanBook(folder, cut) === null) return;
   const lock = takeRulePageLock(folder).take;
   if (lock.kind !== 'taken') {
     const page = rulePagePath(folder);
@@ -177,8 +185,13 @@ function cleanRulePage(folder: string, names: readonly string[]): void {
     return;
   }
   try {
-    const clean = cleanBook(folder, names);
-    if (clean !== null) writeRuleBook(folder, clean);
+    // Cut in its old form first, so the copy that the next write makes never holds a name.
+    changeOldPage(folder, (page) => mapPage(page, cut));
+    const clean = cleanBook(folder, cut);
+    const copy = clean === null ? undefined : writeRuleBook(folder, clean);
+    // A project name stays in a page, so a copy with the person's name in one goes.
+    const named = tester(namePatterns(names));
+    if (copy !== undefined && textsIn(fs.readFileSync(copy, 'utf8')).some(named)) removeFile(copy);
   } finally {
     lock.lock.release();
   }
@@ -199,10 +212,11 @@ export function cleanPersonFiles(query: PersonFilesQuery): PersonFilesCleaned {
   const { folder, names, store } = query;
   const before = findPersonFiles(query);
   attempt(names, `the mirrors of ${folder}`, () => store.rewrite());
-  attempt(names, RULE_PAGE, () => cleanRulePage(folder, names));
   for (const { file, fate } of before) {
     if (fate === 'delete') attempt(names, file, () => removeFile(path.join(folder, file)));
   }
+  // After the deletes, as this can write a new copy of an old page where one just went.
+  attempt(names, RULE_PAGE, () => cleanRulePage(folder, names));
   const left = findPersonFiles(query);
   const still = new Set(left.map(({ file }) => file));
   return { cleaned: before.filter(({ file }) => !still.has(file)), left };

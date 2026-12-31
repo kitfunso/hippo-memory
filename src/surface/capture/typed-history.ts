@@ -7,12 +7,7 @@ import { isFileSystemError } from '../../base/util/expected-errors.js';
 import { tryParseJson } from '../../base/util/json.js';
 import { errorClassFields, log } from '../../base/util/log.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
-import {
-  deletedFolder,
-  folderMark,
-  type Message,
-  type RulePage,
-} from '../../domain/rule-page/page.js';
+import type { Message, RulePage } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { jsonlLines } from '../../host/jsonl-lines.js';
 import {
@@ -37,14 +32,9 @@ export interface TypedHistory {
   readonly unreadFiles: readonly string[];
   /** Folders with a typed message that was left out, counted by reason. */
   readonly leftOut: ReadonlyMap<LeftOutReason, number>;
-  /** Every deleted folder seen, with or without a new message. */
-  readonly folders: readonly string[];
 }
 
-/** `gone` marks a folder that is deleted and lies in no project. */
-type Place =
-  | { readonly project: string | null; readonly gone: boolean }
-  | { readonly leftOut: LeftOutReason };
+type Place = { readonly project: string | null } | { readonly leftOut: LeftOutReason };
 
 function placeOf(cwd: string): Place {
   // A relative or empty folder would be read as the folder of this process.
@@ -55,10 +45,9 @@ function placeOf(cwd: string): Place {
       if (store && isSharedStore(store)) return { leftOut: 'shared store' };
       if (store && !loadConfig(store).capture.userMessages) return { leftOut: 'saving is off' };
     }
-    if (project === null && !fs.existsSync(cwd)) {
-      return { project: deletedFolder(cwd), gone: true };
-    }
-    return { project, gone: false };
+    // A deleted folder that lies in no project cannot say that its owner allows reading.
+    if (project === null && !fs.existsSync(cwd)) return { leftOut: 'folder is gone' };
+    return { project };
   } catch (error) {
     // Settings or a link that hippo cannot read count as off.
     log.warn('rules: one folder is left out, its settings cannot be read', errorClassFields(error));
@@ -66,45 +55,27 @@ function placeOf(cwd: string): Place {
   }
 }
 
-/** `folder` is the deleted one in a build of deleted folders. */
 type Choice =
-  | { readonly project: string | null; readonly folder: string }
+  | { readonly project: string | null }
   | { readonly cwd: string; readonly leftOut: LeftOutReason };
 
-/** What one message gets from the folder its session started in and the folder of its line; null
- * for a live folder's message in a build of deleted folders. */
-function choose(
-  start: string,
-  cwd: string,
-  placeFor: (folder: string) => Place,
-  deletedFolders: boolean,
-): Choice | null {
+/** What one message gets from the folder its session started in and the folder of its line. */
+function choose(start: string, cwd: string, placeFor: (folder: string) => Place): Choice {
   const first = placeFor(start);
   if ('leftOut' in first) return { cwd: start, leftOut: first.leftOut };
   const place = placeFor(cwd);
-  if ('leftOut' in place) return { cwd, leftOut: place.leftOut };
-  const gone = first.gone || place.gone;
-  const folder = first.gone ? start : cwd;
-  if (gone && !deletedFolders) return { cwd: folder, leftOut: 'folder is gone' };
-  // A line typed in home names no project, so it takes the deleted folder its session started in.
-  const project = place.project ?? (first.gone ? first.project : null);
-  return gone === deletedFolders ? { project, folder } : null;
+  return 'leftOut' in place ? { cwd, leftOut: place.leftOut } : place;
 }
 
-/** What the page of one project has read. */
-type Marks = Partial<Pick<RulePage, 'readTo' | 'deletedRead' | 'deletedReadTo'>>;
-
 interface ScanOptions {
-  readonly deletedFolders?: boolean;
   /** A message up to the mark of its project's page is read and left out. */
-  readonly marks?: (project: string | null) => Marks | undefined;
+  readonly marks?: (project: string | null) => Pick<RulePage, 'readTo'> | undefined;
   readonly onProgress?: (done: number, of: number) => void;
 }
 
 interface Wanted {
   readonly since: string | null;
   readonly began: string;
-  readonly deletedFolders: boolean;
 }
 
 /** The choice for a line that this scan wants, else null. */
@@ -112,14 +83,10 @@ function wanted(
   typed: TypedLine,
   start: string,
   placeFor: (folder: string) => Place,
-  { since, began, deletedFolders }: Wanted,
+  { since, began }: Wanted,
 ): Choice | null {
-  if (typed.at > began) return null;
-  const old = since !== null && typed.at <= since;
-  if (old && !deletedFolders) return null;
-  const choice = choose(start, typed.cwd, placeFor, deletedFolders);
-  if (choice === null || !old) return choice;
-  return 'leftOut' in choice ? null : choice;
+  if (typed.at > began || (since !== null && typed.at <= since)) return null;
+  return choose(start, typed.cwd, placeFor);
 }
 
 function placesOnce(): (cwd: string) => Place {
@@ -180,20 +147,18 @@ function tally(reasons: Iterable<LeftOutReason>): Map<LeftOutReason, number> {
   return counts;
 }
 
-/** Every message typed after `since` and before this scan began, in live folders or, with
- * `deletedFolders`, in deleted ones; `onProgress` is told after each session file. */
+/** Every message typed after `since` and before this scan began; `onProgress` is told after each
+ * session file. */
 export async function typedHistory(
   since: string | null,
-  { deletedFolders = false, marks, onProgress }: ScanOptions = {},
+  { marks, onProgress }: ScanOptions = {},
 ): Promise<TypedHistory> {
   const after = since === null ? null : inOneForm(since);
-  // A folder deleted after the last build has unread messages in files of any age.
-  const sinceMs = after === null || deletedFolders ? -Infinity : Date.parse(after);
+  const sinceMs = after === null ? -Infinity : Date.parse(after);
   // A later line in one file would move `since` past a line typed in a file read before it.
-  const want = { since: after, began: new Date().toISOString(), deletedFolders };
+  const want = { since: after, began: new Date().toISOString() };
   const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
   const placeFor = placesOnce();
-  const folders = new Set<string>();
   const refused = new Map<string, LeftOutReason>();
   const found = new Map<string, Message>();
   const unreadFiles: string[] = [];
@@ -211,9 +176,7 @@ export async function typedHistory(
           refused.set(choice.cwd, choice.leftOut);
           continue;
         }
-        if (deletedFolders) folders.add(choice.folder);
-        const page = marks?.(choice.project) ?? {};
-        const mark = deletedFolders ? folderMark(page, choice.folder) : page.readTo;
+        const mark = marks?.(choice.project)?.readTo;
         // By the clock: older versions saved a mark as the session file wrote it.
         if (mark && Date.parse(typed.at) <= Date.parse(mark)) continue;
         const text = ownWords(typed.text);
@@ -230,5 +193,5 @@ export async function typedHistory(
     onProgress?.(index + 1, files.length);
   }
   const messages = [...found.values()].sort((a, b) => a.at.localeCompare(b.at));
-  return { messages, unreadFiles, leftOut: tally(refused.values()), folders: [...folders] };
+  return { messages, unreadFiles, leftOut: tally(refused.values()) };
 }

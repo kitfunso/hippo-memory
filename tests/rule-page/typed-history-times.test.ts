@@ -98,21 +98,6 @@ describe('the typed history of session files that write times in several forms',
       expect(messages.map((m) => indexOf(m.text))).toEqual([3, 4]);
     },
   );
-
-  it.each(FORMS.map((form, i) => [i, form] as const))(
-    "reads what came after a deleted folder's mark written in form %i",
-    async (_i, form) => {
-      write(
-        [1, 2, 3, 4, 5].map((step, i): Said => [step, i, 'a']),
-        path.join(fake.home, 'gone'),
-      );
-      const [folder] = (await typedHistory(null, { deletedFolders: true })).folders;
-      const read = { [folder!]: form(START + 3 * STEP_MS) };
-      const marks = () => ({ deletedRead: read });
-      const { messages } = await typedHistory(null, { deletedFolders: true, marks });
-      expect(messages.map((m) => indexOf(m.text))).toEqual([3, 4]);
-    },
-  );
 });
 
 describe('the parts of messages whose times have several forms', () => {

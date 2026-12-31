@@ -26,9 +26,17 @@ import { workingFolder } from './shared.js';
 const CONTEXT_CHARS = 10_000;
 // Claude Code deletes session files after 30 days, so a page needs a build before that.
 const REMIND_DAYS = 14;
-export const REBUILD_NOTICE =
-  'rules now show only in the project where you said them. ' +
-  'Build your pages again: hippo rules build';
+/** What session start and `hippo rules` say until the page of an older hippo is built again. */
+export function rebuildNotice(lost: number): string {
+  const [lines, show] = lost === 1 ? ['1 line', 'shows'] : [`${lost} lines`, 'show'];
+  const what =
+    `${lines} of your old page came from two projects, your home folder or a deleted folder, ` +
+    `and ${show} nowhere now. `;
+  return (
+    'rules now show only in the project where you said them. ' +
+    `${lost > 0 ? what : ''}Build your pages again: hippo rules build`
+  );
+}
 
 /** Why this call may neither show nor build a rule page, or null. */
 export function noPageReason(tenantId: string): string | null {
@@ -57,7 +65,7 @@ function reminderFor(book: RuleBook, now: number): string | undefined {
   const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
   // `rules build` is refused with either switch off, so nothing asks for one.
   if (!capture.userMessages || !pinnedInject.enabled) return undefined;
-  if (book.rebuild) return `hippo: ${REBUILD_NOTICE}`;
+  if (book.lostLines !== undefined) return `hippo: ${rebuildNotice(book.lostLines)}`;
   const built = latest(Object.values(book.pages).map((p) => p.page?.builtAt));
   if (built === null) return undefined;
   const days = Math.floor(daysBetween(built, now));

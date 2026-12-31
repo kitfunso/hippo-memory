@@ -185,7 +185,7 @@ describe('the lines a person typed', () => {
   });
 
   it('reads nothing when there is no projects folder', async () => {
-    const nothing = { messages: [], unreadFiles: [], leftOut: new Map(), folders: [] };
+    const nothing = { messages: [], unreadFiles: [], leftOut: new Map() };
     expect(await typedHistory(null)).toEqual(nothing);
   });
 
@@ -351,79 +351,42 @@ const deleted = (name: string): string => path.join(fake.home, 'work', name);
 const NONE: ReadonlyMap<LeftOutReason, number> = new Map();
 const GONE: ReadonlyMap<LeftOutReason, number> = new Map([['folder is gone', 1]]);
 
-/** What the normal build and the build of deleted folders each get. */
-async function bothBuilds() {
-  const normal = await typedHistory(null);
-  return { normal, asked: await typedHistory(null, { deletedFolders: true }) };
-}
-
 describe('messages of deleted folders', () => {
-  it('leaves them out by default and reads them on request, masked, under a label', async () => {
-    session('a', line('zebraword jo.roe@example.com', { cwd: deleted('northwind') }));
-    const { normal, asked } = await bothBuilds();
-    expect([normal.messages, normal.leftOut]).toEqual([[], GONE]);
-    expect(asked.messages).toMatchObject([{ project: 'work/northwind (deleted folder)' }]);
-    expect(asked.messages[0].text).toContain('zebraword');
-    expect(asked.messages[0].text).not.toContain('jo.roe');
-    expect(asked.leftOut).toEqual(NONE);
+  it('are left out, and the folder is counted', async () => {
+    session('a', line('zebraword', { cwd: deleted('northwind') }));
+    const result = await typedHistory(null);
+    expect([result.messages, result.leftOut]).toEqual([[], GONE]);
   });
 
   interface Moved {
     readonly folders: () => readonly [start: string, line: string];
-    readonly normal: readonly [number, ReadonlyMap<LeftOutReason, number>];
-    readonly asked: readonly [number, ReadonlyMap<LeftOutReason, number>];
-    readonly project: RegExp;
+    readonly want: readonly [number, ReadonlyMap<LeftOutReason, number>];
   }
   const SAVES_NOTHING: ReadonlyMap<LeftOutReason, number> = new Map([['saving is off', 1]]);
 
   it.each<[string, Moved]>([
     [
       'the start folder is deleted and the line folder is live',
-      {
-        folders: () => [deleted('northwind'), repo('a')],
-        normal: [0, GONE],
-        asked: [1, NONE],
-        project: /^a~[0-9a-f]{8}$/,
-      },
+      { folders: () => [deleted('northwind'), repo('a')], want: [0, GONE] },
     ],
     [
       'the start folder is live and the line folder is deleted',
-      {
-        folders: () => [dir('b'), deleted('contoso')],
-        normal: [0, GONE],
-        asked: [1, NONE],
-        project: /^work\/contoso \(deleted folder\)$/,
-      },
+      { folders: () => [dir('b'), deleted('contoso')], want: [0, GONE] },
     ],
     [
-      'the start folder is deleted and the line folder saves nothing',
-      {
-        folders: () => (store(dir('a'), OFF), [deleted('northwind'), path.join(dir('a'), 'gone')]),
-        normal: [0, SAVES_NOTHING],
-        asked: [0, SAVES_NOTHING],
-        project: /./,
-      },
+      'the start folder is live and the line folder saves nothing',
+      { folders: () => (store(dir('a'), OFF), [dir('b'), path.join(dir('a'), 'gone')]), want: [0, SAVES_NOTHING] },
     ],
     [
       'the start folder is deleted and the line is typed in home',
-      {
-        folders: () => [deleted('northwind'), fake.home],
-        normal: [0, GONE],
-        asked: [1, NONE],
-        project: /^work\/northwind \(deleted folder\)$/,
-      },
+      { folders: () => [deleted('northwind'), fake.home], want: [0, GONE] },
     ],
-    [
-      'both folders are live',
-      { folders: () => [repo('a'), repo('a')], normal: [1, NONE], asked: [0, NONE], project: /^a~/ },
-    ],
-  ])('goes by both folders when %s', async (_name, want) => {
-    const [start, cwd] = want.folders();
+    ['both folders are live', { folders: () => [repo('a'), repo('a')], want: [1, NONE] }],
+  ])('goes by both folders when %s', async (_name, { folders, want }) => {
+    const [start, cwd] = folders();
     session('a', line('opening', { cwd: start, isCompactSummary: true }), line('zebraword', { cwd }));
-    const { normal, asked } = await bothBuilds();
-    expect([normal.messages.length, normal.leftOut]).toEqual(want.normal);
-    expect([asked.messages.length, asked.leftOut]).toEqual(want.asked);
-    for (const m of [...normal.messages, ...asked.messages]) expect(m.project).toMatch(want.project);
+    const result = await typedHistory(null);
+    expect([result.messages.length, result.leftOut]).toEqual(want);
   });
 
   it.each<[LeftOutReason, string]>([
@@ -433,10 +396,8 @@ describe('messages of deleted folders', () => {
   ])('keeps out a deleted folder below a store where %s', async (reason, settings) => {
     store(dir('a'), settings);
     session('a', line('zebraword', { cwd: path.join(dir('a'), 'gone') }));
-    const { normal, asked } = await bothBuilds();
-    for (const result of [normal, asked]) {
-      expect([result.messages, result.leftOut]).toEqual([[], new Map([[reason, 1]])]);
-    }
+    const result = await typedHistory(null);
+    expect([result.messages, result.leftOut]).toEqual([[], new Map([[reason, 1]])]);
   });
 
   it.each([
@@ -445,87 +406,56 @@ describe('messages of deleted folders', () => {
     ['a relative folder', 'work/northwind'],
   ])('never reads a record with %s', async (_name, cwd) => {
     session('a', line('zebraword', { cwd }));
-    const { normal, asked } = await bothBuilds();
-    for (const result of [normal, asked]) expect([result.messages, result.leftOut]).toEqual([[], GONE]);
+    const result = await typedHistory(null);
+    expect([result.messages, result.leftOut]).toEqual([[], GONE]);
   });
 
-  it('reads a deleted folder below a live repo in the normal build only', async () => {
+  it('reads a message of a deleted folder that lies below a live repo', async () => {
     session('a', line('zebraword', { cwd: path.join(repo('a'), 'gone') }));
-    const { normal, asked } = await bothBuilds();
-    expect(normal.messages).toMatchObject([{ project: expect.stringMatching(/^a~/) }]);
-    expect([asked.messages, asked.leftOut]).toEqual([[], NONE]);
+    const result = await typedHistory(null);
+    expect(result.messages).toMatchObject([{ project: expect.stringMatching(/^a~/) }]);
   });
 });
 
-describe('the read marks of deleted folders', () => {
+describe('a build of real messages that stops', () => {
   const at = (n: number): string => new Date(Date.UTC(2026, 11, 1, 10, 0, n)).toISOString();
-  let saved: RulePage | null = null;
-  let sent: number[] = [];
 
-  beforeEach(() => {
-    saved = null;
-    sent = [];
-  });
-
-  /** One build of deleted folders, as `hippo rules build --deleted-folders` wires it. */
-  async function build(stopAfterSave = false): Promise<void> {
-    const since = saved?.deletedReadTo ?? null;
-    const marks = () => saved ?? undefined;
-    const history = await typedHistory(since, { deletedFolders: true, marks });
-    const stop = new AbortController();
-    const llm = {
-      send: async ({ prompt }: { prompt: string }) => {
-        sent.push(...[...prompt.matchAll(/\] m(\d+)\./g)].map((m) => Number(m[1])));
-        return { ok: true as const, text: '[]' };
-      },
+  it('goes on in the next build, and reads no message twice', async () => {
+    let saved: RulePage | null = null;
+    const sent: number[] = [];
+    const build = async (stopAfterSave: boolean): Promise<void> => {
+      const marks = () => saved ?? undefined;
+      const history = await typedHistory(null, { marks });
+      const stop = new AbortController();
+      const llm = {
+        send: async ({ prompt }: { prompt: string }) => {
+          sent.push(...[...prompt.matchAll(/\] m(\d+)\./g)].map((m) => Number(m[1])));
+          return { ok: true as const, text: '[]' };
+        },
+      };
+      await buildRulePage({
+        page: saved,
+        messages: history.messages,
+        read: llm,
+        join: llm,
+        save: (page) => {
+          saved = page;
+          if (stopAfterSave) stop.abort();
+        },
+        say: () => {},
+        now: at(0),
+        signal: stop.signal,
+      });
     };
-    await buildRulePage({
-      page: saved,
-      messages: history.messages,
-      mark: 'deletedReadTo',
-      folders: history.folders,
-      read: llm,
-      join: llm,
-      save: (page) => {
-        saved = page;
-        if (stopAfterSave) stop.abort();
-      },
-      say: () => {},
-      now: at(0),
-      signal: stop.signal,
-      dryRun: false,
-    });
-  }
-
-  const typedIn = (folder: string, n: number, fill = 'always ask first') =>
-    line(`m${n}. ${fill}`, { cwd: deleted(folder), timestamp: at(n) });
-
-  it('goes on after a stopped build, and reads no message twice', async () => {
     // 14 messages of 3,000 characters fill a part: 98 are seven parts, and a batch is three.
     const fill = 'always ask first '.repeat(200);
     const all = Array.from({ length: 98 }, (_, n) => n);
-    session('a', ...all.slice(0, 49).map((n) => typedIn('one', n, fill)));
-    session('b', ...all.slice(49).map((n) => typedIn('two', n, fill)));
+    const typedIn = (folder: string, n: number) => line(`m${n}. ${fill}`, { cwd: dir(folder), timestamp: at(n) });
+    session('a', ...all.slice(0, 49).map((n) => typedIn('one', n)));
+    session('b', ...all.slice(49).map((n) => typedIn('two', n)));
     await build(true);
     expect(sent.length).toBe(42);
-    await build();
+    await build(false);
     expect([...sent].sort((a, b) => a - b)).toEqual(all);
-  });
-
-  it('keeps the mark of a 3.42.0 page for each folder, then gives each folder its own', async () => {
-    session('a', typedIn('old', 1));
-    session('b', typedIn('new', 2));
-    saved = {
-      version: 1,
-      readTo: null,
-      deletedReadTo: at(1),
-      nextId: 1,
-      notes: [],
-      page: null,
-      dropped: [],
-    };
-    await build();
-    expect(sent).toEqual([2]);
-    expect(saved.deletedRead).toEqual({ [deleted('old')]: at(2), [deleted('new')]: at(2) });
   });
 });

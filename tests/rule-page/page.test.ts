@@ -8,9 +8,7 @@ import { buildRulePage, type BuildInput } from '../../src/domain/rule-page/build
 import {
   checkPrompt,
   checkStart,
-  deletedFolder,
   dropLine,
-  joinMark,
   joinPrompt,
   PAGE_TOKENS,
   pageText,
@@ -488,7 +486,7 @@ describe('the build', () => {
     const notes = Array.from({ length: 1000 }, (_, i) => note(i + 1, 100 + i));
     const prompts: string[] = [];
     const join: Llm = { send: async ({ prompt }) => (prompts.push(prompt), { ok: true, text: 'no list' }) };
-    await run({ page: { ...paged([], notes), nextId: 1001 }, mark: 'deletedReadTo', messages: history(1), join });
+    await run({ page: { ...paged([], notes), nextId: 1001 }, messages: history(1), join });
     expect(prompts[0]).toContain('Ask first. (applies: always');
   });
 });
@@ -559,111 +557,24 @@ describe('the check of the build', () => {
   });
 });
 
-const NORTHWIND = 'northwind (deleted folder)';
-const CONTOSO = 'contoso (deleted folder)';
-
-it.each(['C:\\Users\\anouk\\api', '/home/anouk/api'])(
-  'the name of a deleted folder holds no account name: %s',
-  (cwd) => {
-    expect(deletedFolder(cwd)).toBe('[home]/api (deleted folder)');
-  },
-);
-
-describe('the owner of a line from a deleted folder', () => {
-  it('is named by the last two parts of the path, on either kind of path', () => {
-    for (const cwd of ['/work/northwind', 'C:\\work\\northwind', '/work/northwind/']) {
-      expect(deletedFolder(cwd)).toBe(`work/${NORTHWIND}`);
-    }
-  });
-
-  const joined = (saidIn: (string | null)[], named: string | null): Line[] => {
-    const notes = saidIn.map((p, i) => note(i + 1, i + 1, p));
-    const rows = [{ rule: 'r', from: notes.map((n) => n.id), project: named }];
-    return parseLines(JSON.stringify(rows), notes, [])!;
+describe('a page that was joined', () => {
+  const joined: RulePage = {
+    ...paged([], [note(1, 1)]),
+    nextId: 2,
+    readTo: at(0),
+    page: { builtAt: at(1), joinedTo: at(0), lines: [line(1, 'old')] },
   };
 
-  it.each<[string, (string | null)[], string, string]>([
-    ['a live note and a deleted one', ['northwind', CONTOSO], 'northwind', 'northwind'],
-    ['a name with no label', ['contoso', NORTHWIND], 'northwind', 'contoso'],
-    ['two deleted folders', [NORTHWIND, CONTOSO], 'northwind', CONTOSO],
-    ['a live name for a deleted note', [NORTHWIND], 'northwind', NORTHWIND],
-    ['outside a project and deleted', [null, NORTHWIND], 'northwind', NORTHWIND],
-  ])('is never every project: %s', (_name, saidIn, named, project) => {
-    expect(joined(saidIn, named)[0].project).toBe(project);
-  });
-
-  it.each<[string, (string | null)[], string | null]>([
-    ['a deleted folder with no name', [NORTHWIND], null],
-    ['two live projects and a deleted folder', ['northwind', 'fabrikam', CONTOSO], 'northwind'],
-  ])('is every project, as for a live folder: %s', (_name, saidIn, named) => {
-    expect(joined(saidIn, named)[0].project).toBeNull();
-  });
-
-  const answered = (first: string | null, second: string, old: Line, row: { text?: string }): Line[] => {
-    const notes = [note(10, 1, first), note(11, 2, second)];
-    const rows = JSON.stringify([{ notes: [2], line: 1, ...row }]);
-    return [...parseCheck(rows, notes, checkStart(notes, [old]), [])!.lines];
-  };
-  const cents = 'Always use cents for totals';
-  const pence = 'Always use pence for Northwind totals';
-
-  it('gives a labelled line to a live project that gives the same order', () => {
-    const got = answered(NORTHWIND, 'northwind', line(1, cents, NORTHWIND, [10]), {});
-    expect(got.map((l) => [l.text, l.project])).toEqual([[cents, 'northwind']]);
-  });
-
-  it('leaves a line with its live project when a deleted folder gives the same order', () => {
-    const got = answered('northwind', NORTHWIND, line(1, cents, 'northwind', [10]), {});
-    expect(got.map((l) => [l.project, l.from])).toEqual([['northwind', [10, 11]]]);
-  });
-
-  it('changes a general line in place for a newer note of a deleted folder', () => {
-    const got = answered(null, NORTHWIND, line(1, cents, null, [10]), { text: pence });
-    expect(got.map((l) => [l.text, l.project])).toEqual([[pence, null]]);
-  });
-
-  it('labels a note whose quote is in two deleted folders', () => {
-    const part = [msg(1, 'ship it small', NORTHWIND), msg(2, 'ship it small', CONTOSO)];
-    expect(parseNotes(said('r', 'ship it small'), part, 1)).toMatchObject([{ project: CONTOSO }]);
-    const typedOutside = [msg(1, 'ship it small'), msg(2, 'ship it small', NORTHWIND)];
-    expect(parseNotes(said('r', 'ship it small'), typedOutside, 1)).toMatchObject([{ project: NORTHWIND }]);
-  });
-});
-
-describe('the two read marks', () => {
-  const marked = (over: Partial<RulePage> = {}): RulePage => {
-    const old = { ...paged([line(1, 'old')], [note(1, 1)]), nextId: 2, readTo: at(0), ...over };
-    return { ...old, page: { ...old.page!, joinedTo: joinMark(old) } };
-  };
-
-  it.each([
-    ['readTo', 'deletedReadTo'],
-    ['deletedReadTo', 'readTo'],
-  ] as const)('a build of %s that stops moves it alone, and a build of %s joins', async (mine, other) => {
-    const messages = history(11);
-    const first = await run({
-      page: marked({ deletedReadTo: at(0) }),
-      mark: mine,
-      messages,
-      play: (p) => (p === 7 ? 'http' : 'ok'),
-    });
-    expect([first.kind, first.page[mine], first.page[other]]).toEqual(['stopped', at(1, 83), at(0)]);
-    expect(first.page.page?.joinedTo).not.toBe(joinMark(first.page));
-    const next = await run({ page: first.page, mark: other, messages: [] });
+  it('is joined again by the next build when a build stops part way', async () => {
+    const first = await run({ page: joined, messages: history(11), play: (p) => (p === 7 ? 'http' : 'ok') });
+    expect([first.kind, first.page.readTo]).toEqual(['stopped', at(1, 83)]);
+    expect(first.page.page?.joinedTo).not.toBe(first.page.readTo);
+    const next = await run({ page: first.page, messages: [] });
     expect(next.joinCalls).toBeGreaterThan(0);
-    expect(next.page.page?.joinedTo).toBe(joinMark(next.page));
-    expect([next.page[mine], next.page[other]]).toEqual([at(1, 83), at(0)]);
+    expect(next.page.page?.joinedTo).toBe(next.page.readTo);
   });
 
-  it.each([
-    ['the first build of deleted folders', {}, 30],
-    ['a later one', { deletedReadTo: at(0) }, 31],
-  ])('limits the parts of %s by its own mark', async (_name, over, reads) => {
-    const got = await run({ page: marked(over), mark: 'deletedReadTo', messages: history(31) });
-    expect(got.reads).toHaveLength(reads);
-  });
-
-  it('keeps the mark of deleted folders when a line is dropped', () => {
-    expect(dropLine(marked({ deletedReadTo: at(2) }), 1, at(9)).deletedReadTo).toBe(at(2));
+  it('has every new part read, not only the newest 30', async () => {
+    expect((await run({ page: joined, messages: history(31) })).reads).toHaveLength(31);
   });
 });

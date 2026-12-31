@@ -15,7 +15,13 @@ const WALRUS = 'From now on always run the walrus sandbox before a release';
 const HERON = 'From now on always run the heron linter before a commit';
 const OTTER = 'From now on always write the otter dates in full';
 const BADGER = 'From now on always sort the badger list by name';
-const REBUILD = 'rules now show only in the project where you said them. Build your pages again: hippo rules build';
+const ONLY = 'rules now show only in the project where you said them. ';
+const BUILD = 'Build your pages again: hippo rules build';
+const REBUILD = ONLY + BUILD;
+const lost = (lines: string, show: string): string =>
+  `${ONLY}${lines} of your old page came from two projects, your home folder or a deleted folder, ` +
+  `and ${show} nowhere now. ${BUILD}`;
+const ONE_LOST = lost('1 line', 'shows');
 
 let dir: string;
 let home: string;
@@ -127,8 +133,11 @@ const prompts = (): string[] =>
         .map((line) => String(JSON.parse(line).stdin))
     : [];
 
+/** The marks of deleted folders that an older hippo could keep on its page. */
+type OldMarks = { deletedReadTo?: string; deletedRead?: Record<string, string> };
+
 /** The file as an older hippo wrote it: one page for all projects. */
-const oldPage = (page: Omit<RulePage, 'version'>): void =>
+const oldPage = (page: Omit<RulePage, 'version'> & OldMarks): void =>
   fs.writeFileSync(path.join(global, 'rule-page.json'), JSON.stringify({ version: 1, ...page }));
 
 /** Makes the fake answer each join with these rows. */
@@ -200,7 +209,7 @@ describe('the rule page of one project', () => {
     expect(await shown(inA)).toEqual(['- Walrus one.']);
     expect(await shown(inB)).toEqual(['- Heron one.']);
     expect(await shown(home)).toEqual([]);
-    for (const cwd of [inA, inB]) expect.soft(await told(cwd), cwd).toBe(`hippo: ${REBUILD}`);
+    for (const cwd of [inA, inB]) expect.soft(await told(cwd), cwd).toBe(`hippo: ${ONE_LOST}`);
 
     await hippo(inA, ['rules', 'build']);
     for (const cwd of [inA, inB]) expect.soft(await told(cwd), cwd).toBeUndefined();
@@ -259,9 +268,9 @@ describe('the rule page of one project', () => {
     for (const cwd of [home, inA, inB]) {
       const start = await hookJson(cwd, ['session-rules']);
       expect.soft(JSON.stringify(start), cwd).not.toContain('walrus');
-      expect.soft(start.systemMessage, cwd).toBe(`hippo: ${REBUILD}`);
+      expect.soft(start.systemMessage, cwd).toBe(`hippo: ${ONE_LOST}`);
     }
-    expect.soft((await hippo(inA, ['rules'])).split('\n')).toContain(REBUILD);
+    expect.soft((await hippo(inA, ['rules'])).split('\n')).toContain(ONE_LOST);
     // The two settings that stop the reminder of an old page stop this line too.
     const config = path.join(global, 'config.json');
     for (const off of [{ capture: { userMessages: false } }, { pinnedInject: { enabled: false } }]) {
@@ -274,7 +283,7 @@ describe('the rule page of one project', () => {
     for (const cwd of [inA, inB]) expect.soft(await atStart(cwd), cwd).toContain('walrus');
     expect.soft(await atStart(home)).not.toContain('walrus');
     expect.soft((await hookJson(inA, ['session-rules'])).systemMessage).toBeUndefined();
-    expect.soft(await hippo(inA, ['rules'])).not.toContain(REBUILD);
+    expect.soft(await hippo(inA, ['rules'])).not.toContain(ONLY);
   });
 
   it.each([
@@ -288,7 +297,7 @@ describe('the rule page of one project', () => {
     oldPage({ readTo: at, nextId: 2, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
     const store = await personFileStore(global, 'default');
     expect(cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Anouk'], store }).left).toEqual([]);
-    expect((await hookJson(home, ['session-rules'])).systemMessage).toBe(`hippo: ${REBUILD}`);
+    expect((await hookJson(home, ['session-rules'])).systemMessage).toBe(`hippo: ${ONE_LOST}`);
 
     minute = 24 * 60;
     chat(home, `${OTTER}.`);
@@ -333,13 +342,127 @@ describe('the rule page of one project', () => {
     ]);
   });
 
-  it('keeps two deleted folders of one name on two pages', async () => {
-    chat(path.join(dir, 'old', 'api'), 'Walrus one rule.');
-    chat(path.join(dir, 'new', 'api'), 'Heron one rule.');
-    await hippo(inA, ['rules', 'build', '--deleted-folders']);
-    const all = await hippo(inA, ['rules', '--all']);
-    expect(all).toContain('old/api (deleted folder)');
-    expect(all).toContain('new/api (deleted folder)');
+  it.each([
+    ['before the first typed build', false],
+    ['after it', true],
+  ])('a deleted folder is not read again after a person delete, %s', async (_name, typedFirst) => {
+    const gone = path.join(dir, 'work', 'old', 'api');
+    chat(gone, 'From now on always send the report to Anouk.');
+    const at = '2026-12-02T10:00:00.000Z';
+    const project = 'api (deleted folder)';
+    const notes = [{ id: 1, rule: WALRUS, applies: 'always', at, project, quote: WALRUS }];
+    const page = { builtAt: at, joinedTo: `${at} ${at} 1`, lines: [{ n: 1, text: WALRUS, project, from: [1] }] };
+    oldPage({ readTo: at, deletedReadTo: at, deletedRead: { [gone]: at }, nextId: 2, notes, page, dropped: [] });
+    minute = 24 * 60;
+    chat(home, `${OTTER}.`);
+    if (typedFirst) await hippo(home, ['rules', 'build']);
+    const store = await personFileStore(global, 'default');
+    expect(cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Anouk'], store }).left).toEqual([]);
+
+    await hippo(home, ['rules', 'build', '--deleted-folders']);
+    expect.soft(prompts().filter((prompt) => prompt.includes('Anouk'))).toEqual([]);
+    expect.soft(fs.readFileSync(path.join(global, 'rule-page.json'), 'utf8')).not.toContain('Anouk');
+  });
+
+  it('asks for a build and counts the line that a live project and a deleted folder made', async () => {
+    const api = folder('api');
+    folder('api/.git');
+    named(api, 'api');
+    const at = '2026-12-02T10:00:00.000Z';
+    const notes = ['api', 'sib/api-feat (deleted folder)'].map((project, i) => ({
+      id: i + 1,
+      rule: WALRUS,
+      applies: 'always',
+      at,
+      project,
+      quote: WALRUS,
+    }));
+    const lines = [{ n: 1, text: WALRUS, project: 'api', from: [1, 2] }];
+    const page = { builtAt: at, joinedTo: `${at} ${at} 1`, lines };
+    oldPage({ readTo: at, deletedReadTo: at, deletedRead: {}, nextId: 3, notes, page, dropped: [] });
+    const told = async () => (await hookJson(api, ['session-rules'])).systemMessage;
+
+    expect(await told()).toBe(`hippo: ${ONE_LOST}`);
+    await hippo(api, ['rules', 'build']);
+    expect(await told()).toBeUndefined();
+  });
+
+  it.each([
+    ['no line is lost, but one showed everywhere', [[1]], REBUILD],
+    [
+      'two lines are lost',
+      [
+        [1, 2],
+        [1, 2],
+      ],
+      lost('2 lines', 'show'),
+    ],
+  ])('asks for a build after the move when %s', async (_name, from, told) => {
+    const at = '2026-12-02T10:00:00.000Z';
+    const notes = ['walrus-works', 'heron-house'].map((project, i) => ({
+      id: i + 1,
+      rule: WALRUS,
+      applies: 'always',
+      at,
+      project,
+      quote: WALRUS,
+    }));
+    const lines = from.map((ids, i) => ({ n: i + 1, text: WALRUS, project: null, from: ids }));
+    oldPage({ readTo: at, nextId: 3, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
+    expect((await hookJson(inA, ['session-rules'])).systemMessage).toBe(`hippo: ${told}`);
+  });
+
+  const pageFile = (): string => path.join(global, 'rule-page.json');
+  const copyFile = (): string => path.join(global, 'backups', 'rule-page-1.json');
+
+  /** A page of an older hippo with one line, of the project A. */
+  function oneLinePage(): Buffer {
+    const at = '2026-12-02T10:00:00.000Z';
+    const notes = [{ id: 1, rule: WALRUS, applies: 'always', at, project: 'walrus-works', quote: WALRUS }];
+    const lines = [{ n: 1, text: WALRUS, project: 'walrus-works', from: [1] }];
+    oldPage({ readTo: at, nextId: 2, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
+    return fs.readFileSync(pageFile());
+  }
+
+  it.each([['build'], ['drop', '1']])(
+    'keeps a copy of the older page at the first write, by rules %s, and forget deletes it',
+    async (...words) => {
+      const was = oneLinePage();
+      expect(await hippo(inA, ['rules', ...words])).toContain(`Your old page is kept in ${copyFile()}`);
+      expect(fs.readFileSync(copyFile())).toEqual(was);
+      expect(await hippo(inA, ['rules', 'build'])).not.toContain('Your old page is kept');
+      expect(await hippo(inA, ['rules', 'forget'])).toBe(
+        'Deleted the page and its notes.\nDeleted the copy of your old page.\n',
+      );
+      expect(fs.existsSync(copyFile())).toBe(false);
+    },
+  );
+
+  it('writes nothing over the older page when its copy fails', async () => {
+    const was = oneLinePage();
+    fs.writeFileSync(path.join(global, 'backups'), 'a file, so no folder can be made');
+    const r = await runCliAs(['rules', 'drop', '1'], { cwd: inA });
+    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining('could not be copied')]);
+    expect(fs.readFileSync(pageFile())).toEqual(was);
+  });
+
+  it('after a person delete on an older page, shows no page as a build that stopped', async () => {
+    const at = '2026-12-02T10:00:00.000Z';
+    const notes = ['walrus-works', null].map((project, i) => ({
+      id: i + 1,
+      rule: WALRUS,
+      applies: 'always',
+      at,
+      project,
+      quote: WALRUS,
+    }));
+    const lines = [{ n: 1, text: WALRUS, project: 'walrus-works', from: [1] }];
+    oldPage({ readTo: at, nextId: 3, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
+    const store = await personFileStore(global, 'default');
+    cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Anouk'], store });
+    const shown = await hippo(inA, ['rules']);
+    expect(shown).toContain(WALRUS);
+    expect(shown).not.toContain('The last build did not finish.');
   });
 
   it('uses no number of a taken-off line again when an older page has no line left', async () => {

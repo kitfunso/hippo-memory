@@ -122,7 +122,8 @@ const MANY = new Map([
 const isNote = (table: string): boolean => table === 'memories' || table === 'dormant_memories';
 const RULE_PAGE = 'rule-page.json';
 const isPage = ({ file, fate }: PersonFile): boolean => file === RULE_PAGE && fate === 'rewrite';
-const isBackup = (file: string): boolean => file.startsWith('backups/');
+// A copy of the store; `backups/` also holds the copy of an old rule page, which is not one.
+const isBackup = (file: string): boolean => /^backups\/[^/]+\.db$/.test(file);
 const isSpooled = (file: string): boolean => /^compactions-spool\/.*\.json$/.test(file);
 const sum = <T>(items: readonly T[], of: (item: T) => number): number =>
   items.reduce((total, item) => total + of(item), 0);

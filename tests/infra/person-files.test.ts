@@ -113,6 +113,7 @@ it.each<[string, 'delete' | 'rewrite', Plant]>([
   ['the recent-session file', 'rewrite', trail],
   ['the rule pages', 'rewrite', rulePages],
   ['the one rule page of an older hippo', 'rewrite', plain('rule-page.json', JSON.stringify(pageOf('shop', 1)))],
+  ['the copy of an old rule page', 'delete', plain('backups/rule-page-1.json', JSON.stringify(pageOf('shop', 1)))],
   ['index.json', 'rewrite', plain('index.json', JSON.stringify({ entries: { a: { tags: [NAME] } } }))],
   ['a log', 'delete', plain('logs/last-sleep.log')],
   ['a set-aside spool file', 'delete', plain('compactions-spool/1.a3.bad')],
@@ -133,6 +134,41 @@ it.each<[string, 'delete' | 'rewrite', Plant]>([
   expect(existsSync(full)).toBe(fate === 'rewrite' && !file.startsWith('conflicts/'));
   expect(existsSync(full) ? readFileSync(full, 'utf8') : '').not.toContain('Anouk');
   expect(existsSync(bystander)).toBe(true);
+});
+
+it('the copy of an older rule page never holds the name, also from a line that the move takes off', async () => {
+  const root = makeRoot('person-files');
+  const at = '2026-01-02';
+  const note = (id: number, project: string) => ({
+    id,
+    rule: 'ship it',
+    applies: 'always',
+    at,
+    project,
+    quote: 'ship',
+  });
+  // The line has notes of two projects, so the move takes it off, and no note names the person.
+  const page = { builtAt: at, joinedTo: at, lines: [{ n: 1, text: SAID, project: 'shop', from: [1, 2] }] };
+  const notes = [note(1, 'shop'), note(2, 'desk')];
+  put(root, 'rule-page.json', JSON.stringify({ version: 1, readTo: at, nextId: 3, notes, page, dropped: [] }));
+
+  expect(cleanPersonFiles(await query(root))).toEqual({
+    cleaned: [{ file: 'rule-page.json', fate: 'rewrite' }],
+    left: [],
+  });
+
+  for (const file of ['rule-page.json', 'backups/rule-page-1.json']) {
+    expect(readFileSync(join(root, file), 'utf8'), file).not.toContain('Anouk');
+  }
+});
+
+it('a copy of an older rule page that would hold the name in a project name is not kept', async () => {
+  const root = makeRoot('person-files');
+  put(root, 'rule-page.json', JSON.stringify(pageOf(`${NAME}/shop`, 1)));
+
+  cleanPersonFiles(await query(root));
+
+  expect(existsSync(join(root, 'backups/rule-page-1.json'))).toBe(false);
 });
 
 it('a backup that an older hippo made, with fewer columns and tables, goes too', async () => {
