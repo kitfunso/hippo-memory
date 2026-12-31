@@ -1514,7 +1514,7 @@ Plugin docs: [extensions/openclaw-plugin/](extensions/openclaw-plugin/). Integra
 
 Plugin with session, prompt and compaction hooks, error auto-capture, and the `hippo-memory` MCP server (`hippo mcp`). One folder serves Claude Code, VS Code and the Copilot CLI, and GitHub's documentation for enterprise managed settings lists `extraKnownMarketplaces` and `enabledPlugins` for rolling a plugin out to Copilot. See [extensions/claude-code-plugin/](extensions/claude-code-plugin/) and [integrations/copilot.md](integrations/copilot.md).
 
-Full integration details: [integrations/](integrations/)
+Full integration details: [integrations/](integrations/). For LangChain, LlamaIndex, CrewAI and AutoGen: [integrations/frameworks.md](integrations/frameworks.md).
 
 ---
 
