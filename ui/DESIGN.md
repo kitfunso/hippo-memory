@@ -8,6 +8,16 @@ A calm instrument for reading memory health. Light surfaces, one blue accent, on
 
 Health view (never "Ledger"), Global, Unassigned, at-risk memory, origin project, Board, card, Lessons view, lesson.
 
+### Memory drawer words
+
+- "Came from", the row after "Created". An answer with no source has no such row.
+- A chat: "A chat ({kind}), saved on {day}." then "Its file is on the computer that runs this hub." or "Hippo did not find its file in the folders of Claude Code, Codex or Copilot CLI.", or neither when that is not known; the chat id below in small mono type. {day} is the day the memory was saved, never said to be the day of the chat. A store that serves many people says only "A chat ({kind})".
+- Kinds: "a typed message", "session summary", "session digest", "a captured note", "a saved tool error", "a note saved on purpose", "a copy from another store", "a copy from a project's own store", "merge of related memories", "learned from git history", "promoted automatically", "a decision", "an incident", "a process", "a policy", "a skill", "a project summary", "a note about a customer", "a prediction", "an imported note", "a memory file", "an agent's memory file", "a note", or the stored word.
+- Made from memories: "{n} other memories (merge of related memories)", "1 other memory (merge of related memories)", "Other memories (merge of related memories)" with no count when one cannot be opened, or "Another memory (a fact taken from it)". One button "View {id}" for each memory that can be opened.
+- Imports: "{agent}'s memory file {file}", "{agent}'s memory file", "An agent's memory file", "Imported from {name}".
+- Other sources: an address as text, never a link and never a "session:" one; "A summary that hippo wrote from other memories"; "Saved on purpose, by a person or an agent"; "A message that a person typed"; "Shared from the project {project}"; "Shared from another store"; "Copied from a project's own store" (never the folder); "Learned from git history"; "Promoted automatically"; "Session digest"; "Session summary"; "A saved decision", "A saved incident", "A saved process", "A saved policy", "A saved skill", "A saved project summary", "A saved note about a customer", "A saved prediction"; a word with no words of its own as it is stored.
+- Not noted: "A saved tool error. Hippo did not note which chat.", "A note captured from a chat. Hippo did not note which chat.", "A merge of related memories. Hippo did not note which memories.", "Hippo did not note where this came from".
+
 ### Lessons words
 
 - Tab `lessons` (aria "Lessons"), h1 "Lessons", select label "Window" with "Last 7 days" and "Last 30 days", button Refresh ("Refreshing…" while it loads).

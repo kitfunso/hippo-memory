@@ -41,7 +41,14 @@ export async function captureToolFailure(
   let outcome: FailureOutcome = 'store-failed';
   try {
     outcome =
-      'skip' in lesson ? lesson.skip : await storeLesson(target, lesson.text, target.caller);
+      'skip' in lesson
+        ? lesson.skip
+        : await storeLesson(
+            target,
+            lesson.text,
+            target.caller,
+            payloadString(payload, 'session_id'),
+          );
     return outcome;
   } finally {
     await logAndReport({ target, payload, lesson, outcome, onLogged });
@@ -116,7 +123,8 @@ async function idTaken(
 export async function storeLesson(
   { tenantId, store, config, infra, embed, hippoRoot }: FailureTarget,
   text: string,
-  caller?: LessonCaller,
+  caller: LessonCaller | undefined,
+  sessionId: string | null,
 ): Promise<'stored' | 'duplicate'> {
   const sig = failureSignature(text);
   // The same failure gives the same id, so two hooks at one moment write one row.
@@ -142,6 +150,7 @@ export async function storeLesson(
       confidence: 'observed',
       tenantId,
       scope: caller?.scope,
+      sourceSessionId: sessionId,
       baseHalfLifeDays: config.defaultHalfLifeDays,
     },
     infra.clock(),

@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import { ApiError, errorMessage, fetchMemory } from "../../api/client";
 import { SheetHandle } from "../../components/SheetHandle";
 import { useBodyScrollLock, useFocusTrap } from "../../hooks/useModalSheet";
 import { useIsPhone } from "../../hooks/useMediaQuery";
 import { navigate } from "../../router";
-import type { MemoryDetail } from "../../types";
+import type { MemoryDetail, MemorySource } from "../../types";
 import { isoDay } from "../Board/when";
 import { useActions } from "./actions";
 import { isResolved, isWrong, pinnedOf, settledAt } from "./actionState";
@@ -21,8 +21,36 @@ export const PIN_HELP = "Pinned memories never decay. If pinned injection is on,
 
 const BAND_LABEL = { pinned: "pinned band", strong: "strong", fading: "fading", atRisk: "at risk" };
 
-function Fields({ d }: { d: MemoryDetail }) {
-  const rows: [string, string][] = [
+// "Not found" is not "deleted": other agents keep their chats in folders hippo does not look in.
+function chatFileWords(fileHere: boolean | null): string {
+  if (fileHere === null) return "";
+  return fileHere
+    ? " Its file is on the computer that runs this hub."
+    : " Hippo did not find its file in the folders of Claude Code, Codex or Copilot CLI.";
+}
+
+function cameFrom({ words, chat, madeFrom }: MemorySource, onOpen: (id: string) => void): ReactNode {
+  return (
+    <>
+      {chat ? `A chat (${words}), saved on ${isoDay(chat.day)}.${chatFileWords(chat.fileHere)}` : words}
+      {chat && <div className="muted mono">{chat.id}</div>}
+      {madeFrom.length > 0 && (
+        <div className="dr-act">
+          {madeFrom.map((id) => (
+            <button key={id} type="button" className="btn sm quiet" onClick={() => onOpen(id)}>
+              View {id}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Fields({ d, onOpen }: { d: MemoryDetail; onOpen: (id: string) => void }) {
+  // An answer from an older hippo has no source, so it gets no row.
+  const source: [string, ReactNode][] = d.source ? [["Came from", cameFrom(d.source, onOpen)]] : [];
+  const rows: [string, ReactNode][] = [
     ["Strength now", d.strength.toFixed(2)],
     ["In 7 days", d.strength7d.toFixed(2)],
     ["In 30 days", d.strength30d.toFixed(2)],
@@ -30,6 +58,7 @@ function Fields({ d }: { d: MemoryDetail }) {
     ["Retrievals", fmt(d.retrievals)],
     ["Last retrieved", d.retrievals === 0 ? "never" : isoDay(d.lastRetrieved)],
     ["Created", isoDay(d.created)],
+    ...source,
     ["Age", plural(d.ageDays, "day")],
     ["Schema fit", d.schemaFit.toFixed(2)],
     ["Valence", d.valence],
@@ -109,6 +138,12 @@ export function MemoryDrawer({ projectKey, memoryId, onClose }: MemoryDrawerProp
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+
+  // The button that asks unmounts while the other memory loads; the title stays, so focus stays in the drawer.
+  const openOther = (id: string) => {
+    title.current?.focus();
+    navigate({ view: "health", projectKey, memoryId: id });
+  };
 
   useFocusTrap(sheet, open && phone);
   useBodyScrollLock(open && phone);
@@ -193,22 +228,14 @@ export function MemoryDrawer({ projectKey, memoryId, onClose }: MemoryDrawerProp
                     <button type="button" className="btn sm" onClick={() => actions.resolve(c.id, c.other.id, d.id, projectKey)}>
                       Keep the other
                     </button>
-                    <button
-                      type="button"
-                      className="btn sm quiet"
-                      onClick={() => {
-                        // This button unmounts while the other memory loads; the title stays, so focus stays in the drawer.
-                        title.current?.focus();
-                        navigate({ view: "health", projectKey, memoryId: c.other.id });
-                      }}
-                    >
+                    <button type="button" className="btn sm quiet" onClick={() => openOther(c.other.id)}>
                       View the other
                     </button>
                   </div>
                 </div>
               ),
             )}
-            <Fields d={d} />
+            <Fields d={d} onOpen={openOther} />
           </>
         )}
       </div>

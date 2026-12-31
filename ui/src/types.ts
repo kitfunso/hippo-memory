@@ -102,6 +102,15 @@ export interface MemoryConflictDetail {
   other: { id: string; content: string; strength: number; retrievals: number };
 }
 
+export interface MemorySource {
+  /** Plain words for a person: what made this memory. */
+  words: string;
+  /** Its chat, and whether the chat's file is still on the computer that runs the hub; null where that is not known. */
+  chat: { id: string; day: string; fileHere: boolean | null } | null;
+  /** The memories it was made from that this reader may open. */
+  madeFrom: string[];
+}
+
 export interface MemoryDetail {
   snapshotId: number;
   id: string;
@@ -117,6 +126,8 @@ export interface MemoryDetail {
   retrievals: number;
   lastRetrieved: string;
   created: string;
+  /** Absent in an answer from an older hippo, which a page left open across an update can meet. */
+  source?: MemorySource;
   ageDays: number;
   schemaFit: number;
   valence: string;
