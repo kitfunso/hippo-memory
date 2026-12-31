@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from 'node:path';
 import { text as bodyText } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { memoryPin, retrieve, sleepWholeStore, supersede } from '../../src/api/index.js';
+import { memoryPin, retrieve, sleepWholeStore, supersede, undoReplacement } from '../../src/api/index.js';
 import { closeOldNotes } from '../../src/api/sleep/close-old.js';
 import type { SleepResult } from '../../src/api/sleep/sleep.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
@@ -23,7 +23,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { boundPort } from '../_helpers/listen.js';
 import { makeRoot, makeStore, openStoreAt } from '../_helpers/make-root.js';
 import { captureWrites, fire, recordListeners, stubExit } from '../_helpers/process-stubs.js';
-import { loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
+import { batchWriteAndDeleteInFolder, loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
 import { runCliAs, runCliOut } from '../_helpers/run-cli-as.js';
 
 const OFF = { embeddings: { enabled: false }, extraction: { enabled: false }, autoShareOnSleep: false };
@@ -465,6 +465,32 @@ describe('a close comes back', () => {
 
     expect(closedBy('mem_old')).toBeNull();
     expect(state('mem_fact')).toEqual(pinned);
+  });
+
+  it('after the printed restore of an old note that faded since', async () => {
+    saveStandup();
+    await closeStep();
+    const faded = { entry: row('mem_old')!, strength: 0.01, reason: 'decay' as const, dormantAt: at(5) };
+    batchWriteAndDeleteInFolder(root, [], [], { dormant: [faded] });
+
+    const refused = await undo('mem_old');
+
+    expect(refused.stderr).toContain('Run `hippo dormant restore mem_old` first.');
+    await out(['dormant', 'restore', 'mem_old']);
+    expect((await undo('mem_old')).status).toBe(0);
+    expect(closedBy('mem_old')).toBeNull();
+  });
+
+  it('by a member who may change the old note but no longer the new one', async () => {
+    saveStandup();
+    for (const id of ['mem_old', 'mem_new']) writeEntry(root, { ...row(id)!, owner: 'ana' });
+    await closeStep();
+    writeEntry(root, { ...row('mem_new')!, owner: 'bo' });
+    const member = { subject: 'api_key:k1', role: 'member' as const, owner: 'ana' };
+
+    await undoReplacement(apiCtx(root, 'default', member), 'mem_old');
+
+    expect(closedBy('mem_old')).toBeNull();
   });
 
   it('when it was closed twice', async () => {

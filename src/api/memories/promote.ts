@@ -395,7 +395,7 @@ export interface UndoReplacementResult extends RemovalReport {
   kind: 'replacement' | 'merge' | 'close';
   /** The memory that is shown again, or the merge's sources that are still here. */
   oldIds: readonly string[];
-  /** The memory that went. */
+  /** The newer memory: it went, except for a 'close', which leaves it. */
   newId: string;
 }
 
