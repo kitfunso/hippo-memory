@@ -31,7 +31,11 @@ const inNpxCache = (dir: string): boolean => dir.split(/[\\/]/).includes('_npx')
 
 /** npx puts its cache folder on PATH for one run, so a hook or a daily run that starts `hippo` later
  * would find none; true, after saying so, unless PATH also has an installed hippo. */
-export function skipsUnderNpx(skipped: string, root: string = packageRoot()): boolean {
+export function skipsUnderNpx(
+  skipped: string,
+  root: string = packageRoot(),
+  again = 'hippo init',
+): boolean {
   if (!inNpxCache(root)) return false;
   const names = process.platform === 'win32' ? ['hippo.cmd', 'hippo.exe'] : ['hippo'];
   const installed = envPathDirs().some(
@@ -40,7 +44,7 @@ export function skipsUnderNpx(skipped: string, root: string = packageRoot()): bo
   if (installed) return false;
   console.log(
     `   This hippo came from npx and is on PATH for this run only, so ${skipped}. ` +
-      'Run npm install -g hippo-memory, then hippo init again.',
+      `Run npm install -g hippo-memory, then ${again} again.`,
   );
   return true;
 }
@@ -160,7 +164,7 @@ const SCHEDULER_CALL: ExecFileSyncOptionsWithStringEncoding = {
 
 /** Runs one scheduler program from argv with no shell; tests hand in a stand-in so no real
  * schtasks or crontab runs. */
-type RunScheduler = (
+export type RunProgram = (
   file: string,
   args: readonly string[],
   opts: ExecFileSyncOptionsWithStringEncoding,
@@ -183,7 +187,7 @@ function warnSchedulerTimedOut(command: string): void {
 
 export function setupDailySchedule(
   globalRoot: string,
-  run: RunScheduler = execFileSync,
+  run: RunProgram = execFileSync,
   platform: NodeJS.Platform = process.platform,
 ): void {
   // Checked here, not per caller, so init, init --scan and setup all honour it.
@@ -224,7 +228,7 @@ function leftAlone(taskName: string, run: string, runnerDir: string): boolean {
   return true;
 }
 
-function scheduleOnWindows(taskName: string, runnerDir: string, run: RunScheduler): void {
+function scheduleOnWindows(taskName: string, runnerDir: string, run: RunProgram): void {
   const cmd = buildDailyRunnerCommand(runnerDir, 'win32');
   const wanted = buildWindowsTaskRun(cmd);
   let old: ReturnType<typeof readWindowsTask> = null;
@@ -280,7 +284,7 @@ function hasNoCrontabYet<E>(err: E): boolean {
 }
 
 /** The user's crontab; a user with none has an empty one, and any other failure throws. */
-function readCrontab(run: RunScheduler): string {
+function readCrontab(run: RunProgram): string {
   try {
     return run('crontab', ['-l'], SCHEDULER_CALL);
   } catch (err) {
@@ -375,7 +379,7 @@ function reconcileCrontab(existing: string, marker: string, cmd: string): Cronta
   return { kind: 'write', text: text.endsWith('\n') ? text : `${text}\n`, said };
 }
 
-function scheduleOnCrontab(taskName: string, cmd: string, run: RunScheduler): void {
+function scheduleOnCrontab(taskName: string, cmd: string, run: RunProgram): void {
   const marker = `# hippo:${taskName}`;
   try {
     const plan = reconcileCrontab(readCrontab(run), marker, cmd);

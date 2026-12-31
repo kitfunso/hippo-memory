@@ -5,7 +5,7 @@ export { hostSessionId } from '../../base/util/env.js';
 import { envReadOnly, noModelLine } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
-import { spawn } from 'node:child_process';
+import { spawn, type SpawnOptions } from 'node:child_process';
 import type { HookRuntime } from '../../base/session/capture-contract.js';
 import { bookTokenUse } from '../../api/ledger-db.js';
 import { sessionPilotArm } from '../../api/pilot-arm.js';
@@ -128,16 +128,19 @@ export function appendSessionEndCloseLog(
 }
 
 /** Starts `workerArgs` as a detached child that outlives the host's teardown; `name` labels a
- * failed start, which `failed` takes instead when the caller has a log of its own. */
+ * failed start, which `failed` takes instead when the caller has a log of its own; `more` adds to
+ * how it starts. */
 export function spawnDetachedWorker(
   name: string,
   workerArgs: readonly string[],
   failed?: (err: Error) => void,
+  more: Pick<SpawnOptions, 'cwd' | 'env' | 'stdio'> = {},
 ): void {
   const child = spawn(process.execPath, workerArgs, {
     detached: true,
     stdio: 'ignore',
     windowsHide: true,
+    ...more,
   });
   // With no 'error' listener an async spawn failure is an uncaught exception.
   child.on('error', (err) => {

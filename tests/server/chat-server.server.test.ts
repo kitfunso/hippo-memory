@@ -63,7 +63,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   for (const other of others) other.close();
   await Promise.all(running.map((server) => server.stop()));

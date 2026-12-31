@@ -498,6 +498,7 @@ session log --id s1 --content tried --type attempt --source cli
 export --format json
 supersede mem_supersede we-deploy-at-two --layer semantic
 invalidate noon --reason moved
+connect alder --off
 forget mem_forget
 reject mem_reject --reason wrong
 resolve 1 --keep mem_keep --forget --reason old

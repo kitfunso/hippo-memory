@@ -229,7 +229,7 @@ export async function serveChat<S extends RequiredStore>(
   }
   let end = (): void => {};
   const ended = new Promise<void>((resolve) => (end = resolve));
-  const stop = (): Promise<void> => {
+  const leave = (): void => {
     clearInterval(timer);
     // The listener closes in this same step, so no command hears a yes from a server that leaves.
     if (server.listening) {
@@ -237,8 +237,7 @@ export async function serveChat<S extends RequiredStore>(
         .then(() => serving.host.settle(DETACHED_SETTLE_MS))
         .then(end, end);
     }
-    return ended;
   };
-  const timer = follow(serving, file, () => void stop());
-  return { address: addressOf(server), stop, ended };
+  const timer = follow(serving, file, leave);
+  return { address: addressOf(server), stop: () => (leave(), ended), ended };
 }
