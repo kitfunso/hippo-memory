@@ -7,7 +7,6 @@ import {
   type JsonObject,
 } from '../../../base/util/json.js';
 import { escapeRegex } from '../../../base/util/escape.js';
-import { HIPPO_PINNED_INJECT_MARKER } from './shared.js';
 
 // An unterminated quote runs to the end, as in a shell, which also keeps the scan linear.
 const QUOTED_SPAN = /'[^']*(?:'|$)|"(?:[^"\\]|\\(?:[\s\S]|$))*(?:"|$)/g;
@@ -76,25 +75,31 @@ export function handlerCommands(groups: JsonValue[]): string[] {
   return handlersIn(groups).flatMap((handler) => handlerCommand(handler) ?? []);
 }
 
-// Hippo's launcher and its context verb, or a script named for both; a folder of that name is no hit.
-const OWN_PROMPT_HOOK =
-  /(?<![a-z])hippo(?:(?:-memory[^\s/\\]*|\.\w+)? |[_-])context(?![a-z]|\S*[/\\])/i;
-
-/** True for a prompt hook that the user wrote as command plus args. */
-function isOwnPromptHook(handler: JsonValue): boolean {
-  if (!isJsonObjectLiteral(handler) || !Array.isArray(handler.args)) return false;
-  const args = handler.args.filter(isJsonString);
-  return (
-    args.length > 0 && OWN_PROMPT_HOOK.test([handlerCommand(handler) ?? '', ...args].join(' '))
-  );
-}
-
 /** The loose "already installed?" test, on purpose weaker than isHippoCommand: a launcher or env
  * prefix still counts, and a false hit only skips an append. */
 export function hookArrayContains(hookArray: JsonValue | undefined, marker: string): boolean {
-  if (!Array.isArray(hookArray)) return false;
   return (
-    handlerCommands(hookArray).some((command) => command.includes(marker)) ||
-    (marker === HIPPO_PINNED_INJECT_MARKER && handlersIn(hookArray).some(isOwnPromptHook))
+    Array.isArray(hookArray) &&
+    handlerCommands(hookArray).some((command) => command.includes(marker))
   );
+}
+
+const HIPPO_LAUNCHER = /(?:^|[/\\])hippo(?:-memory(?:@[^/\\]*)?|\.\w+)?$/i;
+const HIPPO_CONTEXT_SCRIPT = /(?:^|[/\\])hippo[_-]context(?![a-z])[^/\\]*\.\w+$/i;
+
+/** True when a person wrote a prompt hook of their own as command plus args, which runs `hippo
+ * context` or a script named for it. Only Claude Code reads `args`; Codex drops them. */
+export function holdsOwnPromptHook(groups: JsonValue | undefined): boolean {
+  if (!Array.isArray(groups)) return false;
+  return handlersIn(groups).some((handler) => {
+    if (!isJsonObjectLiteral(handler) || !isJsonString(handler.command)) return false;
+    const { args } = handler;
+    if (!Array.isArray(args) || !args.every(isJsonString)) return false;
+    const words = [handler.command, ...args];
+    return words.some(
+      (word, i) =>
+        HIPPO_CONTEXT_SCRIPT.test(word) ||
+        (HIPPO_LAUNCHER.test(word) && words[i + 1] === 'context'),
+    );
+  });
 }

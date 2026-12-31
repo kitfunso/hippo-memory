@@ -1,12 +1,12 @@
-diff --git a/src/surface/hooks-install/rules/hook-handlers.ts b/src/surface/hooks-install/rules/hook-handlers.ts
-index e362b1399..7c3f161b9 100644
---- a/src/surface/hooks-install/rules/hook-handlers.ts
-+++ b/src/surface/hooks-install/rules/hook-handlers.ts
-@@ -95,6 +95,6 @@ export function hookArrayContains(hookArray: JsonValue | undefined, marker: stri
-   if (!Array.isArray(hookArray)) return false;
-   return (
-     handlerCommands(hookArray).some((command) => command.includes(marker)) ||
--    (marker === HIPPO_PINNED_INJECT_MARKER && handlersIn(hookArray).some(isOwnPromptHook))
-+    (marker === HIPPO_PINNED_INJECT_MARKER && handlersIn(hookArray).some(() => false))
-   );
- }
+diff --git a/src/surface/hooks-install/rules/claude-hooks.ts b/src/surface/hooks-install/rules/claude-hooks.ts
+--- a/src/surface/hooks-install/rules/claude-hooks.ts
++++ b/src/surface/hooks-install/rules/claude-hooks.ts
+@@ -164,7 +164,7 @@
+   const migratedPinnedInjectRecent = migratePinnedInjectRecentCommands(hooks.UserPromptSubmit);
+   // Not recorded as hippo's: once the person's own hook is gone, the next install adds this one.
+   const installedUserPromptSubmit =
+-    !holdsOwnPromptHook(hooks.UserPromptSubmit) &&
++    hooks.UserPromptSubmit !== null &&
+     append(
+       'UserPromptSubmit',
+       HIPPO_PINNED_INJECT_MARKER,

@@ -61,6 +61,7 @@ const OWN_PROMPT_HOOKS: readonly JsonObject[] = [
   hook('npx', '-y', 'hippo-memory@latest', 'context', '--pinned-only'),
   hook('bash', '/home/me/hooks/hippo-context.sh'),
   hook('python', 'C:\\Users\\me\\hooks\\Hippo_Context.py'),
+  hook('/home/me/hooks/hippo_context.py'),
 ];
 
 const OTHER_HOOKS: readonly JsonObject[] = [
@@ -72,6 +73,8 @@ const OTHER_HOOKS: readonly JsonObject[] = [
   hook('python', '/home/me/hooks/shippo_context.py'),
   hook('python', '/home/me/hooks/context.py'),
   hook('python', '/home/me/hippo-context/log_prompts.py'),
+  hook('python', '/home/me/log.py', '--root', '/home/me/hippo-context'),
+  hook('python', 'C:\\my hippo context files\\log.py'),
   hook('python', '/home/me/hippo-stats.py', 'context'),
   hook('hippo-context.sh', 7, null),
   { type: 'command', command: 'hippo', args: 'context' },
@@ -105,6 +108,13 @@ describe('a prompt hook of the user written as command plus args', () => {
       { hooks: [other] },
       { hooks: [expect.objectContaining({ command: expect.stringMatching(/^hippo context /) })] },
     ]);
+  });
+
+  it('an install after the user took out their own hook adds the one of hippo', () => {
+    writeUserHook(OWN_PROMPT_HOOKS[0]);
+    installJsonHooks('claude-code');
+    fs.writeFileSync(settingsFile(), JSON.stringify({ hooks: {} }));
+    expect(installJsonHooks('claude-code').installedUserPromptSubmit).toBe(true);
   });
 
   it.each(OWN_PROMPT_HOOKS)('uninstall keeps the hook of the user: %j', (own) => {
