@@ -96,9 +96,9 @@ function childAnswer<R>(job: SleepJob, ended: () => void): Promise<R> {
   const deadlineMs = envSleepTimeoutMs() ?? DEFAULT_SLEEP_DEADLINE_MS;
   return new Promise((resolve, reject) => {
     // The child's stderr is the server's log, so Node's experimental-module notice would repeat
-    // there on every sleep.
+    // there on every sleep. Its stdout goes there too, as a stdio MCP host answers on its own stdout.
     const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', childEntry()], {
-      stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+      stdio: ['ignore', 2, 'inherit', 'ipc'],
       windowsHide: true,
     });
     let end: ChildEnd<R> | undefined;
@@ -162,7 +162,8 @@ function unansweredFailure(
 // waiting one already covers.
 const MAX_SLEEPS_IN_LINE = 2;
 const SLEEP_RETRY_AFTER_SEC = 30;
-const OWN_SLEEP_ROOM = 1;
+/** For a caller that is refused while a sleep runs, and never waits in the line. */
+export const OWN_SLEEP_ROOM = 1;
 
 const ownRun = <R>(answer: Promise<R>): ChildRun<R> => ({
   answer,
@@ -170,7 +171,7 @@ const ownRun = <R>(answer: Promise<R>): ChildRun<R> => ({
 });
 
 export interface SleepQueue {
-  readonly sleep: (ctx: Context, opts: SleepOptions) => Promise<SleepResult>;
+  readonly sleep: (ctx: Context, opts: SleepOptions, room?: number) => Promise<SleepResult>;
   readonly consolidate: () => Promise<void>;
   readonly settled: () => Promise<void>;
 }
@@ -183,7 +184,7 @@ export function createSleepQueue(
 ): SleepQueue {
   const { inTurn, settled } = sleepLine();
   return {
-    sleep: (ctx, opts) => {
+    sleep: (ctx, opts, room = MAX_SLEEPS_IN_LINE) => {
       if (childSleeps) {
         return inTurn<SleepResult>(
           () =>
@@ -196,7 +197,7 @@ export function createSleepQueue(
               opts,
               shared: sharedStoreOf(ctx),
             }),
-          MAX_SLEEPS_IN_LINE,
+          room,
         );
       }
       if (ownSleep !== undefined) {
@@ -222,8 +223,10 @@ interface SleepLine {
 function sleepLine(): SleepLine {
   let turn: Promise<void> = Promise.resolve();
   let inLine = 0;
+  let unanswered = 0;
   const inTurn = <R>(start: () => ChildRun<R>, room: number): Promise<R> => {
-    if (inLine >= room) {
+    // A child that has answered can still write its graph file, and room for one waits that out.
+    if ((room === 1 ? unanswered : inLine) >= room) {
       return Promise.reject(
         new HttpError(
           503,
@@ -235,13 +238,18 @@ function sleepLine(): SleepLine {
       );
     }
     inLine += 1;
+    unanswered += 1;
     const child = turn.then(start);
     turn = Promise.allSettled([child.then((run) => run.ended)])
       .then(() => undefined)
       .finally(() => {
         inLine -= 1;
       });
-    return child.then((run) => run.answer);
+    return child
+      .then((run) => run.answer)
+      .finally(() => {
+        unanswered -= 1;
+      });
   };
   return { inTurn, settled: () => turn };
 }

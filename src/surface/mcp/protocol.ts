@@ -8,7 +8,13 @@ import { INTERNAL_ERROR_MESSAGE } from '../../base/errors/http-errors.js';
 import { errorClassFields, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { currentRequestId } from '../../base/util/request-scope.js';
 import type { HippoConfig } from '../../base/config/config.js';
-import type { Actor as ApiActor, Context as ApiContext, ContextReach } from '../../api/index.js';
+import type {
+  Actor as ApiActor,
+  Context as ApiContext,
+  ContextReach,
+  SleepOptions,
+  SleepResult,
+} from '../../api/index.js';
 import { type ResolveProjectIdentityOptions } from '../../base/scope/project-identity.js';
 import { roleOrViewer, type Role } from '../../base/scope/role.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
@@ -126,6 +132,8 @@ export interface McpCaller<S extends RequiredStore = RequiredStore> {
   projectWriteGate?: ProjectWriteGate;
   /** Deadline for one gate call; unset, the 5000 ms default. */
   projectWriteGateTimeoutMs?: number;
+  /** Runs a sleep of the whole store; unset, this caller may not start one. */
+  sleep?: (ctx: ApiContext, opts: SleepOptions) => Promise<SleepResult>;
 }
 
 /** A tool's run for one call's arguments. */

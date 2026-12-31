@@ -59,8 +59,8 @@ export async function runRecallTool({ ctx, args, hippoRoot }: ToolCall): Promise
   });
 }
 
-/** The project a read tool keeps to. On a shared store the tool never leaves the caller's. */
-function toolProject(
+/** The project a tool keeps to. On a shared store the tool never leaves the caller's. */
+export function toolProject(
   { ctx, hippoRoot }: Pick<ToolCall, 'ctx' | 'hippoRoot'>,
   crossProject: boolean,
 ): ReturnType<typeof recallProjectFor> {

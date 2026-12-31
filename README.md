@@ -71,7 +71,7 @@ Installing the package alone captures nothing, and what runs after init depends 
 
 ### MCP server for Claude Code, Codex and Cursor
 
-After the install above, this gives your agent hippo's 13 memory tools.
+After the install above, this gives your agent hippo's 17 memory tools.
 
 Claude Code:
 
@@ -236,7 +236,7 @@ You, your team and your platform lead read the same store.
 | Grok Build | the hippo MCP server in `$GROK_HOME/config.toml` (else `~/.grok/config.toml`), written by `hippo init` |
 | Muse Code | the hippo MCP server in `~/.config/muse/settings.json`, written by `hippo init` |
 | Grok Bot, Muse app | a key and an HTTPS tunnel: [integrations/grok-bot-and-muse.md](integrations/grok-bot-and-muse.md) |
-| Any MCP client | `hippo mcp`, 13 tools |
+| Any MCP client | `hippo mcp`, 17 tools |
 
 `hippo dashboard` opens a local page with each project's memory
 health, and a Lessons tab: what your agents learned this week, where
@@ -1478,7 +1478,7 @@ Add to your MCP config (e.g. `.cursor/mcp.json` or `claude_desktop_config.json`)
 
 No global install needed: `"command": "npx", "args": ["-y", "hippo-memory", "mcp"]` works too. With no store anywhere, the first tool call creates the global store (`~/.hippo`); `hippo init` in a project adds a project store. Check any install with `hippo doctor`.
 
-Exposes 13 tools: `hippo_recall`, `hippo_assemble`, `hippo_drill`, `hippo_remember`, `hippo_outcome`, `hippo_context`, `hippo_status`, `hippo_learn`, `hippo_conflicts`, `hippo_resolve`, `hippo_share`, `hippo_peers`, `hippo_predict_baserate`.
+Exposes 17 tools: `hippo_recall`, `hippo_assemble`, `hippo_drill`, `hippo_remember`, `hippo_outcome`, `hippo_context`, `hippo_status`, `hippo_learn`, `hippo_conflicts`, `hippo_resolve`, `hippo_share`, `hippo_peers`, `hippo_predict_baserate`, `hippo_forget`, `hippo_supersede`, `hippo_inspect`, `hippo_sleep`.
 
 Each memory that `hippo_recall` and `hippo_context` print carries its id and, when it has one, its source link. Text from a connector or from a flagged team-member write prints as quoted data, as do the facts and summaries made from it.
 
@@ -1489,6 +1489,10 @@ The headers are a filter the caller picks, not access control: any member key ca
 An embedder of `serve()` can set `oauth` to make `/mcp` an OAuth 2.1 protected resource for its own authorization server. Hippo then serves the metadata (RFC 9728) at the path-suffixed URL, for example `/.well-known/oauth-protected-resource/mcp`, and adds a `WWW-Authenticate` challenge that names it to a `POST /mcp` 401. The root `/.well-known/oauth-protected-resource` path stays 404, and `/mcp/stream` and `/v1` keep a bare 401. Hippo issues no tokens: the authorization server does. Core checks none of a token's claims, so the add-on `authResolver` must verify the token's signature, that its issuer is one of `oauth.authorizationServers`, that its audience includes the `oauth.resource` URL, and that it has not expired, and answer `null` for any token that fails; core then answers 401. `oauth` needs an `authResolver`, so `hippo serve` alone cannot use it. `hk_` keys and the local key keep working, and the setting is off by default. `oauth.resource` is the public URL of `/mcp`: https, or http only on a loopback host, with no query or fragment, written in its normal URL form. Each authorization server is https too, written exactly as its server publishes its issuer, in printable ASCII with no space or control character (write an IDN host in its punycode form), and in normal URL form (lower-case scheme and host, no default port, written as the URL parser writes it), and a loopback http one is for development only. Core never builds the URL from `Host` or `X-Forwarded-*` headers. A proxy that mounts hippo under `/prefix` must forward `/.well-known/oauth-protected-resource/prefix/mcp` unchanged and map `/prefix/mcp` to `/mcp`.
 
 `hippo_peers` reads the server user's own global store, never the repos that share this one, which is why a shared store turns it off.
+
+`hippo_forget`, `hippo_supersede` and `hippo_inspect` take one exact memory id, which recall prints. An id that the caller cannot reach gets the same answer as an id that does not exist. `hippo_forget` deletes for good. `hippo_supersede` keeps the old text on record. `hippo_sleep` works on the whole store, so over HTTP it needs a host admin key and a client on the server's own machine, as `POST /v1/sleep` does. Every tool carries the read-only and destructive marks of MCP, so an app can ask before a change.
+
+Over HTTP, `GET /v1/memories/:id?project=<name>` opens one memory, and `GET /v1/context?project=<name>&pinned_only=1&include_recent=<n>` lists the newest ones after the pinned ones.
 
 ### OpenClaw Plugin
 

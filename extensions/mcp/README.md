@@ -70,6 +70,10 @@ Same pattern: point at `hippo mcp` as the command.
 | `hippo_assemble` | Build an ordered context window for a session within a token budget |
 | `hippo_drill` | Open a topic summary to see the memories it replaced |
 | `hippo_predict_baserate` | Past track record for a class of predictions, to check an estimate |
+| `hippo_forget` | Delete one memory by its id, for good |
+| `hippo_supersede` | Replace one memory by a new text; the old one stays on record |
+| `hippo_inspect` | Open one memory: text, source, age, strength, uses and why it was kept |
+| `hippo_sleep` | Run the clean-up now, or count first with `dry_run`. On a shared store only for its host admin |
 
 ## Prerequisites
 

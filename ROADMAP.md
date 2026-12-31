@@ -1379,7 +1379,7 @@ Triggered by a founder question: companies keep code in private hosts that are o
 | Tenants, API keys, roles, audit log, non-loopback gate | `src/server.ts`, `src/auth.ts`, `src/audit.ts` | Base for identity (EI11) and permissions (EI2) |
 | `<source>:private:` default-deny scopes | `src/store/recall-scope.ts:26` | Starting point for real ACLs (EI2) |
 | Dormant memories on by default, restore labels (`dormant_restore`) | `src/dormant.ts`, PR #227 | Per-tenant learned lifecycle input (EI9) |
-| MCP server (13 tools); a real JSON hook for Claude Code, plugins for OpenCode and OpenClaw, a wrapper for Codex, instruction-file patches for Cursor and Pi | `src/surface/mcp/server.ts`, `src/hooks.ts:1074` | Unchanged delivery surface; registry listing (EI11, CD10) |
+| MCP server (17 tools); a real JSON hook for Claude Code, plugins for OpenCode and OpenClaw, a wrapper for Codex, instruction-file patches for Cursor and Pi | `src/surface/mcp/server.ts`, `src/hooks.ts:1074` | Unchanged delivery surface; registry listing (EI11, CD10) |
 
 ### Track EI - Enterprise integration
 

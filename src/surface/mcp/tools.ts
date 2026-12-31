@@ -1,6 +1,7 @@
 // Tool definitions and input schemas served by tools/list.
 
 import type { ToolInputSchema } from './tool-args.js';
+import { UPKEEP_TOOLS } from './upkeep-tool-defs.js';
 import {
   DEFAULT_RECALL_BUDGET,
   DEFAULT_SEARCH_CANDIDATE_LIMIT,
@@ -575,6 +576,7 @@ export const TOOLS: readonly McpToolDefinition[] = [
       required: ['class_tag'],
     },
   },
+  ...UPKEEP_TOOLS,
 ];
 
 export const TOOLS_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
@@ -586,6 +588,9 @@ export const WRITE_TOOLS: ReadonlySet<string> = new Set([
   'hippo_learn',
   'hippo_resolve',
   'hippo_share',
+  'hippo_forget',
+  'hippo_supersede',
+  'hippo_sleep',
 ]);
 
 // api.retrieve rejects these itself, so MCP and HTTP callers get the same typed error code for the

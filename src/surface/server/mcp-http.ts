@@ -32,11 +32,18 @@ import {
 } from '../mcp/modern.js';
 import { assertCallerProject } from '../../base/scope/project-identity.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
-import { buildContextWithAuth, heartbeatVerdict, readAuthHeader, requireAuth } from './auth.js';
+import {
+  buildContextWithAuth,
+  heartbeatVerdict,
+  isLocalCaller,
+  readAuthHeader,
+  requireAuth,
+} from './auth.js';
 import { recheckAfterBody } from './body-recheck.js';
 import { clientLimitKey } from './client-ip.js';
 import { withOAuthChallenge } from './oauth-resource.js';
 import { endReply, noteAccess, writeChunk } from './request.js';
+import { OWN_SLEEP_ROOM } from './sleep-offload.js';
 import type { ResolvedServeOptions } from './types.js';
 import { type JsonValue, isJsonString, isJsonObject, tryParseJson } from '../../base/util/json.js';
 import { tryDecodeUri } from '../../base/util/expected-errors.js';
@@ -93,6 +100,7 @@ export function callerProjectFromHeaders(
 }
 
 function mcpContextFor(
+  req: IncomingMessage,
   ctx: Context,
   opts: ResolvedServeOptions,
   project?: CallerProject,
@@ -124,6 +132,10 @@ function mcpContextFor(
     projectWriteGateTimeoutMs: ctx.projectWriteGateTimeoutMs,
   };
   if (project !== undefined) mcpCtx.project = project;
+  // The gate of POST /v1/sleep.
+  if (isLocalCaller(req) && ctx.actor.role === 'admin' && ctx.actor.hostAdmin) {
+    mcpCtx.sleep = (api, sleepOpts) => opts.sleeps.sleep(api, sleepOpts, OWN_SLEEP_ROOM);
+  }
   return mcpCtx;
 }
 
@@ -194,7 +206,7 @@ export async function handleMcpPost(
   }
   let mcpRes;
   try {
-    mcpRes = await handleMcpRequest(rpcReq, mcpContextFor(ctx, opts, project));
+    mcpRes = await handleMcpRequest(rpcReq, mcpContextFor(req, ctx, opts, project));
   } catch (err) {
     rethrowIfRequestExpired(err);
     mcpRes = mcpErrorResponse(rpcReq.id, err, undefined, callName(rpcReq));

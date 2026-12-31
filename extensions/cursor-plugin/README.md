@@ -4,7 +4,7 @@ One memory for every agent you'll ever use. Hippo writes what you teach a coding
 
 ## What it adds
 
-- **MCP server.** `mcp.json` starts `npx -y hippo-memory mcp`, which gives the agent hippo's 13 memory tools. You need Node.js 22.16 or later.
+- **MCP server.** `mcp.json` starts `npx -y hippo-memory mcp`, which gives the agent hippo's 17 memory tools. You need Node.js 22.16 or later.
 - **Rule.** `rules/hippo-memory.mdc` always applies. It tells the agent to call `hippo_context` at the start of a task, `hippo_remember` when it learns something or hits an error, and `hippo_outcome` at the end.
 
 The plugin has no hooks: the agent calls the tools itself, as the rule tells it to. To save what you and the agent say while a chat runs, install hippo with `npm install -g hippo-memory` and run `hippo hook install cursor`. That adds three hooks to `~/.cursor/hooks.json`; `integrations/cursor.md` in this repo says what they keep and where.

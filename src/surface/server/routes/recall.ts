@@ -16,6 +16,7 @@ import {
   recordTokens,
   retrieve,
 } from '../../../api/index.js';
+import { openMemory } from '../../../api/memories/open-memory.js';
 import { RECALL_RECORDING } from '../../../api/recall/finish.js';
 import {
   continuityJson,
@@ -111,6 +112,20 @@ export async function handleAssembleSession(
   });
   sendJson(res, 200, result);
   return;
+}
+
+// GET /v1/memories/:id?project=...&cross_project=1: one memory with its facts. An id out of reach answers
+// as one that never was.
+export async function handleOpenMemory(
+  req: AuthedRouteRequest,
+  { id }: RouteParams,
+): Promise<void> {
+  const { res, ctx, query } = req;
+  validateIdSegment(id, 'memory id');
+  const project = recallProjectFor(ctx, projectOf(req), asksCrossProject(query));
+  const opened = await openMemory(ctx, id, project);
+  if (opened === null) throw new HttpError(404, `memory not found: ${id}`);
+  sendJson(res, 200, opened);
 }
 
 // GET /v1/recall/drill/:id?limit=N&budget=N: companion to /v1/memories; the caller drills into a

@@ -264,6 +264,19 @@ export function cliLedgerReach(hippoRoot: string): LedgerReach {
   });
 }
 
+/** `root`'s sleeps for hippo_sleep, in the child process that a server sleeps in, so a long one blocks
+ * no other call. One line for each root; loaded on the first sleep. */
+function rootSleeps(root: string): NonNullable<McpContext['sleep']> {
+  let line: Promise<NonNullable<McpContext['sleep']>> | undefined;
+  return async (ctx, opts) => {
+    line ??= import('../server/sleep-offload.js').then((mod) => {
+      const queue = mod.createSleepQueue(root, cliGlobalRoot(), true);
+      return (api, sleepOpts) => queue.sleep(api, sleepOpts, mod.OWN_SLEEP_ROOM);
+    });
+    return (await line)(ctx, opts);
+  };
+}
+
 /** `root`'s auto-sleep on a session of its own: the sleep outlives the frame whose write started
  * it. */
 function rootAutoSleep(root: string, hostTenantId: string): AutoSleepRunner {
@@ -287,6 +300,24 @@ function rootAutoSleep(root: string, hostTenantId: string): AutoSleepRunner {
   };
 }
 
+interface RootSleeps {
+  readonly auto: Pick<AutoSleepHost, 'run' | 'latch'>;
+  readonly asked: NonNullable<McpContext['sleep']>;
+}
+
+function sleepsByRoot(hostTenantId: string): (root: string) => RootSleeps {
+  const byRoot = new Map<string, RootSleeps>();
+  return (root) => {
+    let sleeps = byRoot.get(root);
+    if (sleeps === undefined) {
+      const auto = { run: rootAutoSleep(root, hostTenantId), latch: { held: false } };
+      sleeps = { auto, asked: rootSleeps(root) };
+      byRoot.set(root, sleeps);
+    }
+    return sleeps;
+  };
+}
+
 function mcpToolsOnce(): () => Promise<McpTools<CliStore>> {
   let table: Promise<McpTools<CliStore>> | undefined;
   return () => (table ??= import('../mcp/request.js').then((mod) => mod.allMcpTools()));
@@ -297,15 +328,11 @@ export function cliStdioHost(): McpHost<CliStore> {
   const shared = createCallerState();
   const loadTools = mcpToolsOnce();
   const detached = cliRuntime() ?? new DetachedSet();
-  const byRoot = new Map<string, Pick<AutoSleepHost, 'run' | 'latch'>>();
-  const callersOn = (root: string, store: StoreWith<'reports'>): CallerState => {
-    let sleeps = byRoot.get(root);
-    if (sleeps === undefined) {
-      sleeps = { run: rootAutoSleep(root, hostTenantId), latch: { held: false } };
-      byRoot.set(root, sleeps);
-    }
-    return { ...shared, autoSleep: { ...sleeps, hostTenantId, newSince: newRowsOn(store) } };
-  };
+  const sleepsOf = sleepsByRoot(hostTenantId);
+  const callersOn = (root: string, store: StoreWith<'reports'>): CallerState => ({
+    ...shared,
+    autoSleep: { ...sleepsOf(root).auto, hostTenantId, newSince: newRowsOn(store) },
+  });
   const contextIn =
     (session: StoreSession, signal: AbortSignal, tools: McpTools<CliStore>) =>
     (hippoRoot: string, tenantId: string, cwd?: string): McpContext<CliStore> => {
@@ -328,6 +355,7 @@ export function cliStdioHost(): McpHost<CliStore> {
         infra,
         signal,
         detached,
+        sleep: sleepsOf(hippoRoot).asked,
       };
     };
   return {

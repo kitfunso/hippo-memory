@@ -89,7 +89,7 @@ export async function runStatusTool({ config, api }: GroupToolCall<'reports'>): 
 /** How many pairs show their two texts, so a store with a long list still answers in a short reply. */
 const PAIRS_WITH_TEXT = 20;
 
-/** The start of each memory of the pairs by id, since no MCP tool reads a memory by its id. A shared store
+/** The start of each memory of the pairs by id, so one call is enough to judge a pair. A shared store
  * gives ids only, and so does a restricted scope: a recall there records who read the text. */
 async function conflictTexts(api: Context, ids: readonly string[]): Promise<Map<string, string>> {
   if (sharedStoreOf(api)) return new Map();

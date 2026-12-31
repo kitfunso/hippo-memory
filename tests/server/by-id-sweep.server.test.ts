@@ -139,6 +139,11 @@ const WAYS = {
     holder: 'ada',
     shows: 'word',
   },
+  'GET /v1/memories/:id': {
+    ask: (who, id) => send(who, 'GET', `/v1/memories/${id}`),
+    holder: 'ada',
+    shows: 'word',
+  },
   'GET /v1/recall/drill/:id': {
     make: summaryTarget,
     ask: (who, id) => send(who, 'GET', `/v1/recall/drill/${id}`),
@@ -241,6 +246,21 @@ const WAYS = {
     ask: (who, id) => tool(who, 'hippo_drill', { summary_id: id }),
     holder: 'ada',
     shows: 'word',
+  },
+  'tool hippo_inspect id': {
+    ask: (who, id) => tool(who, 'hippo_inspect', { id }),
+    holder: 'ada',
+    shows: 'word',
+  },
+  'tool hippo_supersede id': {
+    ask: (who, id) => tool(who, 'hippo_supersede', { id, text: 'newer ledger detail' }),
+    holder: 'ada',
+    shows: 'change',
+  },
+  'tool hippo_forget id': {
+    ask: (who, id) => tool(who, 'hippo_forget', { id }),
+    holder: 'ada',
+    shows: 'change',
   },
   'tool hippo_resolve conflict_id': {
     ask: (who, id) => tool(who, 'hippo_resolve', { conflict_id: id, keep: id }),

@@ -92,6 +92,9 @@ function sendReply(reply: SleepReply<JobResult>): Promise<number> {
   });
 }
 
+// A closed log must not stop a sleep whose host has left.
+process.stderr.on('error', () => undefined);
+
 process.once('message', (message) => {
   // SAFETY: sleep-offload.ts is the only writer on this channel and sends exactly one SleepMessage.
   const job = message as SleepMessage;

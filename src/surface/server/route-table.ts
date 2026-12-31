@@ -58,6 +58,7 @@ import {
   handleAssembleSession,
   handleDrillRecall,
   handleGetContext,
+  handleOpenMemory,
   handleRecallMemories,
 } from './routes/recall.js';
 import { handleNearestVectors, handleQueryVector } from './routes/vectors.js';
@@ -109,6 +110,12 @@ export const V1_ROUTES: readonly Route[] = [
     path: '/v1/memories',
     auth: 'viewer',
     handler: handleRecallMemories,
+  },
+  {
+    method: 'GET',
+    pattern: '/v1/memories/:id',
+    auth: 'viewer',
+    handler: handleOpenMemory,
   },
   {
     method: 'GET',

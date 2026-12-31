@@ -177,12 +177,20 @@ const ROUTE_READS = {
   'POST /v1/context/prompt': each(prompt),
   'GET /v1/sessions/:id/assemble': [{ read: get(`/v1/sessions/raw-s/assemble?${rowScope}`) }],
   'GET /v1/recall/drill/:id': [{ read: get('/v1/recall/drill/sum_drill') }],
+  'GET /v1/memories/:id': [{ read: get('/v1/memories/mem_row') }],
 } satisfies Record<string, readonly Call[]>;
+/** Its reply holds the text that it removes. */
+const forgetOwn: Read = (s, who) => {
+  row(s.root, 'mem_own', `${ROW.text} to forget`, { scope: ROW.scope, owner: who.owner });
+  return tool('hippo_forget', { id: 'mem_own' })(s, who);
+};
 const TOOL_READS = {
   hippo_recall: each((scope) => tool('hippo_recall', { query: 'ledger', include_continuity: true, scope })),
   hippo_context: each((scope) => tool('hippo_context', { scope })),
   hippo_assemble: [{ read: tool('hippo_assemble', { session_id: 'raw-s', scope: ROW.scope }) }],
   hippo_drill: [{ read: tool('hippo_drill', { summary_id: 'sum_drill' }) }],
+  hippo_inspect: [{ read: tool('hippo_inspect', { id: 'mem_row' }) }],
+  hippo_forget: [{ read: forgetOwn }],
 } satisfies Record<string, readonly Call[]>;
 
 const notReads = (reason: string, names: readonly string[]): Record<string, string> =>
@@ -207,12 +215,14 @@ const NOT_A_READ = {
     'POST /v1/connectors/slack/events',
     'POST /v1/connectors/github/events',
     'hippo_remember',
+    'hippo_supersede',
     'hippo_outcome',
   ]),
   ...notReads('keys, audit rows, ids, counts and fixed text, never memory text', [
     'POST /v1/vectors/nearest',
     'POST /v1/vectors/query',
     'POST /v1/sleep',
+    'hippo_sleep',
     'POST /v1/auth/keys',
     'GET /v1/auth/keys',
     'DELETE /v1/auth/keys/:keyId',
@@ -261,10 +271,13 @@ describe('a shared store', () => {
       'GET /v1/memories': row,
       'GET /v1/sessions/:id/assemble': row,
       'GET /v1/recall/drill/:id': row,
+      'GET /v1/memories/:id': row,
       hippo_recall: all,
       hippo_context: all,
       hippo_assemble: row,
       hippo_drill: row,
+      hippo_inspect: row,
+      hippo_forget: row,
     });
   });
 
