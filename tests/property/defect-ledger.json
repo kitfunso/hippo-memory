@@ -2872,6 +2872,13 @@
     },
     {
       "id": "DI-0120",
+      "behaviour": "On Windows a write failed with EPERM while another hippo process or thread replaced the same file.",
+      "sources": ["changelog.d/fix-windows-replace-check.md"],
+      "state": "written",
+      "test": "tests/util/atomic-write.test.ts"
+    },
+    {
+      "id": "DI-0122",
       "behaviour": "A chat in a worktree beside its project, or with .hippo in Git, got none of the project's saved rules and saved outside the project's store.",
       "sources": ["changelog.d/fix-worktree-uses-project-store.md"],
       "state": "written",
