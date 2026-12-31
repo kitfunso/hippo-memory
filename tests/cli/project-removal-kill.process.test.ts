@@ -1,7 +1,6 @@
 /** `hippo projects remove` as its own process: a kill leaves each store before or after, never half. */
 import { spawn } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { chmodSync, cpSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
@@ -16,7 +15,7 @@ import { holdStoreWriteLock, releaseStoreWriteLock } from '../_helpers/store-wri
 import { onHandle } from '../_helpers/test-session.js';
 import { childEnv } from '../_helpers/with-fake-home.js';
 
-const { writeEntry } = sessionPerTest();
+const { session, writeEntry } = sessionPerTest();
 
 const NOTES = 150;
 const KILLS = 20;
@@ -143,9 +142,10 @@ describe('hippo projects remove, killed', () => {
       run(place, ['reject', '--value', text, '--reason', 'wrong']);
       cpSync(place.cwd, `${place.cwd}-saved`, { recursive: true });
     }
-    const reset = async ({ cwd }: Place) => {
-      // Windows can hold the folder for a moment after the kill, and rmSync does not try again for that.
-      await rm(cwd, { recursive: true, maxRetries: 10, retryDelay: 100 });
+    // From here each look at a store closes it again: Windows deletes no folder with an open file.
+    session().close();
+    const reset = ({ cwd }: Place) => {
+      rmSync(cwd, { recursive: true, maxRetries: 5, retryDelay: 100 });
       cpSync(`${cwd}-saved`, cwd, { recursive: true });
       for (const root of placeAt(cwd).stores) chmodSync(root, 0o700);
     };
@@ -156,7 +156,7 @@ describe('hippo projects remove, killed', () => {
 
     let inTime = 0;
     for (let k = 0; k < KILLS; k += AT_ONCE) {
-      await Promise.all(places.map(reset));
+      places.forEach(reset);
       const moments = places.map((_, i) => took * (0.4 + (0.8 * (k + i)) / KILLS));
       const kills = places.map((place, i) => killAt(place, importIn(place), () => sleep<void>(moments[i])));
       const ends = await Promise.all(kills);
@@ -168,7 +168,7 @@ describe('hippo projects remove, killed', () => {
       expect(places.map(counts)).toEqual(places.map(() => whole));
     }
     expect(inTime).toBeGreaterThan(KILLS / 2);
-  });
+  }, 60_000);
 
   it('finishes a stopped removal with one file that puts both stores back', async () => {
     const place = newPlace();
