@@ -40,6 +40,7 @@ Hippo never closes a pinned note, a person's rule, an imported or kept note, a n
 - A sleep that is killed after a close and before its print leaves a close that only `hippo audit list --op supersede` shows.
 - A sleep through the server reports closes only in its reply. The automatic sleeps of `hippo serve` and `hippo mcp` skip this step.
 - The next-session sentence shows only where session start reads the default sleep log. The Codex wrapper reads only its own.
+- The sentence counts what sleeps closed. That includes a close already undone, and a close of another tenant, which needs `HIPPO_TENANT` to list or undo.
 - With both `smallModel` switches on, the end of a session can take 6 minutes more.
 - OpenCode reads the log at session start without showing it, so no sentence shows there.
 - An old note that faded and that a sleep then deleted cannot be opened again.
