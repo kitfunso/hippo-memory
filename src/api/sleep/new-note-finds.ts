@@ -53,10 +53,9 @@ function isSortable(note: MemoryEntry): boolean {
   );
 }
 
-// An imported note can be found as an older one, but is never new; a typed rule is pinned, so kept, yet new.
+// An imported note can be found as an older one, but is never taken as a new one.
 const isNewNote = (note: MemoryEntry): boolean =>
-  (isLiveUserRule(note) || (!note.source.startsWith('import:') && !isKeptForGood(note))) &&
-  isSortable(note);
+  !note.source.startsWith('import:') && !isKeptForGood(note) && isSortable(note);
 
 const savedAfter = (a: EntryCursor, b: EntryCursor): boolean =>
   a.created > b.created || (a.created === b.created && a.id > b.id);

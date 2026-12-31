@@ -18,6 +18,8 @@ const OFF = { embeddings: { enabled: false }, extraction: { enabled: false }, au
 const ON = { ...OFF, smallModel: { sortPairs: true } };
 const A = 'Always deploy the billing service from the `main` branch';
 const B = 'Always deploy the billing service from the `release` branch';
+// A second typed rule in the pool, so that the chat start reads the pairs.
+const C = 'Always squash the commits before a merge';
 const original = process.cwd();
 let root: string;
 
@@ -149,27 +151,32 @@ describe('a typed rule that a newer typed rule replaced', () => {
 
 describe('what hides nothing', () => {
   it('a newer pinned note that nobody typed, which also lets no second copy in', async () => {
+    await say(C, '09:00');
     await say(A, '10:00');
-    writeEntry(root, noteAt('mem_agent', 1, B, { pinned: true }));
+    // Dated before the second saying of A, so only its not being typed keeps that copy out.
+    const early = { pinned: true, validFrom: '2026-11-18T10:05:00.000Z' };
+    writeEntry(root, noteAt('mem_agent', 1, B, early));
     await sorted(idOf(A), 'mem_agent');
-    expectShown(await chatStart(), [A, B]);
+    expectShown(await chatStart(), [A, B, C]);
     await say(A, '10:10');
     expect(rowsOf(A)).toHaveLength(1);
   });
 
   it('a newer typed rule over an older pinned note that nobody typed', async () => {
+    await say(C, '09:00');
     await say(A, '10:00');
     writeEntry(root, noteAt('mem_agent', 1, B, { pinned: true }));
     await sorted('mem_agent', idOf(A));
-    expectShown(await chatStart(), [A, B]);
+    expectShown(await chatStart(), [A, B, C]);
   });
 
   it('a newer typed rule that the chat start does not load', async () => {
+    await say(C, '09:00');
     await say(A, '10:00');
     const elsewhere = { pinned: true, source: 'capture', confidence: 'observed', originProject: 'elsewhere' } as const;
     writeEntry(root, noteAt('mem_away', 1, B, { ...elsewhere, tags: [USER_RULE_TAG] }));
     await sorted(idOf(A), 'mem_away');
-    expectShown(await chatStart(), [A], [B]);
+    expectShown(await chatStart(), [A, C], [B]);
   });
 
   it('the switch off, which reads no pair', async () => {
