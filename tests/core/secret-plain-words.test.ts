@@ -117,6 +117,8 @@ const SECRETS: ReadonlyArray<readonly [string, string]> = [
   ['The password for the vpn is still tiger42lake', 'tiger42lake'],
   ['Set walnut5stone as the staging password', 'walnut5stone'],
   ['Keep walnut5stone as the postgres password.', 'walnut5stone'],
+  ['Change it to walnut5stone as the password', 'walnut5stone'],
+  ['Log in with password: kettle7', 'kettle7'],
   // Masked before the sentence rules, and still masked with them.
   [`DB_PASSWORD=${HORSE}`, HORSE],
   [`tool --password ${STAPLE}`, STAPLE],
@@ -240,6 +242,22 @@ const NORMAL: readonly string[] = [
   'Use DB_PASSWORD_V2 as the password for staging.',
   'Treat column2 as the password.',
   'CI reads DB_PASS2 as the password.',
+  'Check if the password is SHA256?',
+  'Remember, the password is SHA256-hashed!',
+  'The password is _bcrypt12_',
+  'Is it true that the password is argon2id-hashed?',
+  'The password is 90-days old!',
+  'The password for staging changed - the host is db-prod-01.',
+  'The password for staging rotated and server is db-prod-01.',
+  'Update the password for user1 before the build is build4821.',
+  'The user with the wrong password is deploy42.',
+  'The account with the default password is admin01.',
+  'The error for a wrong password is E1042x',
+  'Login failed on node01 as the password for prod expired.',
+  'Job failed in build42 as the password for CI was rotated.',
+  'We saw errors on worker7 as the password on prod was old.',
+  'No answer from worker3 as the password for the queue changed.',
+  'The build broke on runner12 as the password for npm ran out.',
 ];
 
 // Marks that stand around a name or a value in a chat, a Markdown file or a shell command.
@@ -385,6 +403,13 @@ describe('a secret written in plain words', () => {
     expect(redactSecretsStrict(text)).not.toContain('marble19');
     expect(detectSecret({ content: text, tags: [] }).flagged).toBe(true);
   });
+});
+
+it.each([
+  ['The password for the build server is marble19.', 'The password for the build server is [REDACTED].'],
+  ['Rotated the password for staging in commit: a1b2c3d4', 'Rotated the password for staging in commit: [REDACTED]'],
+])('hides only the value, never the words around it: %s', (text, masked) => {
+  expect(redactSecretsStrict(text)).toBe(masked);
 });
 
 const JWT = runtimeJoin('eyJ', BODY.slice(18), '.eyJ', HEX, '.', BODY.slice(0, 18));

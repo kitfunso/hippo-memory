@@ -101,7 +101,7 @@ const TERMS = [
   // A file in the repo, with its line.
   String.raw`(?:[\w.-]{1,64}\/){1,16}[\w.-]{0,64}\.[A-Za-z]{1,8}(?::[0-9]{1,8})?`,
 ];
-const NOT_A_TERM = String.raw`(?!\**(?:${TERMS.join('|')})[*.,;:)]*(?!${PW}))`;
+const NOT_A_TERM = String.raw`(?![*_]*(?:${TERMS.join('|')})[*_.,;:)?!]*(?!${PW}))`;
 const PASSWORD_WORD = anyCase('pass(?:word|phrase)');
 // It stops before `,password`, or a second password loses the name that gets it masked.
 const WORDED_CHAR = String.raw`(?:(?![,;/]${PASSWORD_WORD})${PW})`;
@@ -114,20 +114,29 @@ const ABOUT_WORD =
   String.raw`(?!${anyCase('is')}:?[*_\x60]{0,3}(?!\S))` +
   String.raw`(?!(?:${anyCase('and|or|but')})[^\S\r\n]+` +
   String.raw`(?:${anyCase('the|a|an|my|our|your|its|their|check|user|username|host|login|port')})(?![\w-]))` +
-  String.raw`(?!(?:${anyCase('because|when|while|after|since|if|until|so')})(?![\w-]))\S{0,63}[^\s.,;:!?]`;
+  String.raw`(?!(?:${anyCase('because|when|while|after|since|if|until|so|before|where|once|unless|now')})(?![\w-]))` +
+  // A word that ends the first statement, or an aside, so what follows is not the password's value.
+  String.raw`(?!(?:${anyCase('changed|rotated|moved|expired|expires|reset|failed|leaked')})(?![\w-]))` +
+  String.raw`(?![-–—(])\S{0,63}[^\s.,;:!?]`;
 const ABOUT = String.raw`[^\S\r\n]+(?:${anyCase('for|of|on|to')})(?:[^\S\r\n]+${ABOUT_WORD}){1,8}`;
 // Markdown marks that may close a label.
 const CLOSING = '[*_`]{0,3}';
 const IS = String.raw`[^\S\r\n]+${anyCase('is')}(?:[^\S\r\n]+(?:now|still))?:?${CLOSING}[^\S\r\n]+`;
 // What stands between "password" and its value; `:=`, `::` and the shell's `:-` are code.
 const COLON = String.raw`[^\S\r\n]?:(?![=:?+-])${CLOSING}[^\S\r\n]*`;
-const NAMES_VALUE = `(?:${COLON}|${IS}|${ABOUT}(?:${IS}|${COLON}))`;
+// "with the wrong password is" names a user or an error, so the bare "is" form stops there.
+const NOT_WITH =
+  String.raw`(?<!\b(?:${anyCase('with|without|has|have|no|wrong|empty|lost')})[^\S\r\n]+` +
+  String.raw`(?:[\w-]{1,20}[^\S\r\n]+){0,3}${PASSWORD_WORD}['"\`*_]{0,3})`;
+const NAMES_VALUE = `(?:${COLON}|${NOT_WITH}${IS}|${ABOUT}(?:${IS}|${COLON}))`;
 // "use X as the password", only where the clause ends at that word.
 const AS_PASSWORD =
   String.raw`['"\`’”]?[^\S\r\n]+as(?:[^\S\r\n]+(?:${anyCase('the|a|an|my|our|your|its|their')}))?` +
   String.raw`(?:[^\S\r\n]+[\w'-]{1,32}){0,2}[^\S\r\n]+${PASSWORD_WORD}` +
   String.raw`(?=[^\S\r\n]*(?:$|[\r\n.,;:!?()\[\]'"\`’”*])|` +
   String.raw`[^\S\r\n]+(?:${anyCase('for|on|to|in|at|of|and|or|when|with')})(?![\w-]))`;
+// "failed on node01 as the password expired" names a machine; "to" and "with" may still lead to a password.
+const NOT_A_HOST = String.raw`(?<!\b(?:${anyCase('on|in|at|from|for')})[^\S\r\n]{1,4}[([]?)`;
 // A rule about the password, not the password.
 // The words are tried first, so the look back over spaces runs only where they stand.
 const NOT_A_LENGTH_RULE =
@@ -138,12 +147,16 @@ const NOT_A_LENGTH_RULE =
 const SENTENCE_RULES: ReadonlyArray<{ name: string; re: RegExp }> = [
   {
     name: 'password-plain',
-    re: new RegExp(String.raw`${PASSWORD_WORD}['"\`*_]{0,3}${NAMES_VALUE}['"\`‘“]?${WORDED_VALUE}`),
+    re: new RegExp(
+      String.raw`${PASSWORD_WORD}['"\`*_]{0,3}${NAMES_VALUE}['"\`‘“]?(?<value>${WORDED_VALUE})`,
+    ),
   },
   // Starts where a run starts or after its opening bracket, or a long run is scanned from each character.
   {
     name: 'password-as',
-    re: new RegExp(`(?:(?<!${PW})|(?<=(?<!${PW})[([]))${WORDED_VALUE}(?=${AS_PASSWORD})`),
+    re: new RegExp(
+      `${NOT_A_HOST}(?:(?<!${PW})|(?<=(?<!${PW})[([]))${WORDED_VALUE}(?=${AS_PASSWORD})`,
+    ),
   },
 ];
 
@@ -418,7 +431,9 @@ export function secretSpans(text: string): SecretSpan[] {
   const spans = pemBlocks(text);
   for (const re of EVERY_PATTERN) {
     for (const m of text.matchAll(re)) {
-      spans.push({ start: m.index, end: m.index + m[0].length });
+      // A sentence rule names its value: the words around it stay.
+      const end = m.index + m[0].length;
+      spans.push({ start: end - (m.groups?.value ?? m[0]).length, end });
     }
   }
   return spans;
