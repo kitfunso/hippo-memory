@@ -108,15 +108,12 @@ afterEach(async () => {
 
 /** A note saved `minute` minutes after the start, in project `alpha` unless `over` says otherwise. */
 function noteAt(id: string, minute: number, content: string, over: Partial<MemoryEntry> = {}): MemoryEntry {
-  const saved = at(minute);
-  const note = createMemory(content, { layer: Layer.Semantic });
-  const times = { created: saved, validFrom: saved, lastRetrieved: saved };
-  return { ...note, ...times, id, originProject: 'alpha', ...over };
+  const times = { created: at(minute), validFrom: at(minute), lastRetrieved: at(minute) };
+  return { ...createMemory(content, { layer: Layer.Semantic }), ...times, id, originProject: 'alpha', ...over };
 }
 
-function save(id: string, minute: number, content: string, over: Partial<MemoryEntry> = {}): void {
+const save = (id: string, minute: number, content: string, over: Partial<MemoryEntry> = {}): void =>
   writeEntry(root, noteAt(id, minute, content, over));
-}
 
 function saveStandup(old: Partial<MemoryEntry> = {}, next: Partial<MemoryEntry> = {}): void {
   save('mem_old', 1, OLDER, old);
@@ -126,10 +123,7 @@ function saveStandup(old: Partial<MemoryEntry> = {}, next: Partial<MemoryEntry> 
 const sleep = (): Promise<SleepResult> => sleepWholeStore(apiCtx(root), { noShare: true });
 
 /** The close step alone, for a test that compares every value: a whole sleep also replays notes. */
-async function closeStep(): Promise<void> {
-  const result: SleepResult = { active: 0, removed: 0, mergedEpisodic: 0, newSemantic: 0, dryRun: false };
-  await closeOldNotes(apiCtx(root), result);
-}
+const closeStep = (): Promise<void> => closeOldNotes(apiCtx(root), {});
 const row = (id: string, tenantId = 'default') => readEntry(root, id, tenantId);
 const closedBy = (id: string, tenantId?: string) => row(id, tenantId)?.supersededBy ?? null;
 
@@ -325,7 +319,6 @@ describe('what a sleep never closes', () => {
   }, 20_000);
 });
 
-// `hippo remember` saves episodes, which the same sleep may join into one memory.
 describe('a closed note that a sleep has joined with another', () => {
   const OLD_LINE = 'The Alder standup is held at nine in room Birch.';
   const NEW_LINE = 'The Alder standup now starts at ten thirty in room Cedar.';
@@ -782,6 +775,16 @@ describe('a question that fails', () => {
     expect(closedBy('mem_old')).toBeNull();
     expect(closedBy('mem_team_old')).toBe('mem_team_new');
   }, 20_000);
+
+  it('lets the rest of the sleep run when the step cannot write its place', async () => {
+    saveStandup();
+    const when = "NEW.key LIKE '%closeOldNote%'";
+    onDb((db) =>
+      db.exec(`CREATE TRIGGER no_mark BEFORE INSERT ON meta WHEN ${when} BEGIN SELECT RAISE(ABORT, 'no'); END`),
+    );
+
+    await expect(sleep()).resolves.toMatchObject({ dryRun: false });
+  });
 
   it('asks no more in that sleep after a time-out', async () => {
     two();
