@@ -164,8 +164,7 @@ export async function invalidateMatching(
   options?: InvalidationOptions,
   actor = CLI_ACTOR,
 ): Promise<Invalidated> {
-  // Only that tenant's memories are weakened; the onlyId read is tenant-scoped, so another tenant's
-  // id is invisible.
+  // Only that tenant's memories are weakened; the onlyId read is tenant-scoped, so a foreign id is invisible.
   if (options?.onlyId !== undefined) {
     const entries = [await store.learning.readEntry(options.onlyId, tenantId)].filter(
       (entry) => entry !== null,

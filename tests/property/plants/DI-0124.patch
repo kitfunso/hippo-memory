@@ -1,8 +1,8 @@
 diff --git a/src/domain/learn/invalidation.ts b/src/domain/learn/invalidation.ts
-index 1e7a68d3c..b7a029229 100644
+index edf6f8a3f..fc138f58c 100644
 --- a/src/domain/learn/invalidation.ts
 +++ b/src/domain/learn/invalidation.ts
-@@ -171,7 +171,7 @@ export async function invalidateMatching(
+@@ -170,7 +170,7 @@ export async function invalidateMatching(
        (entry) => entry !== null,
      );
      const { result, weakened, notes } = weakenMatches(entries, target, options);
