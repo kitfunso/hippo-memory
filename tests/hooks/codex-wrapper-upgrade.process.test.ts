@@ -351,7 +351,7 @@ describe('Codex wrapper of another hippo, seen from a second home', () => {
     const first = record();
 
     expect(installCodexWrapper().sharedHippoCliPath).toBe(otherCli);
-    expect(ensureCodexWrapperInstalled().status).toBe('already-installed');
+    expect(ensureCodexWrapperInstalled()).toMatchObject({ status: 'already-installed', sharedHippoCliPath: otherCli });
 
     expect(record()).toEqual(first);
     expect(bytes()).toEqual(before);
@@ -408,6 +408,13 @@ describe('Codex wrapper of another hippo, seen from a second home', () => {
     ['names this same hippo', (launcher: string) => repoint(launcher, HIPPO_JS, otherCli)],
     ['names a hippo that is gone', (launcher: string) => repoint(launcher, path.join(home, 'gone.js'), otherCli)],
     ['names no hippo that can be read', (launcher: string) => fs.writeFileSync(launcher, HIPPO_CODEX_WRAPPER_MARKER)],
+    [
+      'carries no hippo marker',
+      (launcher: string) => {
+        const text = fs.readFileSync(launcher, 'utf8').replace(HIPPO_CODEX_WRAPPER_MARKER, 'my own script');
+        fs.writeFileSync(launcher, text);
+      },
+    ],
   ])('an install with no record writes the launcher itself when the wrapper %s', (_, change) => {
     for (const launcher of launchers) change(launcher);
 
