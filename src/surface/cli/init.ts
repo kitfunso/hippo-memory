@@ -15,8 +15,8 @@ import {
   isGlobalStoreRoot,
   isInitialized,
   isSameFolder,
-  isTwinStore,
   sharedCheckoutOf,
+  worktreeFolderFor,
 } from '../../host/project-identity.js';
 import { memoryCountAll, memoryList } from '../../api/memories/memories.js';
 import { cliApiContext, cliInitGlobal, cliSyncOptions, cliMachine } from './api-context.js';
@@ -265,6 +265,11 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
     return;
   }
   const repos = found.filter((repo) => !usesMainStore(repo, found));
+  const left = found.length - repos.length;
+  if (left > 0) {
+    const trees = plural(left, 'worktree');
+    console.log(`Left out ${trees}. A worktree uses the store of its main checkout.`);
+  }
 
   console.log(`Found ${repos.length} repositories:\n`);
 
@@ -451,7 +456,8 @@ function refuseParentStore(hippoRoot: string, flags: CliFlags): void {
   const cwd = realpathOrResolve(process.cwd());
   if (hippoRoot === path.join(cwd, HIPPO_DIR) || boolFlag(flags, 'use-parent')) return;
   // A worktree's chats use this store already, so init acts on it and makes none here.
-  if (isTwinStore(cwd, hippoRoot)) return;
+  const tree = worktreeFolderFor(cwd, hippoRoot);
+  if (tree !== null && isSameFolder(tree, cwd)) return;
   fail(
     `Found a hippo store in a parent folder: ${hippoRoot}\n` +
       `It is not in this folder (${cwd}). Nothing was changed.\n` +

@@ -63,12 +63,13 @@ function compactionCwds(db: DatabaseSyncLike): Map<string, string[]> {
 /** The sessions among `rows` that ran in `project` and nowhere else, by every trace there is. */
 function sessionsIn(
   db: DatabaseSyncLike,
-  { host, project }: { readonly host: Host; readonly project: ProjectIdentity },
+  { host, project, folder }: { host: Host; project: ProjectIdentity; folder: string },
   rows: readonly BareRow[],
 ): ReadonlySet<string> {
   const cwds = compactionCwds(db);
   const told = rows.flatMap((r) => r.session ?? []);
-  for (const [s, found] of claudeSessionCwds(project.root, new Set(told))) {
+  // A worktree beside the project is not below its root, so the folder that asked is searched too.
+  for (const [s, found] of claudeSessionCwds([project.root, folder], new Set(told))) {
     cwds.set(s, [...(cwds.get(s) ?? []), ...found]);
   }
   const own = sharedId(project);
@@ -147,7 +148,7 @@ function claim(
   const bare = { names, since: new Date(folderBornAt(project.root)).toISOString() };
   const held = bareRows(db, bare);
   if (held.length === 0) return;
-  const sessions = sessionsIn(db, { host, project }, held);
+  const sessions = sessionsIn(db, { host, project, folder }, held);
   const copies = copiesOf(path.join(project.root, HIPPO_DIR), opts, held);
   const mine = held.filter(({ id, session }) => copies.has(id) || sessions.has(session ?? ''));
   if (mine.length === 0) return;

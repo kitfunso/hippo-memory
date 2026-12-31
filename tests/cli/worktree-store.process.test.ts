@@ -145,7 +145,8 @@ describe('a chat in a linked worktree', () => {
     addWorktree(repository(m, 'scan', 'a'), path.join(scan, 'a-tree'));
     addWorktree(root, path.join(scan, 'of-outside'));
     addWorktree(repository(m, 'elsewhere'), path.join(scan, 'loose'));
-    await m.hippo(m.base, ['init', '--scan', scan, ...flags]);
+    const said = await m.hippo(m.base, ['init', '--scan', scan, ...flags]);
+    expect(said).toContain('Left out 2 worktrees. A worktree uses the store of its main checkout.');
     const dirs = [tree, ...['a', 'a-tree', 'of-outside', 'loose'].map((name) => path.join(scan, name))];
     expect(dirs.map((dir) => fs.existsSync(path.join(dir, '.hippo')))).toEqual([false, true, false, false, true]);
   });

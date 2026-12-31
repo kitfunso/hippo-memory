@@ -17,6 +17,7 @@ A project has its own `.hippo` store. A chat in a linked worktree beside the pro
 - The store and the project name come from the same step, so they always agree.
 - The names that the folder had before stay as aliases of the project, so older notes in the home store stay in view. Plain folder names stay out of the home store's reads.
 - `hippo init` in such a folder acts on the main checkout's store and makes none in the worktree. `hippo init --scan` leaves such a worktree out.
+- A known limit: in a sub-folder of a worktree, `hippo init` still refuses, and the `.hippo` folder that its message asks for does not help.
 - A submodule, a worktree of a submodule and a bare repository have no main checkout with a `.git` folder for this step, so nothing changes for them.
 - A worktree that has its own database keeps it. Hippo moves and deletes nothing.
 

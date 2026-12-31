@@ -30,7 +30,12 @@ import {
 } from '../../base/util/hook-payload.js';
 import type { HeldLog } from '../../api/session-end.js';
 import { summaryLine } from '../../base/memory/agent-memory-report.js';
-import { getHippoRoot, isInitialized, rememberProjectFolder } from '../../host/project-identity.js';
+import {
+  getHippoRoot,
+  isInitialized,
+  rememberProjectFolder,
+  worktreeFolderFor,
+} from '../../host/project-identity.js';
 import {
   errorMessage,
   log,
@@ -206,7 +211,8 @@ export function hookStoreRoot(hippoRoot: string): string {
     const folder = path.dirname(hippoRoot);
     // Its notes go to the shared store under this folder's id, which a rename must not change.
     if (!own) rememberProjectFolder(folder);
-    cliClaimFolderRows(folder);
+    // A worktree's past chats ran under its own path, not under the store's.
+    cliClaimFolderRows(worktreeFolderFor(process.cwd(), hippoRoot) ?? folder);
   }
   return own ? hippoRoot : globalRoot;
 }

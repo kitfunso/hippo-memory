@@ -135,9 +135,9 @@ export function walkIdentity(
     const at = hippoRoot === null ? gitFolderNamed(root, home) : storeFolderNamed(root);
     const names = namesAt({ root, ...at }, global);
     const today = { root, ...names, legacyName: at.legacyName, isHome: false };
-    const main = mainCheckoutHippoRoot(real, gitRoot, home, stops);
-    if (main === null || gitRoot === null) return { identity: today, rooted: true };
-    return { identity: joinedIdentity(main, today, gitRoot, global), rooted: true };
+    const taken = mainCheckoutHippoRoot(real, gitRoot, home, stops);
+    if (taken === null || gitRoot === null) return { identity: today, rooted: true };
+    return { identity: joinedIdentity(taken.root, today, gitRoot, global), rooted: true };
   }
   if (reachedHome || isUnder(real, home)) {
     return { identity: { root: home, name: '', legacyName: '', isHome: true }, rooted: false };
@@ -198,13 +198,13 @@ function hasDatabaseUpTo(start: string, top: string): boolean {
   }
 }
 
-/** Where a linked worktree takes its `.hippo` from, so a project has one store; null if nowhere. */
+/** The folder a linked worktree takes its `.hippo` from, and its main checkout; else null. */
 function mainCheckoutHippoRoot(
   start: string,
   gitRoot: string | null,
   home: string,
   stops: readonly string[],
-): string | null {
+): { readonly main: string; readonly root: string } | null {
   if (gitRoot === null) return null;
   const main = sharedCheckoutOf(gitRoot, home);
   if (main === null || hasDatabaseUpTo(start, gitRoot)) return null;
@@ -212,7 +212,8 @@ function mainCheckoutHippoRoot(
   const found = walkProjectMarkers(twin, home, stops);
   // A twin in another git root is a submodule's folder, whose store is not the worktree's.
   if (found.gitRoot === null || !samePath(found.gitRoot, main)) return null;
-  return found.hippoRoot !== null && isUnder(found.hippoRoot, main) ? found.hippoRoot : null;
+  const root = found.hippoRoot;
+  return root !== null && isUnder(root, main) ? { main, root } : null;
 }
 
 /** The main checkout's identity, plus the worktree's names so notes saved under them still show. */
@@ -378,19 +379,8 @@ export function findHippoStoreDir(
   const stops = climbStops(opts?.stopDir);
   const start = realpathOrResolve(cwd ?? process.cwd());
   const { hippoRoot, gitRoot } = walkProjectMarkers(start, home, stops);
-  const root = mainCheckoutHippoRoot(start, gitRoot, home, stops) ?? hippoRoot;
+  const root = mainCheckoutHippoRoot(start, gitRoot, home, stops)?.root ?? hippoRoot;
   return root === null ? null : path.join(root, HIPPO_DIR);
-}
-
-/** Whether `store` is the main checkout's `.hippo` for the very folder `cwd` of its worktree. */
-export function isTwinStore(cwd: string, store: string): boolean {
-  const home = realpathOrResolve(os.homedir());
-  const { gitRoot } = walkProjectMarkers(cwd, home, climbStops(undefined));
-  if (gitRoot === null) return false;
-  const main = sharedCheckoutOf(gitRoot, home);
-  if (main === null) return false;
-  const twin = realpathOrResolve(path.join(main, path.relative(gitRoot, cwd)));
-  return samePath(store, path.join(twin, HIPPO_DIR));
 }
 
 /** The folder of a linked worktree that stands for the folder of `store`, for a chat in `cwd`
@@ -402,10 +392,8 @@ export function worktreeFolderFor(cwd: string, store: string): string | null {
   const { gitRoot } = walkProjectMarkers(start, home, stops);
   if (gitRoot === null) return null;
   const taken = mainCheckoutHippoRoot(start, gitRoot, home, stops);
-  const main = sharedCheckoutOf(gitRoot, home);
-  if (taken === null || main === null) return null;
-  if (!isSameFolder(path.join(taken, HIPPO_DIR), store)) return null;
-  return path.join(gitRoot, path.relative(main, taken));
+  if (taken === null || !isSameFolder(path.join(taken.root, HIPPO_DIR), store)) return null;
+  return path.join(gitRoot, path.relative(taken.main, taken.root));
 }
 
 /** Nearest ancestor store like git; the strict join is the fallback so `hippo init` still
