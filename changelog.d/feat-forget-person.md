@@ -29,6 +29,10 @@
 - `hippo capture --file` and `--stdin` have no time either, so they save no text with the name. `hippo remember` saves it.
 - If hippo finishes a chat summary more than 10 minutes late, it leaves out each line with the name, also when the chat began after the delete.
 - If the name is also a common word, such as Will, an open chat saves no text from before the delete that has this word in it.
+  A name of two common words, such as Will Price, holds back "the price will rise" in the same way.
+- If a chat changes a listed note while the command waits for the name, the changed note goes too, and an undo brings it back.
+  A backup that `hippo projects repair` makes in that moment also goes, and an undo does not bring it back.
+- An undo does not see a good mark that you gave to a shortened note after the delete, so that mark goes with the note.
 - An undo brings a note back though one of its tags was rejected after the delete. A reject also leaves such a note.
 - An undo also makes a deleted key work again. It does not bring back an old copy of the store, an old log, or the name in your rule page.
 - If the note of a decision was gone before the delete and you reject the decision's text after it,

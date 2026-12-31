@@ -1,6 +1,6 @@
 // `hippo forget --person` as a person runs it: a real terminal, and stores that another program holds.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
@@ -128,9 +128,12 @@ describe('a person deleted while a chat is open', () => {
     if (event === 'a compaction') {
       const payload = { session_id: 's1', transcript_path: join(w.home, 'chat.jsonl'), cwd: w.folder };
       await w.hippo(['pre-compact'], { input: JSON.stringify(payload) });
-      const compact_summary = summaryWith(['The orchard has twelve rows of trees'], `The user deleted ${NAME}.`);
+      const facts = Array.from({ length: 12 }, (_, i) => `The orchard row ${i + 1} needs water on day ${i + 1}`);
+      const compact_summary = summaryWith([...facts, `${NAME} waters the last row`], `The user deleted ${NAME}.`);
       await w.hippo(['post-compact'], { input: JSON.stringify({ ...payload, compact_summary }) });
-      expect(w.holding('twelve rows')).toHaveLength(1);
+      expect(w.holding('needs water')).toHaveLength(10);
+      const record = JSON.stringify(dump(w.root).compactions);
+      expect(facts.filter((fact) => !record.includes(fact))).toEqual([]);
     } else {
       await w.end(...(event === 'a reply' ? ['--close', 'turn'] : []));
     }
@@ -138,6 +141,26 @@ describe('a person deleted while a chat is open', () => {
     expect(all).toContain('The orchard gates open at dawn.');
     expect(all).not.toContain('Verhaeghe');
   });
+
+  it.each(['Dr. Verhaeghe', 'J. R. Verhaeghe', 'Nadia\n\nVerhaeghe', 'Nadia Verhaeghe'])(
+    'leaves %j out of the note and the handoff of an open chat, though a cut goes through the name',
+    async (name) => {
+      const w = chatWorld();
+      w.say('user', 'The orchard gates open at dawn.', -6);
+      const timestamp = new Date(Date.now() - 300_000).toISOString();
+      const message = { role: 'user', content: 'What is left to do?' };
+      // The note of a chat's last reply needs a chat that names its folder.
+      const line = { type: 'user', cwd: w.folder, timestamp, message };
+      appendFileSync(join(w.home, 'chat.jsonl'), `${JSON.stringify(line)}\n`);
+      w.say('assistant', `The gate is green. Ask ${name} before the harvest.`, -4);
+      add(w.root, `${name.replace(/\s+/g, ' ')} leads the orchard team`);
+      expect((await hippoForget({ person: name.replace(/\s+/g, ' ') }, w.root)).status).toBe(0);
+      await w.end();
+      const all = JSON.stringify(dump(w.root, /^(?!meta$|memories_(fts|trigram)_)/));
+      expect(all).toContain('The orchard gates open at dawn.');
+      expect(all).not.toContain('Verhaeghe');
+    },
+  );
 
   it('leaves a saved task as it is when each message of the chat names the person', async () => {
     const w = chatWorld();

@@ -557,8 +557,8 @@ export interface SaveItemsOptions {
   readonly onPersonal?: (written: number) => void;
 }
 
-/** One check for each row, then one for all that the record keeps: the whole summary, and the items
- * that become no row. */
+/** One check for each row, then the names in all that the record keeps: the summary, then each item,
+ * as an item can stay in the record and become no row. */
 function saveChecks(
   db: DatabaseSyncLike,
   files: StoreFiles,
@@ -567,19 +567,25 @@ function saveChecks(
 ): ForgottenCheck[] {
   const { tenantId, recordId, items, chatStartedAt: saidAt } = ctx;
   const summary = recordId === null ? null : compactionProgress(db, tenantId, recordId)?.summary;
-  const row = { content: [summary ?? '', ...items].join('\n') };
-  return [...itemChecks(files, ctx, rows), { row, projectNames: [], saidAt, onlyNames: true }];
+  const names = [summary ?? '', ...items].map((content) => ({
+    row: { content },
+    projectNames: [],
+    saidAt,
+    onlyNames: true as const,
+  }));
+  return [...itemChecks(files, ctx, rows), ...names];
 }
 
 /** The items that stay in the record; undefined when nothing was refused, so all of it stays. */
 function itemsToKeep(
   items: readonly string[],
   rows: readonly string[],
-  forgotten: ReadonlySet<string>,
-  named: boolean,
+  isForgotten: (check: number) => boolean,
 ): string[] | undefined {
-  if (!named && forgotten.size === 0) return undefined;
-  return (named ? rows : items).filter((item) => !forgotten.has(item));
+  const refused = new Set(rows.filter((_, i) => isForgotten(i)));
+  const [summaryNamed, ...itemNamed] = ['', ...items].map((_, i) => isForgotten(rows.length + i));
+  const kept = items.filter((item, i) => !refused.has(item) && !itemNamed[i]);
+  return kept.length === items.length && !summaryNamed ? undefined : kept;
 }
 
 /** Items that become rows, then the record `done`, in one transaction so two sessions cannot
@@ -620,7 +626,7 @@ export function saveItems(
     };
     strengthenRetrievedOn(db, written.restated, strengthen, files);
     if (ctx.recordId !== null) {
-      const kept = itemsToKeep(ctx.items, rows, forgotten, isForgotten(rows.length));
+      const kept = itemsToKeep(ctx.items, rows, isForgotten);
       markCompactionDone(db, ctx.tenantId, ctx.recordId, written.written.length, kept);
     }
     return written;

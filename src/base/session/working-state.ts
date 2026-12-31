@@ -62,19 +62,22 @@ export async function withoutDeletedPeople(
   chatStartedAt?: string,
 ): Promise<WorkingState | null> {
   if (state === null) return null;
-  const without = async (text: string): Promise<string> => {
-    const parts = text.split(/\n(?=- |#|\n)/);
-    const checks = parts.map((content) => ({
+  const named = async (texts: readonly string[]): Promise<readonly boolean[]> => {
+    const checks = texts.map((content) => ({
       row: { content },
       projectNames: [],
       saidAt: chatStartedAt,
       onlyNames: true as const,
     }));
-    const held = (await rejections?.forgottenAmong?.(tenantId, checks)) ?? [];
-    if (!held.includes(true)) return text;
+    return (await rejections?.forgottenAmong?.(tenantId, checks)) ?? [];
+  };
+  const without = async (text: string): Promise<string> => {
+    if (!(await named([text])).includes(true)) return text;
+    const parts = text.split(/\n(?=- |#|\n)/);
+    const held = await named(parts);
     const left = parts.filter((_, i) => !held[i]).join('\n');
-    // Headings alone would replace the summary that a person saved.
-    return /^[^\s#[]/m.test(left) ? left : '';
+    // A name can stand over two parts, and headings alone would replace the summary that a person saved.
+    return /^[^\s#[]/m.test(left) && !(await named([left])).includes(true) ? left : '';
   };
   const task = await without(state.task);
   const summary = await without(state.summary);
