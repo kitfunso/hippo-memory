@@ -245,7 +245,12 @@ function setupWrapperTool(tool: ToolDetection, dryRun: boolean): void {
     console.log(`  ${tool.name.padEnd(14)} wrapped launcher -> ${result.commandPath}`);
     printMovedCodexExe(result.backupPath, `  ${tool.name.padEnd(14)} `);
   } else if (result.status === 'already-installed') {
-    console.log(`  ${tool.name.padEnd(14)} already wrapped -> ${result.commandPath}`);
+    const other = result.sharedHippoCliPath;
+    const left =
+      other === undefined
+        ? ''
+        : ` (left as it is: the hippo at ${other} wrapped it, and Codex starts through that one here too)`;
+    console.log(`  ${tool.name.padEnd(14)} already wrapped -> ${result.commandPath}${left}`);
   } else if (result.status === 'foreign-metadata') {
     console.log(
       `  ${tool.name.padEnd(14)} left alone: ${result.metadataPath} was not written by hippo`,
