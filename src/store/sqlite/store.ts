@@ -141,6 +141,10 @@ export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
         const { undoReplacement } = await import('./maintenance/undo-replacement.js');
         return answered(() => on((db) => undoReplacement(db, files, target), openStore));
       },
+      closeOldNote: async (close) => {
+        const { closeOldNote } = await import('./maintenance/close-old-note.js');
+        return answered(() => on((db) => closeOldNote(db, files, close), openStore));
+      },
     },
     contextReads: sqliteContextReads(handles),
     dagReads: sqliteDagReads(on),

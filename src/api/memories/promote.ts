@@ -392,14 +392,15 @@ export async function rawArchive(
 }
 
 export interface UndoReplacementResult extends RemovalReport {
-  kind: 'replacement' | 'merge';
+  kind: 'replacement' | 'merge' | 'close';
   /** The memory that is shown again, or the merge's sources that are still here. */
   oldIds: readonly string[];
   /** The memory that went. */
   newId: string;
 }
 
-/** Takes back one explicit replacement by either id or a sleep merge by the merged id. */
+/** Takes back one explicit replacement by either id, a sleep merge by the merged id, or a small
+ * model's close by the old id. */
 export async function undoReplacement(
   ctx: ContextWith<'folderFiles'>,
   id: string,

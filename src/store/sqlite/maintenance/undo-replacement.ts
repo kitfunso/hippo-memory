@@ -54,7 +54,10 @@ export function undoReplacement(db: Db, files: StoreFiles, target: Target): Undo
     }
     return { ...change, alongside };
   });
-  purgeMirrorBestEffort(files.hippoRoot, { id: done.newId, isRaw: false, logPrefix: 'undo' });
+  // Only a note that went loses its file: a close leaves the new one where it is.
+  if (done.removed) {
+    purgeMirrorBestEffort(files.hippoRoot, { id: done.newId, isRaw: false, logPrefix: 'undo' });
+  }
   deferDueMirrors(files);
   return done;
 }
@@ -138,24 +141,73 @@ function restore(db: Db, { tenantId, actor }: Target, row: Note): void {
   markMirrorsDue(db, [row.id]);
 }
 
-function replacement(db: Db, target: Target, asked: Note | null) {
-  const { tenantId, id } = target;
-  const latest = db
-    .prepare(`SELECT id, target_id, metadata_json FROM audit_log
-    WHERE tenant_id = ? AND op = 'supersede' AND target_id IS NOT NULL
-      AND (target_id = ? OR json_extract(metadata_json, '$.newId') = ?)
-    ORDER BY id IN (SELECT metadata_json ->> 'reversed' FROM audit_log
-      WHERE tenant_id = ? AND op = 'remember' AND metadata_json ->> 'reversed' IS NOT NULL), id DESC LIMIT 1`)
-    .get(tenantId, id, id, tenantId) as
+// A close comes back by its old id alone, so a note hippo once closed is no longer matched as the
+// newer side of somebody's replacement. A row already taken back sorts last.
+const LATEST_SQL = `SELECT id, target_id, metadata_json FROM audit_log
+  WHERE tenant_id = ?1 AND op = 'supersede' AND target_id IS NOT NULL
+    AND (target_id = ?2 OR (json_extract(metadata_json, '$.newId') = ?2
+      AND json_extract(metadata_json, '$.by') IS NULL
+      AND NOT EXISTS (SELECT 1 FROM audit_log c WHERE c.tenant_id = ?1 AND c.op = 'supersede'
+        AND c.target_id = ?2 AND json_extract(c.metadata_json, '$.by') IS NOT NULL)))
+  ORDER BY id IN (SELECT metadata_json ->> 'reversed' FROM audit_log
+    WHERE tenant_id = ?1 AND op = 'remember' AND metadata_json ->> 'reversed' IS NOT NULL), id DESC
+  LIMIT 1`;
+
+const STILL_CLOSED_SQL = `SELECT m.id FROM audit_log a
+  JOIN memories m ON m.id = a.target_id AND m.tenant_id = a.tenant_id AND m.superseded_by = ?1
+  WHERE a.tenant_id = ?2 AND a.op = 'supersede' AND a.metadata_json ->> 'newId' = ?1
+    AND a.metadata_json ->> 'by' = 'small-model'
+  ORDER BY a.id DESC LIMIT 1`;
+
+/** Stops a step that would leave a note closed for `newId` with no way named to open it. */
+function refuseWhileItCloses(db: Db, target: Target, newId: string): void {
+  // SAFETY: the SQL above selects this one column.
+  const closed = db.prepare(STILL_CLOSED_SQL).get(newId, target.tenantId) as
+    | { id: string }
+    | undefined;
+  if (!closed) return;
+  checkRights(target, readEntriesByIds(db, [closed.id], target.tenantId).values());
+  refuse(`${newId} replaced ${closed.id}, which hippo closed. Run ${undo(closed.id)}.`);
+}
+
+function latestReplacement(db: Db, { tenantId, id }: Target) {
+  const latest = db.prepare(LATEST_SQL).get(tenantId, id) as
     | { id: number; target_id: string; metadata_json: string }
     | undefined;
   const site = { table: 'audit_log', column: 'metadata_json', id: latest?.id ?? 0 };
-  const log = latest && parseStoredObject(site, latest.metadata_json);
+  return { latest, log: latest && parseStoredObject(site, latest.metadata_json) };
+}
+
+/** Says why the id names nothing to take back. */
+function refuseNothing(db: Db, target: Target, asked: Note | null, matched: boolean): never {
+  const { id } = target;
+  if (!matched) refuseWhileItCloses(db, target, id);
+  if (asked && isReplacedByDecision(asked)) {
+    const why = `${id} was replaced by a decision or another record, and this command cannot take that back.`;
+    refuse(why, id);
+  }
+  if (asked?.supersededBy != null) refuse(NO_RECORD, id);
+  refuse(`Nothing to take back: ${id} was not replaced, and no memory that it replaced is left.`);
+}
+
+function refuseOpen(id: string): never {
+  const way = `To take back a replacement by ${id}, give the id of the note it replaced.`;
+  refuse(`Nothing to take back: ${id} is open already. ${way}`);
+}
+
+function replacement(db: Db, target: Target, asked: Note | null) {
+  const { tenantId, id } = target;
+  const { latest, log } = latestReplacement(db, target);
+  const closed = log?.by === 'small-model';
   const newId = isJsonString(log?.newId) ? log.newId : undefined;
   const facts = isJsonObject(log?.facts) ? log.facts : {};
   const ids = [id, latest?.target_id ?? id, newId ?? id, ...Object.keys(facts)];
   const live = readEntriesByIds(db, ids, tenantId);
-  checkRights(target, live.values());
+  // A close left the new note alone, so taking it back needs no right to that note.
+  checkRights(
+    target,
+    [...live.values()].filter((row) => !closed || row.id !== newId),
+  );
   const old = latest && live.get(latest.target_id);
   // Bringing back a text that was forgotten under the new id is no way out.
   const forgotten = log?.sameText && !live.has(newId ?? id);
@@ -163,23 +215,26 @@ function replacement(db: Db, target: Target, asked: Note | null) {
   if (faded && log?.byPerson === true && !forgotten) {
     checkDormant(db, target, [newId ?? id, latest.target_id]);
   }
+  if (faded && closed) checkDormant(db, target, [latest.target_id]);
   if (!asked && !old) throw notFound(id);
+  if (closed && old && old.supersededBy == null) refuseOpen(old.id);
   if (!latest || !log || !old || !newId || old.supersededBy !== newId) {
-    if (asked && isReplacedByDecision(asked)) {
-      const why = `${id} was replaced by a decision or another record, and this command cannot take that back.`;
-      refuse(why, id);
-    }
-    if (asked?.supersededBy != null) refuse(NO_RECORD, id);
-    refuse(`Nothing to take back: ${id} was not replaced, and no memory that it replaced is left.`);
+    refuseNothing(db, target, asked, latest !== undefined);
   }
-  return { old, removed: live.get(newId) ?? null, newId, facts, live, log, at: latest.id };
+  const removed = closed ? null : (live.get(newId) ?? null);
+  return { old, removed, newId, facts, live, log, at: latest.id, closed };
 }
 
 function undoNote(db: Db, target: Target, asked: Note | null) {
   const change = replacement(db, target, asked);
-  checkChange(db, target, change);
-  const { old, removed, newId, facts, live, at } = change;
-  const held = Object.keys(facts).flatMap((key) => live.get(key) ?? []);
+  const { old, removed, newId, facts, live, at, closed } = change;
+  // A close changed no other note, so nothing done to one since stands in its way.
+  if (!closed) checkChange(db, target, change);
+  // A fact changed since the close is left as it is; the rest get back what they held.
+  const since = closed ? changedSince(db, old.tenantId, at, Object.keys(facts)) : [];
+  const changed = new Set(since.map((row) => row.target_id));
+  const marked = Object.keys(facts).filter((key) => !changed.has(key));
+  const held = marked.flatMap((key) => live.get(key) ?? []);
   try {
     for (const row of [old, ...held]) refuseRejectedText(db, { ...row, entryId: row.id });
   } catch (err) {
@@ -199,13 +254,15 @@ function undoNote(db: Db, target: Target, asked: Note | null) {
   const { tenantId, actor } = target;
   const metadata = { reversed: at };
   appendAuditEvents(db, [{ tenantId, actor, op: 'remember', targetId: old.id, metadata }]);
-  return { kind: 'replacement' as const, oldIds: [old.id], newId, removed, restored: old };
+  const kind = closed ? ('close' as const) : ('replacement' as const);
+  return { kind, oldIds: [old.id], newId, removed, restored: old };
 }
 
 function checkChange(db: Db, target: Target, change: ReturnType<typeof replacement>) {
   const { old, removed, newId, facts, live, log, at } = change;
   const later = laterMerge(db, target, newId);
   if (log.byPerson !== true) refuse(NO_RECORD, old.id);
+  if (removed) refuseWhileItCloses(db, target, newId);
   if (log.again) {
     refuse(`${old.id} had been replaced once before that, so it would not be current.`, old.id);
   }

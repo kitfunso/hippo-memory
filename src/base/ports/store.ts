@@ -389,6 +389,7 @@ export type {
   EntryTarget,
   OutcomeWrite,
   SupersedeWrite,
+  NoteClose,
   EntryRemoval,
   RawArchive,
   RowRemovalWrite,

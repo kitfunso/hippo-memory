@@ -171,6 +171,34 @@ function noteUnsortedPairs({ config, infra }: api.Context, dryRun: boolean): voi
   else if (!infra.llm) console.log(noModelLine('smallModel.sortPairs is true', 'pair sorting'));
 }
 
+// With `smallModel.closeOldNote` on, says why a sleep could close no old note.
+function noteNoClose({ config, infra, reach }: api.Context, dryRun: boolean): void {
+  if (!config.smallModel.closeOldNote) return;
+  if (reach?.isGlobal) {
+    console.log(
+      'smallModel.closeOldNote works in project stores only, so no old note was closed here.',
+    );
+  } else if (dryRun) console.log('Dry run: no old note was closed by the model.');
+  else if (config.review.enabled) {
+    console.log('review.enabled is true, so the model closed no old note.');
+  } else if (!infra.llm) {
+    console.log(noModelLine('smallModel.closeOldNote is true', 'closing old notes'));
+  }
+}
+
+// The next session says what was closed, also after a sleep nobody watched.
+async function logClosedNotes(
+  { closedOld }: api.SleepResult,
+  hippoRoot: string,
+  logFile: string | undefined,
+): Promise<void> {
+  if (!closedOld) return;
+  const { appendSessionEndCloseLog, closedNotesText } = await import('./hook-runtime.js');
+  const { defaultSleepLogPath } = await import('../hooks-install/json-hooks.js');
+  const line = closedNotesText(closedOld.length, hippoRoot);
+  appendSessionEndCloseLog(logFile ?? defaultSleepLogPath(), line);
+}
+
 /** True when another sleep held the store's claim, so this one consolidated nothing. */
 async function runSleepCommand(
   hippoRoot: string,
@@ -208,8 +236,12 @@ async function runSleepCommand(
     noShare: boolFlag(flags, 'no-share'),
   });
   renderSleepResult(result, hippoRoot);
+  await logClosedNotes(result, hippoRoot, stringFlag(flags, 'log-file'));
   const refused = sleepWasRefused(result);
-  if (!refused) noteUnsortedPairs(ctx, result.dryRun);
+  if (!refused) {
+    noteUnsortedPairs(ctx, result.dryRun);
+    noteNoClose(ctx, result.dryRun);
+  }
   // A store with no `hippo serve` gets its saved vector graph from its sleeps.
   if (!result.dryRun && !refused) {
     await saveVectorGraphFile(hippoRoot, cliGlobalRoot(), {

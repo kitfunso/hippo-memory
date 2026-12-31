@@ -81,9 +81,21 @@ export interface RemovedAlongside {
   readonly marked?: true;
 }
 
-/** One explicit replacement or sleep merge taken back without reviving rejected text. */
+/** A sleep's close of one older note on a small model's word; the texts are the ones it was asked
+ * about. */
+export interface NoteClose {
+  readonly tenantId: string;
+  readonly actor: string;
+  readonly oldId: string;
+  readonly newId: string;
+  readonly oldText: string;
+  readonly newText: string;
+}
+
+/** One explicit replacement, sleep merge or small-model close taken back without reviving rejected
+ * text. */
 export interface UndoneReplacement {
-  readonly kind: 'replacement' | 'merge';
+  readonly kind: 'replacement' | 'merge' | 'close';
   /** The replaced row, or the merge's sources that are still here. */
   readonly oldIds: readonly string[];
   readonly newId: string;
@@ -148,8 +160,12 @@ export interface EntryWrites {
    * store without it removes them and the reply names none. The marks of a `named` row commit with
    * its delete, or neither does. */
   remove?(removal: RowRemovalWrite): Promise<RemovedAlongside>;
-  /** Undoes one explicit replacement or sleep merge atomically, hiding inaccessible rows as missing. */
+  /** Undoes one explicit replacement, sleep merge or close atomically, hiding inaccessible rows as
+   * missing. */
   undoReplacement?(target: EntryRemoval): Promise<UndoneReplacement>;
+  /** Sets the old note's superseded_by and writes one supersede row ({newId, by, facts}), all or
+   * nothing; false when a text changed, the pair may not close or was closed once before. */
+  closeOldNote?(close: NoteClose): Promise<boolean>;
 }
 
 /** What each EntryWrites method does to the store; every adapter honours it. */
@@ -162,6 +178,7 @@ export const ENTRY_WRITES_EFFECTS = {
   forget: 'write',
   remove: 'write',
   undoReplacement: 'write',
+  closeOldNote: 'write',
 } as const satisfies MethodEffects<EntryWrites>;
 
 /** The reads and writes behind git auto-learn's batch. */

@@ -1,5 +1,5 @@
 diff --git a/src/api/memories/removal.ts b/src/api/memories/removal.ts
-index 48d084ddd..094299773 100644
+index d42571f..68dc3f3 100644
 --- a/src/api/memories/removal.ts
 +++ b/src/api/memories/removal.ts
 @@ -269,7 +269,8 @@ export async function removeSharedCopies(
@@ -11,4 +11,4 @@ index 48d084ddd..094299773 100644
 +    const made = all.filter((row) => row.extractedFrom || row.tags.includes(REFINED_TAG));
      for (const copy of await sharedCopiesOf(ctx, gone, made)) {
        const faded = 'dormantAt' in copy;
-       if (promoted === 'keep' && copy.source?.startsWith('promoted:')) {
+       // A replacement nobody asked for takes no copy that a person pinned.

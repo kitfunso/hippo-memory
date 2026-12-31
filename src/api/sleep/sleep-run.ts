@@ -132,7 +132,11 @@ async function runSleepPhases(
   await mergeSearchIndex(ctx, opts);
   // Loaded here, so that a command that does not sleep starts without the embed code.
   await (await import('./missed-vectors.js')).embedMissedRows(ctx, result);
-  // Last, so that a slow model holds up no other phase.
+  // Last, so that a slow model holds up no other phase. The close runs first, so no pair it closed
+  // is put to the sorter.
+  if (ctx.config.smallModel.closeOldNote) {
+    await (await import('./close-old.js')).closeOldNotes(ctx, result);
+  }
   if (ctx.config.smallModel.sortPairs) {
     await (await import('./sort-pairs.js')).sortNewPairs(ctx, result);
   }

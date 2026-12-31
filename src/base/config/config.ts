@@ -183,9 +183,11 @@ export interface HippoConfig {
     userMessages: boolean;
   };
   /** Checks a small model makes, each off by default. `sortPairs`: after a sleep the model set for
-   * hippo sorts new notes against older ones; `hippo conflicts` shows the report. */
+   * hippo sorts new notes against older ones; `hippo conflicts` shows the report. `closeOldNote`: a
+   * sleep closes each older note the model says a new one replaced; `supersede --undo` opens it. */
   smallModel: {
     sortPairs: boolean;
+    closeOldNote: boolean;
   };
   /** What the composition root read from the environment for this command or request;
    * config.json never sets it. */
@@ -346,6 +348,7 @@ export const DEFAULT_CONFIG: HippoConfig = {
   },
   smallModel: {
     sortPairs: false,
+    closeOldNote: false,
   },
 };
 

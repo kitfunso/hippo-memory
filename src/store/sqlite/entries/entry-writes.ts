@@ -493,14 +493,21 @@ export function supersedeEntry(
   return Number(result.changes ?? 0) !== 0;
 }
 
-/** claimSupersede in the caller's transaction, with the supersede audit row. */
+// What each fact held before it was marked stale, which an undo gives back.
+const strengthsOf = (facts: readonly MemoryEntry[]) =>
+  Object.fromEntries(facts.map((f) => [f.id, [f.confidence, f.halfLifeDays]]));
+
+/** claimSupersede in the caller's transaction, with the supersede audit row. A caller that names
+ * itself in `by` also keeps there what its undo gives back. */
 export function supersedeInTx(
   db: DatabaseSyncLike,
-  claim: SupersedeEntryOptions & { actor: string },
+  claim: SupersedeEntryOptions & { actor: string; by?: 'small-model' },
 ): boolean {
-  if (!claimSupersede(db, claim)) return false;
-  const { tenantId, id, newId, actor } = claim;
-  appendAuditEvents(db, [{ tenantId, actor, op: 'supersede', targetId: id, metadata: { newId } }]);
+  const { tenantId, id, newId, actor, by } = claim;
+  const facts: MemoryEntry[] = [];
+  if (!claimSupersede(db, { tenantId, id, newId, actor }, by && facts)) return false;
+  const metadata = by ? { newId, by, facts: strengthsOf(facts) } : { newId };
+  appendAuditEvents(db, [{ tenantId, actor, op: 'supersede', targetId: id, metadata }]);
   return true;
 }
 
@@ -769,9 +776,7 @@ export function commitSupersede(
         byPerson: write.byPerson,
         again: old.supersededBy != null || undefined,
         sameText: identityText(old) === identityText(successor) || undefined,
-        facts: facts.length
-          ? Object.fromEntries(facts.map((f) => [f.id, [f.confidence, f.halfLifeDays]]))
-          : undefined,
+        facts: facts.length ? strengthsOf(facts) : undefined,
       };
       appendAuditEvents(db, [{ tenantId, actor, op: 'supersede', targetId: oldId, metadata }]);
       // A store rebuilt from its files must not bring the old text back as current.

@@ -28,6 +28,7 @@ import type { SleepJob, SleepMessage, SleepReply } from './sleep-offload.js';
 import { failureReply } from './failure-reply.js';
 import type { SleepResult } from '../../api/sleep/sleep.js';
 import { contextReach } from '../../api/types.js';
+import type { HippoConfig } from '../../base/config/config.js';
 
 type JobResult = SleepResult | Awaited<ReturnType<typeof autoSleepConsolidate>>;
 
@@ -69,12 +70,20 @@ async function sleepJob(
     { tenantId: job.tenantId, actor: job.actor, store, reach, config, infra },
     job.opts,
   );
-  const unsorted = config.smallModel.sortPairs && !infra.llm;
-  if (unsorted && !job.opts.dryRun && !sleepWasRefused(result)) {
+  if (!infra.llm && !job.opts.dryRun && !sleepWasRefused(result)) warnNoModel(config);
+  return result;
+}
+
+// A sleep that a switch asked more of than it could do says so once.
+function warnNoModel({ smallModel }: HippoConfig): void {
+  if (smallModel.sortPairs) {
     const line = noModelLine('smallModel.sortPairs is true', 'pair sorting');
     log.once('small-model-sort-pairs', 'warn', line);
   }
-  return result;
+  if (smallModel.closeOldNote) {
+    const line = noModelLine('smallModel.closeOldNote is true', 'closing old notes');
+    log.once('small-model-close-old-note', 'warn', line);
+  }
 }
 
 /** A sleep that changed the store saves its vector graph file, so a store whose server holds no

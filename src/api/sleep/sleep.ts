@@ -20,6 +20,18 @@ export interface SleepOptions {
   rewriteFile?: boolean;
 }
 
+/** An older note a newer one closed this sleep. */
+export interface ClosedOldNote {
+  readonly oldId: string;
+  readonly newId: string;
+  readonly tenantId: string;
+  /** Set for another tenant than the sleep's: taking it back needs `HIPPO_TENANT`. */
+  readonly otherTenant?: true;
+  /** Each note's first words, masked; absent for a restricted scope or another tenant. */
+  readonly oldText?: string;
+  readonly newText?: string;
+}
+
 export interface SleepResult {
   active: number;
   removed: number;
@@ -58,6 +70,9 @@ export interface SleepResult {
   /** Pairs of notes a small model sorted this sleep (config `smallModel.sortPairs`), a report only;
    * absent when it labelled none. */
   sortedPairs?: { replaced: number; clash: number; same: number };
+  /** Older notes closed this sleep on a small model's word (config `smallModel.closeOldNote`), each
+   * taken back with `hippo supersede --undo <oldId>`; absent when none. */
+  closedOld?: ClosedOldNote[];
   /** What the sleep did, in order. */
   events?: SleepEvent[];
   /** Set when another sleep held the store's claim since that ISO time, so this one did nothing and

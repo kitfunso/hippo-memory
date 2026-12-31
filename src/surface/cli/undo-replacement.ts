@@ -27,9 +27,13 @@ export async function undoReplacement(command: CommandContext): Promise<void> {
     throw err;
   }
   const { kind, oldIds, newId } = done;
-  if (kind === 'replacement') {
+  if (kind !== 'merge') {
     const old = oldIds.join();
-    console.log(`Took back the replacement of ${old} by ${newId}.`);
+    console.log(
+      kind === 'close'
+        ? `Opened ${old} again. Hippo had closed it for ${newId}. This undo did not touch ${newId}.`
+        : `Took back the replacement of ${old} by ${newId}.`,
+    );
     if (!isGlobalStoreRoot(hippoRoot) && isInitialized(cliGlobalRoot())) {
       console.log(
         `If ${old} was shared with your other projects, share it again: hippo share ${old} --force`,

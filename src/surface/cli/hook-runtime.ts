@@ -85,11 +85,28 @@ export function sleepFailures(logText: string): string[] {
   return lines.map((line) => line.slice(FAILED.length).trim());
 }
 
+// The whole line, from its start, since the same log also holds what a sleep printed.
+const CLOSED_LINE = /^\[hippo\] [\d:.TZ-]+ closed old notes: (\d+): (.+)$/;
+
+/** What `hippo sleep` notes in the log after a close, for the next session to show. */
+export const closedNotesText = (count: number, hippoRoot: string): string =>
+  `closed old notes: ${count}: ${hippoRoot}`;
+
+/** How many notes each store closed, from the log's lines. */
+export function closedNotes(logText: string): ReadonlyMap<string, number> {
+  const stores = new Map<string, number>();
+  for (const line of logText.split(/\r?\n/)) {
+    const [, count, store] = CLOSED_LINE.exec(line) ?? [];
+    if (store !== undefined) stores.set(store, (stores.get(store) ?? 0) + Number(count));
+  }
+  return stores;
+}
+
 const CAPTURE_FAILED = 'session-end: capture failed: ';
 const KEPT_CAPTURE_FAILURES = 20;
 
-/** Starts the log again with `line`, but keeps the newest failed captures and the failed sleeps no
- * session has shown yet; a new sleep of `sleeping` replaces that store's own. */
+/** Starts the log again with `line`, but keeps the newest failed captures, and the closed notes and
+ * failed sleeps no session has shown yet; a new sleep of `sleeping` replaces that store's failure. */
 export function startSleepLog(logFile: string, line: string, sleeping?: string): void {
   const before = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
   const kept = sleepFailures(before)
@@ -100,7 +117,11 @@ export function startSleepLog(logFile: string, line: string, sleeping?: string):
     .filter((old) => old.includes(CAPTURE_FAILED))
     .slice(-KEPT_CAPTURE_FAILURES)
     .map((old) => `${old}\n`);
-  fs.writeFileSync(logFile, `${[...kept, ...captures].join('')}${line}\n`, 'utf8');
+  const closes = before
+    .split(/\r?\n/)
+    .filter((old) => CLOSED_LINE.test(old))
+    .map((old) => `${old}\n`);
+  fs.writeFileSync(logFile, `${[...kept, ...captures, ...closes].join('')}${line}\n`, 'utf8');
 }
 
 /**
