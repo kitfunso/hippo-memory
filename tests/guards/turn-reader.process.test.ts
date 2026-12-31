@@ -743,3 +743,38 @@ describe('a file that a file tool wrote and the disk then changed', () => {
     expect(filesOf(createResult(5, `${dir}/gone.txt`, 'n\n'))).toHaveLength(count);
   });
 });
+
+describe('a long file that a file tool edited', () => {
+  // Claude Code records no old text for a file over about 10,000 characters.
+  const edited = (file: string) => editResult(5, file, null, 'x = 1', "print('x')");
+  const after = (file: string): string | null | undefined =>
+    withRepoWork(read([userLine(0, 'go'), edited(file), replyLine(100, 'done')]), patient).files[0]?.after;
+
+  /** `size` characters with a break as the first and as the last line. */
+  const long = (size: number): string => {
+    const line = "print('x')\n";
+    return `${line}${'#'.repeat(size - 2 * line.length - 1)}\n${line}`;
+  };
+
+  it.each([9_999, 10_000, 10_001, 50_000, 400_000])('gives the whole text of %i characters from the disk', (size) => {
+    const dir = folder();
+    touch(dir, 'f.py', long(size));
+    expect(long(size)).toHaveLength(size);
+    expect(after(`${dir}/f.py`)).toBe(long(size));
+  });
+
+  it.each<[string, (dir: string) => void]>([
+    ['over the limit', (dir) => touch(dir, 'f.py', long(400_001))],
+    ['binary', (dir) => touch(dir, 'f.py', `\0${long(20_000)}`)],
+    ['changed after the turn', (dir) => touch(dir, 'f.py', long(20_000), 101)],
+    ['a folder', (dir) => (touch(dir, 'f.py/g', 'x'), utimesSync(`${dir}/f.py`, new Date(clock(1)), new Date(clock(1))))],
+  ])('gives no text and no error for a file that is %s', (_name, arrange) => {
+    const dir = folder();
+    arrange(dir);
+    expect(after(`${dir}/f.py`)).toBeNull();
+  });
+
+  it('gives no text and no error for a file that is not there', () => {
+    expect(after(`${folder()}/f.py`) ?? null).toBeNull();
+  });
+});

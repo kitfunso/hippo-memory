@@ -121,7 +121,8 @@ function seenOn(disk: string, file: TurnFile): TurnFile {
     const added = realLines(minus(file.added, minus(file.added, lines)), lines);
     // With every added line in place nothing was taken back; else a removed line may be back.
     const holds = added.length > 0 && added.length === file.added.length;
-    return { ...file, added, removed: holds ? file.removed : minus(file.removed, lines) };
+    // Claude Code records no old text for a long file, so the finished file is the only whole text.
+    return { ...file, added, removed: holds ? file.removed : minus(file.removed, lines), after: disk };
   }
   if (file.after.replaceAll('\r\n', '\n') === disk) return file;
   const after = linesOf(file.after);
