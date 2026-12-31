@@ -2874,8 +2874,9 @@
       "id": "DI-0121",
       "behaviour": "hippo hook install added a second prompt hook beside one written as command plus args.",
       "sources": ["changelog.d/fix-hook-install-sees-args.md"],
-      "state": "written",
-      "test": "tests/hooks/own-prompt-hook.test.ts"
+      "state": "proved",
+      "test": "tests/hooks/own-prompt-hook.test.ts",
+      "plant": "tests/property/plants/DI-0121.patch"
     },
     {
       "id": "DI-1103",
