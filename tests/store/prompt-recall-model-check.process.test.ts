@@ -665,9 +665,13 @@ describe('the notes that are asked about', () => {
       stdinText: JSON.stringify({ session_id: 's1', prompt: PROMPT, hook_event_name: 'UserPromptSubmit' }),
     });
     const judged = vi.spyOn(rec, 'gated');
+    const offered = vi.spyOn(rec, 'offer');
 
     const result = await recall({ deliveryObserver: rec });
 
+    const offers = offered.mock.calls.filter(([, , pool]) => pool === 'prompt-recall');
+    const ids = offers.flatMap(([entries]) => entries.map((e) => e.id));
+    expect(ids.sort()).toEqual([gated.id, cut.id].sort());
     expect(judged).toHaveBeenCalledTimes(1);
     const rows = new Map(judged.mock.calls[0]![0].map((row) => [row.id, row]));
     expect(rows.get(gated.id)).toMatchObject({ cleared: false });
