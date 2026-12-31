@@ -2268,6 +2268,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0123",
+    "patch": "tests/property/plants/DI-0123.patch",
+    "files": ["src/surface/hooks-install/codex-wrapper.ts"],
+    "owner": "tests/hooks/codex-wrapper-upgrade.process.test.ts",
+    "assertion": "an install from a home with no record leaves every launcher of the other hippo byte for byte",
+    "failure": "the launchers of the other hippo",
+    "build": "dist"
+  },
+  {
     "id": "DI-1103",
     "patch": "tests/property/plants/DI-1103.patch",
     "files": ["src/cli.ts"],

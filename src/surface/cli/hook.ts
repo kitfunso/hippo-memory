@@ -93,10 +93,7 @@ function hookInstall(target: string | undefined, force: boolean): void {
   } else if (target === 'codex') {
     installCodexMemoryHooks('');
     if (detectRealCodexPath()) {
-      const result = installCodexWrapper();
-      console.log(`Installed Codex session-end integration -> ${result.metadataPath}`);
-      console.log(`   Wrapped detected Codex launcher at ${result.commandPath}`);
-      printMovedCodexExe(result.backupPath, '   ');
+      printCodexWrapperInstall(installCodexWrapper());
     } else {
       console.log(
         'No codex launcher on PATH, so session-end capture was not set up; re-run once `codex` is on PATH.',
@@ -105,6 +102,19 @@ function hookInstall(target: string | undefined, force: boolean): void {
   } else if (target === 'cursor') {
     installCursorHooks('');
   }
+}
+
+function printCodexWrapperInstall(result: ReturnType<typeof installCodexWrapper>): void {
+  if (result.sharedHippoCliPath !== undefined) {
+    console.log(
+      `Left the Codex launcher at ${result.commandPath} as it is: the hippo at ${result.sharedHippoCliPath} ` +
+        'wrapped it. Codex starts through that one here too.',
+    );
+    return;
+  }
+  console.log(`Installed Codex session-end integration -> ${result.metadataPath}`);
+  console.log(`   Wrapped detected Codex launcher at ${result.commandPath}`);
+  printMovedCodexExe(result.backupPath, '   ');
 }
 
 function patchAgentFile(hook: HookSpec, target: string, force: boolean): void {

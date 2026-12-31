@@ -6,10 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ensureCodexWrapperInstalled,
   installCodexWrapper,
+  installedRealCodexPath,
   repairCodexWrapperIfInstalled,
   resolveCodexWrapperPaths,
+  uninstallCodexWrapper,
 } from '../../src/surface/hooks-install/codex-wrapper.js';
 import { codexLauncherWrapperText } from '../../src/surface/hooks-install/rules/codex-wrapper.js';
+import { HIPPO_CODEX_WRAPPER_MARKER } from '../../src/surface/hooks-install/rules/shared.js';
 
 const HIPPO_JS = path.resolve(__dirname, '..', '..', 'bin', 'hippo.js');
 const childPath = process.env.PATH ?? '';
@@ -51,11 +54,16 @@ function hippoInstall(version: string): string {
   return path.join(root, 'bin', 'hippo.js');
 }
 
-// Leaves the wrapper and its record as the install at `cli` would have written them.
-function pin(launcher: string, cli: string): void {
+// Makes the wrapper text name `cli` where it named `from`.
+function repoint(launcher: string, cli: string, from = HIPPO_JS): void {
   const escaped = (value: string): string => value.replaceAll('\\', '\\\\');
   const text = fs.readFileSync(launcher, 'utf8');
-  fs.writeFileSync(launcher, text.replaceAll(escaped(HIPPO_JS), escaped(cli)).replaceAll(HIPPO_JS, cli));
+  fs.writeFileSync(launcher, text.replaceAll(escaped(from), escaped(cli)).replaceAll(from, cli));
+}
+
+// Leaves the wrapper and its record as the install at `cli` would have written them.
+function pin(launcher: string, cli: string): void {
+  repoint(launcher, cli);
   const { metadataPath } = resolveCodexWrapperPaths();
   const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'));
   fs.writeFileSync(metadataPath, JSON.stringify({ ...metadata, hippoCliPath: cli, installedAt: 'before' }));
@@ -294,5 +302,167 @@ describe.skipIf(!win)('codex.cmd replaced while Codex runs', () => {
 
     expect(fs.readFileSync(starts, 'utf8')).toBe('start\n');
     expect(result.status).toBe(7);
+  });
+});
+
+// The launchers on PATH hold the wrapper of another hippo; this second home has no record of them.
+describe('Codex wrapper of another hippo, seen from a second home', () => {
+  let otherCli: string;
+  let launchers: string[];
+  let secondHome: string;
+  let before: Record<string, Buffer>;
+
+  const bytes = (): Record<string, Buffer> => {
+    const folder = path.dirname(launchers[0]!);
+    return Object.fromEntries(fs.readdirSync(folder).map((name) => [name, fs.readFileSync(path.join(folder, name))]));
+  };
+  const record = () => JSON.parse(fs.readFileSync(resolveCodexWrapperPaths().metadataPath, 'utf8'));
+
+  beforeEach(() => {
+    otherCli = hippoInstall('2.0.0');
+    launchers = FORMS.map((name) => fakeCodex(name));
+    vi.stubEnv('PATH', path.dirname(launchers[0]!));
+    installCodexWrapper();
+    for (const launcher of launchers) pin(launcher, otherCli);
+    secondHome = path.join(home, 'second home');
+    fs.mkdirSync(secondHome);
+    vi.stubEnv('HOME', secondHome);
+    vi.stubEnv('USERPROFILE', secondHome);
+    before = bytes();
+  });
+
+  it('an install from a home with no record leaves every launcher of the other hippo byte for byte', () => {
+    const result = installCodexWrapper();
+
+    expect(bytes(), 'the launchers of the other hippo').toEqual(before);
+    expect(result.sharedHippoCliPath).toBe(otherCli);
+    expect(record()).toMatchObject({ hippoCliPath: otherCli, sharedLauncher: true, commandPath: launchers[0] });
+    expect(installedRealCodexPath()).toBe(result.backupPath);
+  });
+
+  it('setup finds the launcher already wrapped by the other hippo and writes no launcher', () => {
+    expect(ensureCodexWrapperInstalled()).toMatchObject({ status: 'already-installed', sharedHippoCliPath: otherCli });
+
+    expect(bytes()).toEqual(before);
+  });
+
+  it('the same install a second time gives the same result and the same record', () => {
+    installCodexWrapper();
+    const first = record();
+
+    expect(installCodexWrapper().sharedHippoCliPath).toBe(otherCli);
+    expect(ensureCodexWrapperInstalled()).toMatchObject({ status: 'already-installed', sharedHippoCliPath: otherCli });
+
+    expect(record()).toEqual(first);
+    expect(bytes()).toEqual(before);
+  });
+
+  it('repair leaves the shared launcher, asked by another hippo or by the one that wrapped it', () => {
+    installCodexWrapper();
+
+    expect(repairCodexWrapperIfInstalled(hippoInstall('3.0.0')).status).toBe('other-install');
+    expect(repairCodexWrapperIfInstalled(otherCli).status).toBe('already-installed');
+
+    expect(record().sharedLauncher).toBe(true);
+    expect(bytes()).toEqual(before);
+  });
+
+  it('the hippo that wrapped the launcher keeps the shared record when it runs in this home', () => {
+    installCodexWrapper();
+    for (const launcher of launchers) repoint(launcher, HIPPO_JS, otherCli);
+    const named = bytes();
+
+    installCodexWrapper();
+
+    expect(record()).toMatchObject({ hippoCliPath: HIPPO_JS, sharedLauncher: true });
+    expect(uninstallCodexWrapper()).toBe(true);
+    expect(bytes()).toEqual(named);
+  });
+
+  it('takes the launcher over once the other hippo is gone from disk, and drops the field', () => {
+    installCodexWrapper();
+    fs.rmSync(path.join(home, 'installs', '2.0.0'), { recursive: true });
+
+    expect(installCodexWrapper().sharedHippoCliPath).toBeUndefined();
+
+    for (const launcher of launchers) expectRepointed(launcher);
+    expect(record().sharedLauncher).toBeUndefined();
+  });
+
+  it.each([
+    ['still names the other hippo', () => otherCli],
+    ['names a newer folder of that hippo', () => hippoInstall('2.1.0')],
+  ])('uninstall drops this record and moves no launcher when the wrapper %s', (_, named) => {
+    installCodexWrapper();
+    const cli = named();
+    for (const launcher of launchers) repoint(launcher, cli, otherCli);
+    const wrapped = bytes();
+
+    expect(uninstallCodexWrapper()).toBe(true);
+
+    expect(bytes()).toEqual(wrapped);
+    expect(fs.existsSync(resolveCodexWrapperPaths().metadataPath)).toBe(false);
+  });
+
+  it.each([
+    ['names this same hippo', (launcher: string) => repoint(launcher, HIPPO_JS, otherCli)],
+    ['names a hippo that is gone', (launcher: string) => repoint(launcher, path.join(home, 'gone.js'), otherCli)],
+    ['names no hippo that can be read', (launcher: string) => fs.writeFileSync(launcher, HIPPO_CODEX_WRAPPER_MARKER)],
+    [
+      'carries no hippo marker',
+      (launcher: string) => {
+        const text = fs.readFileSync(launcher, 'utf8').replace(HIPPO_CODEX_WRAPPER_MARKER, 'my own script');
+        fs.writeFileSync(launcher, text);
+      },
+    ],
+  ])('an install with no record writes the launcher itself when the wrapper %s', (_, change) => {
+    for (const launcher of launchers) change(launcher);
+
+    expect(installCodexWrapper().sharedHippoCliPath).toBeUndefined();
+
+    expect(record()).toMatchObject({ hippoCliPath: HIPPO_JS });
+    expect(record().sharedLauncher).toBeUndefined();
+    expect(fs.readFileSync(launchers[0]!, 'utf8').replaceAll('\\\\', '\\')).toContain(HIPPO_JS);
+  });
+
+  it('reports a missing Codex, not a shared launcher, when the real Codex of the other hippo is gone', () => {
+    const backups = Object.keys(bytes()).filter((name) => name.includes('.hippo-real'));
+    for (const name of backups) fs.rmSync(path.join(path.dirname(launchers[0]!), name));
+
+    expect(() => installCodexWrapper()).toThrow('reinstall Codex');
+  });
+
+  // The real CLI in the second home, with no folder on PATH but the launchers'.
+  function hippo(...args: string[]): { status: number | null; stdout: string } {
+    for (const name of ['APPDATA', 'LOCALAPPDATA', 'XDG_CONFIG_HOME']) vi.stubEnv(name, secondHome);
+    for (const name of ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'COPILOT_HOME', 'HERMES_HOME']) vi.stubEnv(name, undefined);
+    vi.stubEnv('HIPPO_HOME', path.join(secondHome, '.hippo'));
+    const options = { cwd: secondHome, env: process.env, encoding: 'utf8', timeout: 60_000 } as const;
+    return spawnSync(process.execPath, [HIPPO_JS, ...args], options);
+  }
+
+  it('hook install codex says in one line that it left the launcher', () => {
+    const result = hippo('hook', 'install', 'codex');
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      `Left the Codex launcher at ${launchers[0]} as it is: the hippo at ${otherCli} wrapped it. ` +
+        'Codex starts through that one here too.\n',
+    );
+    expect(result.stdout).not.toContain('Wrapped detected Codex launcher');
+    expect(bytes()).toEqual(before);
+  });
+
+  it('setup says that the launcher is already wrapped, and by which hippo', () => {
+    fs.mkdirSync(path.join(secondHome, '.codex'));
+
+    const result = hippo('setup', '--no-schedule', '--no-learn');
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      `already wrapped -> ${launchers[0]} (left as it is: the hippo at ${otherCli} wrapped it, ` +
+        'and Codex starts through that one here too)',
+    );
+    expect(bytes()).toEqual(before);
   });
 });

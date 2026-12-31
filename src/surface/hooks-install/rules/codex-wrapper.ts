@@ -25,6 +25,8 @@ export interface CodexWrapperInstallResult {
   commandPath: string;
   backupPath: string;
   installMode: 'same-path' | 'cmd-shim';
+  /** The other hippo whose wrapper the install left as it is; absent when this one wrote it. */
+  sharedHippoCliPath?: string;
 }
 
 export interface CodexWrapperMetadata {
@@ -37,6 +39,8 @@ export interface CodexWrapperMetadata {
   installedAt: string;
   /** The hippo CLI the user opted in; absent in metadata written before this field. */
   hippoCliPath?: string;
+  /** The launcher holds the wrapper of another home's hippo, which `hippoCliPath` then names. */
+  sharedLauncher?: true;
 }
 
 export interface EnsureCodexWrapperResult {
@@ -51,6 +55,7 @@ export interface EnsureCodexWrapperResult {
   realCodexPath?: string;
   commandPath?: string;
   backupPath?: string;
+  sharedHippoCliPath?: string;
 }
 
 /** Where the wrapper, its metadata and its logs live under the machine's home folder. */
@@ -213,6 +218,25 @@ function shWrapper({ nodePath, hippoCliPath, backupPath }: WrapperTargets): stri
   ].join('\n');
 }
 
+// The `codex-run` line of each form above; the capture is the quoted hippo path after the quoted node path.
+const POWERSHELL_RUN = /'(?:[^'\n]|'')*' '((?:[^'\n]|'')*)' codex-run -- @args/;
+const SH_RUN = /"(?:[^"\\\n]|\\.)*" "((?:[^"\\\n]|\\.)*)" codex-run -- "\$@"/;
+const CMD_RUN = /"[^\n]*?" "([^\n]*)" codex-run -- %\*/;
+
+/** The hippo CLI that the wrapper script `text` in `wrapperDir` starts, or null when none can be read. */
+export function wrapperHippoCliPath(text: string, wrapperDir: string): string | null {
+  const powerShell = POWERSHELL_RUN.exec(text)?.[1];
+  if (powerShell !== undefined) return powerShell.replaceAll("''", "'");
+  const sh = SH_RUN.exec(text)?.[1];
+  if (sh !== undefined) return sh.replace(/\\(["\\$`])/g, '$1');
+  const cmd = CMD_RUN.exec(text)?.[1];
+  if (cmd === undefined) return null;
+  const beside = '%~dp0';
+  return cmd.startsWith(beside)
+    ? path.join(wrapperDir, cmd.slice(beside.length))
+    : cmd.replaceAll('""', '"');
+}
+
 /** The wrapper script for a launcher at `commandPath`: PowerShell for .ps1, cmd for .cmd or .bat
  * on Windows, else sh; each runs `hippo codex-run`, or the backed-up launcher if hippo is gone. */
 export function codexLauncherWrapperText({
@@ -238,6 +262,7 @@ export function installResult(
     commandPath: metadata.commandPath,
     backupPath: metadata.backupPath,
     installMode: metadata.installMode,
+    sharedHippoCliPath: metadata.sharedLauncher ? metadata.hippoCliPath : undefined,
   };
 }
 

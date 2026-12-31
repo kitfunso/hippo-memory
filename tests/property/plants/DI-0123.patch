@@ -1,0 +1,13 @@
+diff --git a/src/surface/hooks-install/codex-wrapper.ts b/src/surface/hooks-install/codex-wrapper.ts
+--- a/src/surface/hooks-install/codex-wrapper.ts
++++ b/src/surface/hooks-install/codex-wrapper.ts
+@@ -305,9 +305,6 @@ export function installCodexWrapper(realCodexPath?: string): CodexWrapperInstall
+     installedAt: new Date().toISOString(),
+     hippoCliPath: resolveHippoCliPath(),
+   };
+-  const kept = keptForOtherHippo(metadata);
+-  if (kept) return installResult(paths.metadataPath, kept);
+-
+   backUpRealLauncher(resolvedRealCodexPath, plan.backupPath);
+   writeExecutableFile(plan.commandPath, wrapperTextFor(plan.commandPath, plan.backupPath));
+   wrapSiblingLaunchers(resolvedRealCodexPath);

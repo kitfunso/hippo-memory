@@ -16,6 +16,7 @@ import {
   resolveCodexInstallPlan,
   codexWrapperPathsOn,
   resolveHippoCliPath,
+  wrapperHippoCliPath,
   type CodexWrapperInstallResult,
   type CodexWrapperMetadata,
   type CodexWrapperPaths,
@@ -50,6 +51,7 @@ function isCodexWrapperMetadataRecord(value: JsonValue): value is JsonValue & Co
   if (!isJsonObject(value)) return false;
   if (!METADATA_TEXT_FIELDS.every((field) => isJsonString(value[field]))) return false;
   if (value['installMode'] !== 'same-path' && value['installMode'] !== 'cmd-shim') return false;
+  if (value['sharedLauncher'] !== undefined && value['sharedLauncher'] !== true) return false;
   return value['hippoCliPath'] === undefined || isJsonString(value['hippoCliPath']);
 }
 
@@ -144,8 +146,33 @@ function wrapSiblingLaunchers(recorded: string): void {
   }
 }
 
+function writeRecord(record: CodexWrapperMetadata): void {
+  writeFileAtomic(resolveCodexWrapperPaths().metadataPath, JSON.stringify(record, null, 2) + '\n');
+}
+
+/** The hippo that the wrapper at `commandPath` starts, or null when no hippo wrapper there names one. */
+function wrappedHippo(commandPath: string): string | null {
+  const text = readTextFile(commandPath);
+  if (!text?.includes(HIPPO_CODEX_WRAPPER_MARKER)) return null;
+  return wrapperHippoCliPath(text, path.dirname(commandPath));
+}
+
+/** `record`, saved for this home so that `codex-run` starts here, when the launcher stays as it is: a
+ * present hippo wrapped it, another one or any once the record says so. Null when this install writes it. */
+function keptForOtherHippo(record: CodexWrapperMetadata): CodexWrapperMetadata | null {
+  const cli = wrappedHippo(record.commandPath);
+  if (cli === null || !fs.existsSync(cli) || !fs.existsSync(record.backupPath)) return null;
+  if (!record.sharedLauncher && pathEquals(cli, resolveHippoCliPath())) return null;
+  if (record.sharedLauncher && record.hippoCliPath === cli) return record;
+  const kept: CodexWrapperMetadata = { ...record, hippoCliPath: cli, sharedLauncher: true };
+  writeRecord(kept);
+  return kept;
+}
+
 /** Re-writes hippo's own wrapper when this install would write a different one, and records it. */
 function refreshCodexWrapper(metadata: CodexWrapperMetadata): CodexWrapperMetadata {
+  const kept = metadata.sharedLauncher ? keptForOtherHippo(metadata) : null;
+  if (kept) return kept;
   wrapSiblingLaunchers(metadata.originalCodexPath);
   const text = wrapperTextFor(metadata.commandPath, metadata.backupPath);
   // The record is compared too, so one that failed to write is retried.
@@ -156,8 +183,9 @@ function refreshCodexWrapper(metadata: CodexWrapperMetadata): CodexWrapperMetada
     ...metadata,
     hippoCliPath: resolveHippoCliPath(),
     installedAt: new Date().toISOString(),
+    sharedLauncher: undefined,
   };
-  writeFileAtomic(resolveCodexWrapperPaths().metadataPath, JSON.stringify(next, null, 2) + '\n');
+  writeRecord(next);
   return next;
 }
 
@@ -267,10 +295,6 @@ export function installCodexWrapper(realCodexPath?: string): CodexWrapperInstall
     uninstallCodexWrapper();
   }
 
-  backUpRealLauncher(resolvedRealCodexPath, plan.backupPath);
-  writeExecutableFile(plan.commandPath, wrapperTextFor(plan.commandPath, plan.backupPath));
-  wrapSiblingLaunchers(resolvedRealCodexPath);
-
   const metadata: CodexWrapperMetadata = {
     originalCodexPath: resolvedRealCodexPath,
     realCodexPath: plan.backupPath,
@@ -281,7 +305,13 @@ export function installCodexWrapper(realCodexPath?: string): CodexWrapperInstall
     installedAt: new Date().toISOString(),
     hippoCliPath: resolveHippoCliPath(),
   };
-  writeFileAtomic(paths.metadataPath, JSON.stringify(metadata, null, 2) + '\n');
+  const kept = keptForOtherHippo(metadata);
+  if (kept) return installResult(paths.metadataPath, kept);
+
+  backUpRealLauncher(resolvedRealCodexPath, plan.backupPath);
+  writeExecutableFile(plan.commandPath, wrapperTextFor(plan.commandPath, plan.backupPath));
+  wrapSiblingLaunchers(resolvedRealCodexPath);
+  writeRecord(metadata);
 
   return installResult(paths.metadataPath, metadata);
 }
@@ -314,6 +344,13 @@ function backUpRealLauncher(realCodexPath: string, backupPath: string): void {
   }
 }
 
+/** Whether a shared record's launcher still runs the hippo of the home that wrapped it. */
+function isStillTheOtherWrapper(record: CodexWrapperMetadata): boolean {
+  if (!record.sharedLauncher) return false;
+  const cli = wrappedHippo(record.commandPath);
+  return cli !== null && (cli === record.hippoCliPath || !pathEquals(cli, resolveHippoCliPath()));
+}
+
 /** Moves files only along the install plan of the recorded launcher, and never puts the backup
  * over a launcher that is not our wrapper. */
 function restoreCodexLauncher(metadata: CodexWrapperMetadata, metadataPath: string): boolean {
@@ -323,6 +360,7 @@ function restoreCodexLauncher(metadata: CodexWrapperMetadata, metadataPath: stri
     );
     return false;
   }
+  if (isStillTheOtherWrapper(metadata)) return false;
   const shell = exeShellLauncher(metadata.originalCodexPath);
   if (isExe(metadata.originalCodexPath) && isHippoCodexWrapperFile(shell)) fs.unlinkSync(shell);
   const slots = [
@@ -390,6 +428,7 @@ export function ensureCodexWrapperInstalled(): EnsureCodexWrapperResult {
       realCodexPath: metadata.realCodexPath,
       commandPath: metadata.commandPath,
       backupPath: metadata.backupPath,
+      sharedHippoCliPath: metadata.sharedLauncher ? metadata.hippoCliPath : undefined,
     };
   }
 
@@ -414,11 +453,12 @@ export function ensureCodexWrapperInstalled(): EnsureCodexWrapperResult {
 
   const result = installCodexWrapper(detectedRealCodexPath);
   return {
-    status: 'installed',
+    status: result.sharedHippoCliPath === undefined ? 'installed' : 'already-installed',
     metadataPath: result.metadataPath,
     realCodexPath: result.realCodexPath,
     commandPath: result.commandPath,
     backupPath: result.backupPath,
+    sharedHippoCliPath: result.sharedHippoCliPath,
   };
 }
 

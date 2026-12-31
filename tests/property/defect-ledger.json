@@ -2890,6 +2890,13 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-0123",
+      "behaviour": "A Codex install from another home wrapped the launcher again, so each codex on the PC ran that home's hippo.",
+      "sources": ["changelog.d/fix-codex-launcher-other-home.md"],
+      "state": "written",
+      "test": "tests/hooks/codex-wrapper-upgrade.process.test.ts"
     }
   ]
 }

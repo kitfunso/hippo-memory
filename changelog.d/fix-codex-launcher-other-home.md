@@ -1,0 +1,3 @@
+### Fixed
+
+- **An install from another home no longer takes over the Codex launcher of the whole PC (DI-0123).** A run with another home folder (a test, a container that shares the `PATH` folder, a second user profile) found no record of the wrapper and wrote its own over it. Each `codex` on the PC then started the hippo of that other home, also after the home was deleted. Now `hippo hook install codex` and `hippo setup` leave a wrapper of another hippo that is still on disk as it is, record it for this home, and say so. `hippo hook uninstall codex` in that home removes its record and moves no launcher file.
