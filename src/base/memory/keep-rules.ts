@@ -11,6 +11,7 @@ import {
   type MemoryEntry,
 } from './entry.js';
 import { isQuarantineScope, isSuperseded } from './liveness.js';
+import { WAS_VERIFIED_TAG } from './memory-quality.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from './stale-mark.js';
 import { calculateStrength, type StrengthModel } from './strength.js';
 import { searchTags } from '../util/trust-tags.js';
@@ -90,6 +91,7 @@ const OWN_ROW_TAGS: ReadonlySet<string> = new Set([
   SESSION_DIGEST_TAG,
   SUPERSEDED_TAG,
   USER_RULE_TAG,
+  WAS_VERIFIED_TAG,
   'captured',
   'dag-entity-profile',
   'dag-summary',

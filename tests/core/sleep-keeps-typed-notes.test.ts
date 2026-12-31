@@ -30,6 +30,22 @@ describe("a person's short note", () => {
     expect(junk.map((e) => readEntry(root, e.id))).toEqual(junk.map(() => null));
   });
 
+  it('keeps a stale captured row, which only warns, while an observed one goes', async () => {
+    const root = makeRoot('stale-notes');
+    roots.push(root);
+    const stale = createMemory('Use yarn', { source: 'capture', confidence: 'stale' });
+    const observed = automatic('Use bun');
+    const { issues } = auditMemories([stale, observed], new Set());
+    expect(issues.map((i) => i.severity)).toEqual(['warning', 'error']);
+    expect(issues[0].reason).not.toContain("a person's note");
+    for (const e of [stale, observed]) writeEntry(root, e);
+
+    await sleepWholeStore(apiCtx(root, 'default', { subject: 'sleep-test', role: 'admin' }), { noShare: true });
+
+    expect(readEntry(root, stale.id)?.content).toBe('Use yarn');
+    expect(readEntry(root, observed.id)).toBeNull();
+  });
+
   it('is a warning for `audit --fix`, which removes errors only', () => {
     const rows = [createMemory('Use pnpm'), automatic('Use yarn')];
     const severities = auditMemories(rows, new Set()).issues.map((i) => i.severity);

@@ -73,7 +73,7 @@ describe('repairQualityOnce', () => {
     expect(first?.appliedIds).toEqual([bad.id]);
     expect(existsSync(first!.backup!)).toBe(true);
     expect(ids(root)).toEqual([person.id]);
-    expect(flag(root)).toBe('2');
+    expect(flag(root)).toBe('3');
     expect(flag(root, 'quality_repair_auto')).toBe('1');
 
     const later = seed(root, CUT);
@@ -105,7 +105,7 @@ describe('repairQualityOnce', () => {
     );
     expect(await repairQualityOnce(storeFilesOf(root), 'default')).toMatchObject({ appliedIds: [], backup: null });
     expect(existsSync(join(root, 'backups'))).toBe(false);
-    expect(flag(root)).toBe('2');
+    expect(flag(root)).toBe('3');
     expect(flag(root, 'quality_repair_auto')).toBe('1');
   });
 
@@ -122,7 +122,7 @@ describe('repairQualityOnce', () => {
       protection: 'pinned',
     });
     expect(ids(root)).toEqual([pinned.id]);
-    expect(flag(root)).toBe('2');
+    expect(flag(root)).toBe('3');
     expect(flag(root, 'quality_repair_auto')).toBe('1');
 
     seed(root, BOLD_CUT);
@@ -258,6 +258,23 @@ describe('audit repair', () => {
     expect((await dormantRestore(apiCtx(store), old.id)).supersededBy).toBe(gone ? null : newId);
   });
 
+  it.each([
+    ['verified', 'capture', false],
+    ['observed', 'capture', true],
+    ['inferred', 'capture', true],
+    ['stale', 'capture', true],
+    ['verified', 'cli', false],
+    ['observed', 'cli', false],
+    ['inferred', 'cli', false],
+    ['stale', 'cli', false],
+  ] as const)('a %s row from %s with a certain defect is set aside: %s', async (confidence, source, goes) => {
+    const store = makeRoot('quality-tiers');
+    const row = seed(store, CUT, { confidence, source });
+    const done = await repairAutomaticMemories(storeFilesOf(store), { tenantId: 'default', protect, apply: true });
+    expect(done.appliedIds).toEqual(goes ? [row.id] : []);
+    expect(ids(store)).toEqual(goes ? [] : [row.id]);
+  });
+
   it('a memory whose replacement was forgotten takes a new replacement', async () => {
     const store = makeRoot('replace-again');
     const old = seed(store, 'The staging port is 5433');
@@ -295,6 +312,72 @@ describe('the upgrade runs the repair once', () => {
   // In process, so coverage sees sleep and the daily runner; the runner's own steps still start real children.
   const cli = (...args: string[]) => runCliAs(args, { cwd: dir, env });
 
+  const TOOL_CUT = 'Found local frobctl files to be';
+  const PERSON = ['for frobctl keep the old port', 'for frobctl run the check twice'];
+  const read = (id: string) => loadAllEntries(local, 'default').find((entry) => entry.id === id);
+  const ok = async (...args: string[]) => {
+    const run = await cli(...args);
+    expect(run.status, run.stderr).toBe(0);
+  };
+  const retire = (id: string) => {
+    const entry = read(id)!;
+    onHandle(local, (db) => {
+      insertDormantRow(db, { entry, strength: 0.01, reason: 'decay', dormantAt: entry.created });
+      db.prepare('DELETE FROM memories WHERE id = ?').run(id);
+    });
+  };
+
+  it.each([
+    ['as this version leaves it', false, false],
+    ['as an older hippo left it', true, false],
+    ['as an older hippo left it, the old row dormant', true, true],
+  ])("an invalidation leaves a person's replacement %s, and junk goes", async (_name, older, dormant) => {
+    const junk = seed(local, TOOL_CUT);
+    const old = PERSON.map((_text, i) => seed(local, `The frobctl service listens on port ${6000 + i}`));
+    for (const [i, row] of old.entries()) await ok('supersede', row.id, PERSON[i]);
+    const replacements = old.map((row) => read(row.id)!.supersededBy!);
+    await ok('invalidate', 'frobctl');
+    expect(replacements.map((id) => read(id)!.confidence)).toEqual(['stale', 'stale']);
+    if (older) {
+      for (const id of replacements) {
+        const row = read(id)!;
+        writeEntry(local, { ...row, tags: row.tags.filter((tag) => tag !== 'was-verified') });
+      }
+    }
+    if (dormant) for (const row of old) retire(row.id);
+
+    await ok('audit', 'repair', '--apply');
+
+    expect(read(junk.id)).toBeUndefined();
+    expect(replacements.map((id) => read(id)?.content)).toEqual(PERSON);
+  });
+
+  it('a restored memory stays after an invalidation marks it stale', async () => {
+    const junk = seed(local, TOOL_CUT);
+    await ok('audit', 'repair', '--apply');
+    expect(read(junk.id)).toBeUndefined();
+    await dormantRestore(apiCtx(local), junk.id);
+    await ok('invalidate', 'frobctl');
+    expect(read(junk.id)?.confidence).toBe('stale');
+
+    await ok('audit', 'repair', '--apply');
+
+    expect(read(junk.id)?.content).toBe(TOOL_CUT);
+  });
+
+  it('a store the last gate marked has its stale junk set aside once', async () => {
+    const junk = seed(local, CUT, { confidence: 'stale', tags: ['invalidated'] });
+    const db = new DatabaseSync(join(local, 'hippo.db'));
+    try {
+      setMeta(db, 'quality_repair_gate', '2');
+    } finally {
+      db.close();
+    }
+    expect((await repairQualityOnce(storeFilesOf(local), 'default'))?.appliedIds).toEqual([junk.id]);
+    expect(flag(local)).toBe('3');
+    expect(await repairQualityOnce(storeFilesOf(local), 'default')).toBeNull();
+  });
+
   it('hippo sleep cleans the project store once, after a dry run that changed nothing', async () => {
     const bad = seed(local, CUT);
     const doubtful = seed(local, DOUBTFUL);
@@ -321,7 +404,7 @@ describe('the upgrade runs the repair once', () => {
     expect(first.stdout).toContain(
       'Checked old automatic memories once after the upgrade: 2 look doubtful and were kept; hippo audit repair lists them.',
     );
-    expect(flag(local)).toBe('2');
+    expect(flag(local)).toBe('3');
   });
 
   it('a failed repair warns, lets the sleep finish and runs again at the next sleep', async () => {
