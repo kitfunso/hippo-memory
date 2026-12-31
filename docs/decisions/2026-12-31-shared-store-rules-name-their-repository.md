@@ -17,7 +17,7 @@ A person types a correction in a chat. The `.hippo` of the folder is a shared st
 
 ## Decision
 
-- A typed rule (tag `from-user`) on a shared store names the origin remote of the folder in which the command runs.
+- A typed rule (tag `from-user`) on a shared store names the origin remote of the folder in which the command runs. It does so only when the caller names the chat, as each hook does.
 - A folder with no origin remote writes no name, as before.
 - All other rows stay as before.
 - On a shared store, only a row of the same repository stops a typed rule. One exception: a replaced row with no project still stops a second read of its old chat.
