@@ -1,7 +1,8 @@
 import { ConflictError } from '../../../base/errors/api-errors.js';
 import { CONFIDENCE_LEVELS, type MemoryEntry as Note } from '../../../base/memory/entry.js';
-import { SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
+import { isOutOfDate, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
 import type { EntryRemoval as Target, UndoneReplacement } from '../../../base/ports/store.js';
+import { isPersonsRow } from '../../../base/records/merge-undo.js';
 import { readerMayChange, targetReader } from '../../../base/scope/recall-scope.js';
 import {
   isJsonNumber,
@@ -14,9 +15,10 @@ import { withWriteScope, type DatabaseSyncLike as Db } from '../../../db/index.j
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { deleteEntryCore } from '../entries/delete-and-batch.js';
-import { readEntriesByIds } from '../entries/entry-reads.js';
+import { readEntriesByIds, readEntry } from '../entries/entry-reads.js';
 import { upsertEntryRow } from '../entries/entry-row.js';
 import { notFound } from '../entries/entry-writes.js';
+import { derivedRows } from '../entries/merge-sources.js';
 import { markSummaryDirtyInTx } from '../entries/summary-dirty.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
@@ -97,19 +99,45 @@ function standingPair(db: Db, target: Target) {
   const { newId, at, staled } = record;
   const next = rows.get(newId);
   if (!next) refuse(`${newId} is not here any more.`, old.id);
-  if (next.supersededBy != null) {
-    refuse(`${newId} was replaced too. Run \`hippo supersede --undo ${newId}\` first.`);
-  }
+  if (next.supersededBy != null) refuseReplaced(db, target, newId);
   const changed = changedSince(db, tenantId, at, [...rows.keys()]);
   if (changed) refuse(`${changed} was changed since.`, old.id);
   if (holdsLastCopy(db, tenantId, newId)) {
     refuse(`Sleep kept ${newId} in place of a duplicate.`, old.id);
   }
+  const touched = touchedFact(db, target, newId);
+  if (touched) refuse(`${touched} was changed since.`, old.id);
   const facts = Object.entries(staled).flatMap(([key, was]) => {
     const fact = rows.get(key);
     return fact ? [factBefore(fact, was, old.id)] : [];
   });
   return { old, next, facts, at };
+}
+
+/** Names the newer undo only while it can run: a person made that replacement and its note is here. */
+function refuseReplaced(db: Db, target: Target, id: string): never {
+  const later = newestRecord(db, { ...target, id });
+  if (later?.oldId === id && readEntry(db, later.newId, target.tenantId)) {
+    refuse(`${id} was replaced too. Run \`hippo supersede --undo ${id}\` first.`);
+  }
+  refuse(`${id} was replaced since, so this can no longer be taken back.`);
+}
+
+/** A fact read out of the new note goes with it, so one that a person touched stops the undo. */
+function touchedFact(db: Db, target: Target, newId: string): string | undefined {
+  const { tenantId, actor, ownScope } = target;
+  const pin = db.prepare(
+    "SELECT 1 FROM audit_log WHERE tenant_id = ? AND target_id = ? AND op = 'pin'",
+  );
+  const { facts } = derivedRows(db, { tenantId, actor, ownScope, ids: [newId] });
+  const touched = facts.find(
+    (fact) =>
+      isPersonsRow(fact) ||
+      isOutOfDate(fact) ||
+      fact.supersededBy != null ||
+      pin.get(tenantId, fact.id) !== undefined,
+  );
+  return touched?.id;
 }
 
 /** The fact before the replacement marked it stale, with the life that a recall gave it since. */

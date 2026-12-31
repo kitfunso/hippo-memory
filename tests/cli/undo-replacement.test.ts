@@ -11,6 +11,7 @@ import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { maskHomePaths } from '../../src/base/util/home-path.js';
 import { maskEmails } from '../../src/base/util/secret-detect.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
+import { supersedeInTx } from '../../src/store/sqlite/entries/entry-writes.js';
 import { forgottenAmong } from '../../src/store/sqlite/review/forgotten.js';
 import { runCapture } from '../../src/surface/capture/command.js';
 import { toolRecallText } from '../../src/surface/mcp/tool-recall.js';
@@ -492,6 +493,48 @@ describe('hippo supersede --undo', () => {
     expect(refused.stderr).toContain('hippo has no replacement of');
     expect(state()).toEqual(before);
   });
+
+  it.each(['old', 'new'])(
+    'says that a capture replaced the new note, and names no command (by the %s id)',
+    async (by) => {
+      const old = add(OLD).id;
+      const next = await replace(old, NEW);
+      const rule = add('the alder gate stays shut').id;
+      // The write that a capture makes when a stated rule replaces a note.
+      const claim = { tenantId: 'default', id: next, newId: rule, actor: 'capture' };
+      expect(onHandle(root, (db) => supersedeInTx(db, claim))).toBe(true);
+      const before = state();
+      const refused = await undo(by === 'old' ? old : next);
+      expect([refused.status, refused.stderr]).toEqual([
+        1,
+        `${next} was replaced since, so this can no longer be taken back. Nothing was changed.\n`,
+      ]);
+      expect(state()).toEqual(before);
+    },
+  );
+
+  it.each(['pinned', 'unpinned', 'edited', 'replaced', 'invalidated'])(
+    'keeps a fact of the new note that was %s, and refuses',
+    async (action) => {
+      const old = add(OLD).id;
+      const next = await replace(old, NEW);
+      const fact = add('the alder gate is violet', { ...FACT, extractedFrom: next }).id;
+      if (action === 'pinned' || action === 'unpinned') await memoryPin(apiCtx(root), fact, true);
+      if (action === 'unpinned') await memoryPin(apiCtx(root), fact, false);
+      if (action === 'edited') {
+        writeEntry(root, { ...readEntry(root, fact)!, content: 'the gate is lilac', confidence: 'verified' });
+      }
+      if (action === 'replaced') await replace(fact, 'the alder gate is lilac');
+      if (action === 'invalidated') await cli(['invalidate', '--id', fact]);
+      const before = state();
+      const refused = await undo(next);
+      expect([refused.status, refused.stderr]).toEqual([
+        1,
+        `${fact} was changed since. ${way(old)} Nothing was changed.\n`,
+      ]);
+      expect(state()).toEqual(before);
+    },
+  );
 
   it('changes nothing when a write inside it fails', async () => {
     const old = add(OLD).id;

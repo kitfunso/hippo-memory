@@ -893,7 +893,7 @@ When two memories overlap in content and contradict each other, hippo records a 
 
 Made a mistake with `hippo supersede`? Run `hippo supersede --undo <id>` with either id. Hippo shows the old memory and its remaining facts again. It removes the new memory and its facts, and any copy of it that hippo saved from a chat after the replacement. Undo does not share the old memory with your other projects again by itself. It prints the command for that.
 
-Both memories must still be here, and nobody may have changed them since. In every other case hippo changes nothing, says why, and shows how to save the old text as a new memory. If the new memory was replaced too, take that replacement back first. Hippo cannot undo automatic replacements or replacements made with an older version.
+Both memories must still be here, and nobody may have changed them since. In every other case hippo changes nothing, says why, and shows how to save the old text as a new memory. If you replaced the new memory too, take that replacement back first. If hippo replaced it by itself, you can no longer take yours back. Hippo also refuses when you edited, pinned or invalidated a fact that it read out of the new memory. Hippo cannot undo automatic replacements or replacements made with an older version.
 
 To take back a merge by `hippo sleep`, run `hippo forget <merged-id>`. Its source memories stay.
 
