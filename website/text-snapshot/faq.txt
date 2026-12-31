@@ -11,7 +11,7 @@ Run npm install -g hippo-memory, then hippo init in the project. Init adds a sho
 How do I give Cursor memory between sessions?
 hippo init adds its instructions to AGENTS.md if the project has one, which Cursor reads. Add hippo mcp to .cursor/mcp.json and Cursor's agent gets tools to recall and store memories. hippo import --cursor .cursor/rules turns your existing rules into memories.
 How do I give Codex memory across sessions?
-hippo init adds its instructions to your AGENTS.md, which Codex reads before it starts work. Capturing Codex sessions is opt-in, with hippo hook install codex.
+hippo init adds its instructions to your AGENTS.md, which Codex reads before it starts work. With Codex installed, it also adds hooks that save what you type, once you trust them in /hooks. Capturing lessons from the whole session when Codex exits is opt-in, with hippo hook install codex.
 Which agents does hippo work with?
 hippo init detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. Gemini CLI has an extension and Kiro has a power. What runs automatically differs by agent. Any MCP client can use the MCP server, and anything else can call the CLI.
 Can I use hippo as an MCP memory server?

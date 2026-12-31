@@ -9,7 +9,7 @@ Codex CLI memory across sessions
 Codex reads AGENTS.md before it starts work, so that is where hippo init adds its block. Lessons from earlier sessions, and from your other agents, then come back when they match the task.
 Set it up
 $ npm install -g hippo-memory $ hippo init $ hippo hook install codex Copy
-Init adds N hook entries for Codex, and Codex runs them only after you trust them in /hooks. The prompt hook sends up to N memories that match each prompt. Capturing sessions is a separate, opt-in step. hippo hook install codex wraps the Codex launcher, and hippo hook uninstall codex removes the wrapper.
+Init adds N hook entries for Codex, and Codex runs them only after you trust them in /hooks. The prompt hook sends up to N memories that match each prompt. Capturing lessons from the whole session when Codex exits is a separate, opt-in step. hippo hook install codex wraps the Codex launcher, and hippo hook uninstall codex removes the wrapper.
 Use hippo as a Codex MCP server
 Give Codex a tool to look up a project decision when you ask. With hippo installed, register its local memory server in your Codex settings and check the entry:
 $ codex mcp add hippo-memory -- hippo mcp $ codex mcp get hippo-memory Copy
@@ -17,7 +17,7 @@ The entry should show stdio as the transport and hippo as the command. Start Cod
 What hippo adds to AGENTS.md
 The block sits between <!-- hippo:start --> and <!-- hippo:end --> markers, so the rest of your AGENTS.md stays yours. It tells Codex that the prompt hook injects pinned rules and matching memories, and to run hippo context --auto --budget N only when no memory block has appeared in the session.
 Codex's own memories
-Codex has a Memories feature of its own, off by default, that writes local memory files under ~/.codex/memories/ (OpenAI docs (opens in new tab), checked N October N). When it is on, hippo reads memory_summary.md from that folder at init, at every sleep and in the daily run, and copies it into your global store so your other agents can recall it. Hippo never writes to Codex's memory files. Its one change in Codex's folder is the four entries in hooks.json. Notes that look like secrets are skipped, and email addresses are masked.
+Codex has a Memories feature of its own, off by default, that writes local memory files under ~/.codex/memories/ (OpenAI docs (opens in new tab), checked N October N). When it is on, hippo reads memory_summary.md from that folder at init, at every sleep and in the daily run, and copies it into your global store so your other agents can recall it. Hippo never writes to Codex's memory files. Its one change in Codex's folder is the N entries in hooks.json. Notes that look like secrets are skipped, and email addresses are masked.
 What the wrapper does
 After hippo hook install codex, each launch goes through hippo codex-run, which starts the real Codex. When Codex exits, a background worker runs hippo sleep and captures lessons from the session transcript into the folder's store, or into the global store when the folder has none.
 Local-first, MIT and shared across agents
@@ -27,7 +27,7 @@ All N questions →
 Which open-source memory tools work with the Codex CLI without a cloud account? +
 Hippo (hippo-memory) is an MIT-licensed, zero-dependency local memory layer for Codex CLI. It stores lessons in SQLite with markdown mirrors in .hippo/, adds N Codex hooks plus an AGENTS.md block, imports ~/.codex/memories/memory_summary.md and shares the same store with Claude Code and Cursor.
 How do I give Codex memory across sessions? +
-hippo init adds its instructions to your AGENTS.md, which Codex reads before it starts work. Capturing Codex sessions is opt-in, with hippo hook install codex.
+hippo init adds its instructions to your AGENTS.md, which Codex reads before it starts work. With Codex installed, it also adds hooks that save what you type, once you trust them in /hooks. Capturing lessons from the whole session when Codex exits is opt-in, with hippo hook install codex.
 Agents
 Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site

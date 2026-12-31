@@ -157,7 +157,7 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
     <article class="stage"><div class="cap rv"><h3><span class="n">2.1</span>You correct your agent once</h3><p>Say always, never or from now on, and hippo's session-end hook pins it.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.2</span>Next session, it's already there</h3><p>Your rules load before your first prompt.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.3</span>Every agent reads it</h3><p>All your agents read one store, so switching loses nothing.</p></div></article>
-    <article class="stage"><div class="cap rv"><h3><span class="n">2.4</span>Each prompt gets what's relevant</h3><p>Your pinned rules, plus up to 5 memories that fit it, by shared words or by meaning.</p></div></article>
+    <article class="stage"><div class="cap rv"><h3><span class="n">2.4</span>Each prompt gets what's relevant</h3><p>Your pinned rules come with your first prompt. Each prompt gets up to 5 memories that fit it, by shared words or by meaning.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.5</span>A wrong memory gets weaker</h3><p>After a bad answer, <code>hippo outcome --bad</code> weakens the memories behind it.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.6</span>A new fact replaces the old</h3><p>With <code>hippo supersede</code>, the old one leaves recall but stays on record.</p></div></article>
     <article class="stage"><div class="cap rv"><h3><span class="n">2.7</span>Unused fades, pinned stays</h3><p>Unused memories weaken over a year or two, and pinned ones never fade.</p></div></article>
@@ -319,7 +319,7 @@ API keys       <span class="a">scrypt-hashed</span>
 roles          <span class="a">admin, editor, viewer</span>
 scope grants   <span class="a">per key</span>
 audit log      <span class="a">memories, keys, grants</span></pre>
-        <div class="rb"><h3>The platform lead</h3><p>One team server gives everyone the same store and their own key.</p></div></article>
+        <div class="rb"><h3>The platform lead</h3><p>One team server holds the team's memory, and each person has their own key.</p></div></article>
     </div>
 
     <div class="plat">
