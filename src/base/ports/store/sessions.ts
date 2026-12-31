@@ -77,6 +77,8 @@ export interface SessionEndHandoffRequest {
   readonly evidence: HandoffEvidence | null;
   readonly derived?: Pick<TaskSnapshot, 'task' | 'summary' | 'nextStep'> | null;
   readonly inPlace?: boolean;
+  /** A reply's end, sent only with `inPlace`: the handoff comes from `derived`, never a snapshot. */
+  readonly reply?: boolean;
   /** The restricted scope the handoff is saved in; null or absent keeps the snapshot's. A
    * snapshot in another restricted scope writes no handoff. */
   readonly scope?: string | null;

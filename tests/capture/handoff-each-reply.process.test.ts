@@ -120,6 +120,47 @@ describe.each(AGENTS)('a chat in %s', (agent) => {
   });
 });
 
+describe('a chat with a snapshot saved by hand', () => {
+  const CORRECTION = 'Correction: the worker is called birch-export.';
+  const BY_HAND = 'Early state';
+  type Step = 'reply' | 'corrected' | 'by hand' | 'cleared' | 'compacted' | 'end';
+  const steps: Readonly<Record<Step, (chat: AgentChat) => Promise<unknown>>> = {
+    reply: (chat) => turn(chat, NEWEST),
+    corrected: (chat) => turn(chat, CORRECTION),
+    'by hand': (chat) => {
+      const fields = ['--task', 'Alder export', '--summary', BY_HAND, '--next-step', 'Wire the queue'];
+      return hippo(['snapshot', 'save', ...fields, '--session', chat.id]);
+    },
+    cleared: () => hippo(['snapshot', 'clear']),
+    compacted: (chat) => {
+      const where = { session_id: chat.id, transcript_path: chat.file, cwd: s.proj };
+      return hippo(['pre-compact'], s.env, JSON.stringify({ ...where, hook_event_name: 'PreCompact' }));
+    },
+    end: (chat) => chat.end(),
+  };
+
+  it.each<[string, readonly Step[]]>([
+    ['dies', ['by hand', 'reply', 'corrected']],
+    ['loses the snapshot and ends', ['by hand', 'reply', 'cleared', 'corrected', 'end']],
+    ['is compacted and ends', ['by hand', 'reply', 'compacted', 'corrected', 'end']],
+    ['saves it after a reply and dies', ['reply', 'by hand', 'corrected']],
+  ])('keeps the limit and the correction when it %s', async (_how, path) => {
+    const chat = openChat(s, 'claude-code');
+    chat.say('user', FIRST);
+    for (const step of path) await steps[step](chat);
+    const summary = (await newest(chat.id))?.summary;
+    expect(summary).toContain(FIRST);
+    expect(summary).toContain(CORRECTION);
+  });
+
+  it('gets the snapshot as its handoff at a clean end, as before', async () => {
+    const chat = openChat(s, 'claude-code');
+    chat.say('user', FIRST);
+    for (const step of ['by hand', 'reply', 'end'] as const) await steps[step](chat);
+    expect(await newest(chat.id)).toMatchObject({ summary: BY_HAND });
+  });
+});
+
 describe('no handoff at the end of a reply', () => {
   const programs = {
     'claude-code': [

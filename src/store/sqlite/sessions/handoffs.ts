@@ -62,16 +62,23 @@ function transcriptSource(
 function sessionEndSource(
   active: TaskSnapshot | null,
   existing: SessionHandoff | null,
-  request: Pick<SessionEndHandoffRequest, 'sessionId' | 'evidence' | 'derived' | 'inPlace'>,
+  request: Pick<
+    SessionEndHandoffRequest,
+    'sessionId' | 'evidence' | 'derived' | 'inPlace' | 'reply'
+  >,
 ): SessionEndSource | null {
-  const { sessionId, evidence, derived = null, inPlace } = request;
+  const { sessionId, evidence, derived = null, inPlace, reply } = request;
   // The transcript is newer than the last compaction's snapshot; one saved by hand still wins.
   const mayReplace =
     inPlace === true || !existing || existing.evidence?.derivedFrom === 'transcript';
   const snapshotGivesWay = mayReplace && derived !== null && active?.source === 'pre-compact';
-  if (active && active.sessionId === sessionId && !snapshotGivesWay) {
+  // A reply's copy of a snapshot carries no mark, so every later save would keep it.
+  if (!reply && active && active.sessionId === sessionId && !snapshotGivesWay) {
+    // A reply's read gives way to a snapshot saved by hand, however new the read is.
+    const read =
+      existing?.evidence?.derivedFrom === 'transcript' && active.source !== 'pre-compact';
     // Strict '>': a same-millisecond tie must not swallow the session's only write.
-    if (existing && existing.updatedAt > active.updatedAt) return null;
+    if (existing && !read && existing.updatedAt > active.updatedAt) return null;
     return { snapshot: active, evidence, fromTranscript: false };
   }
   const held = active?.sessionId === sessionId ? (active.scope ?? null) : null;

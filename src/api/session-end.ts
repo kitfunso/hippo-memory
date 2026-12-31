@@ -33,6 +33,8 @@ export interface SessionClose {
    * the next compaction.
    */
   turn: boolean;
+  /** A reply save, set only with `turn`: the handoff is read from the transcript alone. */
+  reply?: true;
   /** False for a folder with no store of its own, which gets no handoff. */
   ownStore: boolean;
   /** What the person typed in the whole chat; one ask for privacy leaves it no handoff. */
@@ -95,7 +97,8 @@ async function writeEndHandoff(
       close.log('skip: no snapshot or transcript for session');
       return;
     }
-    const sessionEnd = { sessionId, evidence: close.evidence(), derived, inPlace: close.turn };
+    const { turn: inPlace, reply } = close;
+    const sessionEnd = { sessionId, evidence: close.evidence(), derived, inPlace, reply };
     const handoff = await sessions.save(ctx.tenantId, 'handoff', { sessionEnd }, null);
     close.log(
       handoff
@@ -422,6 +425,7 @@ async function replyHandoff<Turn, Scan extends ChatScan<Turn>>(
   await closeEndedSession(into, {
     sessionId: w.sessionId,
     turn: true,
+    reply: true,
     ownStore: true,
     typed,
     workingState: () => w.workingState(scan),

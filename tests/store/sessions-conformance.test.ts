@@ -345,6 +345,29 @@ describe('Sessions, the session-end handoff', () => {
     expect(outcomes[12]).toEqual({ value: null });
   });
 
+  it("takes nothing from a snapshot at a reply's end, and a full end lets one saved by hand win", async () => {
+    const end =
+      (sessionId: string, read: string | null, reply?: true): GroupCall<'sessions', unknown> =>
+      (g) => {
+        const atReply = reply && { inPlace: true, reply };
+        const sessionEnd = { sessionId, evidence: null, derived: read === null ? null : derived(read), ...atReply };
+        return g.save(TENANT_A, 'handoff', { sessionEnd }, null);
+      };
+    const outcomes = await conforms([
+      (g) => g.save(TENANT_A, 'snapshot', snap('by hand', 's6'), null),
+      end('s6', 'at a reply', true),
+      end('s6', null, true),
+      end('s6', 'at the end'),
+      (g) => g.save(TENANT_A, 'snapshot', snap('compacted', 's10', { source: 'pre-compact' }), null),
+      end('s10', 'after compaction', true),
+      end('s10', null),
+    ]);
+    expect(outcomes[1]).toMatchObject({ value: { summary: 'at a reply', evidence: { derivedFrom: 'transcript' } } });
+    expect(outcomes[2]).toEqual({ value: null });
+    expect(outcomes[3]).toMatchObject({ value: { summary: 'by hand summary' } });
+    expect(outcomes[6]).toEqual({ value: null });
+  });
+
   it("clears every transcript read of one session's handoff, and keeps one written by hand", async () => {
     const end =
       (sessionId: string, summary: string): GroupCall<'sessions', unknown> =>
