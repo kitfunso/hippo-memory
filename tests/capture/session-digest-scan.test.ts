@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { chatStart } from '../../src/infra/transcript-tail.js';
 import { readSessionScan, scanSessionTranscript } from '../../src/surface/capture/session-digest.js';
 
 const CWD = '/work/repo';
@@ -185,5 +186,23 @@ describe('the transcript on disk', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  const at = (timestamp: string, padding = ''): string => `${JSON.stringify({ timestamp, padding })}\n`;
+  const EARLY = '2026-11-01T08:00:00.000Z';
+  const LATE = '2026-12-01T08:00:00.000Z';
+  const HEAD = 1024 * 1024;
+
+  it.each([
+    ['its first line', () => at(EARLY) + at(LATE), EARLY],
+    ['an older line that a forked chat copied', () => at(LATE) + at(EARLY), EARLY],
+    ['a line of the first 1 MB only', () => at(LATE) + `${'x'.repeat(HEAD)}\n` + at(EARLY), LATE],
+    ['a head cut inside a character', () => at(LATE) + '€'.repeat(HEAD) + at(EARLY), LATE],
+    ['no line at all', () => 'no time here\n', undefined],
+  ])('gives the start of the chat from %s, as a read of the head alone does', (_name, chat, start) => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'chat-start-')), 'chat.jsonl');
+    fs.writeFileSync(file, chat());
+    const scan = readSessionScan(file, () => {});
+    expect([scan?.chatStartedAt, chatStart(file)]).toEqual([start, start]);
   });
 });

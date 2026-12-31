@@ -25,7 +25,7 @@ import { tryParseJson } from '../../base/util/json.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { homeProjectNames } from '../../base/scope/project-identity.js';
 import { isSyntheticMessage } from '../../base/session/transcript-calls.js';
-import { chatStart, readOpenTranscriptTail } from '../../infra/transcript-tail.js';
+import { chatStart, chatStartIn, readOpenTranscriptTail } from '../../infra/transcript-tail.js';
 import { evalClock } from '../../infra/eval-switches.js';
 
 /** Bounds a detached worker's memory; the final message sits at the end, so a tail read loses
@@ -329,13 +329,24 @@ export function scanSessionTranscript(
   };
 }
 
-export function readSessionTranscript(transcriptPath: string, log: LineLog): string {
+interface SessionTranscript {
+  readonly text: string;
+  readonly chatStartedAt: string | undefined;
+}
+
+/** The chat's text and when it began, from one read of the file. */
+export function readSessionTranscript(transcriptPath: string, log: LineLog): SessionTranscript {
   const fd = fs.openSync(transcriptPath, 'r');
   try {
     const size = fs.fstatSync(fd).size;
-    if (size <= READ_CAP_BYTES) return fs.readFileSync(fd, 'utf8');
+    if (size <= READ_CAP_BYTES) {
+      const chat = fs.readFileSync(fd);
+      return { text: chat.toString('utf8'), chatStartedAt: chatStartIn(chat) };
+    }
     log(`digest: transcript is ${size} bytes, reading its last ${READ_CAP_BYTES}`);
-    return readOpenTranscriptTail(fd, { size, capBytes: READ_CAP_BYTES });
+    const text = readOpenTranscriptTail(fd, { size, capBytes: READ_CAP_BYTES });
+    // The tail leaves out the head, which holds the time.
+    return { text, chatStartedAt: chatStart(transcriptPath) };
   } finally {
     fs.closeSync(fd);
   }
@@ -348,8 +359,8 @@ export function readSessionScan(
   opts: TranscriptReadOptions = {},
 ): SessionScan | null {
   try {
-    const scan = scanSessionTranscript(readSessionTranscript(transcriptPath, log), opts);
-    return { ...scan, chatStartedAt: chatStart(transcriptPath) };
+    const { text, chatStartedAt } = readSessionTranscript(transcriptPath, log);
+    return { ...scanSessionTranscript(text, opts), chatStartedAt };
   } catch (err) {
     log(`digest: could not read the transcript: ${errorMessage(err)}`, {
       fields: errorFields(err),

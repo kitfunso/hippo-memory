@@ -8,8 +8,9 @@ import {
   parseJson,
   tryParseJson,
 } from '../../base/util/json.js';
-import { errorMessage, log, errorFields } from '../../base/util/log.js';
+import { errorCode, errorMessage, log, errorFields, type LineLog } from '../../base/util/log.js';
 import { isSameFolder } from '../../host/project-identity.js';
+import { firstLine } from './codex-rollout.js';
 
 export interface CodexSessionTranscriptOptions {
   codexHome: string;
@@ -18,25 +19,49 @@ export interface CodexSessionTranscriptOptions {
   startedAtMs: number;
   /** The folder of the window that closed. */
   cwd: string;
+  /** Told of each chat file or folder that cannot be read and so is passed over. */
+  log?: LineLog;
 }
 
-function collectFiles(dir: string): string[] {
-  if (!fs.existsSync(dir)) return [];
-  const out: string[] = [];
+interface SessionFile {
+  readonly path: string;
+  readonly mtimeMs: number;
+}
+
+/** What `read` gives; null for a file or folder that cannot be read, so the search takes the next. */
+function orSkip<T>(file: string, skipped: LineLog, read: () => T): T | null {
+  try {
+    return read();
+  } catch (err) {
+    // Another window can delete its chat after the listing.
+    if (errorCode(err) === 'ENOENT') return null;
+    const line = `codex sessions: skipped ${file}: ${errorMessage(err)}`;
+    skipped(line, { fields: errorFields(err) });
+    return null;
+  }
+}
+
+/** Every chat file under `dir`, the last changed first. */
+function sessionFiles(dir: string, skipped: LineLog): SessionFile[] {
+  const out: SessionFile[] = [];
   const stack = [dir];
   while (stack.length > 0) {
     const current = stack.pop();
     if (current === undefined) break;
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+    const entries = orSkip(current, skipped, () =>
+      fs.readdirSync(current, { withFileTypes: true }),
+    );
+    for (const entry of entries ?? []) {
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) {
         stack.push(full);
-      } else if (entry.isFile()) {
-        out.push(full);
+      } else if (entry.isFile() && full.endsWith('.jsonl')) {
+        const stat = orSkip(full, skipped, () => fs.statSync(full));
+        if (stat) out.push({ path: full, mtimeMs: stat.mtimeMs });
       }
     }
   }
-  return out;
+  return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
 /** Each session id in the history lines `delta` holds once, in the order of its last line; `historyPath`
@@ -73,49 +98,35 @@ function readCodexSessionIdsFromHistoryDelta(
   return codexSessionIds(raw.subarray(startOffsetBytes).toString('utf8'), historyPath);
 }
 
-function findCodexTranscriptBySessionId(sessionsDir: string, sessionId: string): string | null {
-  const matches = collectFiles(sessionsDir).filter(
-    (filePath) => filePath.endsWith('.jsonl') && filePath.includes(sessionId),
-  );
-  if (matches.length === 0) return null;
-  matches.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-  return matches[0];
-}
-
 /** Whether the rollout's first line, its session_meta, says the session started in `cwd`. */
-function startedIn(rollout: string, cwd: string): boolean {
-  const meta = tryParseJson(fs.readFileSync(rollout, 'utf8').split('\n', 1)[0]);
+function startedIn(rollout: string, cwd: string, skipped: LineLog): boolean {
+  const meta = tryParseJson(orSkip(rollout, skipped, () => firstLine(rollout)) ?? '');
   if (!isJsonObjectLiteral(meta) || meta.type !== 'session_meta') return false;
   const own = isJsonObjectLiteral(meta.payload) ? meta.payload.cwd : undefined;
   return isJsonString(own) && isSameFolder(own, cwd);
-}
-
-function findNewestCodexTranscriptSince(
-  sessionsDir: string,
-  startedAtMs: number,
-  cwd: string,
-): string | null {
-  const matches = collectFiles(sessionsDir)
-    .filter((filePath) => filePath.endsWith('.jsonl'))
-    .map((filePath) => ({ filePath, mtimeMs: fs.statSync(filePath).mtimeMs }))
-    .filter((entry) => entry.mtimeMs >= startedAtMs)
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
-
-  return matches.find((entry) => startedIn(entry.filePath, cwd))?.filePath ?? null;
 }
 
 export function resolveCodexSessionTranscript(
   options: CodexSessionTranscriptOptions,
 ): string | null {
   const { codexHome, historyPath, startOffsetBytes, startedAtMs, cwd } = options;
-  const sessionsDir = path.join(codexHome, 'sessions');
+  const skipped = options.log ?? ((line, opts) => log.warn(line, opts?.fields));
+  const files = sessionFiles(path.join(codexHome, 'sessions'), skipped);
+  // Kept, so the search by time does not read a chat that the history named a second time.
+  const refused = new Set<SessionFile>();
+  const isOwn = (file: SessionFile): boolean => {
+    if (refused.has(file)) return false;
+    if (startedIn(file.path, cwd, skipped)) return true;
+    refused.add(file);
+    return false;
+  };
   // Every Codex window writes to one history and sessions folder, so keep this folder's only.
   for (const sessionId of readCodexSessionIdsFromHistoryDelta(
     historyPath,
     startOffsetBytes,
   ).reverse()) {
-    const transcript = findCodexTranscriptBySessionId(sessionsDir, sessionId);
-    if (transcript && startedIn(transcript, cwd)) return transcript;
+    const named = files.find((file) => file.path.includes(sessionId));
+    if (named && isOwn(named)) return named.path;
   }
-  return findNewestCodexTranscriptSince(sessionsDir, startedAtMs, cwd);
+  return files.find((file) => file.mtimeMs >= startedAtMs && isOwn(file))?.path ?? null;
 }

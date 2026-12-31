@@ -659,6 +659,7 @@
     "dist/surface/capture/capture-error.js",
     "dist/surface/capture/chat-line-transcript.js",
     "dist/surface/capture/codex-patch.js",
+    "dist/surface/capture/codex-rollout.js",
     "dist/surface/capture/codex-session.js",
     "dist/surface/capture/command.js",
     "dist/surface/capture/compact.js",
@@ -844,7 +845,7 @@
     "dist/surface/server/server-detect.js"
   ],
   "verbs": {
-    "__codex-session-end-worker": 91,
+    "__codex-session-end-worker": 92,
     "__note-import-worker": 92,
     "__session-end-worker": 137,
     "ask": 61,
@@ -855,7 +856,7 @@
     "capture": 85,
     "capture-error": 74,
     "card": 62,
-    "codex-run": 107,
+    "codex-run": 108,
     "compact-resume": 116,
     "conflicts": 202,
     "context": 105,

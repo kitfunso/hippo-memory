@@ -1,0 +1,13 @@
+diff --git a/src/surface/capture/command.ts b/src/surface/capture/command.ts
+index cec272f..2b6da87 100644
+--- a/src/surface/capture/command.ts
++++ b/src/surface/capture/command.ts
+@@ -336,7 +336,7 @@ async function captureFromCli(
+     sessionId: options.sessionId,
+     lean: false,
+     dedup,
+-    chatStartedAt: options.chatStartedAt ?? chatStart(options.transcriptPath),
++    chatStartedAt: chatStart(options.transcriptPath),
+     now: evalClock()(),
+   };
+   if (options.dryRun) {

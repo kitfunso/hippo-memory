@@ -188,6 +188,29 @@ describe('a deleted note and the end of its chat', () => {
   });
 });
 
+describe('a deleted note and the end of a Codex chat', () => {
+  // Its message carries no time of its own, so the start of the chat decides.
+  async function endCodexChat(startsInMinutes: number): Promise<string[]> {
+    const w = chatWorld();
+    await savedAndForgotten(w, RULE);
+    const codexHome = path.join(w.home, '.codex');
+    fs.mkdirSync(path.join(codexHome, 'sessions'), { recursive: true });
+    const timestamp = new Date(Date.now() + startsInMinutes * 60_000).toISOString();
+    const meta = { timestamp, type: 'session_meta', payload: { id: 's1', cwd: w.folder } };
+    const content = [{ type: 'input_text', text: `Remember this: ${RULE}.` }];
+    const said = { type: 'response_item', payload: { type: 'message', role: 'user', content } };
+    const lines = [meta, said].map((line) => `${JSON.stringify(line)}\n`);
+    fs.writeFileSync(path.join(codexHome, 'sessions', 'rollout-s1.jsonl'), lines.join(''));
+    fs.writeFileSync(path.join(codexHome, 'history.jsonl'), `${JSON.stringify({ session_id: 's1' })}\n`);
+    await w.hippo(['__codex-session-end-worker', '--codex-home', codexHome]);
+    return w.holding('Alder').map((row) => row.split(':')[0]);
+  }
+
+  it('stays deleted when the chat began before the delete, and is saved when it began after', async () => {
+    expect([await endCodexChat(-5), await endCodexChat(1)]).toEqual([[], ['capture', 'user-message']]);
+  });
+});
+
 describe('each save from a chat asks about the deleted note', () => {
   it('hippo capture --file, and its dry run says the same', async () => {
     const w = chatWorld();

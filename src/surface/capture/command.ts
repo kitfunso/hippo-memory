@@ -72,6 +72,8 @@ export interface CaptureOptions {
   stdinText?: string;
   stdinTimedOut?: boolean;
   sessionTurns?: readonly SessionTurn[];
+  /** When the chat began, from a caller that read it; without it the head of `transcriptPath` is read. */
+  chatStartedAt?: string | undefined;
   /** HIPPO_CAPTURE_SCRIPTED: a scripted session's user turns are the person's. */
   scriptedIsHuman?: boolean;
   /** The session the turns came from; without it a transcript's file name stands in. */
@@ -334,7 +336,7 @@ async function captureFromCli(
     sessionId: options.sessionId,
     lean: false,
     dedup,
-    chatStartedAt: chatStart(options.transcriptPath),
+    chatStartedAt: options.chatStartedAt ?? chatStart(options.transcriptPath),
     now: evalClock()(),
   };
   if (options.dryRun) {
