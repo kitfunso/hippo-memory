@@ -151,7 +151,7 @@ describe('no handoff at the end of a reply', () => {
     },
   );
 
-  it.each([
+  it.each<[string, Setting]>([
     ['a shared store', { sharedStore: true }],
     ['capture.userMessages off', { capture: { userMessages: false } }],
   ])('with %s', async (_name, setting) => {

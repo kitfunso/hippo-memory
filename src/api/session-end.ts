@@ -9,7 +9,6 @@ import { truncateCodePointSafe } from '../base/util/limits.js';
 import { errorMessage, log, errorFields, type LineLog, type LogFields } from '../base/util/log.js';
 import { COMPACT_RESUME_EVENT_CONTENT_CAP, compactResumeText } from './context/context-render.js';
 import { autoSleepDue } from './sleep/auto-sleep.js';
-import { chatAsksPrivate } from './private-chat.js';
 import { newRowsOn } from './callers.js';
 import {
   snapshotFields,
@@ -71,6 +70,8 @@ async function writeEndHandoff(
 ): Promise<void> {
   const { sessions } = ctx.store;
   try {
+    // Loaded here, so a command that writes no handoff does not load the privacy patterns.
+    const { chatAsksPrivate } = await import('./private-chat.js');
     if (close.typed.some(chatAsksPrivate)) {
       await sessions.clear(ctx.tenantId, 'handoff', { sessionId }, null);
       close.log('skip handoff: the chat asked for privacy');

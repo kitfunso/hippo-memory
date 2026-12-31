@@ -109,12 +109,13 @@ async function readRawTaskState(
   } as const;
   // A store that keeps no session rows has no handoff to offer.
   const { sessions } = store;
-  let handoff = sessions && (await sessions.read(ctx.tenantId, 'handoff', unfinished, key));
+  const handoff = sessions && (await sessions.read(ctx.tenantId, 'handoff', unfinished, key));
   if (!isPast) {
-    if (sessions && handoff) {
-      handoff = await pastOwnHandoff(sessions, { ctx, opts, filter: unfinished, key }, handoff);
-    }
-    return { snapshot, handoff: handoff ?? null, events: [] };
+    const shown =
+      sessions && handoff
+        ? await pastOwnHandoff(sessions, { ctx, opts, filter: unfinished, key }, handoff)
+        : null;
+    return { snapshot, handoff: shown, events: [] };
   }
   // One taken from the transcript is as old as the task; one written by hand stays.
   const isHandmade = handoff && handoff.evidence?.derivedFrom !== 'transcript';

@@ -9,7 +9,6 @@ import { bookLedgerTurn, ledgerReachOf } from '../../api/ledger-db.js';
 import { readHookStdin } from './stdin.js';
 import { DEFAULT_CONTEXT_BUDGET, contextGet } from '../../api/context/context.js';
 import { NO_QUERY } from '../../api/context/context-plan.js';
-import { newChatHandoffLine } from '../../api/context/handoff-line.js';
 import type { ContextOptions, ContextResult } from '../../api/context/context-types.js';
 import { cliApiContext, cliHookRequest, type CliContext } from './api-context.js';
 import { renderAmbientSummary } from '../../base/memory/ambient.js';
@@ -207,6 +206,8 @@ async function otherChatLine(
   if (!otherChatHandoff || payloadSessionId === undefined) return undefined;
   const reach = ledgerReachOf(ctx);
   const options = { handoff: otherChatHandoff, sessionId: payloadSessionId, reach };
+  // Loaded here, so a command that shows no other chat's handoff does not load it.
+  const { newChatHandoffLine } = await import('../../api/context/handoff-line.js');
   return (await newChatHandoffLine(ctx, options)) ?? undefined;
 }
 

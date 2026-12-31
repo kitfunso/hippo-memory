@@ -1,7 +1,7 @@
 // The one line that tells a new chat of another chat's handoff, once for each chat.
 import type { SessionHandoff } from '../../base/session/handoff.js';
 import { ledgerHome, ledgerLastSent, type LedgerReach } from '../ledger-db.js';
-import type { Context } from '../types.js';
+import type { ContextWith } from '../types.js';
 import { handoffSectionText } from './context-render.js';
 
 export interface NewChatLineOptions {
@@ -14,7 +14,7 @@ export interface NewChatLineOptions {
 /** The pointer line for another chat's handoff; null when this chat had it, has a handoff of its
  * own, or has no ledger that could keep "once". */
 export async function newChatHandoffLine(
-  ctx: Pick<Context, 'tenantId' | 'store'>,
+  ctx: Pick<ContextWith<never, 'sessions'>, 'tenantId' | 'store'>,
   { handoff, sessionId, reach }: NewChatLineOptions,
 ): Promise<string | null> {
   // A line that cannot be booked would come back at every prompt.

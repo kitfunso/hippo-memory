@@ -9,7 +9,6 @@ import {
 } from '../../base/session/handoff.js';
 import { sessionEventJson, snapshotJson } from '../../api/continuity/continuity-json.js';
 import { requireInit } from './shared.js';
-import { latestHandoffForChat } from './handoff.js';
 import { printActiveTaskSnapshot, printSessionEvents } from './print.js';
 import {
   type CliFlags,
@@ -193,6 +192,8 @@ async function sessionResume({
   tenantId,
   sessionId,
 }: SessionResumeOptions): Promise<void> {
+  // Loaded here, so the other session subcommands do not load it.
+  const { latestHandoffForChat } = await import('./handoff.js');
   const handoff = await latestHandoffForChat(hippoRoot, tenantId, sessionId || null);
   if (!handoff) {
     console.log('No handoff to resume from.');
