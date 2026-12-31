@@ -20,6 +20,7 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { boundPort } from '../_helpers/listen.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { promptHookServer } from '../_helpers/prompt-hook-server.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { needsHippoDb } from '../_helpers/store-switch.js';
@@ -326,11 +327,14 @@ describe('the check in the command the hosts run', () => {
     writeConfig({ ...CHECK_ON, ...WORDS_ONLY });
   });
 
+  const HOOK = ['context', '--pinned-only', '--format', 'additional-context'];
+  const payload = () =>
+    JSON.stringify({ session_id: 's-1', prompt: PROMPT, cwd: base, hook_event_name: 'UserPromptSubmit' });
   const command = (env: NodeJS.ProcessEnv = {}) =>
-    hippoRunAsync(['context', '--pinned-only', '--format', 'additional-context'], {
+    hippoRunAsync(HOOK, {
       cwd: base,
       env: { ...process.env, HIPPO_HOME: globalRoot, ...env },
-      input: JSON.stringify({ session_id: 's-1', prompt: PROMPT, cwd: base, hook_event_name: 'UserPromptSubmit' }),
+      input: payload(),
       timeout: 20_000,
     });
   const sentIn = (stdout: string): string[] => [PIN, GATED, CUT].filter((note) => stdout.includes(note));
@@ -354,6 +358,20 @@ describe('the check in the command the hosts run', () => {
     expect(sentIn(stdout)).toEqual([PIN, GATED]);
     expect(asked).toHaveLength(1);
     await waitFor(() => dropped === 1, { what: 'the request dropped by hippo' });
+  });
+
+  // An older install kills the hook at 5 s, so the question's end counts from the start of the process.
+  it.each([
+    { age: 1000, requests: 1, sent: [PIN, GATED, CUT] },
+    { age: 3100, requests: 0, sent: [PIN, GATED] },
+  ])('in a process $age ms old it sends $requests requests', async ({ age, requests, sent }) => {
+    vi.spyOn(performance, 'timeOrigin', 'get').mockImplementation(() => Date.now() - age);
+
+    const { status, stdout, stderr } = await runCliAs(HOOK, { cwd: base, input: payload() });
+
+    expect(status, stderr).toBe(0);
+    expect(asked).toHaveLength(requests);
+    expect(sentIn(stdout)).toEqual(sent);
   });
 
   it('with the switch off sends no request, though a model is set', async () => {
