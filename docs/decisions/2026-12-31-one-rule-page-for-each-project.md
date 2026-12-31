@@ -44,7 +44,7 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 - Rules typed in a folder that is now deleted do not come back.
 - A deleted folder below a project that is still there counts as that project. A build reads its messages for that page.
 - After `hippo forget --person` before the first build, a rule that was typed before the read time of the old page does not come back until the person types it again.
-- After that, a build that stops part way also ends the sentence, because the new file then has a read time and a page.
+- A build that stopped part way, before or after `hippo forget --person`, then counts as finished, because the new file has a read time and a page. The sentence ends.
 - A build that finds no message sets no read time, so hippo asks again.
 - A build that runs at the same moment as `hippo forget --person` can still write the name.
 - When `hippo forget --person` finds nothing to delete, it changes no file. The next build then reads the last 30 days.

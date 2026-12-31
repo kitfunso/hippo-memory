@@ -50,7 +50,7 @@ beforeEach(() => {
   minute = 0;
   dir = fs.realpathSync(makeRoot('pages', { init: false }));
   home = folder('home');
-  global = makeRoot('pages-global');
+  global = fs.realpathSync(makeRoot('pages-global'));
   nowhere = folder('nowhere');
   inA = folder('a');
   git(inA, 'init', '-q');

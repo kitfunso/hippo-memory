@@ -6,7 +6,7 @@
 - **A rule from a chat that is older than 30 days is not on the new page,** because Claude Code deletes those chats. Your old page stays in `~/.hippo/rule-page.json`, and you can read it there.
 - **An older hippo still reads its own old page,** so to go back you only install it.
 - **The new pages are in `~/.hippo/rule-pages.json`.** `hippo rules forget` deletes them and your old page.
-- **`hippo forget --person` cuts the name from both files.** A later build then reads no message that your older hippo read. So when you delete a person before your first new build, type your older rules once more. Claude Code's own session files stay, so a later `hippo rules build` can read the name in a message that no build has read, or in every message after `hippo rules forget`.
+- **`hippo forget --person` cuts the name from both files.** A later build then reads no message that a plain `hippo rules build` of your older hippo read. So when you delete a person before your first new build, type your older rules once more. Claude Code's own session files stay, so a later `hippo rules build` can read the name in a message that no build has read, or in every message after `hippo rules forget`.
 - **You lose the rules that you typed in a folder that is now deleted.** No chat could show them. `hippo rules build --deleted-folders` is still accepted, says so and reads nothing.
 - **A line number stays only while the words of its line stay.**
 - **A chat with no project no longer gets the saved typed rules of your projects at each prompt.**
