@@ -61,8 +61,8 @@ async function hippo(args: readonly string[], env = s.env, input?: string): Prom
 }
 
 /** The prompt hook of one chat, as Claude Code and Codex run it. */
-const prompt = (id: string, env = s.env): Promise<string> => {
-  const payload = { session_id: id, cwd: s.proj, hook_event_name: 'UserPromptSubmit', prompt: 'zzz' };
+const prompt = (id: string, env = s.env, said = 'zzz'): Promise<string> => {
+  const payload = { session_id: id, cwd: s.proj, hook_event_name: 'UserPromptSubmit', prompt: said };
   return hippo(PROMPT_HOOK, env, JSON.stringify(payload));
 };
 
@@ -300,8 +300,10 @@ describe("another chat's digest", () => {
     });
     const own = openChat(s, 'claude-code', OTHER_CHAT);
     await turn(own, 'Sort the Birch list');
-    expect(await prompt(own.id)).not.toContain(DIGEST);
-    expect(await prompt(THIRD_CHAT)).toContain(DIGEST);
+    // A digest row prints only for a prompt that shares its words, so both chats ask about it.
+    const asked = 'deploy review tag plan';
+    expect(await prompt(own.id, s.env, asked)).not.toContain(DIGEST);
+    expect(await prompt(THIRD_CHAT, s.env, asked)).toContain(DIGEST);
   });
 });
 
@@ -326,7 +328,8 @@ describe('the summary of a handoff', () => {
 
   it('keeps the first and the newest message of a long chat, with the gap marked', () => {
     const summary = summaryOf([FIRST, ...many, NEWEST], LONG_REPLY);
-    expect(summary).toContain(`## User Messages\n- ${FIRST}\n${trimmed}\n- ${filler(24)}`);
+    expect(summary).toContain(`## User Messages\n- ${FIRST}\n${trimmed}\n- ${filler(23)}`);
+    expect(summary).not.toContain(filler(22));
     expect(summary).toContain(`- ${NEWEST}\n\n## Assistant Responses\n${trimmed}`);
   });
 
