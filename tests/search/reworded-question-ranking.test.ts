@@ -1,0 +1,105 @@
+// People ask in other words than a note holds, so rare shared words must count and variety must not beat a match.
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
+import type { SearchResult } from '../../src/base/rank/search-types.js';
+import { embedAll } from '../../src/domain/search/embed-memories.js';
+import { hybridSearch, vectorSourceOf, type HybridRankOptions } from '../../src/domain/search/hybrid.js';
+import { loadConfig } from '../../src/host/config-file.js';
+import { localIndex } from '../_helpers/cli-stores.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
+import { makeRoot } from '../_helpers/make-root.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
+import { sessionPerTest } from '../_helpers/session-per-test.js';
+
+const { writeEntry, sqliteStore } = sessionPerTest();
+const NOW = new Date('2026-01-15T00:00:00.000Z');
+
+/** Text, closeness to the question by meaning (none: no vector yet) and the axis it shares with its near-copies. */
+type Notes = ReadonlyArray<readonly [text: string, closeness?: number, axis?: string]>;
+
+/** The search model, stood in for by fixed vectors: the question lies on axis 0, each note leans off it on its own. */
+function standIn(notes: Notes): EmbeddingProvider {
+  const axes = notes.map(([text, , axis]) => axis ?? text);
+  const vector = (text: string): number[] => {
+    const at = notes.findIndex(([note]) => note === text);
+    if (at < 0) return [1, ...notes.map(() => 0)];
+    const closeness = notes[at][1];
+    if (closeness === undefined) return [];
+    const own = axes.indexOf(axes[at]);
+    return [closeness, ...notes.map((_, i) => (i === own ? Math.sqrt(1 - closeness ** 2) : 0))];
+  };
+  return { kind: 'local', id: 'fixed', model: 'fixed', isAvailable: () => true, embed: async (ts) => ts.map(vector) };
+}
+
+const SMALL_TALK: Notes = [
+  ['What to do when the kitchen is out of coffee', 0.08],
+  ['When it is Friday I do what Birch should do', 0.05],
+  ['What I do when it is my turn at the standup', 0.1],
+  ['I should do the lunch order when Cedar is out of it', 0.02],
+  ['Do what the list says when it is out', 0.06],
+  ['When should I do it, and what is it for', 0.04],
+];
+
+describe('a question in other words', () => {
+  let root: string;
+  beforeEach(() => {
+    root = makeRoot('reworded-question');
+  });
+
+  async function search(question: string, notes: Notes, options: HybridRankOptions = {}): Promise<SearchResult[]> {
+    for (const [text] of notes) {
+      writeEntry(root, { ...createMemory(text), created: NOW.toISOString(), lastRetrieved: NOW.toISOString() });
+    }
+    const model = standIn(notes);
+    await embedAll(localIndex(root), undefined, model);
+    const source = vectorSourceOf({ store: sqliteStore(root), config: loadConfig(root), embedderFor: () => model });
+    return hybridSearch(question, loadAllEntries(root, 'default'), { source, now: NOW, scope: null, ...options });
+  }
+
+  const textsOf = (results: SearchResult[]): string[] => results.map((r) => r.entry.content);
+
+  it('a reworded question finds its note among notes that share only filler words', async () => {
+    const reset = 'Password resets go through the Alder admin page';
+    const results = await search('what should I do when I am locked out of it', [...SMALL_TALK, [reset, 0.4]]);
+    expect(textsOf(results).slice(0, 5), 'the first five of a reworded question').toContain(reset);
+  });
+
+  it('variety does not lift an unrelated note above notes that match', async () => {
+    const cafe = 'café opening hours for the team lunch';
+    const logs: Notes = [0, 1, 2, 3, 4, 5].map((n) => [`deploy log line ${n} for the nightly batch`, 0.33, 'log']);
+    const notes: Notes = [['deploy target is the new staging cluster in eu west', 0.8], ...logs, [cafe, 0.06]];
+    const results = await search('deploy rollout to the new staging cluster', notes);
+    expect(textsOf(results)).toHaveLength(notes.length);
+    expect(textsOf(results).at(-1), 'the last note of the list').toBe(cafe);
+  });
+
+  it('one rare word outweighs several common ones', async () => {
+    const grandma = 'Grandma was born in Leeds in the spring';
+    const askers = ['Alder', 'Birch', 'Cedar', 'Dana', 'Elm', 'Fern'];
+    const common: Notes = askers.map((name) => [`${name} asked me how many years older the building is`, 0.3]);
+    const results = await search('how many years older is my grandma than me', [...common, [grandma, 0.3]]);
+    expect(textsOf(results)[0], 'the first note of the list').toBe(grandma);
+  });
+
+  it('a note that waits for its vector keeps its whole word weight', async () => {
+    const waiting = 'The deploy notes live in the Birch folder';
+    const embedded = 'The deploy bot posts in the Cedar channel';
+    const results = await search('deploy rollback steps', [[waiting], [embedded, 0.5]], { explain: true });
+    const weights = new Map(results.map((r) => [r.entry.content, r.breakdown?.bm25Weight]));
+    expect(weights.get(waiting)).toBe(0.4);
+    expect(weights.get(embedded)).toBeLessThan(0.4);
+  });
+
+  it('a question of filler words keeps the whole word weight', async () => {
+    const results = await search('what do I do when it is out', SMALL_TALK, { explain: true });
+    expect(results.map((r) => r.breakdown?.bm25Weight)).toEqual(SMALL_TALK.map(() => 0.4));
+  });
+
+  it('rank fusion reports the word weight that it ranked with', async () => {
+    const results = await search('deploy rollback steps', [['The deploy bot posts in the Cedar channel', 0.5]], {
+      explain: true,
+      scoring: 'rrf',
+    });
+    expect(results.map((r) => r.breakdown?.bm25Weight)).toEqual([0.4]);
+  });
+});
