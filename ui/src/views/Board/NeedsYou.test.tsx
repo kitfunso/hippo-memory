@@ -262,12 +262,12 @@ describe("Needs you lane", () => {
   const SOON = "Answer saved. alphanova reads it in a few seconds.";
   // Each row has its own ask id, because unsent text is kept by id for the page session.
   it.each([
-    { id: 20, kind: "choice", ago: 5, tap: "none", title: KEPT, line: "A tap saves your answer.", status: "" },
+    { id: 20, kind: "choice", ago: 5, tap: "none", title: QUIET, line: "A tap saves your answer.", status: "" },
     { id: 21, kind: "choice", ago: 5, tap: "hangs", title: QUIET, line: null, status: 'Sending "Stop" to alphanova…' },
     { id: 22, kind: "choice", ago: 5, tap: 200, title: KEPT, line: null, status: LATER },
     { id: 23, kind: "choice", ago: 5, tap: 500, title: QUIET, line: null, status: "" },
     { id: 24, kind: "choice", ago: 5, tap: 409, title: QUIET, line: null, status: "Already answered or closed. It leaves the lane on the next refresh." },
-    { id: 25, kind: "text", ago: 5, tap: "none", title: KEPT, line: null, status: "" },
+    { id: 25, kind: "text", ago: 5, tap: "none", title: QUIET, line: null, status: "" },
     { id: 26, kind: "text", ago: 5, tap: 200, title: KEPT, line: null, status: `Answered: Stop\n${LATER}` },
     { id: 27, kind: "gpu", ago: 5, tap: "none", title: QUIET, line: null, status: "" },
     { id: 28, kind: "choice", ago: 0, tap: "none", title: "Listening now", line: null, status: "" },

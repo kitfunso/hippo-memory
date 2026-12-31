@@ -50,11 +50,9 @@ function noteOf(ask: Ask, state: Sent | null, listening: boolean): string {
   return ask.options.includes(state.choice) ? saved : `Answered: ${state.choice}\n${saved}`;
 }
 
-// The board takes no answer for a gpu ask, and a send that is not stored has saved nothing.
-function dotTitle(ask: Ask, state: Sent | null, listening: boolean): string {
+function dotTitle(state: Sent | null, listening: boolean): string {
   if (listening) return "Listening now";
-  const kept = ask.kind !== "gpu" && (state === null || state.phase === "saved");
-  return kept ? "Not listening right now. Your answer is saved for it." : "Not listening right now.";
+  return state?.phase === "saved" ? "Not listening right now. Your answer is saved for it." : "Not listening right now.";
 }
 
 /** The yes-line of a GPU ask: Keith types it in the agent's window, so the lane only shows it and copies it. */
@@ -94,7 +92,7 @@ function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
   // aria-disabled, never disabled: a disabled button would drop the keyboard focus the tap left on it.
   const locked = state !== null && state.phase !== "failed";
   const note = noteOf(ask, state, listening);
-  const title = dotTitle(ask, state, listening);
+  const title = dotTitle(state, listening);
   const boxOpen = !locked && (ask.kind === "text" || (ask.kind === "choice" && open));
 
   function reply(choice: string, typed?: boolean) {
