@@ -1,0 +1,44 @@
+name: checks
+on:
+  push:
+    branches: ['tmp/gd1-worktree-red']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  red-green:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: 3d9f73a2a66d19fb14a78245a2a16b0336db8b1d, path: old }
+      - uses: actions/checkout@v4
+        with: { ref: 'fix/worktree-uses-project-store', path: new }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cp new/tests/cli/worktree-store.process.test.ts old/tests/cli/worktree-store.process.test.ts
+      - run: (cd old && npm ci && npm run build) & a=$!; (cd new && npm ci && npm run build) & b=$!; wait $a; wait $b
+      - name: the old code with the new test
+        run: cd old && ! npx vitest run tests/cli/worktree-store.process.test.ts
+      - name: the new code
+        run: cd new && npx vitest run tests/cli/worktree-store.process.test.ts
+  speed:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tool }
+      - uses: actions/checkout@v4
+        with: { ref: bd0c55d37ac7b6835412d84be3d3fa5a0492c183, path: old, fetch-depth: 0 }
+      - uses: actions/checkout@v4
+        with: { ref: 'fix/worktree-uses-project-store', path: new }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: (cd old && npm ci && npm run build) & a=$!; (cd new && npm ci && npm run build) & b=$!; wait $a; wait $b
+      - run: node tool/speed-worktree.mjs "$PWD/old/bin/hippo.js" "$PWD/new/bin/hippo.js" "$PWD/s" 60
