@@ -50,7 +50,7 @@ export function readChatConnections(homeStore: string): ChatConnections | undefi
     // SAFETY: hippo alone writes this file, and the parts that are walked are checked here.
     const value = JSON.parse(text) as ChatConnections;
     const whole = ({ keys, projects }: ChatConnection) =>
-      Array.isArray(keys) && Array.isArray(projects);
+      keys.every(({ hash }) => /^[0-9a-f]{64}$/.test(hash)) && Array.isArray(projects);
     if (Number.isInteger(value.port) && Object.values(value.apps).every(whole)) return value;
   } catch (err) {
     log.debug(errorMessage(err), errorFields(err));

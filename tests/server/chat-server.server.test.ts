@@ -146,6 +146,18 @@ describe('the chat server', () => {
     expect(await closed).toBe(401);
   });
 
+  it('refuses a call whose app was taken out while its body was on the way', async () => {
+    await start();
+    const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/json' };
+    const req = request({ port: file().port, path: '/mcp', method: 'POST', headers });
+    const status = new Promise((done) => req.on('response', (res) => done(res.resume().statusCode)));
+    req.write('{"jsonrpc":"2.0","id":1,');
+    await new Promise((done) => setTimeout(done, 1_200));
+    await change({ apps: { birch: file().apps.alder! } });
+    req.end('"method":"tools/list"}');
+    expect(await status).toBe(401);
+  });
+
   it('leaves when the server of this file runs already', async () => {
     await start();
     expect(await start()).toBeUndefined();

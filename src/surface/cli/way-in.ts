@@ -53,9 +53,10 @@ interface ServeStatus {
 }
 type Ports = Pick<ChatConnections, 'port' | 'funnel'>;
 
-/** What Tailscale has on port 443 of this PC: nothing, our Funnel, or something that hippo must not touch. */
+/** What Tailscale has on port 443 of this PC: nothing, our Funnel, ours beside a path of the person's own (shared), or
+ * something else (busy). hippo changes only the first two. */
 export type Funnel =
-  | { readonly kind: 'none' | 'no-answer' | 'busy' }
+  | { readonly kind: 'none' | 'no-answer' | 'busy' | 'shared' }
   | { readonly kind: 'free' | 'ours'; readonly exe: string; readonly url: string };
 
 export function funnelOf({ run, tailscale }: Programs, ports?: Ports): Funnel {
@@ -72,8 +73,8 @@ export function funnelOf({ run, tailscale }: Programs, ports?: Ports): Funnel {
     const { Web, AllowFunnel } = JSON.parse(text) as ServeStatus;
     const { '/': root, ...more } = Web?.[`${name}:443`]?.Handlers ?? {};
     const targets = ports ? [ports.port, ports.funnel].map((n) => `http://127.0.0.1:${n}`) : [];
-    const own = Object.keys(more).length === 0 && targets.includes(root?.Proxy ?? '');
-    if (!own) return { kind: 'busy' };
+    if (!targets.includes(root?.Proxy ?? '')) return { kind: 'busy' };
+    if (Object.keys(more).length > 0) return { kind: 'shared' };
     return { kind: AllowFunnel?.[`${name}:443`] ? 'ours' : 'free', ...found };
   } catch (err) {
     log.debug(`tailscale gave no status: ${errorMessage(err)}`, errorFields(err));
@@ -86,7 +87,9 @@ function funnel({ run }: Programs, exe: string, args: string[], opts = CALL): bo
     run(exe, ['funnel', ...args], opts);
     return true;
   } catch (err) {
-    log.warn(`tailscale funnel did not work: ${errorMessage(err)}`, errorFields(err));
+    // Once, since the server tries again every 30 seconds.
+    const text = `tailscale funnel did not work: ${errorMessage(err)}`;
+    log.once('tailscale-funnel', 'warn', text, errorFields(err));
     return false;
   }
 }
@@ -101,16 +104,16 @@ export function openFunnel(programs: Programs, file: Ports): boolean {
   return funnelOf(programs, file).kind === 'ours';
 }
 
-/** Closes our Funnel; false means that it may still be open. */
-export function closeFunnel(programs: Programs, file: Ports): boolean {
+function changeOurs(programs: Programs, file: Ports, args: string[]): boolean {
   const now = funnelOf(programs, file);
-  if (now.kind !== 'ours') return now.kind !== 'no-answer';
-  return funnel(programs, now.exe, ['--https=443', 'off']);
+  if (now.kind === 'ours') return funnel(programs, now.exe, args);
+  return now.kind !== 'no-answer' && now.kind !== 'shared';
 }
 
-/** Leads our Funnel to the port of the file; false means to try again. */
-export function moveFunnel(programs: Programs, file: Ports): boolean {
-  const now = funnelOf(programs, file);
-  if (now.kind !== 'ours') return now.kind !== 'no-answer';
-  return funnel(programs, now.exe, ['--bg', '--yes', String(file.port)]);
-}
+/** Closes our Funnel; false means that it may still be open. */
+export const closeFunnel = (programs: Programs, file: Ports): boolean =>
+  changeOurs(programs, file, ['--https=443', 'off']);
+
+/** Leads our Funnel to the port of the file; false means that it may still lead to the old one. */
+export const moveFunnel = (programs: Programs, file: Ports): boolean =>
+  changeOurs(programs, file, ['--bg', '--yes', String(file.port)]);

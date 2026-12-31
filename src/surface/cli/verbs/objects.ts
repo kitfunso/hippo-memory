@@ -294,7 +294,7 @@ export const OBJECT_VERBS = {
     usage: [
       `
   connect <name>           Let a chat app (claude, grok-bot, muse, any other) use this memory; prints what to paste
-    --project <folder>     Let it read the open notes of that project too (repeatable)
+    --project <folder>     Let it read the open notes of that project (repeatable; replaces earlier picks)
     --url <https address>  Your own way in from the internet (default: Tailscale Funnel)
     --off                  End it: the key stops working at once`,
     ],

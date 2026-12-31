@@ -457,6 +457,7 @@ export function startAtSignIn(
     return '';
   } catch (err) {
     log.debug(`the start at sign-in: ${errorMessage(err)}`, errorFields(err));
-    return failed;
+    // reg.exe fails too for a value that is gone already.
+    return isWindows && !on ? '' : failed;
   }
 }

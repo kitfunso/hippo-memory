@@ -110,9 +110,15 @@ const NO_WAY = {
     'this command again. With an https address of your own, add --url <address>.',
   'no-answer': 'Tailscale does not answer. Run tailscale up to sign in, then this command again.',
   busy:
-    'Port 443 of Tailscale is in use for something else, so hippo does not touch it. Free it, or add ' +
-    '--url <address> with an https address of your own.',
+    'Port 443 of Tailscale is in use for something else, so hippo does not touch it. Free it (tailscale funnel ' +
+    '--https=443 off), or add --url <address> with an https address of your own.',
+  shared:
+    'Port 443 of Tailscale also holds a path that is not of hippo, so hippo does not touch it. Take that path away, ' +
+    'or add --url <address> with an https address of your own.',
 };
+const STILL_OPEN =
+  'Tailscale Funnel still leads to hippo. Close it with tailscale funnel --https=443 off, or run tailscale up. Then ' +
+  'run this again:';
 
 /** Where apps reach this PC: an address of the person's own, given now or before, else Tailscale Funnel. */
 function chooseWay(file: File | undefined, own: string | undefined, programs: Programs) {
@@ -174,7 +180,7 @@ async function connect(wish: Wish, { programs, startServer: start }: Outside): P
   const before = chat.readChatConnections(home);
   const way = chooseWay(before, wish.url, programs);
   if (before?.funnel !== undefined && way.funnel === undefined && !closeFunnel(programs, before)) {
-    fail('Tailscale Funnel could not be closed. Run tailscale up, then this command again.');
+    fail(`${STILL_OPEN} ${again} --url ${way.url}`);
   }
   cliInitGlobal();
   ensureKeyGitignored(home, 'connect.*');
@@ -196,6 +202,10 @@ async function connect(wish: Wish, { programs, startServer: start }: Outside): P
   }
   sayIfAny(startAtSignIn(home, true, programs.run, programs.platform));
   const key = await giveKey(home, wish.name);
+  if (!chat.chatConnectionOf(chat.readChatConnections(home), wish.name)) {
+    await closeAll(home, `${again} --off`, programs, file);
+    fail(`${wish.name} was disconnected meanwhile, so it got no key.`);
+  }
   const stores = chat.chatConnectionOf(file, wish.name)?.projects ?? [];
   const projects = stores.map((store) => path.basename(path.dirname(store)));
   console.log(connectedText({ name: wish.name, address: `${way.url}/mcp`, key, projects }));
@@ -219,12 +229,18 @@ async function disconnect(name: string, programs: Programs): Promise<void> {
   };
   const file = await chat.changeChatConnections(home, without, closeToOthers);
   if (known) console.log(`${name} is disconnected. Its key does not work any more.`);
-  if (file === undefined || Object.keys(file.apps).length > 0) return;
-  if (file.funnel !== undefined && !closeFunnel(programs, file)) {
-    fail(
-      `Tailscale Funnel is still open. Run tailscale up, then hippo connect ${name} --off again.`,
-    );
-  }
+  if (file) await closeAll(home, `hippo connect ${name} --off`, programs, file);
+}
+
+/** Takes away all that serves the apps, unless one is left. `file` knows the ports that our Funnel led to. */
+async function closeAll(
+  home: string,
+  again: string,
+  programs: Programs,
+  file: File,
+): Promise<void> {
+  if (Object.keys(chat.readChatConnections(home)?.apps ?? {}).length > 0) return;
+  if (file.funnel !== undefined && !closeFunnel(programs, file)) fail(`${STILL_OPEN} ${again}`);
   const closed = (now: File | undefined): File | undefined =>
     now && Object.keys(now.apps).length === 0 ? { id: now.id, port: now.port, apps: {} } : now;
   await chat.changeChatConnections(home, closed, closeToOthers);

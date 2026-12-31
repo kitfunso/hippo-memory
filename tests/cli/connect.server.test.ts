@@ -15,6 +15,7 @@ interface Tailscale {
   proxy?: string;
   funnel: boolean;
   broken: boolean;
+  clicked?: () => void;
 }
 
 const OWN = { url: 'https://pc.example.test' };
@@ -37,6 +38,7 @@ const programs: Programs = {
     if (args[0] === 'funnel') {
       if (tailscale.broken) throw new Error('not allowed');
       tailscale.funnel = args[1] === '--bg';
+      if (tailscale.funnel) tailscale.clicked?.();
       tailscale.proxy = tailscale.funnel ? `http://127.0.0.1:${args[3]}` : undefined;
     }
     if (tailscale.proxy === undefined) return '{}';
@@ -97,6 +99,16 @@ describe('hippo connect', () => {
     expect([existsSync(home), tailscale.proxy, existsSync(chatConnectionsPath(home))]).toEqual([...before, false]);
   });
 
+  it('refuses a shared store and the home store as a project', async () => {
+    const shared = makeStore('shop', { config: { sharedStore: true } });
+    const own = makeStore('home');
+    vi.stubEnv('HIPPO_HOME', (home = own.root));
+    for (const folder of [shared.base, own.base]) {
+      expect(await connect('alder', { ...OWN, project: [folder] })).toMatch(/not of one project/);
+    }
+    expect(file()).toBeUndefined();
+  });
+
   it('says what it opens, opens it, and only then gives the one key', async () => {
     const { root, base } = makeStore('birch');
     const text = await connect('claude', { project: [base] });
@@ -122,6 +134,14 @@ describe('hippo connect', () => {
     expect(keyIn(await connect('alder'))).toBeDefined();
   });
 
+  it('puts everything back when --off comes while the person still clicks', async () => {
+    tailscale.clicked = () =>
+      writeFileSync(chatConnectionsPath(home), JSON.stringify({ port: file()!.port, apps: {} }));
+    const text = await connect('alder');
+    expect(text).toMatch(/alder was disconnected meanwhile/);
+    expect([keyIn(text), tailscale.funnel, crontab]).toEqual([undefined, false, '']);
+  });
+
   it('gives any other name the general steps, and Muse a prompt without the key', async () => {
     vi.spyOn(process, 'cwd').mockReturnValue(makeStore('shop').base);
     const text = await connect('constructor', OWN);
@@ -139,7 +159,7 @@ describe('hippo connect', () => {
   it('closes its Funnel before it goes to the own address of the person', async () => {
     await connect('alder');
     tailscale.broken = true;
-    expect(await connect('birch', OWN)).toMatch(/could not be closed/);
+    expect(await connect('birch', OWN)).toMatch(/still leads to hippo/);
     expect(file()!.url).toBe('https://pc.ts.test');
     tailscale.broken = false;
     expect(await connect('birch', { url: 'https://pc.example.test/mcp/' })).toMatch(/connected before.*new address/s);
@@ -158,7 +178,7 @@ describe('hippo connect', () => {
     await connect('alder', { off: true });
     expect([tailscale.funnel, Object.keys(file()!.apps)]).toEqual([true, ['birch']]);
     tailscale.broken = true;
-    expect(await connect('birch', { off: true })).toMatch(/still open.*hippo connect birch --off/s);
+    expect(await connect('birch', { off: true })).toMatch(/still leads to hippo.*hippo connect birch --off/s);
     await Promise.all(running.map((server) => server.ended));
     tailscale.broken = false;
     await connect('birch', { off: true });
