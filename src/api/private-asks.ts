@@ -54,7 +54,9 @@ const KEEP = words(...'keep kept stay leave mark treat hold save store remember'
 const SPREAD = 'shar(?:e|ed|ing)|sync(?:ed|ing)?|unshare|broadcast|spread|repeat|snitch';
 
 /** "Do not keep this private" asks for the opposite. */
-const UNDO = "(?<!(?:(?:\\bnot|\\bnever|n't)(?: (?:need|have) to)?|\\bno need to|\\bstop) )";
+const UNDO =
+  "(?<!(?:(?:\\b(?:do|does|should|must|need) not|\\bnever|\\b(?:do|does|should|must|need)n't|\\bdont)" +
+  '(?: (?:need|have) to)?|\\bno need to|\\bstop) )';
 
 const ASKS = new RegExp(
   [

@@ -51,7 +51,8 @@ async function chosenScope(
   const why =
     scope === undefined
       ? personalScopeOf(ctx.actor) === null
-        ? `In the last 24 hours the person asked for privacy, or you saw restricted notes${where}. Ask them first.`
+        ? `In the last 24 hours the person asked for privacy, or you may have seen restricted notes${where}. ` +
+          'Ask them first.'
         : `You may have seen restricted notes${where} in the last 24 hours.`
       : `"${scope}" is not a restricted scope${home === null ? ', so everyone could read the note' : ''}.`;
   const open =

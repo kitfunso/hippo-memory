@@ -521,6 +521,8 @@ describe('what a person asks to keep private', () => {
     'Hide that from the others.',
     'RULE. The team doesn\u2019t need to know.',
     '**Private:** RULE',
+    'If you can\u2019t keep this private, don\u2019t save it: RULE',
+    'Why not keep this private?',
   ])('"%s" asks for it', (text) => {
     expect(asksPrivate(text.replace('RULE', RULE))).toBe(true);
   });
@@ -538,6 +540,7 @@ describe('what a person asks to keep private', () => {
     'You do not have to keep this private key.',
     'Do not keep this private, share it with the whole team: RULE',
     'No need to keep it private.',
+    'dont keep this private, share it: RULE',
     'This is no longer private.',
     'Tell the team that the deploy is on Monday.',
     'class Ledger { private: int row; }; RULE',
