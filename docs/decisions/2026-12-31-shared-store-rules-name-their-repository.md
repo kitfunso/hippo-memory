@@ -34,6 +34,7 @@ A person types a correction in a chat. The `.hippo` of the folder is a shared st
 - `hippo remember`, `hippo capture --stdin`, the failed-command hook, stdio MCP, `hippo learn --git`, `hippo import` and the session digest still name no project on a shared store.
 - A typed correction that ends a rule now replaces the older rule of the same repository, also when another member typed that one. The old rule is superseded, not deleted. `capture.followUpRules: "model"` now works there too.
 - `hippo forget` of a typed rule also reaches the chat rows with no name, and leaves the rows of another repository. `hippo forget` of a note with no name removes only rows with no name. It lists the rule of a repository with the same words as a row that stays.
+- The end of a chat now asks for the deletes under the origin remote too. So a deleted rule or decision of a chat summary, which already named its project, no longer comes back when that chat ends. When the summary named another project name (the id in `.hippo-project.json`, or the folder name where no remote exists), it can still come back, as before.
 - A person who works from a fork has another origin remote, so the rule does not show there.
 - A subfolder with its own `.hippo` link has no remote, so a rule typed there has no name.
 - A shared store in a folder above several repositories counts as one folder with no remote.
