@@ -99,7 +99,7 @@ function standingPair(db: Db, target: Target) {
   const { newId, at, staled } = record;
   const next = rows.get(newId);
   if (!next) refuse(`${newId} is not here any more.`, old.id);
-  if (next.supersededBy != null) refuseReplaced(db, target, newId);
+  if (next.supersededBy != null) refuseReplaced(db, target, newId, old.id);
   const changed = changedSince(db, tenantId, at, [...rows.keys()]);
   if (changed) refuse(`${changed} was changed since.`, old.id);
   if (holdsLastCopy(db, tenantId, newId)) {
@@ -115,12 +115,12 @@ function standingPair(db: Db, target: Target) {
 }
 
 /** Names the newer undo only while it can run: a person made that replacement and its note is here. */
-function refuseReplaced(db: Db, target: Target, id: string): never {
+function refuseReplaced(db: Db, target: Target, id: string, oldId: string): never {
   const later = newestRecord(db, { ...target, id });
   if (later?.oldId === id && readEntry(db, later.newId, target.tenantId)) {
     refuse(`${id} was replaced too. Run \`hippo supersede --undo ${id}\` first.`);
   }
-  refuse(`${id} was replaced since, so this can no longer be taken back.`);
+  refuse(`${id} was replaced since, so this can no longer be taken back.`, oldId);
 }
 
 /** A fact read out of the new note goes with it, so one that a person touched stops the undo. */
