@@ -28,8 +28,8 @@ export interface ChatConnections {
   readonly port: number;
   /** The public https address, without `/mcp`. */
   readonly url?: string;
-  /** The port that our Tailscale Funnel led to last; absent when the address is the person's own. */
-  readonly funnel?: number;
+  /** True when our Tailscale Funnel leads to `port`; absent when the address is the person's own. */
+  readonly funnel?: true;
   readonly apps: Readonly<Record<ChatAppSlug, ChatConnection>>;
 }
 

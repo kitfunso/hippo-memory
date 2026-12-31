@@ -351,12 +351,8 @@ export interface SuccessorOptions {
   readonly pinned?: boolean;
 }
 
-/** The source of the row that replaces one from `source`: words written on this PC are not a chat app's. */
-export const successorSource = (source: string): string =>
-  source.startsWith(CHAT_SOURCE_PREFIX) ? 'cli' : source;
-
 /** The row that replaces `old`, created at `now`: source, scope, owner, session, lead-in and a stamped
- * origin carry over, save a chat app's source. */
+ * origin carry over. Words written on this PC are not a chat app's, so that source does not. */
 export function createSuccessor(
   old: MemoryEntry,
   content: string,
@@ -367,7 +363,7 @@ export function createSuccessor(
     layer: opts.layer ?? old.layer,
     tags: withoutCaptureTags(opts.tags ?? old.tags),
     pinned: opts.pinned ?? old.pinned,
-    source: successorSource(old.source),
+    source: old.source.startsWith(CHAT_SOURCE_PREFIX) ? 'cli' : old.source,
     confidence: 'verified',
     tenantId: opts.tenantId,
     scope: old.scope,

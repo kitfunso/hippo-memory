@@ -8,6 +8,7 @@ import { conflictResolve } from '../../src/api/memories/conflicts.js';
 import { rememberUntrusted } from '../../src/api/memories/remember.js';
 import { rawArchive, supersede } from '../../src/api/memories/promote.js';
 import { memoryInvalidate } from '../../src/api/sleep/learn.js';
+import { sleepWholeStore } from '../../src/api/sleep/sleep.js';
 import { objectClose, objectCreate } from '../../src/api/objects/objects.js';
 import { quarantineEdit, quarantineMerge } from '../../src/api/auth/quarantine.js';
 import { createMemory, type CreateMemoryOptions, type MemoryEntry } from '../../src/base/memory/entry.js';
@@ -15,7 +16,6 @@ import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { estimateTokens } from '../../src/base/util/token-text.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/open.js';
 import { loadConfig } from '../../src/host/config-file.js';
-import { resolveProjectIdentity } from '../../src/host/project-identity.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
 import { handleMcpRequest, type McpResponse } from '../../src/surface/mcp/server.js';
 import { TOOLS } from '../../src/surface/mcp/tools.js';
@@ -62,7 +62,6 @@ beforeEach(() => {
 
 const pick = (name: string, made: MadeStore) => ({
   name,
-  identity: resolveProjectIdentity(made.base),
   open: async () => ({ store: sqliteStore(made.root), config: loadConfig(made.root) }),
 });
 
@@ -96,7 +95,6 @@ const chat = (content: string, patch: Partial<MemoryEntry> = {}) =>
   row(content, { source: 'chat-app:claude', tags: ['untrusted-origin'] }, { originProject: '', ...patch });
 const HID = 'harbor HIDDEN';
 const replaced = (source: MemoryEntry) => ({ ...source, supersededBy: 'mem_next' });
-const fact = (source: MemoryEntry) => chat(HID, { extractedFrom: source.id, dagLevel: 1 });
 
 // Each row fails one line of the rule and passes the others.
 const HIDDEN: ReadonlyArray<readonly [string, () => MemoryEntry[]]> = [
@@ -109,31 +107,6 @@ const HIDDEN: ReadonlyArray<readonly [string, () => MemoryEntry[]]> = [
   ['a secret tag', () => [chat(HID, { tags: ['untrusted-origin', 'secret'] })]],
   ['an invalidated note', () => [chat(HID, { confidence: 'stale', tags: ['untrusted-origin', 'invalidated'] })]],
   ['a key in the text', () => [chat(`${HID} ${KEY}`)]],
-  [
-    'a fact of a replaced note',
-    () => {
-      const source = replaced(chat('quarry source'));
-      return [source, fact(source)];
-    },
-  ],
-  ['a fact whose source is gone', () => [fact(chat('quarry gone'))]],
-  [
-    'a note merged into a row that was then replaced, however deep',
-    () => {
-      const note = chat(HID);
-      const merged = (of: MemoryEntry) => chat('quarry merged', { source: 'consolidation', parents: [of.id] });
-      const first = merged(note);
-      return [note, first, replaced(merged(first))];
-    },
-  ],
-  [
-    'a note whose extracted fact was replaced',
-    () => {
-      const source = chat(HID);
-      const tags = ['untrusted-origin', 'extracted', 'superseded'];
-      return [source, chat('quarry fact', { extractedFrom: source.id, dagLevel: 1, confidence: 'stale', tags })];
-    },
-  ],
 ];
 
 describe('what a chat app can read', () => {
@@ -164,14 +137,16 @@ describe('what a chat app can read', () => {
     expect((await call('hippo_recall', { query: 'harbor' })).text).toContain('harbor fitting');
   }, 30_000);
 
-  it('finds both chat notes that sleep merged, and not the merged row', async () => {
-    const parts = [chat('harbor first-part'), chat('harbor second-part')];
-    const merged = chat('harbor MERGED', { source: 'consolidation', parents: parts.map((p) => p.id) });
-    for (const entry of [...parts, merged]) writeEntry(home, entry);
-    const { text } = await call('hippo_recall', { query: 'harbor' });
-    expect(text).toContain('first-part');
-    expect(text).toContain('second-part');
-    expect(text).not.toContain('MERGED');
+  it('keeps each chat note as saved when sleep merges like notes', async () => {
+    const like = (kind: typeof chat | typeof note, name: string) =>
+      [1, 2, 3].map((n) => kind(`the ${name} ferry leaves the harbor pier at noon on day ${n}`));
+    for (const entry of [...like(chat, 'chat'), ...like(note, 'typed')]) writeEntry(home, entry);
+    await sleepWholeStore(adminOf(home), { noShare: true });
+    const rows = loadAllEntries(home, 'default');
+    const merged = rows.filter((entry) => entry.source === 'consolidation').map((entry) => entry.content);
+    expect(merged.join()).toContain('typed ferry');
+    expect(merged.join()).not.toContain('chat ferry');
+    expect((await call('hippo_recall', { query: 'ferry' })).text.match(/chat ferry/g)).toHaveLength(3);
   });
 
   it('prints no tag that a chat app did not write', async () => {
@@ -265,17 +240,6 @@ describe('what a chat app can save', () => {
     expect((await call('hippo_recall', { query: 'harbor Monday' })).text).not.toContain('Monday');
   });
 
-  it('takes an edited fact along when its chat note is forgotten', async () => {
-    await call('hippo_remember', { text: 'harbor gate closes on Friday' });
-    const [note] = saved();
-    const read = chat('harbor gate Friday', { extractedFrom: note.id, dagLevel: 1 });
-    writeEntry(home, read);
-    await supersede(adminOf(home), read.id, 'harbor gate Monday');
-    const reply = await forget(adminOf(home), note.id);
-    expect(reply.alsoRemoved).toHaveLength(2);
-    expect(saved()).toHaveLength(0);
-  });
-
   it('refuses a note the person rejected, without saying why they did', async () => {
     await call('hippo_remember', { text: 'harbor gate closes on Friday' });
     await reject(adminOf(home), { memoryId: parseMemoryId(saved()[0].id), reason: 'PRIVATE reason' });
@@ -346,7 +310,7 @@ const NOTE = 'Cedar closes the harbor gate on Friday';
 
 function copyOf(root: string, of: string, how: 'merged' | 'fact'): string {
   const fact = { extractedFrom: of, dagLevel: 1, tags: ['untrusted-origin', 'extracted'] };
-  const made = how === 'merged' ? { source: 'consolidation', parents: [of] } : fact;
+  const made = how === 'merged' ? { source: 'consolidation', confidence: 'inferred' as const, parents: [of] } : fact;
   const copy = chat(`Copied: ${NOTE}`, made);
   writeEntry(root, { ...copy, originProject: readEntry(root, of)?.originProject ?? '' });
   return copy.id;
@@ -393,6 +357,9 @@ const TAKE_BACK: ReadonlyArray<readonly [string, Act]> = [
   ['resolved away with forget', resolve({ forget: true })],
   ['resolved away with reject', resolve({ rejectLoser: true })],
   ['forgotten with its person', (root) => forgetPerson(adminOf(root), { names: ['Cedar'], ids: [] }, undo(root))],
+];
+/** The same through what sleep made of a project note; it makes nothing of a chat note. */
+const TAKE_BACK_A_COPY: typeof TAKE_BACK = [
   ['superseded after sleep merged it', (root, id) => (copyOf(root, id, 'merged'), replace(root, id))],
   ['invalidated after sleep merged it', (root, id) => (copyOf(root, id, 'merged'), invalidate(root, id))],
   ['forgotten after sleep merged it', (root, id) => (copyOf(root, id, 'merged'), forget(adminOf(root), id))],
@@ -426,10 +393,10 @@ const note = (content: string, patch: Partial<MemoryEntry> = {}, opts: Partial<C
 
 describe('a note the person took back', () => {
   describe.each([
-    ['the chat apps notes', () => home, () => chat(NOTE)],
-    ['a picked project', () => alder.root, () => note(NOTE)],
-  ])('in %s', (_place, rootOf, make) => {
-    it.each(TAKE_BACK)('is gone once %s', async (_how, act) => {
+    ['the chat apps notes', () => home, () => chat(NOTE), TAKE_BACK],
+    ['a picked project', () => alder.root, () => note(NOTE), [...TAKE_BACK, ...TAKE_BACK_A_COPY]],
+  ] as const)('in %s', (_place, rootOf, make, ways) => {
+    it.each(ways)('is gone once %s', async (_how, act) => {
       const [root, made] = [rootOf(), make()];
       writeEntry(root, made);
       connect(alder.root);
@@ -446,9 +413,7 @@ describe('a note the person took back', () => {
 });
 
 describe('what a chat app reads of a picked project', () => {
-  const typed = note('quarry typed', { tags: ['user-message'] });
-  const ring = note(HID, { source: 'consolidation' });
-  const back = note(HID, { source: 'consolidation', parents: [ring.id] });
+  const merged = { source: 'consolidation', confidence: 'inferred' } as const;
   const HIDDEN_HERE: ReadonlyArray<readonly [string, MemoryEntry[]]> = [
     ['a home note that sync copied down', [chat(HID)]],
     ['a Slack row', [note(HID, { tags: ['source:slack'] })]],
@@ -458,13 +423,16 @@ describe('what a chat app reads of a picked project', () => {
     ['a captured note', [note(HID, { tags: ['auto-captured'] })]],
     ['a sentence captured from a session', [note(HID, { source: 'capture', tags: ['decision', 'captured'] })]],
     ['a failed tool call', [note(HID, { source: 'tool-failure' })]],
-    ['a summary of summaries', [note(HID, { dagLevel: 2 })]],
-    ['a shared copy from another project', [note(HID, { source: 'shared:birch', originProject: 'birch' })]],
+    ['a command that failed under hippo watch', [note(HID, { source: 'autolearn' })]],
+    ['the trace of a session', [note(HID, { source: 'auto-promote' })]],
+    ['a merged row that names no sources', [note(HID, merged)]],
+    ['a merged row whose sources faded', [note(HID, { ...merged, parents: ['mem_faded'] })]],
+    ['a fact, of a source it shows too', [note(HID, { extractedFrom: 'mem_source', dagLevel: 1 })]],
+    ['a summary', [note(HID, { dagLevel: 2 })]],
+    ['a shared copy, of its own project too', [note(HID, { source: 'shared:alder' })]],
     ['a private note', [note(HID, {}, { scope: 'personal:private:ann' })]],
     ['another tenant', [note(HID, {}, { tenantId: 'other' })]],
     ['a key in the text', [note(`${HID} ${KEY}`)]],
-    ['a fact of a typed message', [typed, note(HID, { extractedFrom: typed.id, dagLevel: 1 })]],
-    ['notes merged from each other', [{ ...ring, parents: [back.id] }, back]],
   ];
 
   it.each(HIDDEN_HERE)('hides %s', async (_line, rows) => {
@@ -478,18 +446,20 @@ describe('what a chat app reads of a picked project', () => {
     }
   });
 
-  it('shows open notes, saved under an older folder name and merged by sleep too, without the typed lead-in', async () => {
+  it('shows open notes, also of an older folder name or typed over a merged row, without the typed lead-in', async () => {
     const old = note('harbor old-name-note', { originProject: 'alder-old', leadIn: 'TYPED', artifactRef: 'TYPED' });
     writeEntry(alder.root, old);
-    writeEntry(alder.root, note('harbor merged-note', { source: 'consolidation', parents: [old.id, 'mem_faded'] }));
+    const ofSleep = note('harbor MERGED', merged);
+    writeEntry(alder.root, ofSleep);
+    await supersede(adminOf(alder.root), ofSleep.id, 'harbor retyped-note');
     writeEntry(home, chat('harbor home-note'));
     const { text } = await cliStdioHost().runFrame(new AbortController().signal, (contextFor) => {
       const open = () => contextFor(alder.root, 'default');
-      const chatApp = { slug: 'claude' as const, projects: [{ ...pick('alder', alder), open }] };
+      const chatApp = { slug: 'claude' as const, projects: [{ name: 'alder', open }] };
       return call('hippo_recall', { query: 'harbor', project: 'birch' }, ctxFor({ chatApp }));
     });
-    for (const shown of ['old-name-note', 'merged-note', 'home-note']) expect(text).toContain(shown);
-    expect(text).not.toContain('TYPED');
+    for (const shown of ['old-name-note', 'retyped-note', 'home-note']) expect(text).toContain(shown);
+    expect(text).not.toMatch(/TYPED|MERGED/);
     expect(text.indexOf('home-note')).toBeLessThan(text.indexOf('Project alder:'));
   });
 

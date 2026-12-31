@@ -51,7 +51,7 @@ interface ServeStatus {
   >;
   readonly AllowFunnel?: Record<string, boolean>;
 }
-type Ports = Pick<ChatConnections, 'port' | 'funnel'>;
+type Ours = Pick<ChatConnections, 'port' | 'funnel'>;
 
 /** What Tailscale has on port 443 of this PC: nothing, our Funnel, ours beside a path of the person's own (shared), or
  * something else (busy). hippo changes only the first two. */
@@ -59,7 +59,7 @@ export type Funnel =
   | { readonly kind: 'none' | 'no-answer' | 'busy' | 'shared' }
   | { readonly kind: 'free' | 'ours'; readonly exe: string; readonly url: string };
 
-export function funnelOf({ run, tailscale }: Programs, ports?: Ports): Funnel {
+export function funnelOf({ run, tailscale }: Programs, file?: Ours): Funnel {
   const exe = tailscale();
   if (exe === null) return { kind: 'none' };
   try {
@@ -72,8 +72,7 @@ export function funnelOf({ run, tailscale }: Programs, ports?: Ports): Funnel {
     // SAFETY: each field is optional here, and any other shape ends as busy or no-answer.
     const { Web, AllowFunnel } = JSON.parse(text) as ServeStatus;
     const { '/': root, ...more } = Web?.[`${name}:443`]?.Handlers ?? {};
-    const targets = ports ? [ports.port, ports.funnel].map((n) => `http://127.0.0.1:${n}`) : [];
-    if (!targets.includes(root?.Proxy ?? '')) return { kind: 'busy' };
+    if (!file?.funnel || root?.Proxy !== `http://127.0.0.1:${file.port}`) return { kind: 'busy' };
     if (Object.keys(more).length > 0) return { kind: 'shared' };
     return { kind: AllowFunnel?.[`${name}:443`] ? 'ours' : 'free', ...found };
   } catch (err) {
@@ -87,16 +86,14 @@ function funnel({ run }: Programs, exe: string, args: string[], opts = CALL): bo
     run(exe, ['funnel', ...args], opts);
     return true;
   } catch (err) {
-    // Once, since the server tries again every 30 seconds.
-    const text = `tailscale funnel did not work: ${errorMessage(err)}`;
-    log.once('tailscale-funnel', 'warn', text, errorFields(err));
+    log.warn(`tailscale funnel did not work: ${errorMessage(err)}`, errorFields(err));
     return false;
   }
 }
 
 /** Opens Funnel to the port of the file. The first time Tailscale prints a link that the person must click, so this
  * call has no time limit and shows its output. */
-export function openFunnel(programs: Programs, file: Ports): boolean {
+export function openFunnel(programs: Programs, file: Ours): boolean {
   const now = funnelOf(programs, file);
   if (now.kind !== 'free') return now.kind === 'ours';
   const shown = { encoding: 'utf-8', stdio: 'inherit' } as const;
@@ -104,16 +101,9 @@ export function openFunnel(programs: Programs, file: Ports): boolean {
   return funnelOf(programs, file).kind === 'ours';
 }
 
-function changeOurs(programs: Programs, file: Ports, args: string[]): boolean {
+/** Closes our Funnel; false means that it may still be open. */
+export function closeFunnel(programs: Programs, file: Ours): boolean {
   const now = funnelOf(programs, file);
-  if (now.kind === 'ours') return funnel(programs, now.exe, args);
+  if (now.kind === 'ours') return funnel(programs, now.exe, ['--https=443', 'off']);
   return now.kind !== 'no-answer' && now.kind !== 'shared';
 }
-
-/** Closes our Funnel; false means that it may still be open. */
-export const closeFunnel = (programs: Programs, file: Ports): boolean =>
-  changeOurs(programs, file, ['--https=443', 'off']);
-
-/** Leads our Funnel to the port of the file; false means that it may still lead to the old one. */
-export const moveFunnel = (programs: Programs, file: Ports): boolean =>
-  changeOurs(programs, file, ['--bg', '--yes', String(file.port)]);

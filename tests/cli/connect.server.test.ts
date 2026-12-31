@@ -1,12 +1,13 @@
 // `hippo connect`, with stand-ins for tailscale and crontab and the real chat server in this process.
 import { existsSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatConnectionsPath, readChatConnections } from '../../src/host/chat-connections.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
 import { handleConnect } from '../../src/surface/cli/connect.js';
 import type { CliFlags } from '../../src/surface/cli/flag-values.js';
 import { startAtSignIn, type RunProgram } from '../../src/surface/cli/install-steps.js';
-import { closeFunnel, moveFunnel, type Programs } from '../../src/surface/cli/way-in.js';
+import { closeFunnel, type Programs } from '../../src/surface/cli/way-in.js';
 import { serveChat as serve, type ChatServer } from '../../src/surface/server/chat-server.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 
@@ -47,8 +48,8 @@ const programs: Programs = {
   },
 };
 const startServer = (at: string): void => {
-  const follow = { moveFunnel: moveFunnel.bind(null, programs), closeFunnel: closeFunnel.bind(null, programs) };
-  void serve({ home: at, host: cliStdioHost(), ...follow }).then((server) => server && running.push(server));
+  const close = closeFunnel.bind(null, programs);
+  void serve({ home: at, host: cliStdioHost(), closeFunnel: close }).then((server) => server && running.push(server));
 };
 
 /** What the command printed, whether it ended well or not. */
@@ -124,6 +125,24 @@ describe('hippo connect', () => {
     const cedar = makeStore('cedar');
     expect(keyIn(await connect('claude', { project: [cedar.base] }))).toBeUndefined();
     expect(file()!.apps.claude).toMatchObject({ projects: [cedar.root], keys: [{}] });
+  });
+
+  it('takes another port for the first app when 6791 is taken, and keeps it after that', async () => {
+    const other = createServer();
+    // Taken by this test, or by another program already.
+    await new Promise<void>((done) => other.once('error', () => done()).listen(6791, '127.0.0.1', done));
+    try {
+      expect(await connect('alder', OWN)).toContain(`http://127.0.0.1:${file()!.port}`);
+      const { port } = file()!;
+      expect(port).not.toBe(6791);
+      await connect('birch', OWN);
+      await connect('alder', { off: true });
+      await connect('birch', { off: true });
+      await connect('birch', OWN);
+      expect(file()!.port).toBe(port);
+    } finally {
+      other.close();
+    }
   });
 
   it('gives no key when Funnel fails, and goes on when it is run again', async () => {

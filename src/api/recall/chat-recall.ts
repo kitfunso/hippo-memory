@@ -5,8 +5,7 @@ import { isRetired } from '../../base/memory/merged-row.js';
 import type { EntryNarrowing } from '../../base/ports/store/reports.js';
 import type { EntryPage } from '../../base/ports/store/types.js';
 import type { SearchResult } from '../../base/rank/search-types.js';
-import type { ProjectIdentity } from '../../base/scope/project-identity.js';
-import { recallProjectAdmits } from '../../base/scope/read-admission.js';
+import { isSharedCopy } from '../../base/scope/project-identity.js';
 import { UNTRUSTED_TAGS } from '../../base/scope/recall-scope.js';
 import { compareScoredResults } from '../../base/rank/compare.js';
 import type { ChatAppSlug } from '../../host/chat-connections.js';
@@ -31,10 +30,9 @@ type ReadContext = ContextWith<never, 'vectors' | 'graphReads'>;
 /** What a project's own store is read through: what `cliStore` or a stdio host hands over. */
 type ProjectAt = Pick<ReadContext, 'store' | 'config'>;
 
-/** A project the person picked: the name the app sees, the identity its rows are judged by, its own store. */
+/** A project the person picked: the name the app sees and its own store. */
 export interface ChatProject {
   readonly name: string;
-  readonly identity: ProjectIdentity;
   readonly open: () => ProjectAt | Promise<ProjectAt>;
 }
 
@@ -47,17 +45,19 @@ export interface ChatApp {
 /** The most notes one place gives, newest first; a hidden row uses none of it. */
 export const CHAT_PLACE_CAP = 5000;
 const CHAT_BUDGET_TOKENS = 1500;
-/** A chain of merged rows longer than this is a ring. */
-const PARENT_DEPTH = 32;
-/** A failed call can hold a key, and a capture can hold the person's own typed words. */
-const HIDDEN_SOURCES: readonly string[] = ['tool-failure', 'capture'];
+/** What hippo took from sessions and commands by itself: it can hold a key or the person's typed words. */
+const HIDDEN_SOURCES: readonly string[] = ['tool-failure', 'capture', 'autolearn', 'auto-promote'];
 const HIDDEN_TAG = /^(source:|(user-message|session-digest|compaction-memory|auto-captured)$)/;
 
 type Rule = (row: MemoryEntry) => boolean;
-type Rows = readonly MemoryEntry[];
 
 /** Both places: nothing scoped, replaced or invalidated, and nothing that reads as a secret. */
 const unhidden: Rule = (row) => row.scope === null && !isRetired(row) && !detectSecret(row).flagged;
+
+/** Not made by sleep: a merged row, a fact or a summary can hold the text of a hidden or replaced note, and old ones
+ * do not name their sources. The notes under it are read themselves. */
+const asWritten: Rule = (row) =>
+  !row.dagLevel && (row.source !== 'consolidation' || row.confidence === 'verified');
 
 const chatNote: Rule = (row) =>
   row.source.startsWith(CHAT_SOURCE_PREFIX) &&
@@ -65,16 +65,15 @@ const chatNote: Rule = (row) =>
   row.originProject === '' &&
   unhidden(row);
 
-const projectNote =
-  (identity: ProjectIdentity): Rule =>
-  (row) =>
-    // A note of no project is a home note that `hippo sync` copied down.
-    row.originProject !== '' &&
-    !row.tags.some((tag) => HIDDEN_TAG.test(tag)) &&
-    !HIDDEN_SOURCES.includes(row.source) &&
-    (row.dagLevel ?? 0) < 2 &&
-    recallProjectAdmits(row, { ...identity, inOwnStore: true }) &&
-    unhidden(row);
+const projectNote: Rule = (row) =>
+  // A note of no project is a home note that `hippo sync` copied down.
+  row.originProject !== '' &&
+  !row.tags.some((tag) => HIDDEN_TAG.test(tag)) &&
+  !HIDDEN_SOURCES.includes(row.source) &&
+  // A copy no longer says what it was made from.
+  !isSharedCopy(row) &&
+  asWritten(row) &&
+  unhidden(row);
 
 /** Every page of the tenant's rows that `filter` matches, newest first. */
 async function* pages(ctx: ReadContext, filter: EntryNarrowing) {
@@ -110,31 +109,11 @@ async function retiredThroughCopies(ctx: ReadContext): Promise<ReadonlySet<strin
   return retired;
 }
 
-/** The rows `shows` passes that were made from nothing it hides: a fact's source, a merged row's parents. */
-async function standing(ctx: ReadContext, rows: Rows, shows: Rule, depth = 0): Promise<Rows> {
-  const passed = depth > PARENT_DEPTH ? [] : rows.filter(shows);
-  const ids = passed.flatMap(madeFrom);
-  if (!ids.length) return passed;
-  const under = await ctx.store.entriesByIds(ids, ctx.tenantId);
-  const held = new Map(under.map((row) => [row.id, row]));
-  const good = new Set((await standing(ctx, under, shows, depth + 1)).map((row) => row.id));
-  // A review writes the approved text with the held row as its parent, which that row replaced.
-  const hides = (id: string, row: MemoryEntry) =>
-    !good.has(id) && held.has(id) && held.get(id)?.supersededBy !== row.id;
-  return passed.filter(
-    (row) =>
-      (!row.extractedFrom || good.has(row.extractedFrom)) &&
-      !row.parents.some((id) => hides(id, row)),
-  );
-}
-
 /** The newest rows of one place, without a typed lead-in, or a source link that nothing scans for secrets. */
 async function readPlace(ctx: ReadContext, filter: EntryNarrowing, rule: Rule) {
-  const retired = await retiredThroughCopies(ctx);
-  const shows: Rule = (row) => !retired.has(row.id) && rule(row);
   const kept: MemoryEntry[] = [];
   for await (const rows of pages(ctx, filter)) {
-    kept.push(...(await standing(ctx, rows, shows)));
+    kept.push(...rows.filter(rule));
     if (kept.length >= CHAT_PLACE_CAP) break;
   }
   return kept.slice(0, CHAT_PLACE_CAP).map((row) => ({
@@ -164,7 +143,9 @@ async function projectPlace(home: ReadContext, project: ChatProject): Promise<Ch
   try {
     const { store, config } = await project.open();
     const ctx = { ...home, store, config, reach: undefined, callers: undefined };
-    return { name, ctx, rows: await readPlace(ctx, { live: true }, projectNote(project.identity)) };
+    const retired = await retiredThroughCopies(ctx);
+    const shows: Rule = (row) => !retired.has(row.id) && projectNote(row);
+    return { name, ctx, rows: await readPlace(ctx, { live: true }, shows) };
   } catch (err) {
     home.signal?.throwIfAborted();
     log.warn(`chat app: project ${name} is not reachable`, errorFields(err));

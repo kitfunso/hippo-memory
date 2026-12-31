@@ -1,12 +1,6 @@
 // What a store does to its sleep-merged rows when a person or a connector removes one of their
 // sources: one rule for hippo.db and an add-on store.
-import {
-  ERROR_TAG,
-  generateId,
-  REFINED_TAG,
-  successorSource,
-  type MemoryEntry,
-} from '../memory/entry.js';
+import { ERROR_TAG, generateId, REFINED_TAG, type MemoryEntry } from '../memory/entry.js';
 import { savedAtWithout } from '../memory/saved-day.js';
 import { isQuarantineScope, isSuperseded } from '../memory/liveness.js';
 import {
@@ -33,7 +27,7 @@ export function isFactEdit(
 ): boolean {
   return (
     next.confidence === 'verified' &&
-    next.source === successorSource(old.source) &&
+    next.source === old.source &&
     next.kind !== 'raw' &&
     next.parents.every((id) => facts.has(id))
   );

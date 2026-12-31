@@ -9,14 +9,12 @@ import { answersAs, serveChat, type ChatServer } from '../../src/surface/server/
 import { serveKeyed as serve } from '../_helpers/keyed-server.js';
 import { boundPort } from '../_helpers/listen.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
-import { waitFor } from '../_helpers/wait-for.js';
 
 let home: string;
 let key: string;
 let running: ChatServer[];
 let others: Server[];
 let logged: string[];
-const moveFunnel = vi.fn<(file: chat.ChatConnections) => boolean>();
 const closeFunnel = vi.fn<(file: chat.ChatConnections) => boolean>();
 
 const file = () => chat.readChatConnections(home)!;
@@ -28,7 +26,7 @@ const change = (patch: Partial<chat.ChatConnections>) =>
   );
 const alder = (over: Partial<chat.ChatConnection>) => change({ apps: { alder: { ...file().apps.alder!, ...over } } });
 const start = async (): Promise<ChatServer | undefined> => {
-  const server = await serveChat({ home, host: cliStdioHost(), moveFunnel, closeFunnel });
+  const server = await serveChat({ home, host: cliStdioHost(), closeFunnel });
   if (server) running.push(server);
   return server;
 };
@@ -54,7 +52,6 @@ beforeEach(async () => {
   home = makeRoot('chat-server');
   vi.stubEnv('HIPPO_HOME', home);
   [running, others, logged] = [[], [], []];
-  moveFunnel.mockReset().mockReturnValue(true);
   closeFunnel.mockReset().mockReturnValue(true);
   vi.spyOn(process.stderr, 'write').mockImplementation((line) => logged.push(String(line)) > 0);
   const made = chat.newChatKey();
@@ -110,7 +107,7 @@ describe('the chat server', () => {
     expect(ctx).toMatchObject({ hippoRoot: home, tenantId: 'default', actor: 'chat-app:alder', role: 'member' });
     expect([ctx.stdio, ctx.hostAdmin, ctx.chatApp!.slug]).toEqual([undefined, undefined, 'alder']);
     const [first, second] = ctx.chatApp!.projects;
-    expect([first!.name, first!.identity.root]).toEqual([basename(cedar.base), cedar.base]);
+    expect(first!.name).toBe(basename(cedar.base));
     await expect(second!.open()).rejects.toThrow('no store that an app may read');
   });
 
@@ -158,6 +155,20 @@ describe('the chat server', () => {
     expect(await status).toBe(401);
   });
 
+  it('gives no notes to a call that still runs when --off comes', async () => {
+    const mcp = await import('../../src/surface/mcp/server.js');
+    const real = mcp.handleMcpRequest;
+    vi.spyOn(mcp, 'handleMcpRequest').mockImplementation(async (...given) => {
+      const reply = await real(...given);
+      await change({ apps: { birch: file().apps.alder! } });
+      return reply;
+    });
+    await start();
+    const { text } = await send(key);
+    expect(text).toContain('needs the key of a connected app');
+    expect(text).not.toContain('hippo_recall');
+  });
+
   it('leaves when the server of this file runs already', async () => {
     await start();
     expect(await start()).toBeUndefined();
@@ -165,34 +176,18 @@ describe('the chat server', () => {
     expect(await answersAs({ ...file(), id: 'id-2' })).toBe(false);
   });
 
-  it('stops when another program has its port and an app uses the own address of the person', async () => {
+  it('stops when another program has its port, and closes the Funnel that leads there', async () => {
     await change({ port: await portOf('taken') });
-    await expect(start()).rejects.toThrow(
-      /^Another program took port \d+\. Stop it, then run hippo connect <name> again\.$/,
-    );
-    await alder({ keys: [] });
-    expect((await start())!.address.port).toBe(file().port);
-  });
-
-  it('takes a free port when it lost its own, and leads Funnel there once Tailscale answers', async () => {
-    const lost = await portOf('taken');
-    await change({ port: lost, funnel: lost });
-    moveFunnel.mockReturnValue(false);
-    const server = (await start())!;
-    await waitFor(() => moveFunnel.mock.calls.length === 1, { what: 'the first try' });
-    expect(file()).toMatchObject({ port: server.address.port, funnel: lost });
-    expect(await start()).toBeUndefined();
-    expect((await send(key)).status).toBe(200);
-    // Stopped halfway: the next start still knows where Funnel led.
-    await server.stop();
-    moveFunnel.mockReturnValue(true);
-    await start();
-    await waitFor(() => file().funnel === file().port, { what: 'Funnel follows' });
-    expect(moveFunnel.mock.lastCall![0]).toMatchObject({ funnel: lost, port: file().port });
+    const says = /^Another program took port \d+\. Stop it and run hippo connect <name> again/;
+    await expect(start()).rejects.toThrow(says);
+    expect(closeFunnel).not.toHaveBeenCalled();
+    await change({ funnel: true });
+    await expect(start()).rejects.toThrow(says);
+    expect(closeFunnel).toHaveBeenCalledOnce();
   });
 
   it('ends and closes its Funnel when connect.json is deleted', async () => {
-    await change({ funnel: file().port });
+    await change({ funnel: true });
     const server = (await start())!;
     rmSync(chat.chatConnectionsPath(home));
     await server.ended;

@@ -3,17 +3,17 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import type { ChatProject } from '../../api/recall/chat-recall.js';
+import { HttpError } from '../../base/errors/http-errors.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import {
-  changeChatConnections,
   chatAppOfKey,
   chatConnectionOf,
   readChatConnections,
   type ChatConnections,
 } from '../../host/chat-connections.js';
 import { isSharedStore } from '../../host/config-file.js';
-import { isInitialized, resolveProjectIdentity } from '../../host/project-identity.js';
+import { isInitialized } from '../../host/project-identity.js';
 import { closeUnlessBodyEnds } from '../http/http-util.js';
 import type { RequiredStore } from '../../base/ports/store.js';
 import type { McpContextFor, McpHost } from '../mcp/protocol.js';
@@ -29,26 +29,24 @@ import {
   drainAndClose,
   setKeepAliveTimeouts,
 } from './lifecycle.js';
-import { closeToOthers } from './local-key.js';
 import { answerMcp } from './mcp-http.js';
 import { sendError } from './request.js';
 import { createListener } from './tls.js';
 
 const HOST = '127.0.0.1';
 const TICK_MS = 1_000;
-const FUNNEL_RETRY_MS = 30_000;
 // Windows refuses a port of a reserved range with EACCES.
 const PORT_TAKEN: ReadonlySet<string> = new Set(['EADDRINUSE', 'EACCES']);
 // Every reply names its connect.json, so a command never opens another program's port to the internet.
 const ID_HEADER = 'x-hippo-chat-server';
 /** Every path of this server, with its one method. */
 const PATHS: ReadonlyMap<string, string> = new Map([['/mcp', 'POST']]);
+const NEEDS_KEY = 'this address needs the key of a connected app';
 
 export interface ChatServing<S extends RequiredStore> {
   readonly home: string;
   readonly host: McpHost<S>;
-  /** Leads our Funnel to the port of the file; false means that Tailscale gave no answer yet. */
-  readonly moveFunnel: (file: ChatConnections) => boolean;
+  /** Closes our Funnel, so that it never leads to a port that this server does not hold. */
   readonly closeFunnel: (file: ChatConnections) => boolean;
 }
 
@@ -59,7 +57,7 @@ export interface ChatServer {
   readonly ended: Promise<void>;
 }
 
-const hasApps = (file: ChatConnections | undefined): file is ChatConnections =>
+export const hasApps = (file: ChatConnections | undefined): file is ChatConnections =>
   file !== undefined && Object.keys(file.apps).length > 0;
 
 /** The one place that says who is asking: the app whose key the request carries. */
@@ -77,7 +75,7 @@ function turnAway(req: IncomingMessage, res: ServerResponse, status: number, why
 /** The one 401. */
 function refuse(req: IncomingMessage, res: ServerResponse): void {
   log.once('chat-server-401', 'warn', 'a call without the key of a connected app was refused');
-  turnAway(req, res, 401, 'this address needs the key of a connected app');
+  turnAway(req, res, 401, NEEDS_KEY);
 }
 
 function fileNow(home: string): ChatConnections | 'unreadable' | undefined {
@@ -97,7 +95,6 @@ function pickedProject<S extends RequiredStore>(
   const folder = path.dirname(storeDir);
   return {
     name: path.basename(folder),
-    identity: resolveProjectIdentity(folder),
     open: async () => {
       const gone = !isInitialized(storeDir) || isSharedStore(storeDir);
       if (gone) throw new Error(`${folder} has no store that an app may read`);
@@ -122,10 +119,11 @@ async function answer<S extends RequiredStore>(
   const slug = callerOf(req, file);
   const app = chatConnectionOf(file, slug ?? '');
   if (slug === undefined || app === undefined) return refuse(req, res);
-  noteAdmission(req, async () => callerOf(req, readChatConnections(home)) === slug);
+  const stands = async () => callerOf(req, readChatConnections(home)) === slug;
+  noteAdmission(req, stands);
   const tenantId = app.tenant ?? DEFAULT_TENANT_ID;
-  await answerMcp(req, res, (rpc) =>
-    host.runFrame(signal, (contextFor) =>
+  await answerMcp(req, res, async (rpc) => {
+    const reply = await host.runFrame(signal, (contextFor) =>
       handleMcpRequest(rpc, {
         ...contextFor(home, tenantId),
         actor: `chat-app:${slug}`,
@@ -137,8 +135,11 @@ async function answer<S extends RequiredStore>(
           projects: app.projects.map((dir) => pickedProject(dir, tenantId, contextFor)),
         },
       }),
-    ),
-  );
+    );
+    // `--off` can come while the notes are read.
+    if (!(await stands())) throw new HttpError(401, NEEDS_KEY);
+    return reply;
+  });
 }
 
 /** Whether the server that `file` belongs to answers on its port. */
@@ -153,9 +154,25 @@ export async function answersAs({ id, port }: ChatConnections): Promise<boolean>
   }
 }
 
-/** Listens on the port of the file, which only one server can. Another program there makes ours move, unless an app
- * hangs on an address of the person's own. Undefined when ours runs already or no app is connected. */
-async function takePort(server: Server, home: string): Promise<ChatConnections | undefined> {
+/** `wanted`, or any free port when another program or Windows itself holds that one. */
+export async function freePort(wanted: number): Promise<number> {
+  const probe = createListener(undefined, () => {});
+  try {
+    await listenOn(probe, wanted, HOST);
+  } catch (err) {
+    if (!PORT_TAKEN.has(errorCode(err) ?? '')) throw err;
+    await listenOn(probe, 0, HOST);
+  }
+  const { port } = addressOf(probe);
+  await closeUnused(probe);
+  return port;
+}
+
+/** Listens on the port of the file, which only one server can. Undefined when ours runs already or no app is left. */
+async function takePort<S extends RequiredStore>(
+  server: Server,
+  { home, closeFunnel }: ChatServing<S>,
+): Promise<ChatConnections | undefined> {
   const file = readChatConnections(home);
   if (!hasApps(file)) return undefined;
   try {
@@ -164,44 +181,30 @@ async function takePort(server: Server, home: string): Promise<ChatConnections |
   } catch (err) {
     if (!PORT_TAKEN.has(errorCode(err) ?? '')) throw err;
     if (await answersAs(file)) return undefined;
-    if (file.funnel === undefined && Object.values(file.apps).some(({ keys }) => keys.length > 0)) {
-      const text = `Another program took port ${file.port}. Stop it, then run hippo connect <name> again.`;
-      throw new Error(text, { cause: err });
-    }
+    if (file.funnel) closeFunnel(file);
+    const text =
+      `Another program took port ${file.port}. Stop it and run hippo connect <name> again, ` +
+      'or end each app with --off and connect it again.';
+    throw new Error(text, { cause: err });
   }
-  await listenOn(server, 0, HOST);
-  const { port } = addressOf(server);
-  const move = (old?: ChatConnections) => (old?.port === file.port ? { ...old, port } : old);
-  const now = await changeChatConnections(home, move, closeToOthers);
-  return now?.port === port ? now : undefined;
 }
 
-/** Looks at the file each second: `leave` when no app is left, else our Funnel follows the port of the server. */
+/** Looks at the file each second, and calls `leave` when no app is left. */
 function follow<S extends RequiredStore>(
-  serving: ChatServing<S>,
+  { home, closeFunnel }: ChatServing<S>,
   first: ChatConnections,
   leave: () => void,
 ): NodeJS.Timeout {
-  const { home, moveFunnel, closeFunnel } = serving;
   let last = first;
-  let nextTry = 0;
   const look = (): void => {
     const file = fileNow(home);
     if (file === 'unreadable') return;
-    if (!hasApps(file) || file.port !== first.port) {
-      leave();
-      if (fileNow(home) === undefined && last.funnel !== undefined) closeFunnel(last);
+    if (hasApps(file) && file.port === first.port) {
+      last = file;
       return;
     }
-    last = file;
-    if (file.funnel === undefined || file.funnel === file.port || Date.now() < nextTry) return;
-    nextTry = Date.now() + FUNNEL_RETRY_MS;
-    if (!moveFunnel(file)) return;
-    const moved = (now?: ChatConnections) =>
-      now && now.funnel === file.funnel ? { ...now, funnel: file.port } : now;
-    changeChatConnections(home, moved, closeToOthers).catch(<E>(err: E) =>
-      log.warn(errorMessage(err), errorFields(err)),
-    );
+    leave();
+    if (file === undefined && last.funnel) closeFunnel(last);
   };
   return setInterval(look, TICK_MS);
 }
@@ -222,7 +225,7 @@ export async function serveChat<S extends RequiredStore>(
     answerRequest(req, res, run, { slowWarnMs: undefined, counts });
   });
   setKeepAliveTimeouts(server);
-  const file = await takePort(server, serving.home);
+  const file = await takePort(server, serving);
   if (file === undefined) {
     await closeUnused(server);
     return undefined;

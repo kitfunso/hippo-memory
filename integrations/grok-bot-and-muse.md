@@ -19,14 +19,15 @@ hippo connect claude --url https://pc.example.com     # your own address
 
 The first time, Tailscale can print a link where you allow Funnel. If a run stops halfway, run the same command again. Your own address must lead to the `http://127.0.0.1:<port>` that the command prints.
 
-For any other app, open its settings for a remote MCP server (HTTP). Enter the address, and the header `Authorization: Bearer <key>`. Then put the line that hippo prints into the instructions of the app, so that it looks in hippo each time.
+For any other app, open its settings for a remote MCP server (HTTP). Enter the address, and the header `Authorization: Bearer <key>`. A field for an API key or a bearer token takes the key alone. Then put the line that hippo prints into the instructions of the app, so that it looks in hippo each time. The help pages of Mistral Vibe, Manus, Perplexity, Poke and Notion custom agents (Business and Enterprise) say that they take an address and a key. None of these five was tried with hippo.
 
 ## What the app can see
 
 - It reads the notes that chat apps saved, and nothing else until you pick a project.
-- A picked project gives it every open note of that project. A later `--project` replaces the earlier picks. Private notes, notes from Slack or GitHub, and what hippo took from your sessions by itself stay hidden.
+- A picked project gives it every open note of that project. A later `--project` replaces the earlier picks. Private notes, notes from Slack or GitHub, copies from another project, and what hippo took from your sessions or merged by itself stay hidden.
 - A note that a coding tool saved in your home store is not shown.
 - When you correct an app's note on the PC, the app no longer finds that note. Tell the app the new fact.
+- On the PC, `hippo recall` and the text that hippo gives a coding tool at the start can show a chat app's note in every project. It is marked as outside text.
 - The app sends what it reads to its maker.
 
 ## Good to know
@@ -35,6 +36,7 @@ For any other app, open its settings for a remote MCP server (HTTP). Enter the a
 - `hippo connect <name> --off` ends the key at once. The last one also closes Funnel. For a new key, connect the app again.
 - To go from your own address to Tailscale, end each app with `--off`, then connect it again without `--url`. An app needs the new address when it changes.
 - hippo does not touch Tailscale when its port 443 is in use for something else.
+- When an app cannot reach hippo while the PC is on, run the same command again. Do not leave another program on the port that hippo uses (6791, or the port in `connect.json`): Tailscale leads to that port.
 - Not tried yet with a real account: Claude, Grok Bot, Muse and Tailscale Funnel. The tests use stand-ins for them.
 
 ## By hand

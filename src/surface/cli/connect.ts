@@ -12,7 +12,7 @@ import * as chat from '../../host/chat-connections.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { ensureKeyGitignored } from '../../host/key-gitignore.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
-import { answersAs, serveChat } from '../server/chat-server.js';
+import { answersAs, freePort, hasApps, serveChat } from '../server/chat-server.js';
 import { DEFAULT_SHUTDOWN_DRAIN_MS, shutdownBoundMs } from '../server/lifecycle.js';
 import { closeToOthers } from '../server/local-key.js';
 import { cliInitGlobal, cliStdioHost } from './api-context.js';
@@ -22,14 +22,7 @@ import { CliExit, fail } from './exit.js';
 import { boolFlag, repeatedFlag, stringFlagOrExit, type CommandContext } from './flag-values.js';
 import { spawnDetachedWorker } from './hook-runtime.js';
 import { skipsUnderNpx, startAtSignIn } from './install-steps.js';
-import {
-  closeFunnel,
-  funnelOf,
-  moveFunnel,
-  openFunnel,
-  PROGRAMS,
-  type Programs,
-} from './way-in.js';
+import { closeFunnel, funnelOf, openFunnel, PROGRAMS, type Programs } from './way-in.js';
 
 const FIRST_PORT = 6791;
 const START_WAIT_MS = 15_000;
@@ -75,7 +68,6 @@ async function serveUntilEnded(home: string): Promise<void> {
   const server = await serveChat({
     home,
     host: cliStdioHost(),
-    moveFunnel: (file) => moveFunnel(PROGRAMS, file),
     closeFunnel: (file) => closeFunnel(PROGRAMS, file),
   });
   if (server === undefined) return;
@@ -121,29 +113,43 @@ const STILL_OPEN =
   'run this again:';
 
 /** Where apps reach this PC: an address of the person's own, given now or before, else Tailscale Funnel. */
-function chooseWay(file: File | undefined, own: string | undefined, programs: Programs) {
-  const url = own ?? (file?.funnel === undefined ? file?.url : undefined);
+function chooseWay(
+  file: File | undefined,
+  own: string | undefined,
+  programs: Programs,
+): Pick<File, 'url' | 'funnel'> {
+  const url = own ?? (file?.funnel ? undefined : file?.url);
   if (url !== undefined) return { url, funnel: undefined };
   const funnel = funnelOf(programs, file);
   if (!('url' in funnel)) fail(NO_WAY[funnel.kind]);
-  return { url: funnel.url, funnel: file?.funnel ?? file?.port ?? FIRST_PORT };
+  return { url: funnel.url, funnel: true };
+}
+
+/** The port stays while an app is connected or our server still answers on it, since the way in leads to it. */
+async function portFor(file: File | undefined): Promise<number> {
+  if (file === undefined) return freePort(FIRST_PORT);
+  const { port } = file;
+  return hasApps(file) || (await answersAs(file)) ? port : freePort(port);
 }
 
 /** The file with the app in it. A new app gets its key last, so nobody can use it before all else works. */
-function withApp(old: File | undefined, { name, projects }: Wish, way: Pick<File, 'url'>): File {
+function withApp(
+  old: File | undefined,
+  { name, projects }: Wish,
+  way: Pick<File, 'url' | 'port'>,
+): File {
   const tenant = envTenant();
   const fresh = { keys: [], projects, ...(tenant !== DEFAULT_TENANT_ID && { tenant }) };
   const app = chat.chatConnectionOf(old, name) ?? fresh;
   const picks = projects.length > 0 ? projects : app.projects;
   const apps = { ...old?.apps, [name]: { ...app, projects: picks } };
-  return { id: randomUUID(), port: FIRST_PORT, ...old, ...way, apps };
+  return { id: randomUUID(), ...old, ...way, ...(hasApps(old) && { port: old.port }), apps };
 }
 
 /** Starts the chat server unless it answers already, and gives the file once it does. */
 async function untilServed(home: string, start: Outside['startServer']): Promise<File> {
   const end = Date.now() + START_WAIT_MS;
   for (let started = false; Date.now() < end; await pause(100)) {
-    // Read each time, since the server writes the port it got.
     const file = chat.readChatConnections(home);
     if (file && (await answersAs(file))) return file;
     if (!started) start(home);
@@ -179,14 +185,15 @@ async function connect(wish: Wish, { programs, startServer: start }: Outside): P
   if (skipsUnderNpx('nothing was connected', undefined, again)) throw new CliExit(1);
   const before = chat.readChatConnections(home);
   const way = chooseWay(before, wish.url, programs);
-  if (before?.funnel !== undefined && way.funnel === undefined && !closeFunnel(programs, before)) {
+  if (before?.funnel && !way.funnel && !closeFunnel(programs, before)) {
     fail(`${STILL_OPEN} ${again} --url ${way.url}`);
   }
   cliInitGlobal();
   ensureKeyGitignored(home, 'connect.*');
-  await chat.changeChatConnections(home, (now) => withApp(now, wish, way), closeToOthers);
+  const to = { ...way, port: await portFor(before) };
+  await chat.changeChatConnections(home, (now) => withApp(now, wish, to), closeToOthers);
   const file = await untilServed(home, start);
-  if (file.funnel === undefined) {
+  if (!file.funnel) {
     console.log(`Your address must lead to http://127.0.0.1:${file.port} on this PC.`);
   } else if (funnelOf(programs, file).kind !== 'ours') {
     console.log(
@@ -232,17 +239,19 @@ async function disconnect(name: string, programs: Programs): Promise<void> {
   if (file) await closeAll(home, `hippo connect ${name} --off`, programs, file);
 }
 
-/** Takes away all that serves the apps, unless one is left. `file` knows the ports that our Funnel led to. */
+/** Takes away all that serves the apps, unless one is left. */
 async function closeAll(
   home: string,
   again: string,
   programs: Programs,
   file: File,
 ): Promise<void> {
-  if (Object.keys(chat.readChatConnections(home)?.apps ?? {}).length > 0) return;
-  if (file.funnel !== undefined && !closeFunnel(programs, file)) fail(`${STILL_OPEN} ${again}`);
-  const closed = (now: File | undefined): File | undefined =>
-    now && Object.keys(now.apps).length === 0 ? { id: now.id, port: now.port, apps: {} } : now;
+  if (hasApps(chat.readChatConnections(home))) return;
+  if (file.funnel && !closeFunnel(programs, file)) fail(`${STILL_OPEN} ${again}`);
+  const closed = (now: File | undefined): File | undefined => {
+    const bare = now && { id: now.id, port: now.port, apps: {} };
+    return hasApps(now) ? now : bare;
+  };
   await chat.changeChatConnections(home, closed, closeToOthers);
   sayIfAny(startAtSignIn(home, false, programs.run, programs.platform));
 }
