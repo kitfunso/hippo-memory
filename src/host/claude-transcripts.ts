@@ -28,9 +28,9 @@ function cwdsOf(file: string): string[] {
   }
 }
 
-/** The working folders of each of `sessions` that Claude Code started in one of `roots` or below. */
+/** The working folders of each of `sessions` that Claude Code started in `root` or below it. */
 export function claudeSessionCwds(
-  roots: readonly string[],
+  root: string,
   sessions: ReadonlySet<string>,
 ): ReadonlyMap<string, readonly string[]> {
   const { home, env } = processHomes();
@@ -39,9 +39,8 @@ export function claudeSessionCwds(
     ignoringCodes(PATH_UNREADABLE, () => fs.readdirSync(dir)) ?? [];
   const found = new Map<string, readonly string[]>();
   // On Windows one folder comes in either case, and the folders read below decide anyway.
-  const starts = roots.map((root) => claudeFolderName(root).toLowerCase());
-  const below = (name: string): boolean => starts.some((s) => name.toLowerCase().startsWith(s));
-  for (const folder of list(projects).filter(below)) {
+  const start = claudeFolderName(root).toLowerCase();
+  for (const folder of list(projects).filter((name) => name.toLowerCase().startsWith(start))) {
     for (const file of list(path.join(projects, folder))) {
       const session = path.basename(file, '.jsonl');
       if (file === session || !sessions.has(session)) continue;

@@ -68,9 +68,19 @@ function sessionsIn(
 ): ReadonlySet<string> {
   const cwds = compactionCwds(db);
   const told = rows.flatMap((r) => r.session ?? []);
-  // A worktree beside the project is not below its root, so the folder that asked is searched too.
-  for (const [s, found] of claudeSessionCwds([project.root, folder], new Set(told))) {
-    cwds.set(s, [...(cwds.get(s) ?? []), ...found]);
+  const search = (root: string, of: readonly BareRow[]): void => {
+    for (const [s, found] of claudeSessionCwds(root, new Set(of.flatMap((r) => r.session ?? [])))) {
+      cwds.set(s, [...(cwds.get(s) ?? []), ...found]);
+    }
+  };
+  search(project.root, rows);
+  // A worktree beside the project is not below its root; an older row is of a folder that had its path.
+  if (folder !== project.root) {
+    const born = new Date(folderBornAt(folder)).toISOString();
+    search(
+      folder,
+      rows.filter((r) => r.created >= born),
+    );
   }
   const own = sharedId(project);
   const here = (cwd: string): boolean => sharedId(host.projectIdentity(cwd)) === own;

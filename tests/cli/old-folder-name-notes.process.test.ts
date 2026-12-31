@@ -8,7 +8,7 @@ import { claudeFolderName } from '../../src/base/util/claude-session.js';
 import { checkout, folder, machine, moveFolder, project, type Machine } from '../_helpers/client-folders.js';
 import { postCompactPayload, run, summaryWith } from '../_helpers/compaction-hooks.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { worktreeLayout } from '../_helpers/linked-worktrees.js';
+import { addWorktree, repository, worktreeLayout } from '../_helpers/linked-worktrees.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
@@ -119,6 +119,18 @@ describe('notes under a plain folder name that several client folders have', () 
     const other = checkout(m, 'birch', 'reports');
     const reads = [await rules(m, tree), await rules(m, main), await rules(m, other)];
     expect(reads).toEqual([[TRANSCRIPT], [TRANSCRIPT], []]);
+  });
+
+  it('a worktree takes no old note of a session that ran at its path before it was made', async () => {
+    const m = machine();
+    initTestStore(m.globalRoot);
+    const main = repository(m, 'alder', 'reports');
+    initTestStore(path.join(main, '.hippo'));
+    const tree = path.join(m.base, 'alder', 'x');
+    transcript(m, 'traced', tree);
+    saved(m, TRANSCRIPT, 'traced');
+    addWorktree(main, tree);
+    expect([await rules(m, tree), await rules(m, main)]).toEqual([[], []]);
   });
 
   it('takes them back when Claude Code wrote the folder name in another case', async () => {
