@@ -107,8 +107,8 @@ function printHookOutput(text: string, reminder: string | undefined): void {
   process.stdout.write(JSON.stringify(output));
 }
 
-/** The person's rules, oldest first. Beside a shared store stand those that the home store keeps of
- * this project for this person alone. */
+/** The person's rules, oldest first, then those of this project that the home store keeps for this
+ * person alone, so a full block drops them last. */
 async function personRules(
   ctx: CliContext,
   opts: { readonly currentProject: ProjectRef; readonly currentSessionId: string | undefined },
@@ -118,7 +118,7 @@ async function personRules(
   if (!ctx.config.sharedStore || !isInitialized(home) || isSharedStore(home)) return rules;
   const names = projectNames(inGlobalStore(opts.currentProject));
   const own = await userRulesGet(cliApiContext(home, ctx.tenantId), opts);
-  return [...own.filter((rule) => names.includes(rule.originProject ?? '')), ...rules];
+  return [...rules, ...own.filter((rule) => names.includes(rule.originProject ?? ''))];
 }
 
 async function printSessionRules(

@@ -154,6 +154,10 @@ export function recallScopeFilter(
     : { mode: 'exact', value: requestedScope };
 }
 
+/** What an agent listens for. It understands any words, and hippo knows only some. */
+export const PRIVATE_WISH =
+  'the person says, in any words, that something is only for them or that somebody must not know it';
+
 /** The caller's own personal scope, or null when it has no owner that can hold one. */
 export function personalScopeOf(actor: { owner?: string } | undefined): string | null {
   const owner = actor?.owner;

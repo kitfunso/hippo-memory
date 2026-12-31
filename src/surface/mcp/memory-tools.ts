@@ -109,9 +109,12 @@ async function homeChoice(
   if (!personal && (scope !== undefined || !own.asked(since))) return undefined;
   const place = own.place();
   if (isStringValue(place)) throw new ToolRefusal(`Not saved. ${place}`);
-  const project = { name: place.project, legacyName: place.project };
+  // A folder that hippo has no name for gives none, and a blank one is refused.
+  const project =
+    place.project === '' ? undefined : { name: place.project, legacyName: place.project };
   const line = personal
-    ? "\nSaved in this person's home store: nobody else can read it."
+    ? "\nSaved in this person's home store: nobody else can read it. " +
+      'In this project, `hippo recall <words> --global` finds it.'
     : ASKED_LINE;
   const home = { ...place.ctx, actor: apiCtx.actor };
   return { ctx: home, personal: false, scope: undefined, project, line };

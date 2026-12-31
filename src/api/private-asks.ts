@@ -24,12 +24,8 @@ const PEOPLE = words(
   'every ?(?:one|body)(?: else)?',
   '(?:some|no) ?(?:one|body) else',
 );
-/** Where a shared note would land. */
-const SHARED = words(
-  PEOPLE,
-  '(?:anything|anywhere|something) (?:shared|public)',
-  '(?:the )?(?:team|shared|public)',
-);
+/** Where a saved note would reach them. A bare "public" or "shared" names other things too. */
+const REACH = words(PEOPLE, '(?:the )?shared (?:memory|notes?)');
 const HEAR = 'see(?:s|ing)?|read(?:s|ing)?|know(?:s|ing)?|hear(?:s|ing)?|find(?:s|ing)? out';
 const PASS = words(
   ...'shar(?:e|ed|ing) sync(?:ed|ing)? spread(?:ing)? broadcast(?:ing)? leak(?:ed|ing)?'.split(' '),
@@ -51,7 +47,7 @@ const OWN = words(
   ...'preference setting rule note taste matter reminder habit quirk thing arrangement'.split(' '),
 );
 const KEEP = words(...'keep kept stay leave mark treat hold save store remember'.split(' '));
-const SPREAD = 'shar(?:e|ed|ing)|sync(?:ed|ing)?|unshare|broadcast|spread|repeat|snitch';
+const SPREAD = 'shar(?:e|ed|ing)|sync(?:ed|ing)?|unshare|broadcast|spread|snitch';
 
 /** "Do not keep this private" asks for the opposite. */
 const UNDO =
@@ -71,19 +67,19 @@ const ASKS = new RegExp(
     '(?:^|[.!?] )(?:only|just) (?:me|i need this|for my \\w+)\\b',
     '\\b(?:just|only) my (?:own )?(?:preference|taste|habit|quirk|opinion)\\b',
     // Between us.
-    '\\bbetween (?:us|you and me|me and you|the two of us)(?! two\\b)\\b',
+    `\\bbetween (?:us|you and me|me and you|the two of us)(?! two\\b| and\\b)\\b${END}`,
     '\\b(?:my|your) (?:eyes|ears) only\\b|\\boff the record\\b|\\bshh+\\b',
     // Private, in so many words.
     `\\b(?:personal|private) ${OWN}s?\\b${END}`,
     `${UNDO}\\b${KEEP}(?:s|ing)? (?:${IT}|the last \\w+) (?:\\w+ ){0,3}?` +
       `(?:private|privately|personal|confidential|quiet)\\b${END}`,
     `${UNDO}\\b(?:keep|save|store|put|hold|leave)(?:ing)? ${upTo(6)}to (?:myself|yourself|me)\\b${END}`,
-    `\\b(?:${IT}|which|(?:what|thing|message) i \\S+(?: \\S+){0,4})(?:'s| is| was|s) (?!not |no )` +
-      `${upTo(2)}(?:private|personal|confidential|mine)\\b${END}`,
-    "(?:^|[.!?,;] )(?:is |its |it's )?private(?= ?(?:[.!?,;:(]|$))|\\bremember, privately\\b",
+    `\\b(?:th(?:is|at|ese|ose)|which|(?:what|thing|message) i \\S+(?: \\S+){0,4})(?:'s| is| was|s) (?!not |no )` +
+      `${upTo(2)}(?:private|personal|confidential)\\b${END}`,
+    '(?:^|[.!?,;] )private(?= ?(?:[.!?,;:(]|$))|\\bremember, privately\\b',
     // Not for the others.
-    `\\b(?:keep|leave|hide|take|stay)(?:s|ing)? ${upTo(4)}(?:from|out of|off|away from) ${SHARED}\\b`,
-    `${NOT} ${upTo(5)}${PASS} ${upTo(5)}${SHARED}\\b`,
+    `\\b(?:keep|leave|hide|take|stay)(?:s|ing)? ${upTo(4)}(?:from|out of|off|away from) ${REACH}\\b`,
+    `${NOT} ${upTo(5)}${PASS} ${upTo(5)}${REACH}\\b`,
     `${NOT} (?:be |to be |supposed to be |meant to be )?(?:${SPREAD})` +
       `(?: (?:${IT}(?: \\w+)?|(?:my|what)(?: \\w+){1,3}))?${END}`,
     `${NOT} tell(?= ?[.!,]|\\W*$)|\\btell no ?(?:one|body)\\b|\\bunshare\\b|\\bno (?:team )?sharing\\b`,
@@ -91,7 +87,7 @@ const ASKS = new RegExp(
       `${upTo(3)}(?:${HEAR}|have|get|getting|inherit)\\b`,
     `${NOT} (?:want|let) \\w+ (?:to )?(?:${HEAR}) (?:this|that|it)\\b`,
     `\\b${PEOPLE} ${upTo(1)}\\S*${NOT} ${upTo(3)}(?:${HEAR}|follow)\\b`,
-    `\\b(?:no ?(?:one|body)) (?:else|elses|else's)\\b`,
+    `\\bno ?(?:one|body) else(?: ${upTo(3)}(?:${HEAR})\\b|(?=\\W*$|[.,;:]))`,
     `\\b(?:not|isn't|isnt) (?:a |for |with |to |something |anything )?(?:for )?` +
       `${PEOPLE}(?:'s|s)?(?: (?:rule|thing|note|one|matter|decision))?\\b${END}`,
   ].join('|'),
@@ -109,7 +105,7 @@ export function asksPrivate(message: string): boolean {
   );
 }
 
-/** What an agent writes when it understood, in any words, that something is only for this person. */
+/** What an agent writes when it heard that wish. */
 export const KEPT_FOR_YOU = 'Kept for you only.';
 
 /** Whether a person asks for privacy in one of the chat's messages, or its agent heard it. */

@@ -17,6 +17,7 @@ import {
   MAX_SHORT_FIELD_LEN,
 } from '../../base/util/limits.js';
 import { DEFAULT_CONFIG } from '../../base/config/config.js';
+import { PRIVATE_WISH } from '../../base/scope/recall-scope.js';
 import { AT_RISK_BELOW } from '../../base/memory/strength-bands.js';
 
 // ── Tool definitions ──
@@ -321,7 +322,7 @@ export const TOOLS: readonly McpToolDefinition[] = [
           type: 'boolean',
           description:
             'true stores it for this person only, in every project: nobody else can recall it. Set it ' +
-            'whenever the person says, in any words, that something is just for them or not for the team. ' +
+            `whenever ${PRIVATE_WISH}. ` +
             'On a shared store, what hippo saves from this chat by itself then stays with them too; in a later ' +
             'chat its automatic notes can still repeat it in other words. On a server it needs a key you minted ' +
             "or a sign-in; without a server it goes into the person's home store under this project's name. " +

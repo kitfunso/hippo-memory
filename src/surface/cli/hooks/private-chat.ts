@@ -1,6 +1,6 @@
 // The save of a chat in which the person asked for privacy.
 import * as path from 'node:path';
-import { chatRows, takeBackRows } from '../../../api/memories/take-back.js';
+import { chatRows, copyRowsHome, takeBackRows } from '../../../api/memories/take-back.js';
 import { chatAsksPrivate } from '../../../api/private-asks.js';
 import { Layer } from '../../../base/memory/entry.js';
 import { plural } from '../../../base/util/format.js';
@@ -8,7 +8,6 @@ import type { LineLog } from '../../../base/util/log.js';
 import { isPrivateChat, markPrivateChat } from '../../../host/private-chat.js';
 import { isInitialized } from '../../../host/project-identity.js';
 import { realpathOrResolve } from '../../../host/real-path.js';
-import { dropCursor } from '../../capture/session-worker.js';
 import type { SessionTurn } from '../../capture/transcript.js';
 import { cliApiContext } from '../api-context.js';
 import { FOR_THE_PERSON, hookStoreRoot, reportSessionEndFailure } from '../hook-runtime.js';
@@ -19,6 +18,8 @@ export interface EndedChat {
   readonly tenantId: string;
   readonly sessionId: string | null;
   readonly turns: readonly SessionTurn[];
+  /** The agent saved a note of the chat with `personal: true`. */
+  readonly personalSave: boolean;
   /** The store of the chat's folder. */
   readonly ownRoot: string;
   readonly log: LineLog;
@@ -31,6 +32,10 @@ export async function storeOfChat(chat: EndedChat): Promise<string | null | unde
     return await privateChatStore(chat);
   } catch (err) {
     reportSessionEndFailure(chat.logFile, 'session-end: private chat', err);
+    chat.log(
+      `${FOR_THE_PERSON}Hippo could not take the notes of a private chat out of ${path.dirname(chat.ownRoot)}, ` +
+        'so other people can still read them. The next save of that chat tries again.',
+    );
     return null;
   }
 }
@@ -43,17 +48,22 @@ async function privateChatStore(chat: EndedChat): Promise<string | null | undefi
   const { sessionId, ownRoot, log } = chat;
   const store = hookStoreRoot(ownRoot);
   const known = isPrivateChat(sessionId);
-  if (!known && !chatAsksPrivate(chat.turns)) return undefined;
+  if (!known && !chat.personalSave && !chatAsksPrivate(chat.turns)) return undefined;
   if (!known) markPrivateChat(sessionId, store);
   const home = privateStoreRoot(ownRoot);
   if (home !== null && realpathOrResolve(home) === realpathOrResolve(store)) return undefined;
-  await takeBack(chat, store);
+  await takeBack(chat, store, home);
   if (home === null && !known) log(`${FOR_THE_PERSON}${NO_PLACE_LINE}`);
-  log(home === null ? 'private chat: nothing saved' : 'private chat: saved in the home store');
   return home;
 }
 
-async function takeBack({ tenantId, sessionId, log }: EndedChat, store: string): Promise<void> {
+/** Moves the chat's notes from `store` into `home`. The home store gets them first, so a failure
+ * loses none. */
+async function takeBack(
+  { tenantId, sessionId, log }: EndedChat,
+  store: string,
+  home: string | null,
+): Promise<void> {
   if (sessionId === null || !isInitialized(store)) return;
   const ctx = cliApiContext(store, tenantId);
   await ctx.store.sessions.clear(
@@ -64,8 +74,7 @@ async function takeBack({ tenantId, sessionId, log }: EndedChat, store: string):
   );
   const rows = await chatRows(ctx, sessionId);
   if (rows.length === 0) return;
-  // The home store holds none of it, so the chat is read again from its first line.
-  dropCursor(sessionId);
+  if (home !== null) await copyRowsHome(ctx, cliApiContext(home, tenantId), rows);
   const gone = await takeBackRows(ctx, rows);
   log(`private chat: took back ${plural(gone.length, 'note')}`);
   const files = new Set(gone.map((row) => `${row.id}.md`));

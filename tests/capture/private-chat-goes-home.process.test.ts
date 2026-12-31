@@ -41,7 +41,11 @@ async function prompt(w: ChatWorld, text: string, session = 's1'): Promise<strin
 }
 
 /** What the agent reads after a save through the local tool server. */
-async function saveTool(w: ChatWorld, args: Readonly<Record<string, string | boolean>>): Promise<string> {
+async function saveTool(
+  w: ChatWorld,
+  args: Readonly<Record<string, string | boolean>>,
+  { serverChat = 's1', cwd = w.folder } = {},
+): Promise<string> {
   const clientInfo = { name: 'test', version: '1' };
   const frames = [
     { id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo } },
@@ -49,8 +53,8 @@ async function saveTool(w: ChatWorld, args: Readonly<Record<string, string | boo
     { id: 2, method: 'tools/call', params: { name: 'hippo_remember', arguments: args } },
   ];
   const input = frames.map((frame) => `${JSON.stringify({ jsonrpc: '2.0', ...frame })}\n`).join('');
-  const at = { HIPPO_HOME: homeRoot(w), HOME: w.home, USERPROFILE: w.home, CLAUDE_CODE_SESSION_ID: 's1' };
-  return (await hippoRunAsync(['mcp'], { cwd: w.folder, input, env: { ...process.env, ...at } })).stdout;
+  const at = { HIPPO_HOME: homeRoot(w), HOME: w.home, USERPROFILE: w.home, CLAUDE_CODE_SESSION_ID: serverChat };
+  return (await hippoRunAsync(['mcp'], { cwd, input, env: { ...process.env, ...at } })).stdout;
 }
 
 async function chatStart(w: ChatWorld, session: string): Promise<string> {
@@ -61,6 +65,21 @@ async function chatStart(w: ChatWorld, session: string): Promise<string> {
     cwd: w.folder,
   });
   return (await w.hippo(['session-rules'], { input })).stdout;
+}
+
+/** One failed command of the agent. */
+async function failedCommand(w: ChatWorld): Promise<void> {
+  const failure = { tool_name: 'Bash', tool_input: { command: 'npm run zebra' }, error: 'zebra-port 5432 is in use' };
+  const input = { hook_event_name: 'PostToolUseFailure', session_id: 's1', cwd: w.folder, ...failure };
+  await w.hippo(['capture-error'], { input: JSON.stringify(input) });
+}
+
+async function compaction(w: ChatWorld, ...items: string[]): Promise<void> {
+  const base = { session_id: 's1', cwd: w.folder, trigger: 'auto', transcript_path: path.join(w.home, 'chat.jsonl') };
+  await w.hippo(['pre-compact'], { input: JSON.stringify({ hook_event_name: 'PreCompact', ...base }) });
+  const compact_summary = `<memories>\n${items.map((item) => `- ${item}\n`).join('')}</memories>`;
+  const after = { hook_event_name: 'PostCompact', ...base, compact_summary };
+  await w.hippo(['post-compact'], { input: JSON.stringify(after) });
 }
 
 const lastSleep = async (w: ChatWorld): Promise<string> =>
@@ -101,6 +120,39 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     expect(inHome(w)).toHaveLength(1);
   });
 
+  it('moves what cannot be read again from the chat: a compaction, an edit and a failed command', async () => {
+    const w = chatWorld(options);
+    w.say('user', RULE);
+    w.say('assistant', 'Decision: the okapi service moves to port 6000.');
+    await w.end();
+    const edited = w.rows().find((row) => row.content.includes('okapi') && !row.tags.includes('session-digest'));
+    await w.hippo(['supersede', edited!.id, 'The okapi service moves to port 6100.']);
+    await compaction(w, 'the lemur service needs port 7000', 'Rule: never start the gecko service before lunch');
+    await failedCommand(w);
+    expect(w.rows().filter((row) => /lemur|gecko|zebra/.test(row.content))).toHaveLength(3);
+    w.say('user', ASK);
+    await w.end();
+    expect(w.rows()).toEqual([]);
+    expect(othersGet(w, options)).not.toMatch(/5432|okapi|gecko|zebra/);
+    for (const words of [FACT, 'port 6100', 'lemur', 'gecko']) {
+      expect(inHome(w, words).map((row) => row.originProject)).toContainEqual(OF_BIRCH);
+    }
+    expect(inHome(w, 'zebra')).toHaveLength(1);
+    expect(inHome(w, 'port 6000').filter((row) => row.supersededBy === null)).toEqual([]);
+  });
+
+  it('loses nothing, and says so, when the home store cannot be written', async () => {
+    const w = chatWorld(options);
+    w.say('user', RULE);
+    await w.end();
+    const before = w.rows().map((row) => row.id);
+    fs.writeFileSync(path.join(homeRoot(w), 'hippo.db'), 'no database');
+    w.say('user', ASK);
+    await w.end();
+    expect(w.rows().map((row) => row.id)).toEqual(before);
+    expect(await lastSleep(w)).toContain('could not take the notes of a private chat out');
+  });
+
   it('hears the answer of an agent that understood other words', async () => {
     const w = chatWorld(options);
     w.say('user', RULE);
@@ -125,6 +177,22 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     await w.end();
     expect(w.rows()).toEqual([]);
     expect(homeRows(w)).toEqual([]);
+  });
+
+  it('hears a private save of the tool whose server still has the id of the chat before', async () => {
+    const w = chatWorld(options);
+    w.say('user', RULE);
+    const save = {
+      type: 'tool_use',
+      id: 't1',
+      name: 'mcp__hippo__hippo_remember',
+      input: { personal: true, text: 'x' },
+    };
+    const line = { type: 'assistant', message: { role: 'assistant', content: [save] } };
+    fs.appendFileSync(path.join(w.home, 'chat.jsonl'), `${JSON.stringify(line)}\n`);
+    await w.end();
+    expect(w.rows()).toEqual([]);
+    expect(inHome(w)).toHaveLength(1);
   });
 
   it('leaves an ordinary chat as it was', async () => {
@@ -175,18 +243,10 @@ describe('a private request beside git', () => {
 });
 
 describe('the other saves of a private chat', () => {
-  const failure = { tool_name: 'Bash', tool_input: { command: 'npm run zebra' }, error: 'zebra-port 5432 is in use' };
-
   it('sends a failed tool call home', async () => {
     const w = chatWorld();
     await prompt(w, ASK);
-    const input = JSON.stringify({
-      hook_event_name: 'PostToolUseFailure',
-      session_id: 's1',
-      cwd: w.folder,
-      ...failure,
-    });
-    await w.hippo(['capture-error'], { input });
+    await failedCommand(w);
     expect(w.rows()).toEqual([]);
     expect(inHome(w, 'zebra')).toHaveLength(1);
   });
@@ -195,12 +255,9 @@ describe('the other saves of a private chat', () => {
     const [, options] = ROUTES[1]!;
     const w = chatWorld(options);
     await prompt(w, ASK);
-    const summary = '<memories>\n- the zebra service needs port 5432\n</memories>';
-    const base = { session_id: 's1', cwd: w.folder, trigger: 'auto', transcript_path: path.join(w.home, 'chat.jsonl') };
-    await w.hippo(['pre-compact'], { input: JSON.stringify({ hook_event_name: 'PreCompact', ...base }) });
-    const after = { hook_event_name: 'PostCompact', ...base, compact_summary: summary };
-    await w.hippo(['post-compact'], { input: JSON.stringify(after) });
-    expect(othersGet(w, options)).not.toMatch(/zebra|between us/);
+    await compaction(w, 'the zebra service needs port 5432', 'Rule: never start the gecko service before lunch');
+    expect(othersGet(w, options)).not.toMatch(/zebra|gecko|between us/);
+    expect(inHome(w, 'service').map((row) => row.originProject)).toEqual([OF_BIRCH, OF_BIRCH]);
     const resume = { hook_event_name: 'SessionStart', source: 'compact', session_id: 's1', cwd: w.folder };
     const { stdout } = await w.hippo(['compact-resume'], { input: JSON.stringify(resume) });
     expect(stdout).toContain('between us');
@@ -231,6 +288,40 @@ describe('the other saves of a private chat', () => {
     expect(w.rows()).toEqual([]);
     await saveTool(w, { text: 'the lemur service needs port 7000', scope: 'open' });
     expect(w.holding('lemur')).toHaveLength(1);
+  });
+
+  it('sends a private save of the tool home from a folder with no store and no git', async () => {
+    const w = chatWorld();
+    const cwd = path.join(w.home, 'plain');
+    fs.mkdirSync(cwd);
+    const answer = await saveTool(w, { text: 'the zebra service needs port 5432', personal: true }, { cwd });
+    expect(answer).toContain('nobody else can read it');
+    expect(inHome(w, 'zebra')).toHaveLength(1);
+  });
+
+  it('finds a private save again in a shared folder, as the tool says', async () => {
+    const w = chatWorld({ git: false, config: { sharedStore: true } });
+    const answer = await saveTool(w, { text: 'the zebra service needs port 5432', personal: true });
+    expect(answer).toContain('`hippo recall <words> --global` finds it');
+    expect((await w.hippo(['recall', 'zebra service port', '--global'])).stdout).toContain('needs port 5432');
+  });
+
+  it('refuses to save a private chat by hand', async () => {
+    const w = chatWorld();
+    await prompt(w, RULE);
+    await prompt(w, ASK);
+    const chat = path.join(w.home, 's1.jsonl');
+    fs.copyFileSync(path.join(w.home, 'chat.jsonl'), chat);
+    const { stdout } = await w.hippo(['capture', '--last-session', '--transcript', chat]);
+    expect(stdout).toContain('for you only');
+    expect([...w.rows(), ...homeRows(w)]).toEqual([]);
+  });
+
+  it('tells no person that a chat is private when hippo could not note it', async () => {
+    const w = chatWorld();
+    fs.rmSync(path.join(homeRoot(w), 'sessions'), { recursive: true, force: true });
+    fs.writeFileSync(path.join(homeRoot(w), 'sessions'), 'no folder');
+    expect(await prompt(w, ASK)).not.toContain(FOR_YOU);
   });
 
   it('sends a Codex chat home', async () => {

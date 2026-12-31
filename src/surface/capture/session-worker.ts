@@ -260,12 +260,6 @@ export function turnsToSave(
   };
 }
 
-/** Forgets how far a save read, so the next one reads the whole chat. */
-export function dropCursor(sessionId: string): void {
-  const file = sessionStateFiles(sessionId)?.cursor;
-  if (file && fs.existsSync(file)) removeFile(file);
-}
-
 /** Null when no place was saved, it names another file, or it is unreadable. */
 export function loadCursor(sessionId: string, transcriptPath: string): TurnCursor | null {
   const file = sessionStateFiles(sessionId)?.cursor;

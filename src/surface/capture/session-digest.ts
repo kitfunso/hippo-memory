@@ -48,6 +48,8 @@ export interface SessionScan {
   codexSessionId: string | null;
   /** Edits that landed, in call order. */
   edits: DigestEdit[];
+  /** The agent called hippo_remember with `personal: true`. */
+  personalSave: boolean;
   /** When the chat began, from the head of its file; the turns can start later. */
   chatStartedAt?: string;
 }
@@ -85,6 +87,13 @@ interface ScanState {
   claudeFinal: string;
   codexFinal: string;
   codexUnphased: string;
+  personalSave: boolean;
+}
+
+/** A host puts the name of its server before the tool's own. */
+function isPersonalSave<T>(name: unknown, input: T): boolean {
+  if (!isStringValue(name) || !name.endsWith('hippo_remember')) return false;
+  return isObjectLike(input) && 'personal' in input && input.personal === true;
 }
 
 const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -123,6 +132,7 @@ function editTarget(block: TranscriptItem): string | null {
 function readClaudeAssistant(record: TranscriptRecord, state: ScanState): void {
   const blocks = messageItems(record);
   for (const block of blocks) {
+    state.personalSave ||= isPersonalSave(block.name, block.input);
     if (
       block.type !== 'tool_use' ||
       !isStringValue(block.name) ||
@@ -222,6 +232,7 @@ function readCodexFunctionCall(item: TranscriptItem, state: ScanState): void {
   // Codex stores the model's raw arguments; a malformed call ran nothing.
   const args: unknown = tryParseJson(item.arguments);
   if (!isObjectLike(args)) return;
+  state.personalSave ||= isPersonalSave(item.name, args);
   if (item.name === 'apply_patch') {
     if ('input' in args && isStringValue(args.input)) {
       addPatch(state, item.call_id, args.input, state.cwd);
@@ -314,6 +325,7 @@ export function scanSessionTranscript(
     claudeFinal: '',
     codexFinal: '',
     codexUnphased: '',
+    personalSave: false,
   };
   const turns = collectSessionTurns(jsonl, (record) => visitRecord(record, state), opts);
   return {
@@ -321,6 +333,7 @@ export function scanSessionTranscript(
     finalText: state.claudeFinal || state.codexFinal || state.codexUnphased,
     cwd: state.firstCwd,
     codexSessionId: state.codexSessionId,
+    personalSave: state.personalSave,
     // An unanswered call may never have run, so an edit counts only once its result says it
     // applied.
     edits: state.pending

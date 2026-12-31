@@ -30,6 +30,7 @@ import {
   type ProjectRef,
 } from '../../../base/scope/project-identity.js';
 import { fallbackOrigin } from '../../../host/host.js';
+import { isPrivateChat } from '../../../host/private-chat.js';
 import {
   compactionProgress,
   compactionRowsByRequest,
@@ -414,8 +415,12 @@ function itemOrigins(files: StoreFiles, ctx: ItemContext): ItemOrigins {
   const origin = ctx.caller === undefined ? itemOrigin(files, ctx) : ctx.originProject;
   // A standing rule holds in every folder the person works in, so the global store gives it none.
   // SHORTCUT: a project store keeps its rules in that project; also write them global if users ask.
-  const ruleOrigin =
-    ctx.caller === undefined && files.host.isGlobalRoot(files.hippoRoot) ? '' : origin;
+  const inEach =
+    ctx.caller === undefined &&
+    files.host.isGlobalRoot(files.hippoRoot) &&
+    // A private chat saves here only because others read the project's store.
+    !isPrivateChat(ctx.sessionId);
+  const ruleOrigin = inEach ? '' : origin;
   return { origins, origin, ruleOrigin };
 }
 

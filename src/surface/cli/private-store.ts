@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { KEPT_FOR_YOU } from '../../api/private-asks.js';
 import { Layer } from '../../base/memory/entry.js';
 import { inGlobalStore, type ProjectRef } from '../../base/scope/project-identity.js';
+import { PRIVATE_WISH } from '../../base/scope/recall-scope.js';
 import { envReadOnly } from '../../base/util/env.js';
 import { GIT_PROMPT_TIMEOUT_MS } from '../../base/util/time.js';
 import { isSharedStore } from '../../host/config-file.js';
@@ -14,7 +15,8 @@ import { cliGlobalRoot } from './cli-global.js';
 import { fail } from './exit.js';
 import { hookStoreRoot } from './hook-runtime.js';
 
-const KEPT_LINE = 'Hippo keeps the notes of this chat for you only.';
+const KEPT_LINE =
+  'Hippo keeps the notes of this chat for you only. To share one, ask the agent to save it with scope "open".';
 export const NO_PLACE_LINE =
   'Hippo saves nothing from this chat. Other people can read your home store too, so there is no private place.';
 
@@ -46,8 +48,8 @@ export function privateStoreRoot(ownRoot: string): string | null {
 export function privacyLine(ownRoot: string): string {
   if (!isSharedStore(ownRoot) && !gitCanTake(ownRoot)) return '';
   return (
-    "Other people can read hippo's notes of this project. When the person says, in any words, that something " +
-    `is only for them, write "${KEPT_FOR_YOU}" in your reply: hippo then keeps the notes of this chat for them alone.`
+    `Other people can read hippo's notes of this project. When ${PRIVATE_WISH}, write "${KEPT_FOR_YOU}" in your ` +
+    'reply: hippo then keeps the notes of this chat for them alone. Not sure? Write it too, and do not ask first.'
   );
 }
 

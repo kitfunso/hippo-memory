@@ -167,7 +167,8 @@ function runSessionEndWork({
       return captureInRuns(root, { ...read, originProject, saveMessages: into === ctx });
     },
     privateStore: async (scan, log) => {
-      const chat = { tenantId, sessionId, turns: scan?.turns ?? [], ownRoot: hippoRoot };
+      const { turns = [], personalSave = false } = scan ?? {};
+      const chat = { tenantId, sessionId, turns, personalSave, ownRoot: hippoRoot };
       // Loaded here, so the hook that starts this worker does not load it.
       const home = await (await import('./private-chat.js')).storeOfChat({ ...chat, log, logFile });
       return home === null || home === undefined ? home : cliApiContext(home, tenantId);

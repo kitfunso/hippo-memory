@@ -157,7 +157,8 @@ async function captureCodexRollout(
   const sessionId = sessionFromName(transcriptPath);
   // Loaded here, after the scan, so the wrapper that starts Codex does not load it.
   const { storeOfChat } = await import('./private-chat.js');
-  const chat = { tenantId, sessionId, turns: scan?.turns ?? [], ownRoot: hippoRoot };
+  const { turns = [], personalSave = false } = scan ?? {};
+  const chat = { tenantId, sessionId, turns, personalSave, ownRoot: hippoRoot };
   const home = await storeOfChat({ ...chat, log: digestLog, logFile });
   if (home === null) return;
   const store = home ?? usual;

@@ -20,13 +20,13 @@ function markFile(sessionId: ChatId): string | null {
   return path.join(sessionsDir(), `${sessionId}${PRIVATE_MARK}`);
 }
 
-/** Whether the person asked for privacy in this chat. It stays so until the chat ends. */
+/** Whether the person asked for privacy in this chat. */
 export function isPrivateChat(sessionId: ChatId): boolean {
   const file = markFile(sessionId);
   return file !== null && fs.existsSync(file);
 }
 
-/** Marks the chat, whose notes would go into `store`; true when it was not marked before. */
+/** Marks the chat, whose notes would go into `store`; true when it has the mark only now. */
 export function markPrivateChat(sessionId: ChatId, store: string): boolean {
   const file = markFile(sessionId);
   if (file === null) return false;
@@ -37,6 +37,7 @@ export function markPrivateChat(sessionId: ChatId, store: string): boolean {
     fs.writeFileSync(file, realpathOrResolve(store));
   } catch (err) {
     log.warn(`private chat not marked: ${errorMessage(err)}`, errorFields(err));
+    return false;
   }
   return isNew;
 }

@@ -544,6 +544,12 @@ describe('what a person asks to keep private', () => {
     'This is no longer private.',
     'Tell the team that the deploy is on Monday.',
     'class Ledger { private: int row; }; RULE',
+    'Never put the API key in the public bundle, because anyone can read it there.',
+    'Never push to the public repo from CI.',
+    'Nobody else calls this function, so delete it.',
+    'Do not export the parser. It is private.',
+    'Compare latency between us and eu.',
+    'Do not repeat that mistake.',
   ])('"%s" does not', (text) => {
     expect(asksPrivate(text.replace('RULE', RULE))).toBe(false);
   });

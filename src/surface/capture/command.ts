@@ -55,6 +55,7 @@ import type { CaptureDedup, CapturedOutcome } from '../../base/ports/store/captu
 import type { HeldText } from '../../base/ports/store/types.js';
 import type { HippoStore, StoreGroups } from '../../base/ports/store.js';
 import type { Llm } from '../../base/ports/llm.js';
+import { isPrivateChat } from '../../host/private-chat.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { evalClock } from '../../infra/eval-switches.js';
 import { chatStart } from '../../infra/transcript-tail.js';
@@ -543,6 +544,10 @@ function readSessionTexts(options: CaptureOptions): CaptureTexts | null {
       scriptedIsHuman: options.scriptedIsHuman,
     });
     transcriptPath = resolved;
+    if (isPrivateChat(sessionFromName(resolved))) {
+      console.log('Nothing saved: hippo keeps the notes of this chat for you only.');
+      return null;
+    }
   }
   const { users, assistants } = sessionTail(turns);
   if (users.length === 0 && assistants.length === 0) {
