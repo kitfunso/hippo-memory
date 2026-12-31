@@ -27,6 +27,8 @@ import { needsHippoDb } from '../_helpers/store-switch.js';
 import { undoAll } from '../_helpers/store-worker-server.js';
 import { waitFor } from '../_helpers/wait-for.js';
 
+// Last registered runs first: the session closes before undoAll removes the store folders.
+afterEach(undoAll);
 const { writeEntry, sqliteStore, apiCtx } = sessionPerTest();
 
 const PROJECT = 'proj-a';
@@ -133,11 +135,6 @@ beforeEach(() => {
   vi.stubEnv('HIPPO_HOME', globalRoot);
   vi.stubEnv('HIPPO_LLM_BASE_URL', modelUrl);
   vi.stubEnv('HIPPO_LLM_MODEL', 'scripted');
-});
-
-// Last registered runs first: the server stops before the session closes.
-afterEach(async () => {
-  await undoAll();
 });
 
 const writeConfig = (config: TestConfig): void =>
