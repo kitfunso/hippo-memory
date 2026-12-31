@@ -1,7 +1,8 @@
 // The `hippo context` verb, which the per-prompt hook also runs; main() loads it lazily from the
 // command table.
 
-import { envActiveScope } from '../../base/util/env.js';
+import { envActiveScope, noModelLine } from '../../base/util/env.js';
+import { log } from '../../base/util/log.js';
 import type { DeliveryRecorder } from '../../api/delivery/delivery-recorder.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { autoDetectContext } from '../../api/context/context-auto.js';
@@ -59,6 +60,8 @@ import { askingServerFirst } from './server-query-vector.js';
 
 /** Past this long after process start the hook skips the model load and ranks by words. */
 const MODEL_LOAD_WITHIN_MS = 1_000;
+// An older install kills the hook at 5 s, and the pins go with it.
+const MODEL_ANSWER_WITHIN_MS = 4_000;
 
 type PrintContextOptions = Omit<RenderContextOptions, 'rec'>;
 
@@ -184,6 +187,7 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
   };
 
   const opts = buildContextOpts(flags, input, ctx);
+  if (opts.askModelBy !== undefined) warnCheckWithoutModel(ctx);
   const result = await contextGet(ctx, opts);
   if (!hasContextData(result)) {
     rec?.delivered({ state: 'empty' });
@@ -194,6 +198,13 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
   const envelope = format === 'copilot' ? sessionStartEnvelope(stdinText) : undefined;
   const view = contextView(ctx, input, result, envelope, opts.currentProject);
   await renderContextView(view, format, query);
+}
+
+/** The check is asked for and nothing can answer it. */
+function warnCheckWithoutModel({ config, infra }: CliContext): void {
+  if (!config.smallModel.checkRecall || infra.llm !== undefined) return;
+  const line = noModelLine('smallModel.checkRecall is true', 'note check');
+  log.once('small-model-check-recall', 'warn', line);
 }
 
 /** The prompt hook's Context: a server that already holds the model saves it the load. */
@@ -281,6 +292,7 @@ function buildContextOpts(
     currentSessionId: input.session.currentSessionId,
     prompt: input.session.prompt,
     loadModelBy: promptHook ? performance.timeOrigin + MODEL_LOAD_WITHIN_MS : undefined,
+    askModelBy: promptHook ? performance.timeOrigin + MODEL_ANSWER_WITHIN_MS : undefined,
     // JSON stays whole for the programs that parse it; every text format points to another session's state.
     continuity: input.format === 'json' ? 'full' : 'pointer',
     // Only the per-prompt hook text; copilot's session start is its one injection, so it keeps the pointer.

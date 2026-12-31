@@ -21,6 +21,10 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { refineOne } from '../_helpers/refine-one.js';
 import { buildRulePage } from '../../src/domain/rule-page/build.js';
 import type { Llm } from '../../src/base/ports/llm.js';
+import { contextGet } from '../../src/api/index.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
+import { makeRoot } from '../_helpers/make-root.js';
+import { writeEntry } from '../_helpers/root-forms.js';
 
 const getReranker = realRerankers();
 
@@ -129,6 +133,39 @@ describe('secret redaction before memory text leaves the box', () => {
     });
     expect(bodies.join('\n')).not.toContain(key);
     expectScrubbed(3);
+  });
+
+  it("the prompt hook's note check masks the prompt and each note on its own", async () => {
+    const at = makeRoot('egress-check', {
+      config: { smallModel: { checkRecall: true }, embeddings: { enabled: false } },
+    });
+    const openBlock = runtimeJoin('-----BEGIN ', 'PRIVATE KEY-----');
+    const inBlock = runtimeJoin('MIIBOgIB', 'AAJBAKj34');
+    for (const content of [
+      `the postgres migration rollback plan starts when ${TEXT}`,
+      `the postgres migration rollback plan keeps ${openBlock} ${inBlock}`,
+      'the postgres migration rollback plan waits for the dba',
+    ]) {
+      writeEntry(at, { ...createMemory(content), originProject: 'proj-a' });
+    }
+    const ctx = apiCtx(at);
+    const llm = anthropicLlm({ apiKey: 'k', fetcher: capture({ content: [{ text: '1.1: NO' }] }) });
+
+    await contextGet(
+      { ...ctx, infra: { ...ctx.infra, llm } },
+      {
+        pinnedOnly: true,
+        currentProject: 'proj-a',
+        prompt: `how should the postgres migration rollback plan work with Bearer ${BEARER} ${openBlock} ${inBlock}`,
+        askModelBy: Date.now() + 20_000,
+      },
+    );
+
+    expectScrubbed(1);
+    expect(bodies[0]).not.toContain(inBlock);
+    for (const kept of ['how should the postgres', 'starts when', 'rollback plan keeps', 'waits for the dba']) {
+      expect(bodies[0]).toContain(kept);
+    }
   });
 
   it('the hosted rerankers scrub the query and every candidate', async () => {

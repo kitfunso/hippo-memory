@@ -78,7 +78,14 @@ export interface SelectPinnedOptions {
   readonly admission: ContextAdmission;
   /** Cosine to the prompt by memory id; null = the word gate decides alone. */
   readonly scores: ReadonlyMap<string, number> | null;
+  /** A small model's mark for each note it was asked about, by id and in the order asked. */
+  readonly marks?: NoteMarks | undefined;
 }
+
+export type NoteMarks = ReadonlyMap<string, string>;
+
+/** What ranks the prompt's notes: all of `SelectPinnedOptions` that no budget or mark changes. */
+export type PromptRankInput = Omit<SelectPinnedOptions, 'left' | 'marks'>;
 
 /**
  * Pins plus the prompt-recall or recent-N backfill; null means the hook block is turned off, so
@@ -91,6 +98,7 @@ export function selectPinned({
   pools,
   admission,
   scores,
+  marks,
 }: SelectPinnedOptions): ContextResultEntry[] | null {
   const { obs, config: pinnedCfg } = plan;
   if (!pinnedCfg.pinnedInject.enabled) {
@@ -117,7 +125,7 @@ export function selectPinned({
     const candidates = (prompt: ReadonlySet<string>): PromptCandidate[] =>
       promptRecallCandidates({ plan, pools, admit: admission.admit, rankedPinned, nowP, prompt });
     const room = { picked, pins, recentBudget };
-    backfillFromPrompt(opts, plan, { pinnedCfg, candidates, scores, ...room });
+    backfillFromPrompt(opts, plan, { pinnedCfg, candidates, scores, marks, ...room });
   } else if (plan.includeRecent > 0) {
     backfillRecent(plan, { localPool, globalPool, picked, recentBudget, nowP });
   }
@@ -176,6 +184,7 @@ interface BackfillFromPromptOptions {
   readonly pinnedCfg: HippoConfig;
   readonly candidates: (prompt: ReadonlySet<string>) => PromptCandidate[];
   readonly scores: ReadonlyMap<string, number> | null;
+  readonly marks: NoteMarks | undefined;
   readonly picked: Picked<ContextResultEntry>;
   readonly pins: readonly ContextResultEntry[];
   readonly recentBudget: number;
@@ -213,30 +222,15 @@ function backfillFromPrompt(
   plan: ContextPlan,
   options: BackfillFromPromptOptions,
 ): void {
-  const { pinnedCfg, candidates, scores } = options;
+  const { pinnedCfg, candidates, scores, marks = new Map<string, string>() } = options;
   const gate = promptRecallGateOf(pinnedCfg.pinnedInject);
-  const p = promptTokens(opts.prompt ?? '');
+  const prompt = opts.prompt ?? '';
+  const p = promptTokens(prompt);
   if (p.size === 0) return;
-  const candidateItems = candidates(p);
-  // The gate admits, the recall ranker orders, and maxItems cuts last, so a long row that holds most
-  // of the prompt is not cut by short rows that share fewer of its words.
-  const cleared = gatePromptRecall(p, candidateItems, {
-    ...gate,
-    maxItems: Number.POSITIVE_INFINITY,
-  });
-  const ordered = orderLikeRecall(opts.prompt ?? '', cleared, plan);
-  const meant = scores && rankByMeaning(ordered, candidateItems, scores);
-  const kept = meant
-    ? meant.flatMap(({ item, score, cleared: ok }) =>
-        ok && score !== null ? [{ item, score }] : [],
-      )
-    : ordered;
-  kept.splice(gate.maxItems);
-  plan.obs?.gated(
-    meant?.map(({ item, score, cleared: ok }) => ({ id: item.id, score, cleared: ok })) ??
-      judgedByWords(p, candidateItems, gate),
-    new Set(kept.map((g) => g.item.id)),
-  );
+  const read: PromptRead = { prompt, p, items: candidates(p), gate };
+  const ranked = rankForPrompt(plan, read, scores);
+  const kept = markedRows(ranked, read, marks).slice(0, gate.maxItems);
+  plan.obs?.gated(judgedRows(ranked, read, marks), new Set(kept.map((g) => g.item.id)));
   const rows = kept.map((g) => ({
     entry: g.item.entry,
     score: g.score,
@@ -245,6 +239,112 @@ function backfillFromPrompt(
     promptRecall: true,
   }));
   admitRecalled(plan, rows, options);
+}
+
+/** One prompt and what its notes are ranked from. */
+interface PromptRead {
+  readonly prompt: string;
+  readonly p: ReadonlySet<string>;
+  readonly items: PromptCandidate[];
+  readonly gate: PromptRecallGate;
+}
+
+interface ScoredItem {
+  readonly item: PromptCandidate;
+  readonly score: number;
+}
+
+/** Today's ranking, before the maxItems cut and any mark. */
+function rankForPrompt(plan: ContextPlan, read: PromptRead, scores: PromptRankInput['scores']) {
+  const { prompt, p, items, gate } = read;
+  // The gate admits, the recall ranker orders, and maxItems cuts last, so a long row that holds most
+  // of the prompt is not cut by short rows that share fewer of its words.
+  const cleared = gatePromptRecall(p, items, { ...gate, maxItems: Number.POSITIVE_INFINITY });
+  const ordered = orderLikeRecall(prompt, cleared, plan);
+  const meant = scores && rankByMeaning(ordered, items, scores);
+  const todays: readonly ScoredItem[] = meant
+    ? meant.flatMap(({ item, score, cleared: ok }) =>
+        ok && score !== null ? [{ item, score }] : [],
+      )
+    : ordered;
+  return { meant, todays };
+}
+
+type Ranked = ReturnType<typeof rankForPrompt>;
+
+const wordScore = ({ p, gate }: PromptRead, item: PromptCandidate): number =>
+  scoreOverlap(p, item.tokens, gate.metric).score;
+
+/** Today's rows less each NO, plus each FITS; only a FITS may stand past today's cut. */
+function markedRows(
+  { meant, todays }: Ranked,
+  read: PromptRead,
+  marks: NoteMarks,
+): readonly ScoredItem[] {
+  const top = new Set(todays.slice(0, read.gate.maxItems).map((g) => g.item.id));
+  const held = new Set(todays.map((g) => g.item.id));
+  const byId = new Map(read.items.map((item) => [item.id, item]));
+  // With scores every note has its place. Without, one the gate cut follows in the order asked.
+  const all: readonly ScoredItem[] = meant
+    ? meant.map(({ item, score }) => ({ item, score: score ?? wordScore(read, item) }))
+    : [
+        ...todays,
+        ...[...marks.keys()].flatMap((id) => {
+          const item = held.has(id) ? undefined : byId.get(id);
+          return item ? [{ item, score: wordScore(read, item) }] : [];
+        }),
+      ];
+  return all.filter(({ item }) => {
+    const mark = marks.get(item.id);
+    return mark === 'FITS' || (mark !== 'NO' && top.has(item.id));
+  });
+}
+
+/** Each candidate as the delivery log has it: a NO was not let through, and a FITS was. */
+function judgedRows({ meant }: Ranked, read: PromptRead, marks: NoteMarks): JudgedCandidate[] {
+  const judged: JudgedCandidate[] =
+    meant?.map(({ item, score, cleared }) => ({ id: item.id, score, cleared })) ??
+    judgedByWords(read.p, read.items, read.gate);
+  const byId = new Map(read.items.map((item) => [item.id, item]));
+  return judged.map((row) => {
+    const mark = marks.get(row.id);
+    if (mark === 'NO') return { ...row, cleared: false };
+    const item = mark === 'FITS' ? byId.get(row.id) : undefined;
+    return item ? { ...row, cleared: true, score: row.score ?? wordScore(read, item) } : row;
+  });
+}
+
+/** The notes a small model is asked about, best first: today's, then each other candidate, by
+ * meaning when there are scores, else by the word ranker. Reads only, and reports nothing. */
+export function promptNotesByRank(input: PromptRankInput): MemoryEntry[] {
+  const { opts, plan, pools, admission, scores } = input;
+  const prompt = opts.prompt ?? '';
+  const p = promptTokens(prompt);
+  const { pinnedInject } = plan.config;
+  if (!pinnedInject.enabled || !plan.promptRecallPending || p.size === 0) return [];
+  // No observer: the selection that follows reports each candidate once.
+  const quiet: ContextPlan = { ...plan, obs: undefined };
+  const [localPool, globalPool] = loadedOneCopy(quiet, pools);
+  const rankedPinned = rankPinned(
+    quiet,
+    localPool.filter((e) => e.pinned),
+    globalPool.filter((e) => e.pinned),
+    plan.now,
+  );
+  const items = promptRecallCandidates({
+    plan: quiet,
+    pools,
+    admit: admission.admit,
+    rankedPinned,
+    nowP: plan.now,
+    prompt: p,
+  });
+  const read: PromptRead = { prompt, p, items, gate: promptRecallGateOf(pinnedInject) };
+  const { meant, todays } = rankForPrompt(quiet, read, scores);
+  const every = { ...read.gate, threshold: 0, minShared: 0, maxItems: Number.POSITIVE_INFINITY };
+  const rest = meant ?? orderLikeRecall(prompt, gatePromptRecall(p, items, every), quiet);
+  const first = [...todays.slice(0, read.gate.maxItems), ...rest];
+  return [...new Set(first.map(({ item }) => item.entry))];
 }
 
 /** Admits the recalled rows that fit, then one longer row cut into the room left, at its rank. */

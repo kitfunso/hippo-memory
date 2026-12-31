@@ -14,7 +14,7 @@ import {
   type AmbientTallies,
 } from '../../base/memory/ambient.js';
 import { assertScopeRequestAllowed } from '../../base/scope/recall-scope.js';
-import { selectPinned, selectStrongest } from './context-select.js';
+import { selectPinned, selectStrongest, type PromptRankInput } from './context-select.js';
 import { selectBySearch } from './context-search.js';
 import type { MeaningRecallOptions } from './context-meaning.js';
 import type { ContextOptions, ContextResult, ContextResultEntry } from './context-types.js';
@@ -175,14 +175,27 @@ async function pickRows(
   return selectBySearch(ctx, { ...options, left });
 }
 
-// Loaded on demand: only the CLI prompt hook sets a load time, and every other start stays light.
 async function pickPinned(ctx: Context, options: MeaningRecallOptions, left: number) {
+  const input = { ...options, ...(await byMeaning(ctx, options)) };
+  return selectPinned({ ...input, left, marks: await checkedMarks(ctx, input) });
+}
+
+// Loaded on demand: only the CLI prompt hook sets a load time, and every other start stays light.
+async function byMeaning(ctx: Context, options: MeaningRecallOptions) {
   const off = options.plan.config.embeddings.enabled === false;
-  if (off || options.opts.loadModelBy === undefined) {
-    return selectPinned({ ...options, left, scores: null });
-  }
+  if (off || options.opts.loadModelBy === undefined) return { pools: options.pools, scores: null };
   const { meaningRecall } = await import('./context-meaning.js');
-  return selectPinned({ ...options, left, ...(await meaningRecall(ctx, options)) });
+  return meaningRecall(ctx, options);
+}
+
+// Loaded on demand too: only a prompt hook sets a time to ask by.
+async function checkedMarks(ctx: Context, input: PromptRankInput) {
+  const { llm } = ctx.infra;
+  const { askModelBy } = input.opts;
+  if (askModelBy === undefined || llm === undefined) return undefined;
+  if (!input.plan.config.smallModel.checkRecall) return undefined;
+  const { noteMarks } = await import('./context-check.js');
+  return noteMarks(llm, input, askModelBy);
 }
 
 async function notedPlan(ctx: Context, opts: ContextOptions): Promise<ContextPlan> {

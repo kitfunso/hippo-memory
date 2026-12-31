@@ -214,6 +214,12 @@ const CONFIG_TABLE: readonly ConfigEntry[] = [
     })),
   ),
   configKey(
+    'smallModel',
+    block('an object like {"checkRecall": true}', D.smallModel, (read) => ({
+      checkRecall: read('checkRecall', flag(D.smallModel.checkRecall)),
+    })),
+  ),
+  configKey(
     'capture',
     block(
       'an object like {"followUpRules": "model", "userMessages": false}',

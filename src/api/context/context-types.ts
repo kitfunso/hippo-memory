@@ -60,6 +60,9 @@ export interface ContextOptions {
   /** @internal Wall clock ms by which prompt recall by meaning may still load the local model;
    * unset, the word gate decides alone. Only the CLI prompt hook sets it. */
   loadModelBy?: number;
+  /** @internal Wall clock ms by which the small-model check of the found notes must end; unset,
+   * there is no check. Only the two prompt hooks set it. */
+  askModelBy?: number;
   /** Default 'full'; under 'pointer' the caller's own session, a shared store and an unsafe id
    * still print whole. */
   continuity?: ContinuityMode;
