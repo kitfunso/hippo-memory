@@ -72,18 +72,6 @@ interface DirtyTenantSnapshot {
   error: string | null;
 }
 
-// Before consolidation, so that no merge of this sleep or an earlier one keeps a closed note's words.
-async function closeBeforeConsolidation(
-  ctx: SleepContext,
-  dryRun: boolean,
-): Promise<Pick<SleepResult, 'closedOld'>> {
-  const closed: Pick<SleepResult, 'closedOld'> = {};
-  if (ctx.config.smallModel.closeOldNote && !dryRun) {
-    await (await import('./close-old.js')).closeOldNotes(ctx, closed);
-  }
-  return closed;
-}
-
 /** `sleepWholeStore` with its phase dependencies overridable; tests pass stubs here, so the seam
  * never touches the public `SleepOptions`. */
 export async function runSleep(
@@ -117,10 +105,8 @@ async function runSleepPhases(
 ): Promise<SleepResult> {
   const dryRun = Boolean(opts.dryRun);
   const startedAt = ctx.infra.clock();
-  const closed = await closeBeforeConsolidation(ctx, dryRun);
   const snapshot = await snapshotDirtyTenants(ctx, phases, dryRun);
   const { result, pages, rebuiltIds } = await runCorePhases(ctx, phases, dryRun, counts);
-  Object.assign(result, closed);
 
   if (dryRun) return result;
   await indexSleptRows(ctx, startedAt, rebuiltIds);
@@ -146,7 +132,11 @@ async function runSleepPhases(
   await mergeSearchIndex(ctx, opts);
   // Loaded here, so that a command that does not sleep starts without the embed code.
   await (await import('./missed-vectors.js')).embedMissedRows(ctx, result);
-  // Last, so that a slow model holds up no other phase.
+  // Last, so that a slow model holds up no other phase. The close runs first, so no pair it closed
+  // is put to the sorter.
+  if (ctx.config.smallModel.closeOldNote) {
+    await (await import('./close-old.js')).closeOldNotes(ctx, result);
+  }
   if (ctx.config.smallModel.sortPairs) {
     await (await import('./sort-pairs.js')).sortNewPairs(ctx, result);
   }

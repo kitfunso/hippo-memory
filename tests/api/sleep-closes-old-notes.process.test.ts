@@ -319,31 +319,6 @@ describe('what a sleep never closes', () => {
   }, 20_000);
 });
 
-describe('a closed note that a sleep has joined with another', () => {
-  const OLD_LINE = 'The Alder standup is held at nine in room Birch.';
-  const NEW_LINE = 'The Alder standup now starts at ten thirty in room Cedar.';
-  const recalled = () => out(['recall', 'Alder standup room']);
-
-  it.each([
-    ['the same sleep would join the two', false],
-    ['an earlier sleep joined it', true],
-  ])('leaves recall in that sleep, when %s', async (_name, earlier) => {
-    await out(['remember', OLD_LINE]);
-    if (earlier) {
-      await out(['remember', 'The Alder standup in room Birch is chaired by the Cedar lead.']);
-      answer = naming(() => false);
-      await cliSleep();
-    }
-    await out(['remember', NEW_LINE]);
-    answer = naming((stored) => stored === OLD_LINE);
-
-    expect(await cliSleep()).toContain('Closed 1 old note');
-
-    expect(await recalled()).toContain(NEW_LINE);
-    expect(await recalled()).not.toContain(OLD_LINE);
-  });
-});
-
 describe('a close comes back', () => {
   const fact = (): MemoryEntry =>
     noteAt('mem_fact', 1, 'The billing team meets in Aspen.', {

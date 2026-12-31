@@ -98,6 +98,7 @@ async function closeOne(
   next: MemoryEntry,
 ): Promise<void> {
   try {
+    const merged: MemoryEntry[] = [];
     const closed = await store.closeOldNote({
       tenantId: old.tenantId,
       actor: ctx.actor.subject,
@@ -105,12 +106,13 @@ async function closeOne(
       newId: next.id,
       oldText: old.content,
       newText: next.content,
+      alongside: merged,
     });
     if (!closed) return;
     (result.closedOld ??= []).push(reported(ctx, old, next));
     // The rows stay here under the newer text, so only their shared copies go.
     const own = { ...ctx, tenantId: old.tenantId };
-    await reportRemoval(own, [old], [], { promoted: 'keep', replaced: true, unasked: true });
+    await reportRemoval(own, [old], merged, { promoted: 'keep', replaced: true, unasked: true });
   } catch (err) {
     log.warn(`sleep: closing ${old.id} failed: ${errorMessage(err)}`, errorFields(err));
   }

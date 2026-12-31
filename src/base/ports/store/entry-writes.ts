@@ -90,6 +90,8 @@ export interface NoteClose {
   readonly newId: string;
   readonly oldText: string;
   readonly newText: string;
+  /** Gets each merged row the close rewrites, whose shared copies must go too. */
+  readonly alongside?: MemoryEntry[];
 }
 
 /** One explicit replacement, sleep merge or small-model close taken back without reviving rejected

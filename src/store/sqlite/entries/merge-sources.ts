@@ -393,6 +393,18 @@ function undoMergesOf(
   return done;
 }
 
+/** Cuts the texts of `leaving.ids`, rows that stay, out of each merged row that quotes them and that
+ * `may` lets an automatic pass rewrite. */
+export function cutFromMerges(
+  db: DatabaseSyncLike,
+  leaving: SourcesLeaving,
+  may: (row: MemoryEntry) => boolean,
+): void {
+  const { undos, live } = mergeUndosOf(db, leaving);
+  const done = undoMergesOf(db, leaving, { undos: undos.filter(({ row }) => may(row)), live });
+  leaving.alongside?.push(...done.removed);
+}
+
 function readDormant(
   db: DatabaseSyncLike,
   tenantId: string,
