@@ -10,7 +10,11 @@ import { errorMessage, log, errorFields, type LineLog, type LogFields } from '..
 import { COMPACT_RESUME_EVENT_CONTENT_CAP, compactResumeText } from './context/context-render.js';
 import { autoSleepDue } from './sleep/auto-sleep.js';
 import { newRowsOn } from './callers.js';
-import { snapshotFields, type WorkingState } from '../base/session/working-state.js';
+import {
+  snapshotFields,
+  withoutDeletedPeople,
+  type WorkingState,
+} from '../base/session/working-state.js';
 import type { Context, ContextWith } from './types.js';
 import type { Ledger } from '../base/ports/store.js';
 import type { DeliveryRuntime } from '../base/session/delivery.js';
@@ -33,6 +37,8 @@ export interface SessionClose {
   ownStore: boolean;
   /** The transcript's working state, or null with no readable transcript. */
   workingState: () => WorkingState | null;
+  /** When the chat began, where its transcript says so. */
+  chatStartedAt?: string;
   evidence: () => HandoffEvidence;
   /** One line to the session-end log. */
   log: LineLog;
@@ -42,7 +48,7 @@ export interface SessionClose {
  * failure and never throws. The handoff goes first, while the snapshot writeSessionEndHandoff
  * reads is still active. */
 export async function closeEndedSession(
-  ctx: ContextWith<'sessions'>,
+  ctx: ContextWith<'sessions', 'rejections'>,
   close: SessionClose,
 ): Promise<void> {
   // No command run in a folder with no store can read a handoff, and the home folder would.
@@ -56,7 +62,7 @@ export async function closeEndedSession(
 }
 
 async function writeEndHandoff(
-  ctx: ContextWith<'sessions'>,
+  ctx: ContextWith<'sessions', 'rejections'>,
   sessionId: string,
   close: SessionClose,
 ): Promise<void> {
@@ -67,7 +73,14 @@ async function writeEndHandoff(
     // A never-compacted session has no snapshot; read even when it has one, as another session's
     // PreCompact can take the slot before the write.
     // A handoff quotes one person's messages and has no owner, so a shared store takes none.
-    const state = ctx.config.sharedStore ? null : close.workingState();
+    const state = ctx.config.sharedStore
+      ? null
+      : await withoutDeletedPeople(
+          ctx.store,
+          ctx.tenantId,
+          close.workingState(),
+          close.chatStartedAt,
+        );
     const derived = state === null ? null : snapshotFields(state);
     if (!ownSnapshot && !derived) {
       close.log('skip: no snapshot or transcript for session');
@@ -417,10 +430,10 @@ async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Tur
   }
 }
 
-export async function sessionEndWork<Turn, Scan extends { readonly turns: readonly Turn[] }>(
-  ctx: ContextWith<'sessions' | 'reports'>,
-  w: SessionEndWork<Turn, Scan>,
-): Promise<void> {
+export async function sessionEndWork<
+  Turn,
+  Scan extends { readonly turns: readonly Turn[]; readonly chatStartedAt?: string },
+>(ctx: ContextWith<'sessions' | 'reports'>, w: SessionEndWork<Turn, Scan>): Promise<void> {
   if (w.mode === 'notes') return replySave(ctx, w);
   const rereadLog = await bookSessionRereads(ctx, w.transcriptPath, w.sessionId).catch((err) => {
     log.warn(`session-end: re-read count failed: ${errorMessage(err)}`, errorFields(err));
@@ -454,6 +467,7 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
     turn: w.mode === 'turn',
     ownStore: store.own,
     workingState: () => (w.transcriptPath ? w.workingState(closeLog) : null),
+    chatStartedAt: scan?.chatStartedAt,
     evidence: w.evidence,
     log: closeLog,
   });

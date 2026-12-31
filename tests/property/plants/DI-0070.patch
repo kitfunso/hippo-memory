@@ -1,13 +1,13 @@
 diff --git a/src/api/memories/removal.ts b/src/api/memories/removal.ts
-index ae1161253..26739d19c 100644
+index 48d084ddd..4dbb9d7f5 100644
 --- a/src/api/memories/removal.ts
 +++ b/src/api/memories/removal.ts
-@@ -208,7 +208,7 @@ export async function removeSharedCopies(
+@@ -263,7 +263,7 @@ export async function removeSharedCopies(
+   gone: readonly MemoryEntry[],
    { promoted, replaced, unasked }: CopyRemoval,
  ): Promise<RemovedCopies> {
-   // A row that came down from the global store is a copy itself, and no source of one there.
 -  const sources = gone.filter((row) => !isSharedCopy(row));
 +  const sources = replaced ? gone.filter((row) => !isSharedCopy(row)) : [];
-   const store = globalTargetOf(ctx)?.store;
+   const store = globalBeside(ctx);
    const done: RemovedCopies = { copies: [], kept: [] };
-   // `global` is set only where a store is there to read, so this makes none.
+   if (store === undefined || sources.length === 0) return done;

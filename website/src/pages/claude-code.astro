@@ -14,7 +14,7 @@ const description =
 const buyerQa = [
   {
     q: 'How do I stop my AI coding agent from repeating the same mistakes?',
-    a: `Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, prints your pinned rules at session start before your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. ${mainResult}`,
+    a: `Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, sends your pinned rules with your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. ${mainResult}`,
   },
   ...faqPick(['How do I give Claude Code memory between sessions?']),
 ];

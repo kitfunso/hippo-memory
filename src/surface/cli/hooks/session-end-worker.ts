@@ -287,6 +287,7 @@ export async function closeCodexSession(
     turn: false,
     ownStore,
     workingState: () => turnsWorkingState(scan?.turns ?? []),
+    chatStartedAt: scan?.chatStartedAt,
     evidence: () => collectHandoffEvidence(workingFolder(ctx), 'unknown'),
     log,
   });
