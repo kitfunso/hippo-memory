@@ -7,7 +7,7 @@ GitHub
 Install
 See what your team's agents remember, and who taught them
 The team edition runs on your own servers and is open for a free N-day pilot.
-Start a free N-day pilot Views What's stored Tom corrects his agent once, and the team's other agents recall the correction.
+Start a free N-day pilot Views What's stored Tom corrects his agent once, his agent saves it, and the team's other agents can look it up.
 People People sign in with your company account. With Entra ID or Okta, your directory groups set their roles.
 Audit log Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.
 Results Compare sessions with hippo and without it, on your own code.
@@ -172,6 +172,8 @@ Node.js N or later on each laptop
 Questions
 Where do our memories live?
 Your memories and your results stay on your servers. We do not receive them. We keep your work email address, your company name, the number of developers and the dates of your pilot. We use them to send your keys and at most two short reminders, and to give each company one pilot. We delete them N days after the pilot ends. Our privacy page says more.
+What can a colleague read?
+Your team's notes, except private ones and any held for review. A personal note opens only for the person who saved it. Any other private note needs a grant or the admin role.
 What do we need?
 Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Google Workspace, an admin who can create an OAuth client. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js N or later.
 What happens after N days?

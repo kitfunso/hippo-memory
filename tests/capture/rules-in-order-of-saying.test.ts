@@ -40,14 +40,15 @@ async function hippo(...args: string[]): Promise<string> {
   return result.stdout;
 }
 
-function chat(rule: string, time?: string): string {
-  const path = join(process.cwd(), rule === RULE ? 'a.jsonl' : rule === END ? 'b.jsonl' : 'c.jsonl');
+function chat(rule: string, time?: string, day = '2026-11-18'): string {
+  const file = rule === RULE ? 'a.jsonl' : rule === END ? 'b.jsonl' : 'c.jsonl';
+  const path = join(process.cwd(), `${day}-${file}`);
   const lines = [
     ['user', 'Please add the retry.', '09:58'],
     ['assistant', 'Added the retry and its test.', '09:59'],
     ['user', `${rule}.`, time],
   ].map(([role, content, at]) => {
-    const timestamp = time === undefined ? undefined : `2026-11-18T${at}:00.000Z`;
+    const timestamp = time === undefined ? undefined : `${day}T${at}:00.000Z`;
     return JSON.stringify({ type: role, timestamp, message: { role, content } });
   });
   writeFileSync(path, `${lines.join('\n')}\n`);
@@ -107,6 +108,20 @@ it.each([
   await capture(chat(RULE, '10:05'));
   liveRule(END);
   liveRule(RULE);
+});
+
+it.each(['forget', 'reject'])('saves a rule stated again after %s removes its correction', async (verb) => {
+  await capture(chat(RULE, '10:00'));
+  const first = liveRule(RULE);
+  await capture(chat(END, '10:03'));
+  const correction = liveRule(END);
+  expect(rules().find((row) => row.id === first.id)?.supersededBy).toBe(correction.id);
+  await hippo(verb, correction.id, ...(verb === 'reject' ? ['--reason', 'wrong'] : []));
+  expect(rows().some((row) => row.id === correction.id)).toBe(false);
+
+  vi.stubEnv('HIPPO_FAKE_NOW', '2026-11-21T12:00:00.000Z');
+  await capture(chat(RULE, '10:05', '2026-11-21'));
+  expect(liveRule(RULE).id).not.toBe(first.id);
 });
 
 it('a correction still ends an older rule after a newer rule replaced it', async () => {

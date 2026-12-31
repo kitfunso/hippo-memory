@@ -5,7 +5,7 @@ import { LINK, REPO, mdText, parseComparison, parseFaq, parseWorksWith, unescape
 
 export { REPO, mdText };
 
-export const readmeText = raw.replace(/\r\n/g, '\n');
+const readmeText = raw.replace(/\r\n/g, '\n');
 export const readmeComparison = parseComparison(readmeText);
 export const readmeFaq = parseFaq(readmeText);
 export const readmeWorksWith = parseWorksWith(readmeText);

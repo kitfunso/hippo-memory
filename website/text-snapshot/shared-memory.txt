@@ -13,8 +13,8 @@ Run init in the project. It adds a short block to CLAUDE.md and AGENTS.md if the
 { "mcpServers": { "hippo-memory": { "command": "hippo", "args": ["mcp"] } } } Copy
 What each agent gets
 What hippo adds to each agent Agent What hippo adds
-Claude Code A block in CLAUDE.md and N hooks. Your pinned rules load at session start, and each prompt gets up to N memories that fit it, by shared words or by meaning. The hooks also save your task before compaction, store failed tool calls and capture lessons when the session ends.
-Codex A block in AGENTS.md and N hooks, which Codex runs once you trust them in /hooks. The prompt hook sends your pinned rules and up to N matching memories with each prompt. Capturing Codex sessions is opt-in, with hippo hook install codex.
+Claude Code A block in CLAUDE.md and N hooks. Rules you typed load at session start. Your pinned rules come with your first prompt, and each prompt gets up to N memories that fit it, by shared words or by meaning. The hooks also save your task before compaction, store failed tool calls and capture lessons when the session ends.
+Codex A block in AGENTS.md and N hooks, which Codex runs once you trust them in /hooks. The prompt hook sends up to N matching memories with each prompt, and your pinned rules with the first one. The hooks save what you type, and decisions before a compaction. Capturing lessons from the whole session when Codex exits is opt-in, with hippo hook install codex.
 Cursor The Cursor plugin, or the block in AGENTS.md, which Cursor reads from the project root, and N memory tools once hippo is in .cursor/mcp.json. Cursor's agent recalls and stores memories through those tools.
 Recall a Claude Code lesson in Codex and Cursor
 Save a project convention once and check that the next agent can find it. In a practice repo with hippo set up, ask Claude Code to run this command:
@@ -48,7 +48,7 @@ Run hippo init in the repository root. Every agent reads and writes the same .hi
 Which agents does hippo work with? +
 hippo init detects Claude Code, Codex, Cursor, OpenClaw, OpenCode, Pi, GitHub Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes Agent, and wires itself into each one's instruction file, hooks, plugin or MCP config. Gemini CLI has an extension and Kiro has a power. What runs automatically differs by agent. Any MCP client can use the MCP server, and anything else can call the CLI.
 Agents
-Claude CodeCursorCodexShared memoryMCP server Compare
+Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
 QuickstartHow it worksBenchmarksFAQ
 hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso

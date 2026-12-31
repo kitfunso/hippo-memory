@@ -65,7 +65,7 @@ Check our work
 The write-ups for these results are in the repo, under docs/evals.
 Eval documents (opens in new tab) Report a mistake (opens in new tab)
 Agents
-Claude CodeCursorCodexShared memoryMCP server Compare
+Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
 QuickstartHow it worksBenchmarksFAQ
 hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso

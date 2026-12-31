@@ -19,6 +19,7 @@ SessionStart (compact) Puts that snapshot back into context after compaction.
 PostCompact Saves the lessons listed in the summary and tells you what was saved.
 PostToolUseFailure Stores a failed tool call as an error memory. It skips interrupts, declined permissions and empty searches, and stores a repeated failure once.
 PostToolUse Imports a memory note within seconds when Claude Code writes one.
+Stop Saves what you typed since the last save when a reply ends.
 SessionEnd Runs hippo sleep, then hippo capture on the session transcript.
 The Claude Code plugin (opens in new tab) is the alternative to these hooks. Use one, not both.
 Rules and failures are kept for you
@@ -31,11 +32,11 @@ claude mcp add hippo-memory -- hippo mcp gives Claude Code hippo's memory tools 
 Claude Code questions
 All N questions →
 How do I stop my AI coding agent from repeating the same mistakes? +
-Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, prints your pinned rules at session start before your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both.
+Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, sends your pinned rules with your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both.
 How do I give Claude Code memory between sessions? +
 Run npm install -g hippo-memory, then hippo init in the project. Init adds a short block to an existing CLAUDE.md and installs hooks that keep pinned memories in context, save your task before compaction, store failed tool calls and run hippo sleep when the session ends.
 Agents
-Claude CodeCursorCodexShared memoryMCP server Compare
+Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
 QuickstartHow it worksBenchmarksFAQ
 hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso

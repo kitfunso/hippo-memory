@@ -275,3 +275,60 @@ export function markOf(
 
 /** How many words a form has: the length a later question tries. */
 export const wordCount = (f: string): number => f.split(' ').length;
+
+// Han, Kana, Hangul and Thai put no space between words, so any part of a text can hold a name.
+export const UNSPACED = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\p{scx=Thai}]/u;
+// One character with the marks on it, or one Hangul syllable spelled out: folded as one.
+const CLUSTER = /[\u1100-\u115f]+[\u1160-\u11a7]*[\u11a8-\u11ff]*|[\s\S][\p{M}\uff9e\uff9f]*/gu;
+const BEYOND_ASCII = /[\u0080-\uffff]/;
+export const WORD_CHAR = '[\\p{L}\\p{N}\\p{M}]';
+
+const foldCluster = (cluster: string): string =>
+  cluster
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
+    // Unicode splits no mark off these letters, and an address writes them plain.
+    .replace(/[łøđħı]/g, (letter) => 'lodhi'['łøđħı'.indexOf(letter)]!)
+    .replace(/ς/g, 'σ')
+    .replace(/[‘’ʼ]/g, "'")
+    .normalize('NFC');
+
+/** The form names are compared in (compatibility forms, lower case, accents off), with the start
+ * and end in `text` of each of its code units. */
+export function placed(text: string) {
+  let low = '';
+  const from: number[] = [];
+  const to: number[] = [];
+  for (const m of text.matchAll(CLUSTER)) {
+    const part = foldCluster(m[0]);
+    for (let i = 0; i < part.length; i += 1) {
+      from.push(m.index);
+      to.push(m.index + m[0].length);
+    }
+    low += part;
+  }
+  return { low, from, to };
+}
+
+// Hangul letters typed one by one compose across clusters, so only they are folded one at a time.
+const SPELLED_HANGUL = /[\u3130-\u318f\u3200-\u32ff\uffa0-\uffdf]/;
+
+// `placed(text).low` without the places: the look reads every text of a store, so it must be fast.
+export const folded = (text: string): string => {
+  if (!BEYOND_ASCII.test(text)) return text.toLowerCase();
+  return SPELLED_HANGUL.test(text) ? placed(text).low : foldCluster(text);
+};
+
+// Whatever stands between two words counts as nothing, so these runs find each name that a search
+// for it finds: "Dr. J. Doe", "Doe, Jane", "jane_doe" and "Jane Doe's".
+const NAME_WORD = new RegExp(`${UNSPACED.source}|(?:(?!${UNSPACED.source})${WORD_CHAR})+`, 'gu');
+export const nameWords = (text: string): string[] => folded(text).match(NAME_WORD) ?? [];
+
+/** Every run of words of `text` that can be a name, for these lengths. */
+export function nameRuns(text: string, lengths: readonly number[]): string[][] {
+  const words = lengths.length > 0 ? nameWords(text) : [];
+  return lengths.flatMap((n) =>
+    words.slice(0, Math.max(0, words.length - n + 1)).map((_, at) => words.slice(at, at + n)),
+  );
+}

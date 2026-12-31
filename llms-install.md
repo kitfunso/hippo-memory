@@ -34,7 +34,7 @@ Before you run anything in this step, tell the user what `hippo init` changes:
 - On every run, an import of the notes that your coding agents keep: Claude Code, Codex, Gemini CLI, Copilot, OpenClaw, Qwen Code and Hermes. Notes about this project go into its `.hippo/`. Notes about the user go into the global store in `~/.hippo/`. `HIPPO_AGENT_MEMORY_TOOLS=claude-code,codex` limits the tools, and `none` turns the import off.
 - When hippo is a global npm install, the local embedder for recall by meaning: `@huggingface/transformers@4.3.2` in npm's global folder, about 480 MB, with no install scripts run. Its 87 MB model downloads from Hugging Face the first time hippo embeds. This step can take a few minutes, so give `hippo init` a 10-minute timeout. Under npx, init prints how to add it instead.
 
-`--no-hooks` leaves out the instruction-file blocks and hooks, `--no-schedule` the daily run, `--no-embeddings` the embedder, and `--no-learn` the git history and agent memory import. Codex session capture is opt-in: run `hippo hook install codex`.
+`--no-hooks` leaves out the instruction-file blocks and hooks, `--no-schedule` the daily run, `--no-embeddings` the embedder, and `--no-learn` the git history and agent memory import. Capture when Codex exits is opt-in: run `hippo hook install codex`.
 
 Then, in the root of the project the user works in, run it with any flags the user chose:
 
