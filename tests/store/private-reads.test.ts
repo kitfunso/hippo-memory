@@ -7,8 +7,8 @@ import { fitBudget } from '../../src/domain/search/finalize.js';
 import { contextLine, crossProjectLine, userRuleLine } from '../../src/api/context/context-render.js';
 import { recallJsonRow } from '../../src/api/recall/rows.js';
 import { bindSessionOwner } from '../../src/api/auth/session-owners.js';
-import { createCallerState } from '../../src/api/callers.js';
 import { itemScopes, tellsNote } from '../../src/api/personal-items.js';
+import { asksPrivate } from '../../src/api/private-asks.js';
 import { buildPromptHookContext } from '../../src/api/prompt-hook.js';
 import {
   captureScope,
@@ -21,6 +21,8 @@ import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS, PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { contentTokens } from '../../src/base/rank/prompt-recall.js';
 import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
+import { saveCompactionItemsForCaller } from '../../src/surface/capture/compaction-items-caller.js';
+import { captureFailureForCaller } from '../../src/surface/capture/failure-caller.js';
 import { captureSessionTexts } from '../../src/surface/capture/session-texts.js';
 import { recallEntryText } from '../../src/surface/cli/print.js';
 import { handleMcpRequest } from '../../src/surface/mcp/server.js';
@@ -457,143 +459,150 @@ describe('a personal note in the block', () => {
 describe('what a person asks to keep private', () => {
   const PROJECT = { name: 'acme/app', legacyName: 'app' };
   const OWN = 'personal:private:ada';
-  const RULE = 'run the ledger tests with pnpm before each push';
+  const RULE = 'Run the ledger tests with pnpm before each push';
   const NEWS = 'The payout export stays in Postgres until March';
+  const ITEM = 'The parser reads the date column first';
+  const LESSON = 'Bash: npm run build failed: src/ledger.ts(12,3): error TS2304: Cannot find name lock';
+  const OTHER_WORDS = 'User prefers pnpm over npm';
   const NO_PERSON: Actor = { subject: 'api_key:ci', role: 'member', scopes: [] };
+  const caller = { sessionId: 's1', project: PROJECT };
 
-  /** Contexts of one server process: `on` is a person at a window. */
-  function server(root = sharedRoot()) {
-    const callers = createCallerState();
+  /** Contexts on one store: `on` is a person at a window, in a server process of its own. */
+  async function server(root = sharedRoot()) {
     const on = (window: string | undefined, actor = ADA): FullContext => ({
       ...apiCtx(root, 'default', actor),
-      callers,
       window,
     });
-    const scopes = () =>
-      Object.fromEntries(loadAllEntries(root, 'default').map((row) => [row.content, row.scope ?? 'open']));
-    return { root, on, scopes };
+    const saved = () => loadAllEntries(root, 'default').map((row) => row.scope ?? 'open');
+    for (const actor of [ADA, NO_PERSON]) {
+      await bindSessionOwner(on('w1', actor), actor === ADA ? 's1' : 's1-ci', { startedMsAgo: 0 });
+    }
+    await bindSessionOwner(on('w2'), 's2', { startedMsAgo: 0 });
+    return { on, saved };
   }
 
   const says = (ctx: FullContext, prompt: string, more = {}) =>
-    buildPromptHookContext(ctx, { sessionId: 's1', project: PROJECT, payload: { prompt, ...more } });
-
-  const itemsOf = async (ctx: FullContext, texts?: readonly string[]) => {
-    const asked = { sessionId: 's1', project: PROJECT, texts };
-    const { personal, unsaved } = await itemScopes(ctx, asked, [RULE, NEWS]);
-    return { personal: personal?.items ?? [], unsaved };
-  };
+    buildPromptHookContext(ctx, { ...caller, payload: { prompt, ...more } });
 
   async function saves(ctx: FullContext, args: Record<string, string | boolean>): Promise<string> {
     const { subject, role, owner, scopes } = ctx.actor;
-    const caller = { ...ctx, actor: subject, role, owner, scopes, project: PROJECT };
+    const mcp = { ...ctx, actor: subject, role, owner, scopes, project: PROJECT };
     const params = { name: 'hippo_remember', arguments: { text: RULE, ...args } };
-    const reply = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }, mcpContext(caller));
+    const reply = await handleMcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }, mcpContext(mcp));
     // SAFETY: a tools/call reply is { content: [{ type: 'text', text }] }.
     return (reply!.result as { content: { text: string }[] }).content[0]!.text;
   }
 
+  /** Each save that hippo makes from a chat by itself, of news that nobody asked to keep private. */
+  async function automatic(ctx: FullContext, sessionId = 's1'): Promise<void> {
+    const from = { sessionId, project: PROJECT };
+    await captureSessionTexts(ctx, { ...from, texts: [`We decided that ${NEWS}.`] });
+    await saveCompactionItemsForCaller(ctx, { ...from, trigger: 'auto', items: [ITEM], requestId: `c-${sessionId}` });
+    const failed = { tool: 'Bash', text: LESSON, skip: null, rule: null, detailHash: null };
+    await captureFailureForCaller(ctx, { ...from, ...failed, requestId: `f-${sessionId}` });
+  }
+
   it.each([
     'Just for me, keep this private. No: RULE',
-    'No: RULE. Keep that private.',
+    'RULE. Keep that private, I don\u2019t want Bob seeing it.',
+    'Keep this private to me: RULE',
+    'Don\u2019t share this with anyone else: RULE',
+    'Keep this private \u2014 RULE',
     'RULE. Please keep it to yourself.',
     'RULE, only for me, please',
-    'RULE. Don\u2019t share this with the team.',
     'RULE. Do not tell anyone.',
-    'RULE. That is my own preference, not for the team.',
-    'RULE. That\u2019s private.',
-    'This rule stays between us: RULE',
+    'RULE. That\u2019s my own taste, not a team thing.',
+    'This stays between us: RULE',
     'RULE. For my eyes only.',
-    'RULE, for me only.',
-    'Personal rule: RULE',
-    'Remember this as a personal note: RULE',
-    'I want to keep this private: RULE',
-    'RULE. Never share that with the rest of the team.',
-    'Between you and me: RULE',
-  ])('"%s" keeps the rule and nothing else, from the prompt or from the texts of the chat', async (form) => {
-    const text = form.replace('RULE', RULE);
-    const { on } = server();
-    await says(on('w1'), text);
-    const expected = { personal: [RULE], unsaved: undefined };
-    expect(await itemsOf(on('w1'))).toEqual(expected);
-    expect(await itemsOf(server().on('w1'), [NEWS, text])).toEqual(expected);
+    'Personal preference: RULE',
+    'Sorry, that was just for me, by the way.',
+    'pls unshare that',
+    'I don\u2019t want the team to see this: RULE',
+    'Hide that from the others.',
+    'RULE. The team doesn\u2019t need to know.',
+    '**Private:** RULE',
+  ])('"%s" asks for it', (text) => {
+    expect(asksPrivate(text.replace('RULE', RULE))).toBe(true);
   });
 
   it.each([
     'RULE',
-    'RULE. Keep this field private.',
-    'RULE. Make the constructor private.',
-    'RULE. This is not just for me, share it with everyone.',
-    'RULE. Do not share this state between threads.',
-    'RULE. It is not for the team page, it is for the home page.',
-    'RULE. Never show this to anonymous users.',
-    'RULE. Keep this private format.',
-    'RULE. You do not have to keep this private.',
-    'RULE. No need to keep it private.',
-    'RULE. Do not keep this private.',
-    'RULE. This style is not for everyone.',
-    'RULE. Never show other people the delete button.',
-    'RULE. This is only for us, the payments team.',
+    'Keep the constructor of this class private.',
+    'Keep this private field and drop the public one.',
+    'This is not just for me, share it with the team.',
+    'Do not share this state between threads.',
+    'Just for me to understand, what does this reducer do?',
+    'Just do it for me.',
+    'Send the test mail to me only.',
+    'Never show the stack trace to a user.',
+    'You do not have to keep this private key.',
+    'Tell the team that the deploy is on Monday.',
     'class Ledger { private: int row; }; RULE',
-  ])('"%s" keeps nothing', async (form) => {
-    const text = form.replace('RULE', RULE);
-    const { on } = server();
-    await says(on('w1'), text);
-    expect(await itemsOf(on('w1'), [text])).toEqual({ personal: [], unsaved: undefined });
+  ])('"%s" does not', (text) => {
+    expect(asksPrivate(text.replace('RULE', RULE))).toBe(false);
   });
 
-  it('a request alone is about the message before it, in the same window', async () => {
-    const { on } = server();
-    await says(on('w1'), RULE);
-    await says(on('w2'), NEWS);
-    await says(on('w1'), 'keep that private please');
-    expect((await itemsOf(on('w1'))).personal).toEqual([RULE]);
-    expect((await itemsOf(on('w2'))).personal).toEqual([]);
-    expect((await itemsOf(server().on('w1'), [RULE, 'keep that private please', NEWS])).personal).toEqual([RULE]);
-  });
-
-  it('holds for its window and person, for 7 days, and never from the prompt of a sub-agent', async () => {
-    const { on } = server();
-    await says(on('w1'), `Just for me: ${RULE}`, { agent_id: 'a1', agent_type: 'Explore' });
-    expect((await itemsOf(on('w1'))).personal).toEqual([]);
-    await says(on('w1'), `Just for me: ${RULE}`);
-    expect((await itemsOf(on('w2'))).personal).toEqual([]);
-    expect((await itemsOf(on(undefined))).personal).toEqual([RULE]);
-    expect((await itemsOf(on('w1', { ...ADA, owner: 'cara' }))).personal).toEqual([]);
-    vi.setSystemTime(T0 + 7 * DAY_MS + 1);
-    expect((await itemsOf(on('w1'))).personal).toEqual([]);
-  });
-
-  it('the end of the chat saves the rule for its person alone', async () => {
-    const { on, scopes } = server();
-    const texts = [
-      `Just for me, keep this private. We decided to ${RULE}.`,
-      'We decided to keep the payout export in Postgres.',
-    ];
-    await captureSessionTexts(on('w1'), { sessionId: 's1', project: PROJECT, texts });
-    expect(Object.values(scopes()).sort()).toEqual(['open', OWN]);
-  });
-
-  it('hippo_remember keeps it personal and says how to share it, until the agent names a scope', async () => {
-    const { on, scopes } = server();
+  it('goes with everything that hippo saves from that chat by itself', async () => {
+    const { on, saved } = await server();
     await says(on('w1'), `Just for me, keep this private: ${RULE}`);
-    expect(await saves(on('w1'), {})).toContain('To share it, send it again with scope: "open".');
-    expect(await saves(on('w1'), { text: NEWS })).not.toContain('To share it');
-    expect(scopes()).toEqual({ [RULE]: OWN, [NEWS]: 'open' });
-    await saves(on('w1'), { scope: 'open' });
-    expect(loadAllEntries(on('w1').hippoRoot, 'default').map((row) => row.scope ?? 'open')).toContain('open');
+    await automatic(on('w1'));
+    expect(saved()).toEqual([OWN, OWN, OWN]);
   });
 
-  it('a key of no person saves none of it', async () => {
-    const { on, scopes } = server();
-    await says(on('w1', NO_PERSON), `Just for me, keep this private: ${RULE}`);
-    expect(await itemsOf(on('w1', NO_PERSON))).toEqual({ personal: [], unsaved: [RULE] });
-    expect(await saves(on('w1', NO_PERSON), {})).toContain('Not saved.');
-    expect(scopes()).toEqual({});
+  it('and with each save of the agent for 24 hours, which says so each time', async () => {
+    const { on, saved } = await server();
+    await says(on('w1'), `Just for me, keep this private: ${RULE}`);
+    for (const text of [OTHER_WORDS, NEWS]) expect(await saves(on('w1'), { text })).toContain('"saved for you only"');
+    expect(saved()).toEqual([OWN, OWN]);
+    expect(await saves(on('w1'), { scope: 'open' })).not.toContain('saved for you only');
+    vi.setSystemTime(T0 + DAY_MS + 1);
+    expect(await saves(on('w1'), { text: 'The ledger closes on Friday' })).not.toContain('saved for you only');
+    expect(saved().sort()).toEqual(['open', 'open', OWN, OWN]);
   });
 
-  it('a store of one person takes no notice', async () => {
-    const { on } = server(makeRoot('private-reads-own', { config: { sharedStore: false } }));
+  it('holds for its window and person, and never from the prompt of a sub-agent', async () => {
+    const { on, saved } = await server();
+    await says(on('w1'), `Just for me: ${RULE}`, { agent_id: 'a1', agent_type: 'Explore' });
+    await saves(on('w1'), {});
     await says(on('w1'), `Just for me: ${RULE}`);
-    expect((await itemsOf(on('w1'), [`Just for me: ${RULE}`])).personal).toEqual([]);
+    await saves(on('w2'), { text: NEWS });
+    await automatic(on('w2'), 's2');
+    await saves(on('w1', { ...ADA, owner: 'cara' }), { text: OTHER_WORDS });
+    expect(new Set(saved())).toEqual(new Set(['open']));
+  });
+
+  it('counts for the notes of the chat when the agent says it with personal: true, and not for its next save', async () => {
+    const { on, saved } = await server();
+    await saves(on('w1'), { text: OTHER_WORDS, personal: true });
+    await automatic(on('w1'));
+    expect(saved()).toEqual([OWN, OWN, OWN, OWN]);
+    await saves(on('w1'), { text: 'The ledger closes on Friday' });
+    expect(saved()).toContain('open');
+  });
+
+  it('tells the agent once how to save it, also on an empty store, and tells no key of no person', async () => {
+    const { on } = await server();
+    const said = 'when the person says, in any words, that something is only for them';
+    const first = await says(on('w1'), 'hello');
+    expect(first.stdout).toContain(said);
+    const again = { ...caller, payload: { prompt: 'and now' }, printedHash: first.staticHash ?? '' };
+    expect((await buildPromptHookContext(on('w1'), again)).stdout).toBe('');
+    expect((await says(on('w1', NO_PERSON), 'hello')).stdout).not.toContain(said);
+  });
+
+  it('saves nothing with a key of no person', async () => {
+    const { on, saved } = await server();
+    await says(on('w1', NO_PERSON), `Just for me, keep this private: ${RULE}`);
+    await automatic(on('w1', NO_PERSON), 's1-ci');
+    expect(await saves(on('w1', NO_PERSON), {})).toContain('Not saved.');
+    expect(saved()).toEqual([]);
+  });
+
+  it('changes nothing on a store of one person', async () => {
+    const root = makeRoot('private-reads-own', { config: { sharedStore: false } });
+    const ctx: FullContext = { ...apiCtx(root, 'default', ADA), window: 'w1' };
+    await says(ctx, `Just for me: ${RULE}`);
+    expect(await saves(ctx, {})).not.toContain('saved for you only');
+    expect(recordsIn(root)).toBe(0);
   });
 });

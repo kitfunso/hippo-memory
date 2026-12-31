@@ -97,8 +97,8 @@ async function keepLesson(
   text: string,
   caller: Omit<LessonCaller, 'scope'>,
 ): Promise<CallerFailureResult> {
-  const { save, scope, personal, unsaved } = await itemScopes(ctx, req, [text]);
-  if (!save || unsaved) return { outcome: 'skipped-scope' };
+  const { save, scope, personal } = await itemScopes(ctx, req, [text]);
+  if (!save) return { outcome: 'skipped-scope' };
   const at = personal ? personal.scope : scope;
   const outcome = await storeLesson(ctx, text, { ...caller, scope: at });
   return personal && outcome === 'stored' ? { outcome, personal: 1 } : { outcome };

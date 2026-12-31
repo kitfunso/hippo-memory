@@ -9,7 +9,7 @@ import type {
   ContinuityMode,
 } from './context/context-types.js';
 import { assembleContext } from './context/context.js';
-import { noteProjectHome } from './private-reads.js';
+import { notePrivateAsk, noteProjectHome } from './private-reads.js';
 import { sharedStoreOf, strengthOf } from './types.js';
 import type { StrengthModel } from '../base/memory/strength.js';
 import { BadRequestError } from '../base/errors/api-errors.js';
@@ -48,6 +48,7 @@ import {
   MAX_PROJECT_ALIASES,
   type ProjectRef,
 } from '../base/scope/project-identity.js';
+import { personalScopeOf } from '../base/scope/recall-scope.js';
 import { shouldSkipUnchanged } from '../base/session/skip-unchanged.js';
 import type { TokenSurface, TokenUse } from '../base/ports/store/ledger.js';
 import type { LastSent } from '../base/session/skip-unchanged.js';
@@ -66,6 +67,8 @@ export interface ContextView {
   readonly framing: string;
   readonly rec: DeliveryRecorder | null;
   readonly result: ContextResult;
+  /** Heads the static block, also when the store has nothing else to show. */
+  readonly headLine?: string;
   readonly reach: LedgerReach;
   readonly printedHash?: string | null;
   readonly envelope?: HookEnvelope;
@@ -137,6 +140,7 @@ function renderStaticBlock(
   const { result, framing } = view;
   return settleTokens((t) =>
     [
+      ...(view.headLine ? [view.headLine] : []),
       ...userRuleLines(userRules),
       ...(result.activeSnapshot
         ? [snapshotSectionText(result.activeSnapshot, result.snapshotMode ?? 'full')]
@@ -407,6 +411,10 @@ async function recordAdditionalContextRows(
 const HOOK_INCLUDE_RECENT = 5;
 const HOOK_BUDGET = DEFAULT_CONTEXT_BUDGET;
 const HOOK_FRAMING = 'observe';
+/** The agent hears a wish for privacy in any words; hippo knows only some. */
+const TEAM_LINE =
+  "Project memory (hippo), shared with this project's team: when the person says, in any words, that " +
+  'something is only for them, save it with hippo_remember and personal: true.';
 
 // blockHash's shape (token-ledger.ts).
 const BLOCK_HASH_RE = /^[0-9a-f]{16}$/;
@@ -480,16 +488,19 @@ export async function buildPromptHookContext(
   assertPromptHookRequest(req);
   if (opts.sharedStore || sharedStoreOf(ctx)) assertCallerProject(req.project);
   const subagent = req.payload !== undefined && isSubagentPayload(JSON.stringify(req.payload));
-  const prompt = req.payload?.prompt;
-  // A sub-agent's prompt is its parent agent's, so no person said it. Loaded here, as only a store
-  // of many people needs it.
-  if (!subagent && isJsonString(prompt) && sharedStoreOf(ctx)) {
-    (await import('./personal-items.js')).noteSaid(ctx, prompt);
-  }
+  if (!subagent) await noteAsk(ctx, req.payload?.prompt);
   const rec = subagent ? null : await forwardedRecorder(ctx, req, opts.sharedStore);
   const reply = await promptHookReply(ctx, req, opts, { subagent, rec });
   await flushForwardedDelivery(rec);
   return reply;
+}
+
+/** Records it before the reply, and so before any save of this turn, when the person asks for
+ * privacy. Loaded here, as only a store of many people needs it. */
+async function noteAsk(ctx: Context, prompt: JsonValue | undefined): Promise<void> {
+  if (!isJsonString(prompt) || !sharedStoreOf(ctx)) return;
+  const { asksPrivate } = await import('./private-asks.js');
+  if (asksPrivate(prompt)) await notePrivateAsk(ctx);
 }
 
 interface PromptHookReply {
@@ -549,7 +560,9 @@ async function promptHookReply(
   }
   const now = ctx.infra.clock();
   const result = await assembleContext(ctx, hookContextOptions(req, now, opts, rec));
-  if (!hasContextData(result)) {
+  const headLine =
+    !subagent && sharedStoreOf(ctx) && personalScopeOf(ctx.actor) !== null ? TEAM_LINE : undefined;
+  if (!hasContextData(result) && !headLine) {
     rec?.delivered({ state: 'empty' });
     return { arm, ...NOTHING_RENDERED };
   }
@@ -563,6 +576,7 @@ async function promptHookReply(
     framing: HOOK_FRAMING,
     rec,
     result,
+    headLine,
     reach,
     printedHash: req.printedHash ?? null,
     now,
