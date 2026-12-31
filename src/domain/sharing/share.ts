@@ -264,7 +264,10 @@ function toGlobalEntry(local: StoreHome, entry: MemoryEntry, now: Date): MemoryE
 
 /** The project a copy in the shared store belongs to. A row under any name the folder had takes its
  * present id there, or a folder of the same name elsewhere would read it. */
-export function sharedOrigin(local: StoreHome, entry: MemoryEntry): string | null {
+export function sharedOrigin(
+  local: StoreHome,
+  entry: Pick<MemoryEntry, 'originProject'>,
+): string | null {
   const origin = entry.originProject ?? (local.shared ? null : local.project.name);
   const own = origin !== null && projectNames(local.project).includes(origin);
   return own ? sharedId(local.project) : origin;

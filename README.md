@@ -1001,6 +1001,35 @@ hippo projects merge hippo-wt-fix github.com/acme/hippo --global   # fold an old
 hippo projects repair --global                 # set aside note copies, fold old worktree names, re-tag merges
 ```
 
+**Take one project's notes out.** `hippo projects remove <name>` shows what would go, and `--apply` does it:
+
+```bash
+hippo projects remove github.com/acme/old-shop                  # counts only, nothing changes
+hippo projects remove github.com/acme/old-shop --apply          # in this project's store
+hippo projects remove github.com/acme/old-shop --global --apply # in the global store
+```
+
+It takes each note of that name, live, replaced, faded or raw, with what hippo made from it. In a project's store
+it also takes the copies that hippo shared to the global store. A note behind a decision or another record stays,
+and so does one that is not yours to remove. The answer counts them. Session logs, handoffs, decisions and other
+records stay too. Notes from a coding agent's own files come back at the next sync while the files hold them.
+Other notes of that name in the global store stay until you run it with `--global`.
+
+**Put the notes back.** Before removing notes, hippo saves them and their shared copies in one private
+JSON file under `~/.hippo/removed/` (or `$HIPPO_HOME/removed/`). Each run gets its own file.
+It holds the text until you delete it. Older copies in `.hippo/backups/` may also hold the text.
+
+Run the command hippo prints, `hippo import --file "<path>"`, from the same project.
+Keep `--global` if you used it for the removal. Add `--dry-run` for a preview.
+Hippo checks the file against the original stores' logs. It restores the original IDs, dates, links, tags
+and pins. Faded notes stay faded. Hippo skips notes already there and leaves out notes forgotten, archived
+or rejected since, and the shared copies of rejected notes. It also leaves out a note whose text names a
+person whom `hippo forget --person` took out of the same project or the global store since. When that
+command found the name only in other places, an import brings the note back: the command names this file,
+so delete the file. A joined note, a fact or a summary that hippo made from a rejected note comes back:
+the answer names it, with the command that takes the whole note out. After a removal with `--global`,
+reject with `--global` too. You can run the command again.
+
 A project's name is the `id` in a committed `.hippo-project.json`, else its `origin` remote
 (`github.com/acme/api`), else its folder name with a mark of its own (`api~1f0c9a2b`). So two repos
 both called `api`, and two plain folders with one name, never share memories by accident. A plain
@@ -1099,8 +1128,8 @@ you the list. Only a person at a terminal can delete.
 - **Stays, without the name:** decisions, policies, tasks, customer notes and other records, the graph,
   your rule page, and a memory that such a record stands on. `[removed]` stands where the name was.
 - **Is not cleaned, and the command says so:** the Git history of a shared `.hippo` folder, exports and
-  support bundles, backups you made, your shell history, the log of who did what, session files and own
-  notes of your agents, and names of folders and projects.
+  support bundles, backups you made, the files that `hippo projects remove` saved, your shell history, the
+  log of who did what, session files and own notes of your agents, and names of folders and projects.
 
 `--also` adds a second spelling, an e-mail address or a user id. With `--also user:<id>`, the team
 memories that this id saved stay without the id, and its API keys stop working. The personal memories of

@@ -29,6 +29,7 @@ type Stamped = { ts: string; id: number };
 type Picked = { top_ord: number };
 type Scored = { score: number; rowid: number };
 type KeyColumn = { pk: number };
+type Levelled = { dagLevel: number; created: string; id: string };
 type Said = { turnsFromEnd: number; reverses: number; index: number };
 type Order<T> = (a: T, b: T) => number;
 type Tuple = readonly number[];
@@ -40,6 +41,7 @@ const positioned = ([c, i]: Tuple): Positioned => ({ at: { at: CREATED[c!]!, id:
 const relation = ([c, i]: Tuple): Relation => ({ created_at: CREATED[c!]!, id: NUMBERS[i!]! });
 const stamped = ([t, i]: Tuple): Stamped => ({ ts: STAMPS[t!]!, id: NUMBERS[i!]! });
 const picked = ([o]: Tuple): Picked => ({ top_ord: NUMBERS[o!]! });
+const levelled = ([l, c, i]: Tuple): Levelled => ({ dagLevel: NUMBERS[l!]!, created: CREATED[c!]!, id: IDS[i!]! });
 const keyColumn = ([p]: Tuple): KeyColumn => ({ pk: NUMBERS[p!]! });
 const scored = ([s, r]: Tuple): Scored => ({ score: SCORES[s!]!, rowid: NUMBERS[r!]! });
 const said = ([t, r, i]: Tuple): Said => ({ turnsFromEnd: NUMBERS[t!]!, reverses: r!, index: NUMBERS[i!]! });
@@ -78,6 +80,7 @@ const FTS_PHRASE = 'src/store/sqlite/recall/fts-phrase.ts';
 const CONFLICTS = 'src/store/sqlite/review/conflicts.ts';
 const CAPTURES = 'src/store/sqlite/capture/captures.ts';
 const PERSON = 'src/store/sqlite/maintenance/person.ts';
+const PUT_BACK = 'src/store/sqlite/maintenance/put-back-notes.ts';
 
 const SITES = new Map(
   [
@@ -92,6 +95,7 @@ const SITES = new Map(
     CONFLICTS,
     CAPTURES,
     PERSON,
+    PUT_BACK,
   ]
     .flatMap(sortsIn)
     .map((site) => [site.key, site]),
@@ -161,6 +165,13 @@ const CASES = {
     everyRow(await comparatorAt<Said>(key, 'bySaidOrder'), said, THREE, SIX_OF_THREE_KEYS),
   'sort:src/store/sqlite/maintenance/person.ts:tablesOf#1': async (key: string) =>
     everyRow(await comparatorAt<KeyColumn>(key, '(a, b) => a.pk - b.pk'), keyColumn, ONE, product(ONE)),
+  'sort:src/store/sqlite/maintenance/put-back-notes.ts:holdersOf#1': async (key: string) =>
+    everyRow(
+      await comparatorAt<Levelled>(key, '(a, b) => b.dagLevel - a.dagLevel || oldestFirst(b, a)'),
+      levelled,
+      THREE,
+      SIX_OF_THREE_KEYS,
+    ),
 } satisfies Record<string, (key: string) => Promise<string[]>>;
 
 describe('every sort comparator in src/store and src/entry is a total order on its grid', () => {

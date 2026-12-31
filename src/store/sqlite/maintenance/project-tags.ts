@@ -34,6 +34,7 @@ import {
 } from '../entries/entry-writes.js';
 import { purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import type { Handles, HandleOpener, StoreFiles } from '../runtime/open.js';
+import { openStore } from '../runtime/handles.js';
 import { setAsideRow } from '../entries/set-aside.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import type {
@@ -260,7 +261,7 @@ function repair(
   return rewrite(db, files, { tenantId, backupLabel: 'before-repair', body });
 }
 
-type Reads = Omit<ProjectTags, 'merge' | 'repair' | 'markRepairedOnce'>;
+type Reads = Omit<ProjectTags, 'merge' | 'repair' | 'markRepairedOnce' | keyof Removals>;
 
 const readsBodies: Bodies<Reads> = {
   originTallies: countByOrigin,
@@ -280,10 +281,26 @@ const markBodies: Bodies<Pick<ProjectTags, 'markRepairedOnce'>> = {
   markRepairedOnce: (db) => setMeta(db, META_KEY.projectRepairAuto, '1'),
 };
 
+type Removals = Required<Pick<ProjectTags, 'removeNotes' | 'putBackNotes'>>;
+
+// Loaded at the first ask: no command pays for a removal or an import at its start.
+async function removalBodies(files: StoreFiles): Promise<Bodies<Removals>> {
+  const { removeNotes } = await import('./project-removal.js');
+  const { putBackNotes } = await import('./put-back-notes.js');
+  return {
+    removeNotes: (db, ...args) => removeNotes(db, files, ...args),
+    putBackNotes: (db, ...args) => putBackNotes(db, files, ...args),
+  };
+}
+
 /** `readOpener` opens the reads' handles: hippo.db's own open, which migrates an older schema
  * first, unless a check that must leave the store as it found it names a read-only one. */
 export function sqliteProjectTags({ on, files }: Handles, readOpener?: HandleOpener): ProjectTags {
+  // openStore also writes the note files that a killed command left due.
+  const removals = async (open: HandleOpener) => bound(on, await removalBodies(files), open);
   return {
+    removeNotes: async (...args) => (await removals(openStore)).removeNotes(...args),
+    putBackNotes: async (...args) => (await removals(openStore)).putBackNotes(...args),
     ...bound(on, readsBodies, readOpener),
     ...bound(on, writesBodies(files)),
     ...bound(on, markBodies),

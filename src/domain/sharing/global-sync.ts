@@ -101,27 +101,36 @@ async function retireReplaced(local: SharingStore, from: SharingStore): Promise<
   }
 }
 
-/** The ids among `ids` that one of the tenant's `op` audit rows names, of the rows `counts` picks. */
+/** The rows an audit row names: its target, or each row a project's removal took. */
+function namedIn({ targetId, metadata: { removedIds } }: AuditEvent): readonly string[] {
+  if (targetId !== null) return [targetId];
+  return Array.isArray(removedIds) ? removedIds.map(String) : [];
+}
+
+/** The ids among `ids` that the tenant's `op` audit rows name, of the rows `counts` picks, each with
+ * the time of its newest row. */
 async function auditedAmong(
   { auditLog }: SharingStore,
   { ids, counts, ...query }: AuditedQuery,
-): Promise<string[]> {
-  const found = new Set<string>();
+): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
   let after: { key: string; id: number } | undefined;
   do {
     const page = await auditLog.listAuditEvents({ ...query, limit: MAX_AUDIT_LIMIT, after });
     for (const row of page) {
-      if (row.targetId !== null && ids.has(row.targetId) && counts(row)) found.add(row.targetId);
+      if (!counts(row)) continue;
+      // Newest first, so the first row that names an id is its last.
+      for (const id of namedIn(row)) if (ids.has(id) && !found.has(id)) found.set(id, row.ts);
     }
     const last = page.length < MAX_AUDIT_LIMIT ? undefined : page.at(-1);
     after = last && { key: last.ts, id: last.id };
   } while (after !== undefined && found.size < ids.size);
-  return [...found];
+  return found;
 }
 
 interface AuditedQuery {
   readonly tenantId: string;
-  readonly op: 'forget' | 'agent_memory_set_aside';
+  readonly op: 'forget' | 'project_remove' | 'agent_memory_set_aside';
   readonly ids: ReadonlySet<string>;
   readonly counts: (row: AuditEvent) => boolean;
 }
@@ -152,16 +161,16 @@ async function setAsideRemoved(
   const missing = unheld.filter((e) => !heldKeys.has(textKey(e)));
   if (missing.length === 0) return;
   // An automatic delete names its reason, and a faded row leaves no forget row at all.
-  const removed = await auditedAmong(from, {
-    tenantId,
-    op: 'forget',
-    ids: new Set(missing.map((e) => e.id)),
-    counts: (row) => row.metadata.reason === undefined,
-  });
-  // Set aside before and live again: a person restored it, so it stays.
-  const query = { tenantId, op: 'agent_memory_set_aside', ids: new Set(removed) } as const;
-  const kept = new Set(await auditedAmong(local, { ...query, counts: () => true }));
-  const ids = removed.filter((id) => !kept.has(id));
+  const asked = { tenantId, ids: new Set(missing.map((e) => e.id)) };
+  const byPerson = (row: AuditEvent) => row.metadata.reason === undefined;
+  const removed = await auditedAmong(from, { ...asked, op: 'project_remove', counts: byPerson });
+  for (const [id, at] of await auditedAmong(from, { ...asked, op: 'forget', counts: byPerson })) {
+    if (at > (removed.get(id) ?? '')) removed.set(id, at);
+  }
+  // Set aside since that removal and live again: a person restored it, so it stays.
+  const query = { tenantId, op: 'agent_memory_set_aside', ids: new Set(removed.keys()) } as const;
+  const kept = await auditedAmong(local, { ...query, counts: () => true });
+  const ids = [...removed].flatMap(([id, at]) => ((kept.get(id) ?? '') < at ? [id] : []));
   if (ids.length === 0) return;
   const applied = await local.agentImport.applyContainer({
     tenantId,

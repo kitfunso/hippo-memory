@@ -354,7 +354,8 @@ export const SESSION_VERBS = {
     --chatgpt <path>       Import from ChatGPT memory export (JSON or txt)
     --claude <path>        Import from CLAUDE.md or Claude memory.json
     --cursor <path>        Import from .cursorrules or .cursor/rules
-    --file <path>          Import from any markdown or text file
+    --file <path>          Import markdown, text or a hippo export. A project removal file
+                           puts notes back in the original stores with their pins and IDs.
     --markdown <path>      Import from structured MEMORY.md / AGENTS.md
     --vault <path>         Import a markdown-vault FOLDER as kind='raw' notes
                              (Obsidian/Foam/Dendron). Requires --name <vault>.

@@ -6,6 +6,7 @@ import type { AuditLog } from './audit.js';
 import type { EntryFilter, PageRequest } from './reports.js';
 import type { DormantSnapshot, EntryPage } from './types.js';
 import type { MethodEffects } from './effects.js';
+import type * as removal from './project-removal.js';
 
 export interface ProjectTags {
   /** Every project name with live rows, in the order its first row was written. */
@@ -22,6 +23,10 @@ export interface ProjectTags {
   /** Applies a repair planned from the reads above and writes the project_repair audit row; a
    * row the plan names that is gone or moved since its read is skipped. */
   repair(scope: ProjectTagScope, plan: RepairPlan): Promise<AppliedRepair>;
+  /** Backs up the rows in the same transaction that removes them. */
+  removeNotes?(scope: ProjectTagScope, ask: removal.RemovalAsk): Promise<removal.Removal>;
+  /** Restores this store's verified part without replacing newer notes. */
+  putBackNotes?(scope: ProjectTagScope, ask: removal.PutBackAsk): Promise<removal.PutBack>;
   repairedOnce(): Promise<boolean>;
   markRepairedOnce(): Promise<void>;
 }
@@ -33,6 +38,8 @@ export const PROJECT_TAGS_EFFECTS = {
   compactionOrigins: 'read',
   merge: 'write',
   repair: 'write',
+  removeNotes: 'write',
+  putBackNotes: 'write',
   repairedOnce: 'read',
   markRepairedOnce: 'write',
 } as const satisfies MethodEffects<ProjectTags>;

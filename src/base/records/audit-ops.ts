@@ -63,6 +63,7 @@ export const AUDIT_OPS = [
   'agent_memory_set_aside',
   'project_merge',
   'project_repair',
+  'project_remove',
   'quality_repair',
   'scim_user_create',
   'scim_user_replace',

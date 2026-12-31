@@ -446,6 +446,9 @@ interface SearchedFolder extends Pick<FolderLook, 'folder' | 'files'> {
   readonly found: PersonFound;
 }
 
+const COMES_BACK =
+  '\n    An import of this file can bring the notes back. Delete it if they must stay out.';
+
 /** Each place that can still hold the name, so that nobody takes the delete for more than it is. */
 export function notCleanedText(
   looks: readonly SearchedFolder[],
@@ -478,7 +481,9 @@ export function notCleanedText(
       ([place, n]) => `Folder names, project names and ids in ${place}: ${plural(n, 'row')}`,
     ),
     ...files.map(({ folder, file, fate }) =>
-      fate === 'unread' ? unreadFile(folder, file) : `${folder.name}: the file ${file}`,
+      fate === 'unread'
+        ? unreadFile(folder, file)
+        : `${folder.name}: the file ${file}${file.startsWith('removed/') ? COMES_BACK : ''}`,
     ),
     ...gone.map((name) => `${name}: hippo has no store there now, so it was not searched`),
     'Session files and own notes of Claude Code, Codex\n    and other agents',

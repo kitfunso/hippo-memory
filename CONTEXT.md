@@ -221,6 +221,17 @@ user-global, shown as Global; null means a row from before schema v39, shown as 
 The Health view groups memories by it. Unlike scope, it grants no access.
 _Avoid_: project scope, workspace, repo (for the grouping)
 
+**Project removal**:
+`hippo projects remove <name>` shows which notes would go. Add `--apply` to take them out,
+including notes hippo made from them and copies it shared to the global store.
+_Avoid_: purge, project delete
+
+**Project backup**:
+One private file in the home store's `removed/` folder. It holds the removed notes until you delete it.
+`hippo import --file "<path>"` checks the file against the original stores and puts the notes back.
+It keeps newer notes and skips notes forgotten, archived or rejected since, and those that name a
+person forgotten in the same project or the global store since. It names what hippo made
+from a rejected note, with the command that takes it out.
 
 **Scope**:
 The access boundary of a memory's source, one channel or one repo (`slack:private:C123`,

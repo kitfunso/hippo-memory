@@ -37,11 +37,7 @@ import {
   replaceFtsRows,
   updateMemoryRows,
 } from './entry-row.js';
-import {
-  writeMarkdownMirror,
-  purgeMirrorBestEffort,
-  removeEntryMirrors,
-} from '../folder-files/mirrors.js';
+import { writeMarkdownMirror, purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import { writeBestEffort } from '../../../db/held-writes.js';
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
@@ -52,7 +48,7 @@ import type { RenameSourceOptions } from '../../../base/ports/store/agent-import
 import type { StrengthenOptions } from '../../../base/ports/store/recall-writes.js';
 import {
   archiveRawMemory,
-  markMirrorCleaned,
+  cleanArchivedMirrors,
   refuseRelearning,
   type ArchiveOptions,
 } from './raw-archive.js';
@@ -76,7 +72,7 @@ import { bound } from '../runtime/bound.js';
 import { readMemoryReach } from '../runtime/tenant-lookup.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
-import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
+import { memoryIdOrNull } from '../../../base/memory/memory-id.js';
 
 export interface WriteEntryOptions {
   actor?: string;
@@ -368,6 +364,17 @@ export function setEntryTagsInTx(db: DatabaseSyncLike, entry: MemoryEntry): void
 /** Removes a row from `memories` and full-text search on the caller's transaction, as sleep's
  * dormant move does, and marks its summary parent dirty. */
 export function deleteEntryRowInTx(db: DatabaseSyncLike, entry: MemoryEntry, actor: string): void {
+  deleteFtsRow(db, entry.id);
+  deleteRowButWordsInTx(db, entry, actor);
+}
+
+/** As `deleteEntryRowInTx`, for a caller that drops the search words of all its rows in one delete:
+ * each delete by id scans the whole index. */
+export function deleteRowButWordsInTx(
+  db: DatabaseSyncLike,
+  entry: MemoryEntry,
+  actor: string,
+): void {
   deleteMemoryOnlyGraphRows(db, {
     sql: 'SELECT id FROM memories WHERE id = ? AND tenant_id = ?',
     params: [entry.id, entry.tenantId],
@@ -376,7 +383,6 @@ export function deleteEntryRowInTx(db: DatabaseSyncLike, entry: MemoryEntry, act
     entry.id,
     entry.tenantId,
   );
-  deleteFtsRow(db, entry.id);
   unlinkChildrenInTx(db, entry.tenantId, [entry.id]);
   if (entry.dagLevel >= DAG_LEVEL.topic) unlinkDormantChildrenInTx(db, entry.tenantId, [entry.id]);
   if (entry.dagParentId) {
@@ -774,20 +780,4 @@ export function commitSupersede(
       markMirrorsDue(db, [oldId]);
     }),
   );
-}
-
-/** A mirror left on disk would bring the archived row back on the next import; on failure the
- * reaper retries, as mirror_cleaned_at stays NULL. */
-export function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
-  try {
-    removeEntryMirrors(files.hippoRoot, id);
-  } catch (mirrorErr) {
-    log.error(
-      `archiveRaw: mirror cleanup failed for ${id} (will retry via reaper on next openHippoDb): ` +
-        `${errorMessage(mirrorErr)}`,
-      errorFields(mirrorErr),
-    );
-    return;
-  }
-  markMirrorCleaned(db, id, files.clock().toISOString());
 }

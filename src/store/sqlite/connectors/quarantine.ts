@@ -48,12 +48,11 @@ import { openStore } from '../runtime/handles.js';
 import { bound } from '../runtime/bound.js';
 import {
   auditingRefusal,
-  cleanArchivedMirrors,
   supersedeInTx,
   writeEntryDbOnly,
   writeEntryMirrors,
 } from '../entries/entry-writes.js';
-import { archiveRawMemories } from '../entries/raw-archive.js';
+import { archiveRawMemories, cleanArchivedMirrors } from '../entries/raw-archive.js';
 import { insertRejectedValue, readRejectedValue, refuseRejectedText } from '../review/rejection.js';
 import { markSummaryDirtyInTx } from '../entries/summary-dirty.js';
 import { cachedStatement } from '../../../db/statement-cache.js';

@@ -26,6 +26,7 @@ export const MACHINE_FILES = [
   'sessions/',
   'sleep.lock.db*',
   'stats.json',
+  'removed/',
   'undo/',
   'vector-graph-*.bin',
 ] as const;

@@ -82,6 +82,11 @@ describe('hippo import of the pins and dates of an export', () => {
 
     expect((await hippo('--file', join(cwd, 'all.json'))).status).toBe(0);
 
+    const originalIds = new Set(stored().map((e) => e.id));
+    for (const entry of stored(next)) {
+      expect(originalIds.has(entry.id)).toBe(false);
+      expect(entry.tags).toContain('imported');
+    }
     const got = stored(next).map((e) => [e.content, e.pinned, e.created, e.validFrom]);
     expect(got.sort()).toEqual([
       [RULE, true, OLD, OLD],

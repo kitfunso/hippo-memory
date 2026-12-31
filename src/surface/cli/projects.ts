@@ -162,11 +162,16 @@ export async function handleProjects({
   const ctx = cliApiContext(resolveAuthRoot(hippoRoot, flags), tenantId);
   const sub = args[0] ?? 'list';
   try {
+    if (sub === 'remove') {
+      const { projectsRemove } = await import('./project-removal.js');
+      return await projectsRemove(ctx, args, flags);
+    }
     if (sub === 'list') return await projectsList(ctx, flags);
     if (sub === 'merge') return await projectsMerge(ctx, args, flags);
     if (sub === 'repair') return await projectsRepair(ctx, flags);
     printError(
-      'Usage: hippo projects [list] [--json] | merge <from> <into> [--apply] | repair [--apply]  [--global]',
+      'Usage: hippo projects [list] [--json] | merge <from> <into> [--apply] | repair [--apply]' +
+        ' | remove <name> [--apply]  [--global]',
     );
     process.exitCode = 1;
   } catch (err) {

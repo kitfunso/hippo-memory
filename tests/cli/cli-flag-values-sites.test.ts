@@ -508,6 +508,7 @@ audit list --limit 3 --op remember --since 2026-01-01
 audit prune --older-than 3 --tenant default
 projects merge aaa bbb --apply
 projects repair --apply
+projects remove bbb --apply
 sleep --no-learn --no-share --log-file sleep.log`
   .split('\n')
   .map((line) => line.split(' '));

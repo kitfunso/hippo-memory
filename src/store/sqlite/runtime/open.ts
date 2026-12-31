@@ -108,7 +108,7 @@ export function recordHalfLifeBaseForNewStore(db: DatabaseSyncLike): void {
 }
 
 /** Every id this store removed or let fade, so an old file of one is not imported again. A reject, a
- * resolve and a forgotten person name the rows they took in `removedIds`. */
+ * resolve and a removed project or person name the rows they took in `removedIds`. */
 function idsRemovedHere(db: DatabaseSyncLike): Set<string> {
   // SAFETY: memory_id and dormant_memories.id are NOT NULL, the target_id read is filtered, and each
   // removedIds value is a memory id.
@@ -119,7 +119,7 @@ function idsRemovedHere(db: DatabaseSyncLike): Set<string> {
        UNION SELECT memory_id FROM raw_archive
        UNION SELECT id FROM dormant_memories
        UNION SELECT j.value FROM audit_log AS a, json_each(a.metadata_json, '$.removedIds') AS j
-       WHERE a.op IN ('conflict_resolve', 'reject_value', 'forget_person')`,
+       WHERE a.op IN ('conflict_resolve', 'reject_value', 'project_remove', 'forget_person')`,
     )
     .all() as Array<{ id: string }>;
   return new Set(rows.map((row) => row.id));

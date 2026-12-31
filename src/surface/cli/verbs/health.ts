@@ -249,7 +249,7 @@ export const HEALTH_VERBS = {
     ],
   }),
   projects: verb(() => import('../projects.js'), 'handleProjects', {
-    words: { '': 1, merge: 3 },
+    words: { '': 1, merge: 3, remove: 2 },
     destructive: true,
     flags: { switches: ['apply', 'global', 'json'] },
     usage: [
@@ -263,7 +263,12 @@ export const HEALTH_VERBS = {
     projects repair [--apply]
                            Set aside misfiled note imports, fold old project names into
                            their ids, re-tag merged rows (dry run unless --apply;
-                           writes a backup and one audit event first)`,
+                           writes a backup and one audit event first)
+    projects remove <name> [--apply]
+                           Take out every note of one project, with what hippo made from
+                           them and their shared copies (dry run unless --apply)
+                           --apply saves the notes in a private file until you delete it.
+                           Run hippo import --file "<path>" to put them back.`,
     ],
   }),
   quarantine: verb(() => import('../curate-held.js'), 'handleQuarantine', {

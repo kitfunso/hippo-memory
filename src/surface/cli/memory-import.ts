@@ -1,6 +1,8 @@
 // `hippo import`: bring memories in from a file, an agent's memory folder or a vault.
 
 import * as fs from 'node:fs';
+import { isJsonObject } from '../../base/util/json.js';
+import { tryReadJsonFile } from '../../host/json-file.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { embedCoverage, memoryEmbedMissing } from '../../api/embeddings.js';
 import { importAtSessionEnd, importForStore } from '../../api/agent-memories.js';
@@ -15,6 +17,7 @@ import {
 } from '../importers/sources.js';
 import { importMarkdownInto } from '../importers/markdown.js';
 import { importVaultInto } from '../importers/vault.js';
+import type { putBackProject } from '../../api/objects/project-removal.js';
 import type { ImportOptions, ImportResult, TargetedImport } from '../importers/core.js';
 import {
   cliApiContext,
@@ -98,11 +101,7 @@ export async function handleImport({
     return await importAgentMemories(hippoRoot, tenantId, { useGlobal, dryRun });
   }
 
-  if (useGlobal) {
-    cliInitGlobal();
-  } else {
-    requireInit(hippoRoot);
-  }
+  if (!useGlobal) requireInit(hippoRoot);
   await importIntoStore({
     hippoRoot,
     tenantId,
@@ -243,6 +242,13 @@ async function importFromFile(
     );
   }
 
+  if (
+    importer === importGenericFileInto &&
+    (await restoreProjectFile(targetRoot, filePath, flags, options))
+  ) {
+    return;
+  }
+  if (useGlobal) cliInitGlobal();
   const result = await inTurn(targetRoot, dryRun, () => importer(filePath, importOptions));
   const storeLabel = useGlobal ? `global (${cliGlobalRoot()})` : targetRoot;
   printFileImportSummary(result, { importerName, filePath, storeLabel, dryRun });
@@ -253,6 +259,64 @@ async function importFromFile(
       cliApiContext(targetRoot, tenantId),
       useGlobal ? 'hippo embed --global' : 'hippo embed',
     );
+  }
+}
+
+async function restoreProjectFile(
+  root: string,
+  path: string,
+  flags: CliFlags,
+  { tenantId, dryRun }: ImportFromFileOptions,
+): Promise<boolean> {
+  const file = tryReadJsonFile(path);
+  if (!isJsonObject(file) || file.hippo !== 'removed-project') return false;
+  const { isRemovalFile, UNPROVEN_REMOVAL } =
+    await import('../../base/ports/store/project-removal.js');
+  if (!isRemovalFile(file) || !isInitialized(root)) fail(UNPROVEN_REMOVAL);
+  for (const flag of ['tag', 'no-pins']) {
+    if (hasFlag(flags, flag)) {
+      fail(`Cannot use --${flag} with a project removal file. Nothing was changed.`);
+    }
+  }
+  const { putBackProject } = await import('../../api/objects/project-removal.js');
+  const ctx = cliApiContext(root, tenantId);
+  const result = await inTurn(root, dryRun, () => putBackProject(ctx, file, dryRun));
+  printRestored(file.project, result, dryRun);
+  return true;
+}
+
+type Restored = Awaited<ReturnType<typeof putBackProject>>;
+
+function printRestored(project: string, result: Restored, dryRun: boolean): void {
+  const { notes, copies, already, skipped } = result;
+  const noun = (n: number) => (n === 1 ? '1 note' : `${n} notes`);
+  const did = dryRun ? 'Would put back' : 'Put back';
+  const shared = copies
+    ? ` and ${copies} ${copies === 1 ? 'copy' : 'copies'} in the global store`
+    : '';
+  console.log(`${did} ${noun(notes)} of ${project}${shared}.`);
+  if (skipped) {
+    console.log(
+      `Left out ${noun(skipped)} that ${skipped === 1 ? 'was' : 'were'} forgotten or rejected since.`,
+    );
+  }
+  if (already) console.log(`${noun(already)} ${already === 1 ? 'was' : 'were'} here already.`);
+  if (result.holding.length) printHolding(result.holding, dryRun);
+}
+
+/** Names by id only: the answer must not show a rejected text again. */
+function printHolding(rows: Restored['holding'], dryRun: boolean): void {
+  const one = rows.length === 1;
+  const noun = one ? '1 note' : `${rows.length} notes`;
+  const holds = dryRun ? 'would hold' : one ? 'holds' : 'hold';
+  console.log(
+    `${noun} ${holds} a text that was rejected since, or ${one ? 'was' : 'were'} made from one.`,
+  );
+  if (dryRun) return;
+  console.log(`To take ${one ? 'the whole note' : 'the whole notes'} out:`);
+  for (const { id, faded, global } of rows) {
+    const command = faded ? `dormant forget ${id}` : `reject ${id} --reason "rejected before"`;
+    console.log(`  hippo ${command}${global ? ' --global' : ''}`);
   }
 }
 

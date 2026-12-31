@@ -8388,5 +8388,20 @@
     "boundWhy": "The keys a store can hold have no end, so two values a part stand for them: a pair is equal or differs in one named part. SQLite checks a PRIMARY KEY or UNIQUE index on every write. tests/invariants/schema-connections.test.ts finds no ignore_check_constraints, writable_schema, defer_foreign_keys, legacy_alter_table, enableForeignKeyConstraints or foreign_keys set off (by = or by the call form) in src. Stores stamped at versions 2 to 65 by an older binary are not built, so their schema is open.",
     "observes": "the error the second write returns, and the count of keys with no NULL part that two forgotten_values rows share",
     "covers": "a second row whose key equals the first with no NULL part is refused with 'UNIQUE constraint failed: forgotten_values.tenant_id, forgotten_values.mark, forgotten_values.root', every other second row is written, no two rows share such a key, and both stores list this key with the same statement"
+  },
+  {
+    "id": "I-0563",
+    "key": "sort:src/store/sqlite/maintenance/put-back-notes.ts:holdersOf#1",
+    "statement": "holdersOf names the rows by level, then newest first, then id, in one total order: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
+    "source": "sort",
+    "where": "src/store/sqlite/maintenance/put-back-notes.ts:124",
+    "status": "bounded",
+    "runsOn": "the code",
+    "bound": "every pair and triple of 27 rows (3 values on each of the 3 keys dagLevel, created and id) and every ordered selection of up to 6 of them",
+    "boundWhy": "Each key holds text or numbers without end, so no grid holds every value. Three values per key give every pair and triple of rows each pattern of equal, less and greater. The check cannot show that the comparator reads a key only through its order.",
+    "initial": "no store: plain rows built from the grid values and handed to the comparator",
+    "observes": "the sign of every comparison and the order Array.prototype.sort returns for each input",
+    "covers": "the comparison of each of the 27 grid rows with itself, every pair and triple of them, and the ordered selections of 6 rows that pair up on each key, so each tie key is hit",
+    "proof": "tests/invariants/sort-total-order.test.ts > every sort comparator in src/store and src/entry is a total order on its grid > sort:src/store/sqlite/maintenance/put-back-notes.ts:holdersOf#1"
   }
 ]
