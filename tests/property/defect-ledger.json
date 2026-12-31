@@ -2890,6 +2890,14 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-1105",
+      "behaviour": "A rule that an old release pinned with no project printed in every project's prompts.",
+      "sources": ["changelog.d/fix-unhomed-capture-pins.md"],
+      "state": "proved",
+      "test": "tests/capture/unhomed-rule-pins.test.ts",
+      "plant": "tests/property/plants/DI-1105.patch"
     }
   ]
 }

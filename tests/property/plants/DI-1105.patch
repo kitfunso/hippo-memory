@@ -1,0 +1,12 @@
+diff --git a/src/base/scope/read-admission.ts b/src/base/scope/read-admission.ts
+index 39b7fb2..faa4cd1 100644
+--- a/src/base/scope/read-admission.ts
++++ b/src/base/scope/read-admission.ts
+@@ -108,7 +108,6 @@ export function ambientEnvelopeAdmits(e: MemoryEntry, a: AmbientAdmission): bool
+   }
+   if (a.includeCrossProject) return true;
+   // Its project is unknown, so a rule saved with none stays out of every project.
+-  if (projectId(a.currentProject) !== '' && isUnhomedUserRule(e)) return false;
+   return inProject(e, a.currentProject);
+ }
+ 

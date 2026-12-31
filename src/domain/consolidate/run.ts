@@ -1,4 +1,4 @@
-import { MemoryEntry } from '../../base/memory/entry.js';
+import { isUnhomedUserRule, MemoryEntry } from '../../base/memory/entry.js';
 import type { DecayBasis, StrengthModel } from '../../base/memory/strength.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import { errorFields, errorMessage, log, type LogFields } from '../../base/util/log.js';
@@ -69,8 +69,10 @@ export interface ConsolidationResult {
 
 export const REPLAY_COUNT_DEFAULT = 5;
 
+/** Rows no pass merges or extracts from. A row made from a rule with no project would drop the
+ * marks that keep the rule out of projects. */
 export function keptAsWritten(entry: MemoryEntry): boolean {
-  return entry.tags.some((tag) => NO_MERGE_TAGS.has(tag));
+  return entry.tags.some((tag) => NO_MERGE_TAGS.has(tag)) || isUnhomedUserRule(entry);
 }
 
 /** The store a consolidation runs on: its own group, the learning group extraction writes

@@ -31,6 +31,7 @@ import {
   folderNameChecks,
   projectsCheck,
   renamedProjectChecks,
+  unhomedPinChecks,
 } from './doctor-store-checks.js';
 import { cliGlobalRoot } from './cli-global.js';
 
@@ -333,6 +334,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
     const global = opts.diagnosticsBodies(globalRoot);
     checks.push(await projectsCheck(global, opts.tenantId));
     checks.push(...(await folderNameChecks(global, cwd, opts.tenantId)));
+    checks.push(...(await unhomedPinChecks(global, opts.tenantId)));
   }
 
   checks.push(claudeCodeCheck(home));

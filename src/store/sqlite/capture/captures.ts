@@ -1,7 +1,12 @@
 // hippo.db's Captures: the whole batch on one handle, opened with openStore since a write sets up
 // the mirror folders.
 import type { DatabaseSyncLike } from '../../../db/index.js';
-import { isUserMessage, USER_RULE_TAG, type MemoryEntry } from '../../../base/memory/entry.js';
+import {
+  isUnhomedUserRule,
+  isUserMessage,
+  USER_RULE_TAG,
+  type MemoryEntry,
+} from '../../../base/memory/entry.js';
 import type { HeldText } from '../../../base/ports/store/types.js';
 import { captureQuestion } from '../../../base/records/forgotten-value.js';
 import {
@@ -52,15 +57,21 @@ function admitRule({ everyScope, scope }: TextsHoldingOptions): SqlFragment | un
   return scope ? saveScopeSql(scope) : undefined;
 }
 
-/** The texts that stop a stated rule: those of the rows that it does not replace. */
+/** The texts that stop a stated rule: those of the rows that it does not replace. A rule with a
+ * project is not stopped by a copy that has none, which its project's reads leave out. */
 function ruleStops(
   rows: readonly HeldText[],
+  rule: MemoryEntry,
   project: readonly string[],
   saidAt: string | undefined,
 ): Set<string> {
   return storedTextKeys(
     rows.filter(
-      (row) => !isFileCopy(row) && !ruleReplaces(row, project) && !retiredBefore(row, saidAt),
+      (row) =>
+        !isFileCopy(row) &&
+        !(rule.originProject && isUnhomedUserRule(row)) &&
+        !ruleReplaces(row, project) &&
+        !retiredBefore(row, saidAt),
     ),
   );
 }
@@ -293,7 +304,7 @@ function writeCapturedEntries(
       const stops = isUserMessage(entry)
         ? heldMessages
         : project
-          ? ruleStops(rows, project, opts.saidAt?.[i])
+          ? ruleStops(rows, stamped, project, opts.saidAt?.[i])
           : held;
       if (stops.has(duplicateKey(identityText(entry)))) return 'skipped';
       if (isForgotten(i)) return 'rejected';

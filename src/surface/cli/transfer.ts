@@ -1,5 +1,6 @@
 // Verbs that move memories between stores and people: sync, promote, share, peers and export.
 
+import { isUnhomedUserRule } from '../../base/memory/entry.js';
 import { framedText } from '../../domain/trust/instruction-detect.js';
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
@@ -121,6 +122,11 @@ export async function handleShare({
       console.log(
         '  If you forget, supersede or invalidate this memory, the copy goes too. To keep a copy, use hippo promote.',
       );
+      if (isUnhomedUserRule(result.entry)) {
+        console.log(
+          `  This rule names no project, so it prints only outside one. For every project: hippo promote ${shareId}`,
+        );
+      }
     } else if (result.kind === 'already-shared') {
       console.log(`Already shared: the global store holds this text as [${result.existingId}].`);
     } else {

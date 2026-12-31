@@ -10,6 +10,7 @@ import {
 import { SPOOL_DIR, type SpoolFs } from '../../infra/spool-files.js';
 import { spoolCounts, type SpoolCounts } from '../../infra/spool-counts.js';
 import { globalProjectRepairPlan } from '../../api/objects/projects.js';
+import { pinnedUnhomedRules } from '../../api/memories/pin.js';
 import { AGENT_MEMORY_SOURCE_PREFIX } from '../../base/memory/agent-memory-tools.js';
 import { namesakeNames, projectNames, sharedId } from '../../base/scope/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
@@ -256,6 +257,35 @@ export async function projectsCheck(global: DoctorStore, tenantId: string): Prom
       status: 'info',
       detail: `project tags not checked (${errorMessage(err)})`,
     };
+  }
+}
+
+/** Pinned rules in the global store that were saved with no project, which reads keep out of one. */
+export async function unhomedPinChecks(
+  global: DoctorStore,
+  tenantId: string,
+): Promise<DoctorCheck[]> {
+  try {
+    const { length } = await pinnedUnhomedRules(global, tenantId);
+    if (length === 0) return [];
+    return [
+      {
+        id: 'unhomed-pins',
+        status: 'warn',
+        detail:
+          `global store: ${plural(length, 'pinned rule')} saved with no project. Hippo cannot know ` +
+          'the project, so such a rule prints only outside a project',
+        fix: 'hippo audit repair --global --pins   (preview; add --apply to take the pins off)',
+      },
+    ];
+  } catch (err) {
+    return [
+      {
+        id: 'unhomed-pins',
+        status: 'info',
+        detail: `pinned rules with no project not checked (${errorMessage(err)})`,
+      },
+    ];
   }
 }
 

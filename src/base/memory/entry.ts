@@ -142,6 +142,30 @@ export function isRulePin(e: Pick<MemoryEntry, 'pinned' | 'tags'>): boolean {
 /** Tag on a rule the person stated, which only capture may set. */
 export const USER_RULE_TAG = 'from-user';
 
+/** A captured rule with no project that an older release pinned, or a copy of one: hippo cannot know
+ * its project. */
+export function isUnhomedUserRule(e: {
+  readonly source?: string;
+  readonly pinned?: boolean;
+  readonly tags?: readonly string[];
+  readonly originProject?: string | null;
+}): boolean {
+  const { source = '', originProject, pinned, tags = [] } = e;
+  if (originProject !== '' || !tags.includes(RULE_TAG) || !tags.includes('captured')) return false;
+  // `hippo promote` is a person asking for the rule in every project.
+  if (source.startsWith('promoted:')) return false;
+  if (tags.includes(USER_RULE_TAG)) return true;
+  // The oldest releases pinned a rule with no tag of its own, so only the pin and source tell.
+  return pinned === true && /^(?:capture$|shared:)/.test(source);
+}
+
+/** The tags of a row whose pin is set to `pinned`: a rule from before the tag is known only by its
+ * pin, so the tag goes on as the pin comes off. */
+export function tagsAtPin(entry: MemoryEntry, pinned: boolean): string[] {
+  const untagged = !pinned && isUnhomedUserRule(entry) && !entry.tags.includes(USER_RULE_TAG);
+  return untagged ? [...entry.tags, USER_RULE_TAG] : entry.tags;
+}
+
 /** Tag and category of a later statement capture keeps with no rule word. */
 export const CAPTURED_NOTE_TAG = 'captured-note';
 
