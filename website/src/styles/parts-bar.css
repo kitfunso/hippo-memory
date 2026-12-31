@@ -1,0 +1,91 @@
+/* The parts of the home page: cards under the top bar on a PC, a dock on a phone. Only the home page loads this. */
+/* --barh is the height of everything that floats, so a jump lands its heading below it. */
+:root{--barh:112px}
+main>section.sec{scroll-margin-top:max(0px,calc(var(--barh) + 22px - clamp(80px,10vw,140px)))}
+main>section.try{scroll-margin-top:max(0px,calc(var(--barh) + 22px - 72px))}
+main>section.install{scroll-margin-top:max(0px,calc(var(--barh) + 22px - 110px))}
+
+/* .nav leads each selector, so these rules win over home.css whatever the load order. */
+.nav a{white-space:nowrap}
+.nav .n{flex:none;margin-right:6px;font:400 .87em/1 var(--mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--mute)}
+.nav [aria-current]>.n,.nav [aria-current] .name>.n{color:var(--amber)}
+.nav .ent{display:none;align-items:center;min-height:44px;padding:0 8px;border-radius:9px;text-decoration:none;color:var(--soft);font-size:15px;font-weight:500}
+.nav .ent:hover{background:var(--card2);color:var(--fg)}
+@media (min-width:1101px){.nav .links .seven{display:none}}
+
+.nav .deck{--ph:102px;position:absolute;z-index:-1;top:calc(100% - 1px);left:34px;right:34px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;clip-path:inset(0 -70px -420px -70px)}
+.nav .deck a{--c:94,234,212;position:relative;display:block;height:34px;text-decoration:none;color:var(--soft);outline:0}
+.nav .deck a:nth-child(2){--c:71,216,209}
+.nav .deck a:nth-child(3){--c:40,189,205}
+.nav .deck a:nth-child(4){--c:34,166,201}
+.nav .deck a:nth-child(5){--c:36,150,214}
+.nav .deck a:nth-child(6){--c:58,134,226}
+.nav .deck a:nth-child(7){--c:88,124,236}
+.nav .card{position:absolute;left:0;right:0;bottom:0;height:calc(34px + var(--ph));display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(var(--c),.42);border-top:0;border-radius:0 0 11px 11px;background:linear-gradient(180deg,rgba(var(--c),.10),rgba(var(--c),.24)),#0e161bf2;box-shadow:0 10px 26px rgba(0,0,0,.4);transform-origin:50% 0;transition:transform .32s cubic-bezier(.2,.8,.2,1),border-color .15s,box-shadow .3s;animation:parts-deal .5s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--k)*45ms + .2s)}
+/* The end cards grow inwards. The picture of the phone dock follows the links, so "last child" would miss. */
+.nav .deck a:first-of-type .card{transform-origin:0 0}
+.nav .deck a:last-of-type .card{transform-origin:100% 0}
+.nav .pic{flex:1;min-height:0;overflow:hidden;margin:0 4px;border-radius:0 0 3px 3px;opacity:.9}
+.nav .pic img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 0}
+.nav .name{height:34px;flex:none;display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:500;line-height:1}
+.nav .card::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;background:rgb(var(--c));transform:scaleX(var(--p,0));transform-origin:0 0}
+.nav .deck a[aria-current]{color:#fff}
+.nav .deck a[aria-current] .card{transform:translateY(9px);border-color:rgba(var(--c),.95);background:linear-gradient(180deg,rgba(var(--c),.22),rgba(var(--c),.42)),#0e161b;box-shadow:0 12px 34px rgba(var(--c),.28)}
+@media (hover:hover){
+  .nav .deck a:hover{z-index:2;color:#fff}
+  .nav .deck a:hover:not(.gone) .card{transform:translateY(var(--ph)) scale(1.42);transition-delay:.35s;border-color:rgb(var(--c));box-shadow:0 26px 60px #000a}
+}
+.nav .deck a:focus-visible{z-index:3;color:#fff}
+.nav .deck a:focus-visible .card{border-color:rgb(var(--c));outline:2px solid var(--amber);outline-offset:-2px}
+.nav .deck a:focus-visible:not(.gone) .card{transform:translateY(var(--ph)) scale(1.42)}
+@keyframes parts-deal{from{transform:translateY(-44px)}}
+.nav .pull{display:none}
+
+/* The menu in two groups: the parts, then the other pages. */
+@media (max-width:1100px){
+  .nav .ent{display:flex}
+  .nav .nav-r{gap:6px}
+  .nav .name{font-size:13px}
+  .nav .links.open{z-index:2;top:76px;left:-1px;right:-1px;flex-direction:row;flex-wrap:wrap;gap:0;max-height:calc(100svh - 92px);overflow:auto;padding:6px 18px 10px;background:#10171c;border-radius:16px;box-shadow:0 30px 80px #000c}
+  .nav .links.open li{flex:0 0 100%;border-bottom:1px solid var(--line)}
+  .nav .links.open a{position:relative;min-height:56px;padding:0 4px;font:400 25px/1 var(--display);letter-spacing:-.01em;color:var(--soft);border-radius:0}
+  .nav .links.open .n{width:40px;margin:0;font-size:15px;letter-spacing:0}
+  .nav .links.open a:hover{background:none;color:var(--fg)}
+  .nav .links.open a[aria-current]{color:var(--fg)}
+  .nav .links.open a[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--bar)}
+  .nav .links.open .out{display:block;flex:0 0 33.33%;border:0}
+  .nav .links.open .out a{min-height:52px;padding:0 4px;font:500 15.5px/1 var(--body);color:var(--soft)}
+}
+
+@media (max-width:900px){
+  :root{--barh:78px}
+  /* keeps a focused control clear of the dock (WCAG 2.4.11) */
+  html{scroll-padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+  body footer{padding-bottom:96px}
+  /* the open menu lies over the dock */
+  .nav .nav-in{position:relative;z-index:2}
+  .nav .deck{position:fixed;z-index:1;top:auto;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:560px;height:58px;margin:0 auto;padding:5px;gap:3px;clip-path:none;border:1px solid var(--line2);border-radius:18px;background:rgba(14,20,25,.93);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 14px 40px #000c;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .nav .deck a{height:46px}
+  .nav .deck a .card,.nav .deck a[aria-current] .card,.nav .deck a:hover:not(.gone) .card,.nav .deck a:focus-visible:not(.gone) .card{transform:none;height:46px;border:1px solid rgba(var(--c),.3);border-radius:12px;box-shadow:none;animation:none}
+  .nav .deck a[aria-current] .card,.nav .deck a.at .card{border-color:rgb(var(--c));background:rgba(var(--c),.34)}
+  .nav .deck .pic{display:none}
+  .nav .name{height:44px;font-size:0}
+  .nav .name .n{margin:0;font-size:16px;color:var(--soft)}
+  .nav .deck a[aria-current] .name .n,.nav .deck a.at .name .n{color:#fff}
+  .nav .pull{--c:94,234,212;display:block;position:absolute;left:0;bottom:calc(100% + 5px);width:max-content;overflow:hidden;border:1px solid rgba(var(--c),.8);border-radius:12px;background:#111b21;color:#fff;pointer-events:none;transform:translateX(var(--x,0));opacity:0;transition:opacity .18s,transform .22s cubic-bezier(.2,.8,.2,1)}
+  .nav .pull.on{opacity:1}
+  /* It goes at once, never fading over the control it would cover. */
+  .nav .pull.away{opacity:0;transition:none}
+  .nav .pull .n{color:var(--amber)}
+  .nav .pull span{display:block;padding:8px 13px 9px;font-size:14px;font-weight:500;line-height:1;text-align:center}
+  .nav .pull div{display:none;width:176px;height:110px;background-size:cover}
+  .nav .pull.big{border-radius:16px;box-shadow:0 24px 60px #000d,0 0 50px rgba(var(--c),.25)}
+  .nav .pull.big div{display:block}
+  .nav .pull.big span{padding:10px 12px 13px;font:400 20px/1 var(--display)}
+}
+@media (max-width:760px){
+  main>section.try{scroll-margin-top:calc(var(--barh) + 22px - 40px)}
+  .nav .links.open{top:70px}
+  .nav .nav-r .btn{padding:0 16px}
+}
+@media (max-width:374px){.nav .logo{gap:0;font-size:0}}

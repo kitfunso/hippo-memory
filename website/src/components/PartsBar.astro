@@ -1,0 +1,12 @@
+---
+// The parts of the home page: cards under the top bar on a PC, a dock on a phone. Its script is scripts/parts-bar.js.
+import { homeParts } from '../content/home-parts';
+import '../styles/parts-bar.css';
+---
+
+<nav class="deck" aria-label="On this page">
+  {homeParts.map((p, i) => (
+    <a href={`#${p.id}`} aria-label={`${i + 1}, ${p.label}`} draggable="false" style={`--k:${i}`}><span class="card"><span class="pic"><img loading="lazy" decoding="async" fetchpriority="low" alt="" width="432" height="270" src={`/parts/${p.id}.webp`}></span><span class="name"><i class="n" aria-hidden="true">0{i + 1}</i>{p.label}</span></span></a>
+  ))}
+  <div class="pull" aria-hidden="true"><div></div><span></span></div>
+</nav>

@@ -1,11 +1,17 @@
 hippo: one memory for every agent you'll ever use
 Skip to content hippo-memory N is outSee the source &rarr;
-hippo Product
-Benchmarks
+hippo NIn action
+NOne memory
+NProduct
+NBenchmarks
+NZero calls
+NThree readers
+NYou own
 Enterprise
 Docs
 GitHub
-Install
+Enterprise Install
+NIn actionNOne memoryNProductNBenchmarksNZero callsNThree readersNYou own
 One memory for every agent you'll ever use
 Inspired by the human hippocampus, hippo saves what you teach one coding agent in your repo, and your other agents read it, so switching agents stops meaning starting over.
 Install hippo Copy setup prompt

@@ -1,6 +1,7 @@
 ---
 // Home page in the Lagoon design. Fonts, three.js and GSAP are bundled, so the page loads nothing from a CDN.
 import Lagoon from '../layouts/Lagoon.astro';
+import PartsBar from '../components/PartsBar.astro';
 import { mainResultExact, site } from '../content/site';
 import FunctionHouse from '../components/FunctionHouse.astro';
 import RoundsBars from '../components/RoundsBars.astro';
@@ -36,6 +37,7 @@ const description = 'hippo writes what you teach a coding agent into a store in 
 ---
 
 <Lagoon title={title} description={description} htmlClass="static" home>
+<PartsBar slot="bar" />
 <Fragment slot="top">
 <script is:inline>
 // The film's tall layout is set before any section paints, so a link to /#results lands once and stays put.
@@ -652,6 +654,9 @@ audit log      <span class="a">memories, keys, grants</span></pre>
 
 <!-- the scene: 6's glass index cards, and 11's pinned film that follows one of them -->
 <script>
+// The bar's script is part of this module: a script tag of its own cost 1 to 2 mobile Lighthouse points before.
+import '../scripts/parts-bar.js';
+
 // three.js and GSAP load after first paint, and the film builds only near its section: on load they blocked the main thread for 1.1 s.
 const root = document.documentElement;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;

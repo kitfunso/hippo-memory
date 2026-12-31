@@ -47,6 +47,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
   (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsBars`, `TestBars`, `FunctionHouse` and `PageLinks`.
   `scripts/check-readme-sync.mjs` makes it keep the Z0 caveat. Its scoreboard shows only the
   official-setup rows, the ones comparable with published scores; /benchmarks/ states every loss in its own copy.
+- `PartsBar`: the seven parts of the home page, in the top bar on a PC and in a dock on a phone; the home page alone uses it. Their list is `src/content/home-parts.ts`, in page order.
 - `FunctionHouse`: the lit house under the home page's #product cards. When a function ships, add its line to `src/content/functions.ts`
   and a machine of the same name to `src/lib/function-house/rooms-*.mjs`; the build stops if one is missing.
 
