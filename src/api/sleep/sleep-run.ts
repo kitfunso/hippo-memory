@@ -132,6 +132,10 @@ async function runSleepPhases(
   await mergeSearchIndex(ctx, opts);
   // Loaded here, so that a command that does not sleep starts without the embed code.
   await (await import('./missed-vectors.js')).embedMissedRows(ctx, result);
+  // Last, so that a slow model holds up no other phase.
+  if (ctx.config.smallModel.sortPairs) {
+    await (await import('./sort-pairs.js')).sortNewPairs(ctx, result);
+  }
   return result;
 }
 

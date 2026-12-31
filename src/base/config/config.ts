@@ -182,6 +182,11 @@ export interface HippoConfig {
     followUpRules: 'off' | 'model';
     userMessages: boolean;
   };
+  /** Checks a small model makes, each off by default. `sortPairs`: after a sleep the model set for
+   * hippo sorts new notes against older ones; `hippo conflicts` shows the report. */
+  smallModel: {
+    sortPairs: boolean;
+  };
   /** What the composition root read from the environment for this command or request;
    * config.json never sets it. */
   runtime?: RuntimeSettings;
@@ -338,6 +343,9 @@ export const DEFAULT_CONFIG: HippoConfig = {
   capture: {
     followUpRules: 'off',
     userMessages: true,
+  },
+  smallModel: {
+    sortPairs: false,
   },
 };
 

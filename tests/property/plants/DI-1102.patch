@@ -1,5 +1,5 @@
 diff --git a/src/api/sleep/sleep-run.ts b/src/api/sleep/sleep-run.ts
-index 0d20d35..b6fe7f1 100644
+index db21b0716..835b71f3d 100644
 --- a/src/api/sleep/sleep-run.ts
 +++ b/src/api/sleep/sleep-run.ts
 @@ -130,8 +130,6 @@ async function runSleepPhases(
@@ -8,6 +8,6 @@ index 0d20d35..b6fe7f1 100644
    await mergeSearchIndex(ctx, opts);
 -  // Loaded here, so that a command that does not sleep starts without the embed code.
 -  await (await import('./missed-vectors.js')).embedMissedRows(ctx, result);
-   return result;
- }
- 
+   // Last, so that a slow model holds up no other phase.
+   if (ctx.config.smallModel.sortPairs) {
+     await (await import('./sort-pairs.js')).sortNewPairs(ctx, result);
