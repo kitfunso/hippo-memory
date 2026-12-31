@@ -2275,5 +2275,41 @@
     "assertion": "a word or a value that a command cannot use is named, and no store changes",
     "failure": "tables that a refused line changed",
     "build": "none"
+  },
+  {
+    "id": "DI-1104",
+    "patch": "tests/property/plants/DI-1104.patch",
+    "files": ["src/surface/capture/codex-session.ts"],
+    "owner": "tests/capture/codex-worker-reads.process.test.ts",
+    "assertion": "is only the start of the chats of other folders, whatever their size",
+    "failure": "usual: expected 2097152 to be less than or equal to 88064",
+    "build": "dist"
+  },
+  {
+    "id": "DI-1105",
+    "patch": "tests/property/plants/DI-1105.patch",
+    "files": ["src/surface/capture/command.ts"],
+    "owner": "tests/capture/codex-worker-reads.process.test.ts",
+    "assertion": "is its own chat once, apart from the first line",
+    "failure": "to be less than or equal to 3078352",
+    "build": "dist"
+  },
+  {
+    "id": "DI-1106",
+    "patch": "tests/property/plants/DI-1106.patch",
+    "files": ["src/surface/cli/hooks/codex-session-end-worker.ts"],
+    "owner": "tests/capture/codex-worker-reads.process.test.ts",
+    "assertion": "is the store through a few openings, not one for each step of the save",
+    "failure": "expected 34 to be less than or equal to 8",
+    "build": "dist"
+  },
+  {
+    "id": "DI-1107",
+    "patch": "tests/property/plants/DI-1107.patch",
+    "files": ["src/surface/capture/codex-session.ts"],
+    "owner": "tests/capture/codex-worker-reads.process.test.ts",
+    "assertion": "is the next chat when one is locked or gone, and only a locked one is named in the log",
+    "failure": "to deeply equal [ …(4) ]",
+    "build": "dist"
   }
 ]

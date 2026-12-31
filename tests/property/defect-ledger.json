@@ -2883,6 +2883,42 @@
       "sources": ["changelog.d/fix-stray-words-refused.md"],
       "state": "written",
       "test": "tests/cli/cli-flag-values-sites.test.ts"
+    },
+    {
+      "id": "DI-1104",
+      "behaviour": "The save after a Codex session read every chat of other folders whole, only to learn which folder each one belongs to.",
+      "sources": ["changelog.d/fix-codex-worker-reads.md: The save after a Codex session reads only its own chat."],
+      "state": "proved",
+      "test": "tests/capture/codex-worker-reads.process.test.ts",
+      "plant": "tests/property/plants/DI-1104.patch"
+    },
+    {
+      "id": "DI-1105",
+      "behaviour": "The save after a Codex session read the head of its own chat again for each part that it saved, to learn when the chat began.",
+      "sources": ["changelog.d/fix-codex-worker-reads.md: That chat is read one time."],
+      "state": "proved",
+      "test": "tests/capture/codex-worker-reads.process.test.ts",
+      "plant": "tests/property/plants/DI-1105.patch"
+    },
+    {
+      "id": "DI-1106",
+      "behaviour": "The sleep and the save after a Codex session opened the store anew for each step, and each opening read the schema again.",
+      "sources": [
+        "changelog.d/fix-codex-worker-reads.md: The save opens the memory store a few times, not once for each step."
+      ],
+      "state": "proved",
+      "test": "tests/capture/codex-worker-reads.process.test.ts",
+      "plant": "tests/property/plants/DI-1106.patch"
+    },
+    {
+      "id": "DI-1107",
+      "behaviour": "One locked or deleted chat file ended the search for the chat of a Codex session, so nothing was saved.",
+      "sources": [
+        "changelog.d/fix-codex-worker-reads.md: When a Codex chat is locked or was just deleted, hippo takes the next chat of your folder."
+      ],
+      "state": "proved",
+      "test": "tests/capture/codex-worker-reads.process.test.ts",
+      "plant": "tests/property/plants/DI-1107.patch"
     }
   ]
 }
