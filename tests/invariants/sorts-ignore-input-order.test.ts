@@ -113,8 +113,10 @@ describe('the order that a list comes in changes nothing', () => {
 
 describe('messages of one time', () => {
   it('stay in the order they came in and share a part', async () => {
-    const message = map(both(int(0, 4), int(0, 3000)), ([minute, size]) => ({ minute, size }));
-    await forAll(4, 200, arr(message, 1, 40), (drawn) => {
+    // Texts just under and over the cut at 3,000 characters, in two minutes, so one minute often outgrows a part.
+    const message = map(both(int(0, 1), int(300, 600)), ([minute, size]) => ({ minute, size }));
+    let large = 0;
+    await forAll(4, 60, arr(message, 1, 40), (drawn) => {
       const messages: Message[] = drawn.map(({ minute, size }, i) => ({
         at: at(minute),
         session: 'session-1',
@@ -123,13 +125,16 @@ describe('messages of one time', () => {
       }));
       const parts = partsOf(messages);
       const sent = parts.flat().map((m) => [m.at, Number(/^n(\d+)/.exec(m.text)![1])] as const);
-      const want = [0, 1, 2, 3, 4].flatMap((minute) =>
+      const want = [0, 1].flatMap((minute) =>
         drawn.flatMap((d, i) => (d.minute === minute ? [[at(minute), i] as const] : [])),
       );
       expect(sent).toEqual(want);
       for (const time of new Set(sent.map(([t]) => t))) {
         expect(parts.filter((part) => part.some((m) => m.at === time))).toHaveLength(1);
+        const chars = parts.flat().reduce((sum, m) => sum + (m.at === time ? m.text.length : 0), 0);
+        if (chars > 45_000) large++;
       }
     });
+    expect(large).toBeGreaterThan(5);
   });
 });

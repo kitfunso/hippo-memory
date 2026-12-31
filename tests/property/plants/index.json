@@ -2259,6 +2259,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0120",
+    "patch": "tests/property/plants/DI-0120.patch",
+    "files": ["src/host/atomic-write.ts"],
+    "owner": "tests/util/atomic-write.test.ts",
+    "assertion": "lands over a writable file that another writer is replacing, where a look for write access throws",
+    "failure": "EPERM: operation not permitted, access",
+    "build": "none"
+  },
+  {
     "id": "DI-1103",
     "patch": "tests/property/plants/DI-1103.patch",
     "files": ["src/cli.ts"],

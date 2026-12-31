@@ -2871,11 +2871,25 @@
       "test": "tests/capture/rules-in-order-of-saying.test.ts"
     },
     {
+      "id": "DI-0120",
+      "behaviour": "On Windows a write failed with EPERM while another hippo process or thread replaced the same file.",
+      "sources": ["changelog.d/fix-windows-replace-check.md"],
+      "state": "written",
+      "test": "tests/util/atomic-write.test.ts"
+    },
+    {
       "id": "DI-1103",
       "behaviour": "hippo resolve ignored the word dry-run and deleted the other note when given --forget.",
       "sources": ["changelog.d/fix-stray-words-refused.md"],
       "state": "written",
       "test": "tests/cli/cli-flag-values-sites.test.ts"
+    },
+    {
+      "id": "DI-1104",
+      "behaviour": "On a shared store a rule typed as just for me was saved for everyone in the project.",
+      "sources": ["changelog.d/fix-private-words-stay-private.md"],
+      "state": "written",
+      "test": "tests/store/private-reads.test.ts"
     }
   ]
 }

@@ -31,6 +31,8 @@
 - If hippo finishes a chat summary more than 10 minutes late, it leaves out each line with the name, also when the chat began after the delete.
 - If the name is also a common word, such as Will, an open chat saves no text from before the delete that has this word in it.
   A name of two common words, such as Will Price, holds back "the price will rise" in the same way.
+- If the last reply of an open chat ends on the first name and begins with the surname, hippo saves no note of that reply.
+- If the words of the name stand in two paragraphs of a handoff that an open chat saves, that handoff is empty.
 - If a chat changes a listed note while the command waits for the name, the changed note goes too, and an undo brings it back.
   A backup that `hippo projects repair` makes in that moment also goes, and an undo does not bring it back.
 - An undo does not see a good mark that you gave to a shortened note after the delete, so that mark goes with the note.

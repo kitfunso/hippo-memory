@@ -627,7 +627,9 @@ function installOpencodeUserPlugin(): void {
 function installUserLevelHooks(agents: readonly string[], codexHint: boolean): void {
   for (const hook of agents) {
     if (hook === 'codex' && codexHint && !isCodexWrapperInstalled()) {
-      console.log('   Codex detected. To capture Codex sessions: hippo hook install codex');
+      console.log(
+        '   Codex detected. To capture lessons when Codex exits: hippo hook install codex',
+      );
     }
     installOrWarn('init', hook, () => {
       if (hook === 'codex' && isCodexPresent()) installCodexMemoryHooks('   ');
