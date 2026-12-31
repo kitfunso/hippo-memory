@@ -2890,6 +2890,13 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-1105",
+      "behaviour": "A junk note that hippo wrote was treated as a person's note once it was invalidated or replaced.",
+      "sources": ["changelog.d/fix-stale-hippo-notes-judged.md"],
+      "state": "written",
+      "test": "tests/store/quality-repair-once.test.ts"
     }
   ]
 }

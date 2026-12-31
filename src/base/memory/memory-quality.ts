@@ -19,8 +19,11 @@ export type AutomaticMemoryDefect =
   | 'too-vague'
   | 'no-specificity';
 
-/** Bump when a certain defect is added, so the next daily run or sleep cleans each store once more. */
-export const QUALITY_GATE_VERSION = 2;
+/** Bump when a certain defect is added or the judged rows widen, so each store is cleaned once more. */
+export const QUALITY_GATE_VERSION = 3;
+
+/** Keeps a person's stamp on a row whose 'verified' a later mark overwrote. */
+export const WAS_VERIFIED_TAG = 'was-verified';
 
 /** Text shorter than this holds no fact worth keeping. */
 export const MIN_MEMORY_CHARS = 10;
@@ -363,11 +366,11 @@ type Provenance = Pick<
 >;
 
 /**
- * A row hippo wrote that no person vouched for: hippo's writers stamp observed or inferred, a
- * person's edit or restore verified.
+ * A row hippo wrote that no person vouched for. Invalidation or a replacing decision turns observed,
+ * inferred or verified into stale, so the tag keeps a person's stamp.
  */
 export function isAutomaticEntry(entry: Provenance): boolean {
-  if (entry.confidence !== 'observed' && entry.confidence !== 'inferred') return false;
+  if (entry.confidence === 'verified' || entry.tags.includes(WAS_VERIFIED_TAG)) return false;
   return (
     AUTOMATIC_SOURCES.has(entry.source) ||
     entry.source.startsWith(COMPACTION_SOURCE_PREFIX) ||

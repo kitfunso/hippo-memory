@@ -1,4 +1,5 @@
 import type { MemoryEntry } from './entry.js';
+import { isAutomaticEntry, WAS_VERIFIED_TAG } from './memory-quality.js';
 
 /** The tag invalidation puts on a memory it weakened, and a close on the memory of its object. */
 export const INVALIDATED_TAG = 'invalidated';
@@ -17,6 +18,13 @@ export const isOutOfDate = (entry: Pick<MemoryEntry, 'confidence' | 'tags'>): bo
   isReplacedByDecision(entry) ||
   (entry.confidence === 'stale' && entry.tags.includes(INVALIDATED_TAG));
 
+/** `tags`, plus the person's stamp when 'stale' would hide that a person vouched for a row hippo wrote. */
+function withStamp(entry: MemoryEntry, tags: string[]): string[] {
+  const lost =
+    entry.confidence === 'verified' && isAutomaticEntry({ ...entry, confidence: 'stale' });
+  return lost && !tags.includes(WAS_VERIFIED_TAG) ? [...tags, WAS_VERIFIED_TAG] : tags;
+}
+
 /** The row marked stale under tag `marker`, its half-life halved only when it is not already stale under that
  * marker: repeating the act changes nothing, and a marker copied onto a fresh row does not block the first halving. */
 export function markStale(entry: MemoryEntry, marker: string): MemoryEntry {
@@ -26,6 +34,6 @@ export function markStale(entry: MemoryEntry, marker: string): MemoryEntry {
     ...entry,
     confidence: 'stale',
     halfLifeDays: Math.max(1, Math.floor(entry.halfLifeDays / 2)),
-    tags: tagged ? entry.tags : [...entry.tags, marker],
+    tags: withStamp(entry, tagged ? entry.tags : [...entry.tags, marker]),
   };
 }

@@ -37,10 +37,11 @@ export interface AuditResult {
 export function auditMemory(entry: MemoryEntry, backsObject = false): AuditIssue | null {
   if (staysForReview(entry)) return null;
   const issue = classifyMemory(entry);
-  // Error means "auto-remove"; a person's note and a pinned, raw, kept-for-good or object-backing row
-  // are never auto-removed, so they can only warn.
+  // Error means "auto-remove"; a person's note and a stale, pinned, raw, kept-for-good or object-backing
+  // row are never auto-removed, so they can only warn.
   const typed = !isAutomaticEntry(entry);
-  if (issue?.severity === 'error' && (typed || !canAutoDelete(entry) || backsObject)) {
+  const stale = entry.confidence === 'stale';
+  if (issue?.severity === 'error' && (typed || stale || !canAutoDelete(entry) || backsObject)) {
     const why = entry.pinned
       ? 'pinned'
       : entry.kind === 'raw'
@@ -49,7 +50,9 @@ export function auditMemory(entry: MemoryEntry, backsObject = false): AuditIssue
           ? 'backs an object'
           : typed
             ? "a person's note"
-            : 'keep rule';
+            : stale
+              ? 'out of date'
+              : 'keep rule';
     return { ...issue, severity: 'warning', reason: `${issue.reason} (${why}, kept)` };
   }
   return issue;

@@ -21,6 +21,8 @@ import {
   deleteEntriesInBatches,
   memoriesBackingAmong,
 } from '../entries/delete-and-batch.js';
+import { entryField } from '../dormant/dormant-rows.js';
+import { cachedStatement } from '../../../db/statement-cache.js';
 import { holdJunk } from './hold-junk.js';
 import { readEntriesByIds, listPreviewRowsPage, type PreviewRow } from '../entries/entry-reads.js';
 import { listEntriesWhere } from '../entries/entry-filter.js';
@@ -135,6 +137,27 @@ function parentsOf(
   return parents;
 }
 
+/** The stale rows among `entries` that replaced a note: a person may have written them. */
+function staleReplacements(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  entries: readonly MemoryEntry[],
+): ReadonlySet<string> {
+  const stale = entries.filter((entry) => entry.confidence === 'stale').map((entry) => entry.id);
+  if (stale.length === 0) return new Set();
+  const names = JSON.stringify(stale);
+  const by = entryField('superseded_by');
+  // SAFETY: both arms select one TEXT column, and the IN clause drops nulls.
+  const rows = cachedStatement(
+    db,
+    `SELECT superseded_by AS id FROM memories
+     WHERE tenant_id = ? AND superseded_by IN (SELECT value FROM json_each(?))
+     UNION SELECT ${by} FROM dormant_memories
+     WHERE tenant_id = ? AND ${by} IN (SELECT value FROM json_each(?))`,
+  ).all(tenantId, names, tenantId, names) as Array<{ id: string }>;
+  return new Set(rows.map((row) => row.id));
+}
+
 /** The issues among `entries` in their order, each defect kept when `protect` names the row. */
 function judge(
   db: DatabaseSyncLike,
@@ -142,7 +165,9 @@ function judge(
   entries: readonly MemoryEntry[],
   backing: ReadonlySet<string>,
 ): QualityRepairIssue[] {
-  return repairIssues(entries, parentsOf(db, tenantId, entries), backing, protect);
+  const replaced = staleReplacements(db, tenantId, entries);
+  const judged = entries.filter((entry) => !replaced.has(entry.id));
+  return repairIssues(judged, parentsOf(db, tenantId, judged), backing, protect);
 }
 
 function planRows(db: DatabaseSyncLike, run: RepairRun): RepairPlan {
