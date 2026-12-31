@@ -40,16 +40,11 @@ const buyerQa = [
     </PageIntro>
 
     <Section title="Set up shared memory in the repo" id="set-up">
-      <p>
-        This set-up is for a repo that does not have <code>.hippo</code> in Git yet. It needs hippo 3.40.1 or later, so
-        install it and check the version:
-      </p>
+      <p>This set-up needs hippo 3.40.1 or later, so install it and check the version:</p>
       <Cmd lines={['npm install -g hippo-memory', 'hippo --version']} copy />
-      <p>Then, in the repo and before the first <code>hippo init</code>, check that Git holds no hippo database:</p>
-      <Cmd lines={['git ls-files .hippo/hippo.db']} copy />
       <p>
-        In a new repo it prints nothing, and you can go on. If it prints a line, an old set-up put the database in Git.
-        Stop there and first copy <code>.hippo</code> on each machine to a folder outside the repo.
+        It is for a repo that does not have <code>.hippo</code> in Git yet. If yours has it, run <code>hippo init</code>{' '}
+        and follow the lines that it prints.
       </p>
       <p>Now create the store, save a first lesson and push it:</p>
       <Cmd

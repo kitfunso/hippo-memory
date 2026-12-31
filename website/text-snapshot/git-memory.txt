@@ -8,11 +8,9 @@ Install
 Keep your coding agents' memory in Git
 Commit what your agents learn next to the code, and each worktree starts with the same lessons. So does each new clone. Hippo saves every lesson as a markdown file, and hippo init loads the committed ones for Claude Code, Codex and Cursor.
 Set up shared memory in the repo
-This set-up is for a repo that does not have .hippo in Git yet. It needs hippo N or later, so install it and check the version:
+This set-up needs hippo N or later, so install it and check the version:
 $ npm install -g hippo-memory $ hippo --version Copy
-Then, in the repo and before the first hippo init, check that Git holds no hippo database:
-$ git ls-files .hippo/hippo.db Copy
-In a new repo it prints nothing, and you can go on. If it prints a line, an old set-up put the database in Git. Stop there and first copy .hippo on each machine to a folder outside the repo.
+It is for a repo that does not have .hippo in Git yet. If yours has it, run hippo init and follow the lines that it prints.
 Now create the store, save a first lesson and push it:
 $ hippo init $ hippo remember "Invoice fixtures use pence: N means GBP N" $ git add .hippo $ git commit -m "Share what the agents learned" $ git push Copy
 hippo init writes .hippo/.gitignore, which keeps the database, keys and backups out of Git. The memories go in as markdown files, so your team can review them in a pull request.
