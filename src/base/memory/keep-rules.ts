@@ -15,8 +15,7 @@ import { isQuarantineScope, isSuperseded } from './liveness.js';
 import { oldestSavedAt } from './saved-day.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from './stale-mark.js';
 import { calculateStrength, type StrengthModel } from './strength.js';
-import { UNTRUSTED_TAGS } from '../scope/recall-scope.js';
-import { searchTags } from '../util/trust-tags.js';
+import { searchTags, UNTRUSTED_TAGS } from '../util/trust-tags.js';
 
 /** An imported agent memory is kept for good: the agent's note file is its record. It needs its
  * tool's tag and a source with that tool's prefix, since merge copies source tags onto rows
