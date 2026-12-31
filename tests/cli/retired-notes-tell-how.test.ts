@@ -91,6 +91,17 @@ const WAYS: ReadonlyArray<readonly [string, () => Promise<Retired>]> = [
     },
   ],
   [
+    'a supersede of the note it was read out of',
+    async () => {
+      const text = 'the export bucket is alder';
+      const source = note(OLD);
+      const old = note(text, { confidence: 'inferred', tags: ['extracted'], extractedFrom: source });
+      await hippo('supersede', source, 'the nightly export writes csv files to the alder bucket');
+      const why = 'the note it was read out of was replaced';
+      return { old, text, replacedBy: 'no memory was named', why };
+    },
+  ],
+  [
     "sleep's join of a duplicate",
     async () => {
       const { gone, kept } = await sleepJoin();

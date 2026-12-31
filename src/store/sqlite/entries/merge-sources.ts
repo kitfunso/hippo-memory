@@ -276,7 +276,8 @@ export function staleFactsOf(
     upsertEntryRow(db, { ...stale, extractedFrom: id, dagParentId: null });
     const { id: targetId, kind, scope = null, dagParentId } = fact;
     const retired = retiredNote(fact, { by: 'source_replaced' });
-    const metadata = retired ? { kind, scope, retired } : { kind, scope };
+    const row = { kind, scope };
+    const metadata = retired ? { ...row, retired } : row;
     audit(db, 'remember', { tenantId, actor, targetId, metadata });
     if (dagParentId) markSummaryDirtyInTx(db, { summaryId: dagParentId, tenantId, actor });
   }
