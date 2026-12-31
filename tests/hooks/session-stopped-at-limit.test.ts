@@ -3,12 +3,15 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetPerson, undoForget } from '../../src/api/memories/forget-person.js';
 import type { StoppedSession } from '../../src/base/ports/store/sessions.js';
+import { readUndoFile } from '../../src/host/undo-file.js';
 import {
   installJsonHooks,
   resolveJsonHookPaths,
   uninstallJsonHooks,
 } from '../../src/surface/hooks-install/json-hooks.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 import { noClaudeOnPath } from '../_helpers/fake-claude.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
@@ -148,6 +151,21 @@ describe('hippo stop-failure', () => {
     const store = join(project, '.hippo');
     const files = readdirSync(store).filter((file) => file.startsWith('hippo.db'));
     expect(files.filter((file) => readFileSync(join(store, file)).includes('zebraword'))).toEqual([]);
+  });
+
+  it('loses the name of a forgotten person from a mark, and gets it back with the undo', async () => {
+    const folder = '/work/Anouk Verhaeghe/site';
+    await fire(project, payload('win-alder', folder));
+    const ctx = apiCtx(join(project, '.hippo'));
+    const undoPath = join(project, '.hippo', 'undo', 'run', '1.json');
+    const asked = { names: ['Anouk Verhaeghe'], ids: [] };
+
+    await forgetPerson(ctx, asked, { undoPath, importSpool: () => Promise.resolve(0) });
+
+    const marks = async () => (await listed(project)).map((s) => [s.sessionId, s.folder]);
+    expect(await marks()).toEqual([['win-alder', '/work/[removed]/site']]);
+    await undoForget(ctx, readUndoFile(undoPath));
+    expect(await marks()).toEqual([['win-alder', folder]]);
   });
 });
 
