@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/runtime/open.ts b/src/store/sqlite/runtime/open.ts
+index 7b627dddc..3e2730662 100644
+--- a/src/store/sqlite/runtime/open.ts
++++ b/src/store/sqlite/runtime/open.ts
+@@ -176,7 +176,7 @@ export function importNewFiles(
+     const another = db.prepare(`SELECT 1 AS x FROM memories WHERE tenant_id <> ? LIMIT 1`);
+     const tell = untold.length > 0 && another.get(DEFAULT_TENANT_ID) !== undefined;
+     const files = tell ? untold.map(({ layer, id }) => `${layer}/${id}.md`) : [];
+-    return { landed: landed.length, noTenant: files };
++    return { landed: landed.length, noTenant: [] };
+   });
+ }
+ 

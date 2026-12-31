@@ -2871,6 +2871,13 @@
       "test": "tests/capture/rules-in-order-of-saying.test.ts"
     },
     {
+      "id": "DI-0122",
+      "behaviour": "hippo init read a memory file that named no company into the default company and said nothing.",
+      "sources": ["changelog.d/fix-file-without-company-told.md"],
+      "state": "written",
+      "test": "tests/store/file-without-company.process.test.ts"
+    },
+    {
       "id": "DI-1103",
       "behaviour": "hippo resolve ignored the word dry-run and deleted the other note when given --forget.",
       "sources": ["changelog.d/fix-stray-words-refused.md"],

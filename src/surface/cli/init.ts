@@ -39,7 +39,8 @@ import {
 import { printError } from './output.js';
 import { printAgentImport } from './print.js';
 import { installHomeTargetsForInit, installOrWarn } from './home-targets.js';
-import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
+import { errorCode, errorFields, errorMessage, log, plainLine } from '../../base/util/log.js';
+import type { ImportedFiles } from '../../base/ports/store/folder-files.js';
 import {
   installCodexMemoryHooks,
   printLeftOutHooks,
@@ -61,6 +62,7 @@ import { detectInstruction, inFrame } from '../../domain/trust/instruction-detec
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 
 const LEARNED_LINE_CHARS = 120;
+const NAMES_SHOWN = 5;
 
 // An unreadable or vanished folder is expected while scanning; any other failure is worth a line.
 const QUIET_SCAN_ERRORS: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'ENOENT', 'ENOTDIR']);
@@ -105,17 +107,17 @@ interface InitScannedRepoOptions {
 }
 
 /** Creates the repo's store, or reads new memory files into it, and registers it; returns whether
- * it already existed. */
+ * it already existed, and what it read in. */
 async function initScannedRepo({
   repo,
   tenantId,
   globalRoot,
-}: InitScannedRepoOptions): Promise<boolean> {
+}: InitScannedRepoOptions): Promise<{ alreadyExists: boolean; read: ImportedFiles }> {
   const repoHippo = path.join(repo, HIPPO_DIR);
   const alreadyExists = isInitialized(repoHippo);
-  await initStoreFrom(repoHippo, tenantId);
+  const read = await initStoreFrom(repoHippo, tenantId);
   registerWorkspace(globalRoot, repo);
-  return alreadyExists;
+  return { alreadyExists, read };
 }
 
 interface LearnScannedRepoOptions {
@@ -204,7 +206,7 @@ async function initListedRepo(
   repo: string,
   scan: RepoScan,
 ): Promise<Pick<ScanSummary, 'totalLessons' | 'totalLowInfo'>> {
-  const alreadyExists = await initScannedRepo({ ...scan, repo });
+  const { alreadyExists, read } = await initScannedRepo({ ...scan, repo });
   const { added, lowInfo } = await learnScannedRepo({ ...scan, repo });
   const status = alreadyExists ? 'existing' : 'new';
   const entries = await memoryList(cliApiContext(path.join(repo, HIPPO_DIR), scan.tenantId), {
@@ -214,6 +216,8 @@ async function initListedRepo(
     `  ${path.basename(repo).padEnd(25)} ${status.padEnd(10)} ${entries.length} ` +
       `memories${added > 0 ? ` (+${added} from git)` : ''}`,
   );
+  // A scan row counts no read-in files, so the count shows only where a file needs a look.
+  if (read.noTenant.length > 0) printReadIn(read);
   hintTrackedMachineFiles(path.join(repo, HIPPO_DIR));
   return { totalLessons: added, totalLowInfo: lowInfo };
 }
@@ -363,9 +367,9 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
   refuseParentStore(hippoRoot, flags);
   const alreadyExists = isInitialized(hippoRoot);
   const embedderAdded = maybeInstallEmbedder(hippoRoot, flags);
-  const fromFiles = await initStoreFrom(hippoRoot, tenantId);
+  const read = await initStoreFrom(hippoRoot, tenantId);
   if (alreadyExists) {
-    printExistingStore(hippoRoot, fromFiles);
+    printExistingStore(hippoRoot, read);
     if (embedderAdded) await printEmbedHint(hippoRoot, tenantId, 'hippo embed');
   } else {
     console.log('Initialized Hippo at', hippoRoot);
@@ -399,11 +403,26 @@ async function runInit({ hippoRoot, tenantId, flags }: CommandContext): Promise<
   if (embedderAdded && !alreadyExists) await hintFirstRun(hippoRoot, tenantId, 'hippo embed');
 }
 
-function printExistingStore(hippoRoot: string, fromFiles: number): void {
+function printExistingStore(hippoRoot: string, read: ImportedFiles): void {
   console.log('Already initialized at', hippoRoot);
-  if (fromFiles > 0) {
-    console.log(`   Read in ${plural(fromFiles, 'new memory file', 'new memory files')}.`);
-  }
+  printReadIn(read);
+}
+
+function printReadIn({ landed, noTenant }: ImportedFiles): void {
+  if (landed === 0) return;
+  console.log(`   Read in ${plural(landed, 'new memory file', 'new memory files')}.`);
+  if (noTenant.length === 0) return;
+  // A file name comes from a pull, so it is someone else's text.
+  const names = noTenant.slice(0, NAMES_SHOWN).map(plainLine).join(', ');
+  const more = noTenant.length > NAMES_SHOWN ? ` and ${noTenant.length - NAMES_SHOWN} more` : '';
+  const [verb, they] = noTenant.length === 1 ? ['names', 'it belongs'] : ['name', 'they belong'];
+  console.log(
+    `   ${noTenant.length} of them ${verb} no company, so ${they} to "default": ${names}${more}.`,
+  );
+  console.log(
+    '   If one belongs to another company: run `hippo remember "<its text>"` with ' +
+      'HIPPO_TENANT=<company>, then `hippo forget <id>` with HIPPO_TENANT=default.',
+  );
 }
 
 // About a million memory files.
@@ -420,8 +439,8 @@ function trackedByGit(hippoRoot: string, specs: readonly string[]): string[] {
   return listed.ok ? listed.stdout.split('\n').filter(Boolean) : [];
 }
 
-/** Creates the store, or reads in the memory files that git tracks; how many it read in. */
-function initStoreFrom(hippoRoot: string, tenantId: string): Promise<number> {
+/** Creates the store, or reads in the memory files that git tracks; what it read in. */
+function initStoreFrom(hippoRoot: string, tenantId: string): Promise<ImportedFiles> {
   const shared = trackedByGit(hippoRoot, Object.values(Layer));
   return initMemoryStore(cliApiContext(hippoRoot, tenantId), shared);
 }

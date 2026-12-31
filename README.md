@@ -740,7 +740,7 @@ Every memory has a strength. It fades on a half-life, grows each time the memory
 - **Episodic.** New memories land here, with a timestamp, and fade unless they are used.
 - **Semantic.** Patterns merged from related episodes during sleep, by word overlap.
 
-The store is SQLite (`.hippo/hippo.db`). The markdown files are mirrors written after each change. `index.json` is no longer refreshed by writes, deletes or recalls, so a copy an older version left on disk goes stale. Read the store through the CLI, the MCP server or the HTTP API.
+The store is SQLite (`.hippo/hippo.db`). The markdown files are mirrors written after each change. `hippo init` reads in the new ones that git brought. A file with no `tenant_id` line goes to the tenant `default`, and in a store of more than one tenant `init` names such files. `index.json` is no longer refreshed by writes, deletes or recalls, so a copy an older version left on disk goes stale. Read the store through the CLI, the MCP server or the HTTP API.
 
 ```mermaid
 flowchart TD
