@@ -7,7 +7,7 @@ import { normalizeValueForRejection } from '../../base/records/rejection-digest.
 import type { AppliedRejection, LiftedRejection } from '../../base/ports/store/rejections.js';
 import type { RejectedValueRow } from '../../base/ports/store/rejections.js';
 import type { MemoryId } from '../../base/memory/memory-id.js';
-import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
+import { isGeneratedSummary, type MemoryEntry } from '../../base/memory/entry.js';
 import { NotFoundError } from '../../base/errors/api-errors.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
@@ -115,14 +115,6 @@ type AboveStore = StoreWith<never, 'dormant'>;
 
 // Summaries sit two levels above a fact; the bound only stops a bad link.
 const MAX_LEVELS_ABOVE = 8;
-
-/** Only what sleep wrote and no person pinned or edited. */
-function isGeneratedSummary(row: MemoryEntry): boolean {
-  const generated = row.tags.includes('dag-summary') || row.tags.includes('dag-entity-profile');
-  return (
-    generated && row.dagLevel >= DAG_LEVEL.topic && !row.pinned && row.confidence !== 'verified'
-  );
-}
 
 /** A summary quotes its facts, so forgetting one removes every generated summary above it, at
  * once and with no model; the rows left under each go free for a later sleep to summarize. */

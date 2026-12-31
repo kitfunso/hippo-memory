@@ -473,6 +473,18 @@ other status stays as it is and the caller is told nothing moved. The store refu
 outside the record's list.
 _Avoid_: state change, status flip, status update
 
+### Removal
+
+**Forget a person**:
+One `hippo forget --person` over all store folders: the notes that name the person go whole, and
+the records that stay lose the name. Only a person at a terminal can do it.
+_Avoid_: anonymize, erase, purge a user
+
+**Undo file**:
+What one store's delete of a person changed, written before the delete is final and kept 7 days in
+`undo/` under the global store. It holds the name. `hippo forget --undo` reads it and deletes it.
+_Avoid_: backup, snapshot, trash
+
 ### Support
 
 **Support bundle**:

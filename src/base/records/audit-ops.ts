@@ -82,6 +82,8 @@ export const AUDIT_OPS = [
   'card_ask_create',
   'card_create',
   'card_claim',
+  'forget_person',
+  'undo',
   'admin_signin',
   'admin_signin_refused',
   'admin_session_end',
