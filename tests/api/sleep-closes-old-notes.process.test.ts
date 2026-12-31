@@ -325,6 +325,32 @@ describe('what a sleep never closes', () => {
   }, 20_000);
 });
 
+// `hippo remember` saves episodes, which the same sleep may join into one memory.
+describe('a closed note that a sleep has joined with another', () => {
+  const OLD_LINE = 'The Alder standup is held at nine in room Birch.';
+  const NEW_LINE = 'The Alder standup now starts at ten thirty in room Cedar.';
+  const recalled = () => out(['recall', 'Alder standup room']);
+
+  it.each([
+    ['the same sleep would join the two', false],
+    ['an earlier sleep joined it', true],
+  ])('leaves recall in that sleep, when %s', async (_name, earlier) => {
+    await out(['remember', OLD_LINE]);
+    if (earlier) {
+      await out(['remember', 'The Alder standup in room Birch is chaired by the Cedar lead.']);
+      answer = naming(() => false);
+      await cliSleep();
+    }
+    await out(['remember', NEW_LINE]);
+    answer = naming((stored) => stored === OLD_LINE);
+
+    expect(await cliSleep()).toContain('Closed 1 old note');
+
+    expect(await recalled()).toContain(NEW_LINE);
+    expect(await recalled()).not.toContain(OLD_LINE);
+  });
+});
+
 describe('a close comes back', () => {
   const fact = (): MemoryEntry =>
     noteAt('mem_fact', 1, 'The billing team meets in Aspen.', {
@@ -528,7 +554,8 @@ describe('a close comes back', () => {
 
   it('and the files say the same as the database, closed and open', async () => {
     saveStandup();
-    await sleep();
+    // A whole sleep rewrites the files again and would hide a close that marked none.
+    await closeStep();
     const rebuilt = (): string | null => {
       const copy = makeRoot('close-old-rebuilt', { init: false });
       cpSync(root, copy, { recursive: true, filter: (from) => !/hippo\.db/.test(from) });

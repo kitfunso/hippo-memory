@@ -20,6 +20,8 @@ With `smallModel.closeOldNote` on (off by default), a sleep asks a small model w
 
 Hippo never closes a pinned note, a person's rule, an imported or kept note, a note of another writer, scope, project or tenant, a personal note, a note with a lead-in, or a note that a decision or another object rests on. It never closes one pair twice.
 
+The step runs before consolidation, not at the end of the sleep. At the end, a merge of the same sleep or an earlier one could hold the closed note's words until the next sleep, so recall still showed them. Run first, the merge does not take a closed note, and the retired-text pass of that sleep rewrites older merges.
+
 ## Alternatives considered
 
 - Report only, as `sortPairs` does. The old note keeps coming back in recall.
@@ -34,7 +36,10 @@ Hippo never closes a pinned note, a person's rule, an imported or kept note, a n
 - If the newer note is forgotten or fades, the old note stays closed.
 - A later note can close a note that was opened by an undo.
 - A fact of the old note that changed after the close stays marked.
-- An undo does not bring back a merged memory that a later sleep retired because its source was closed.
+- An undo does not bring back a merged memory that a sleep retired because its source was closed.
+- A slow model delays consolidation, by 3 minutes at most. A sleep that is stopped during the call does not consolidate that time.
+- A note saved without a vector is searched by words only when this step looks for older notes.
+- A pinned merged memory that quotes a closed note stays as it is.
 - Shared copies of the old note's facts and merged memories go too. The share line names only the old note.
 - With `sortPairs` also on, the pair rows of a closed note are removed and do not come back.
 - A sleep that is killed after a close and before its print leaves a close that only `hippo audit list --op supersede` shows.

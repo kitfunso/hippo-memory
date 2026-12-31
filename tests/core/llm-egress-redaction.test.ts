@@ -157,9 +157,8 @@ describe('secret redaction before memory text leaves the box', () => {
       },
     };
     const ctx = apiCtx(dir);
-    const result = { active: 0, removed: 0, mergedEpisodic: 0, newSemantic: 0, dryRun: false };
 
-    await closeOldNotes({ ...ctx, infra: { ...ctx.infra, llm } }, result);
+    await closeOldNotes({ ...ctx, infra: { ...ctx.infra, llm } }, {});
 
     expectScrubbed(1);
     expect(bodies[0]).not.toContain(key);

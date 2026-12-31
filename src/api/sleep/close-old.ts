@@ -89,7 +89,7 @@ function reported(ctx: SleepContext, old: MemoryEntry, next: MemoryEntry): Close
 interface Step {
   readonly ctx: SleepContext;
   readonly store: CloseStore;
-  readonly result: SleepResult;
+  readonly result: Pick<SleepResult, 'closedOld'>;
 }
 
 async function closeOne(
@@ -147,7 +147,10 @@ async function closeStep(step: Step, llm: Llm): Promise<void> {
 
 /** Closes each older note the model says a new one replaced; a failure is logged and never fails the
  * sleep. Nothing in the global store, which `supersede --undo` cannot reach, or under review. */
-export async function closeOldNotes(ctx: SleepContext, result: SleepResult): Promise<void> {
+export async function closeOldNotes(
+  ctx: SleepContext,
+  result: Pick<SleepResult, 'closedOld'>,
+): Promise<void> {
   if (ctx.reach?.isGlobal || ctx.config.review.enabled) return;
   const { llm } = ctx.infra;
   const store = closeStoreOf(ctx);
