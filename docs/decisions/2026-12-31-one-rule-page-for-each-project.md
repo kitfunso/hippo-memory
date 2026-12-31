@@ -17,8 +17,9 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 
 ## Decision
 
-- A line shows only in the project where the person typed its rule, and in the worktrees of that project. Home and folders with no project share one page, and it shows only there.
+- A line shows only in the project where the person typed its rule, and in the worktrees of that project. A worktree with a hippo store of its own, in a repo with no remote and no `.hippo-project.json`, is a project of its own. Home and folders with no project share one page, and it shows only there.
 - `rule-pages.json` in the global store holds one page for each project id, the next line number and the read time of typed builds.
+- A project shows one page: the one under its id, else the one under an id it had before it got a remote or a project file. A build copies that page to the new id and goes on from it, so a rule that the person takes back goes. The earlier page stays, because another checkout can still go by the earlier id.
 - A typed build runs the builder one time for each project, with the messages of that project only. A stop keeps the finished pages. The read time of a page moves as its project is read.
 - Line numbers are unique over all pages, so `hippo rules drop <n>` needs no project name. A line keeps its number only while its words stay the same.
 - The one page of an older hippo is in `rule-page.json`. hippo does not read it for any page or prompt, and does not move it. Only `hippo rules forget` and `hippo forget --person` touch it, so a person who goes back finds it as it was.
@@ -45,8 +46,8 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 - Rules typed in a folder that is now deleted do not come back.
 - A deleted folder below a project that is still there counts as that project. A build reads its messages for that page.
 - After `hippo forget --person` before the first build, a rule that was typed before the read time of the old page does not come back until the person types it again.
-- A build that stopped part way, before or after `hippo forget --person`, then counts as finished, because the new file has a read time and a page. The sentence ends.
-- A build that finds no message sets no read time, so hippo asks again.
+- The file holds the time when the last build ended. A build that stopped part way does not change it, so the sentence stays and the 14 days go on. A build that finds no message has ended too.
+- A build leaves out a project whose settings hippo cannot read, and no later build reads the messages that it left out. The one page of 3.46.0 did the same.
 - A build that runs at the same moment as `hippo forget --person` can still write the name.
 - When `hippo forget --person` finds nothing to delete, it changes no file. The next build then reads the last 30 days.
 - When the remote address of a project changes, its page stays under the old name, and `hippo projects merge` does not move it.

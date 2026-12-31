@@ -10,7 +10,7 @@ import {
   isBuilt,
   latest,
   linesOf,
-  pagesFor,
+  pageFor,
   switchedOn,
   type RuleBook,
 } from '../../domain/rule-page/book.js';
@@ -93,7 +93,9 @@ async function waitingState(auto: RuleBook['auto']): Promise<Waiting | undefined
 /** The line that asks for a new build of old pages; none while hippo builds by itself. */
 function staleLine(book: RuleBook | null, now: number): string | undefined {
   if (switchedOn(book?.auto)) return undefined;
-  const built = latest(Object.values(book?.pages ?? {}).map((p) => p.page?.builtAt));
+  // The first build can stop part way, and its pages get old too.
+  const built =
+    book?.builtAt ?? latest(Object.values(book?.pages ?? {}).map((p) => p.page?.builtAt));
   if (built === null) return undefined;
   const days = Math.floor(daysBetween(built, now));
   if (days < REMIND_DAYS) return undefined;
@@ -136,7 +138,7 @@ async function sessionPage(
     });
   }
   if (file.kind === 'unreadable') return NO_PAGE;
-  const lines = book === null ? [] : linesOf(pagesFor(book, inGlobalStore(current)));
+  const lines = book === null ? [] : linesOf([pageFor(book, inGlobalStore(current))]);
   const text = pageText(lines, PAGE_TOKENS);
   const news = await newsFor(book, notice, ctx.infra.clock().getTime());
   return { text, lines: linesIn(text), ...news };

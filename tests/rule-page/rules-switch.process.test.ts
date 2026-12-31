@@ -106,7 +106,8 @@ type Auto = RuleBook['auto'];
 
 function seed(auto?: Auto, pages: RuleBook['pages'] = { bare: pageOf() }): void {
   const readTo = Object.keys(pages).length > 0 ? READ_TO : null;
-  writeRuleBook(global, { version: 2, pages, nextLine: 100, readTo, ...(auto !== undefined && { auto }) });
+  const builtAt = readTo === null ? null : BUILT;
+  writeRuleBook(global, { version: 2, pages, nextLine: 100, readTo, builtAt, ...(auto !== undefined && { auto }) });
 }
 
 const writeOld = (): void => fs.writeFileSync(oldPagePath(global), JSON.stringify(pageOf()));
@@ -277,7 +278,14 @@ describe('the switch and the other writers of the pages', () => {
     expect(onDisk().auto).toEqual(auto);
   });
 
-  const emptied = (auto: NonNullable<Auto>): RuleBook => ({ version: 2, pages: {}, nextLine: 1, readTo: null, auto });
+  const emptied = (auto: NonNullable<Auto>): RuleBook => ({
+    version: 2,
+    pages: {},
+    nextLine: 1,
+    readTo: null,
+    builtAt: null,
+    auto,
+  });
 
   it.each([
     ['on', SINCE, { since: NOW, anyLogin: true } as const],

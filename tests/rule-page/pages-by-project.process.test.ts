@@ -196,6 +196,32 @@ describe('the rule page of one project', () => {
     expect(await atStart(inB)).toContain(HERON);
   });
 
+  it('still counts the 14 days from the last build that ended, and lists a page with no line yet', async () => {
+    chat(inA, `${WALRUS}.`);
+    vi.stubEnv('HIPPO_FAKE_NOW', '2026-12-01T12:00:00.000Z');
+    await hippo(inA, ['rules', 'build']);
+    chat(inA, `${BADGER}.`);
+    chat(inB, `${HERON}.`);
+    // The notes of B are read, and its first join stops.
+    answerWith({ join: { failOn: 'heron' } });
+    vi.stubEnv('HIPPO_FAKE_NOW', '2026-12-16T12:00:00.000Z');
+    const stopped = await runCliAs(['rules', 'build'], { cwd: inA });
+    expect([stopped.status, stopped.stderr]).toEqual([1, expect.stringContaining('The build stopped')]);
+
+    expect(await hippo(inA, ['rules'])).toContain('1 other page: hippo rules --all');
+    const all = await hippo(inA, ['rules', '--all']);
+    expect(all).toContain('heron-house\nThe build did not finish: run hippo rules build again');
+    vi.stubEnv('HIPPO_FAKE_NOW', '2026-12-17T12:00:00.000Z');
+    for (const cwd of [inA, inB]) {
+      const { systemMessage } = await hookJson(cwd, ['session-rules']);
+      expect.soft(systemMessage, cwd).toContain('your rule page is 16 days old');
+    }
+
+    answerWith();
+    await hippo(inA, ['rules', 'build']);
+    expect((await hookJson(inB, ['session-rules'])).systemMessage).toBeUndefined();
+  });
+
   it('drops a line of one project, moves no number of another and uses no number twice', async () => {
     chat(inA, 'Walrus one rule.', 'Walrus two rule.');
     chat(inB, 'Heron one rule.', 'Heron two rule.');
@@ -218,6 +244,30 @@ describe('the rule page of one project', () => {
     expect(numbered(await hippo(inB, ['rules']))).toEqual(others);
     expect(after).toEqual([first[1], [expect.any(Number), 'Walrus new rule.']]);
     expect([...first, ...others].map(([n]) => n)).not.toContain(after[1][0]);
+  });
+
+  it('goes on from the page that a project had before it got its remote', async () => {
+    const early = folder('early');
+    const config = path.join(folder('early/.git'), 'config');
+    fs.writeFileSync(config, '');
+    chat(early, 'Walrus one rule.', 'Walrus two rule.', 'Walrus three rule.');
+    await hippo(early, ['rules', 'build']);
+    const [, , [three]] = numbered(await hippo(early, ['rules']));
+    await hippo(early, ['rules', 'drop', String(three)]);
+    expect(await atStart(early)).toContain('Walrus one rule.');
+    fs.writeFileSync(config, '[remote "origin"]\n\turl = https://example.invalid/walrus/early.git\n');
+    // This process still knows `early` without its remote; a folder below it is read now.
+    const below = folder('early/src');
+    expect(await atStart(below)).toContain('Walrus one rule.');
+
+    const before = prompts().length;
+    chat(below, 'Stop the walrus one rule.');
+    // The join gives the dropped line again, and leaves out the one that the person took back.
+    joinSays(['Walrus two rule.', 'Walrus three rule.'].map((rule) => ({ rule, from: [1] })));
+    await hippo(below, ['rules', 'build']);
+    expect(prompts().slice(before).join('\n')).toContain('Walrus one rule.');
+    expect((await atStart(below)).match(/^- .+$/gm)).toEqual(['- Walrus two rule.']);
+    expect(numbered(await hippo(below, ['rules'])).map(([, text]) => text)).toEqual(['Walrus two rule.']);
   });
 
   it('keeps the number of a line only while its words stay', async () => {
