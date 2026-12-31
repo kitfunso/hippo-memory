@@ -126,6 +126,13 @@ describe('codex wrapper metadata of the wrong shape', () => {
 
     expect(isCodexWrapperInstalled()).toBe(false);
   });
+
+  it('reads a shared-launcher field that is not true as the wrong shape', () => {
+    const paths = { originalCodexPath: 'x', realCodexPath: 'x', commandPath: 'x', backupPath: 'x' };
+    writeMetadata({ ...paths, sharedLauncher: 'yes' });
+
+    expect(isCodexWrapperInstalled()).toBe(false);
+  });
 });
 
 // The launcher names are read once at import, so each case loads the module with the platform already Windows.
@@ -183,13 +190,61 @@ describe('the launchers npm writes for each Windows shell', () => {
     expect(textFor('.ps1').startsWith('\uFEFF# ')).toBe(true);
   });
 
-  it('gives Git Bash a launcher beside the cmd shim of a codex.exe, and uninstall removes it', () => {
+  // A second home, on the same PATH folder as the home whose wrapper now names a made-up hippo.
+  it.each([
+    ['npm', () => npmInstall('1')],
+    ['exe', () => fs.writeFileSync(path.join(bin, 'codex.exe'), 'MZ')],
+  ])('leaves the %s launchers another hippo wrapped as they are from a second home', (_, layout) => {
+    const mine = path.resolve(__dirname, '..', '..', 'bin', 'hippo.js');
+    const other = path.join(env.home, 'other', 'node_modules', 'hippo-memory', 'bin', 'hippo.js');
+    const escaped = (value: string): string => value.replaceAll('\\', '\\\\');
+    fs.mkdirSync(path.dirname(other), { recursive: true });
+    fs.writeFileSync(other, '');
+    layout();
+    wrapper.installCodexWrapper();
+    for (const [name, text] of Object.entries(inBin())) {
+      const theirs = text.replaceAll(escaped(mine), escaped(other)).replaceAll(mine, other);
+      fs.writeFileSync(path.join(bin, name), theirs);
+    }
+    const before = inBin();
+    vi.stubEnv('HOME', path.join(env.home, 'second'));
+    vi.stubEnv('USERPROFILE', path.join(env.home, 'second'));
+
+    const result = wrapper.installCodexWrapper();
+
+    expect(inBin()).toEqual(before);
+    expect(result.sharedHippoCliPath).toBe(other);
+    expect(wrapper.installedRealCodexPath()).toBe(result.backupPath);
+  });
+
+  it.each(['.cmd', '.ps1', ''])('reads back the hippo path it wrote into a codex%s wrapper', async (ext) => {
+    const rules = await import('../../src/surface/hooks-install/rules/codex-wrapper.js');
+    const npm = path.join(path.sep, 'Users', 'Jo', 'npm');
+    const odd = path.join(`José's 100% "own" hippo`, 'bin', 'hippo.js');
+
+    for (const cli of [path.join(npm, odd), path.join(path.sep, 'opt', odd)]) {
+      const text = rules.codexLauncherWrapperText({
+        commandPath: path.join(npm, `codex${ext}`),
+        backupPath: path.join(npm, `codex.hippo-real${ext}`),
+        nodePath: '/node/node.exe',
+        hippoCliPath: cli,
+      });
+      expect(rules.wrapperHippoCliPath(text, npm)).toBe(cli);
+    }
+    expect(rules.wrapperHippoCliPath('# a wrapper with no codex-run line', npm)).toBeNull();
+  });
+
+  it.each([
+    ['its record', () => {}],
+    ['no record left', () => fs.unlinkSync(wrapper.resolveCodexWrapperPaths().metadataPath)],
+  ])('gives Git Bash a launcher beside the cmd shim of a codex.exe, and uninstall with %s removes it', (_, before) => {
     fs.writeFileSync(path.join(bin, 'codex.exe'), 'MZ');
     wrapper.installCodexWrapper();
     expect(inBin()['codex']).toMatch(/^#!\/usr\/bin\/env sh\n[^]*codex-run --[^]*codex\.hippo-real\.exe" "\$@"\n$/);
     const said = vi.spyOn(console, 'log').mockImplementation(() => {});
     for (const moved of ['codex.hippo-real.cmd', 'codex.hippo-real.exe']) printMovedCodexExe(moved, '');
     expect(said.mock.calls).toEqual([[expect.stringContaining('codex.exe is now codex.hippo-real.exe')]]);
+    before();
     wrapper.uninstallCodexWrapper();
     expect(inBin()).toEqual({ 'codex.exe': 'MZ' });
   });
