@@ -147,7 +147,11 @@ describe('secret redaction before memory text leaves the box', () => {
       const note = createMemory(content, { layer: Layer.Semantic });
       writeEntry(dir, { ...note, id, created, validFrom: created });
     };
-    save('mem_old', `The billing standup is in room Aspen, ${TEXT} ${TYPED_KEYS}\n${block}`, '2026-01-01T09:00:00.000Z');
+    save(
+      'mem_old',
+      `The billing standup is in room Aspen, ${TEXT} ${TYPED_KEYS}\n${block}`,
+      '2026-01-01T09:00:00.000Z',
+    );
     save('mem_new', 'The billing standup moved to room Birch.', '2026-01-02T09:00:00.000Z');
     const llm: Llm = {
       send: async ({ prompt }) => {

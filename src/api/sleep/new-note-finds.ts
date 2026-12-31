@@ -7,6 +7,7 @@ import type { EntryCursor } from '../../base/ports/store/types.js';
 import { isLiveMemory } from '../../base/scope/live-memory.js';
 import { CLOSED_SCOPE } from '../../base/scope/recall-scope.js';
 import { answerKey } from '../../base/util/same-text.js';
+import { SECRET_TAGS } from '../../base/util/secret-detect.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
 import { detectInstruction } from '../../domain/trust/instruction-detect.js';
 import { rankCtxOf, rankRecall, type RankRecallResult } from '../recall/pipeline.js';
@@ -46,7 +47,7 @@ function isSortable(note: MemoryEntry): boolean {
     !note.extractedFrom &&
     note.content.length <= MAX_NOTE_CHARS &&
     !MACHINE_SOURCES.has(note.source) &&
-    !note.tags.some((tag) => DERIVED_TAGS.has(tag)) &&
+    !note.tags.some((tag) => DERIVED_TAGS.has(tag) || SECRET_TAGS.has(tag.toLowerCase())) &&
     !detectInstruction(note.content).flagged
   );
 }
