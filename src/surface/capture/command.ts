@@ -17,16 +17,11 @@ import {
   homeProjectNames,
   projectId,
   projectNames,
-  remoteName,
   type ProjectRef,
 } from '../../base/scope/project-identity.js';
 import { captureQuestion } from '../../base/records/forgotten-value.js';
 import { LOCAL_MESSAGE_OWNER } from '../../base/scope/recall-scope.js';
-import {
-  isGlobalStoreRoot,
-  isInitialized,
-  resolveProjectIdentity,
-} from '../../host/project-identity.js';
+import { isGlobalStoreRoot, isInitialized, repositoryNames } from '../../host/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { readTextFile } from '../../host/json-file.js';
 import { errorMessage, log, errorFields, type LineLog } from '../../base/util/log.js';
@@ -398,9 +393,9 @@ async function captureDedup(
     !options.global &&
     !isGlobalStoreRoot(root) &&
     isSharedStore(root);
-  const remote = shared ? remoteName(resolveProjectIdentity()) : undefined;
-  if (remote !== undefined) {
-    return { tenantId, everyScope: true, ruleProject: projectNames(remote), sharedRules: true };
+  const repository = shared ? repositoryNames() : [];
+  if (repository.length > 0) {
+    return { tenantId, everyScope: true, ruleProject: repository, sharedRules: true };
   }
   const ruleProject = origin === undefined ? homeProjectNames(await store.folderFiles.home()) : [];
   const noRuleHome = isGlobalStoreRoot(root) && ruleProject.length === 0;

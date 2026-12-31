@@ -38,7 +38,7 @@ A person deletes a note while its chat is still open, or before the chat goes on
 - In a chat that was open at the delete, a reply or a summary item that holds a deleted sentence stays out, also when it says one more fact. A chat with no message yet counts from its first message when its file has no opening time.
 - A delete in the few milliseconds in which the digest of an ended chat is written can miss that digest.
 - An older hippo on the same store does not know the marks.
-- A note on a shared store has no project, so its delete counts for every project of that store.
+- On a shared store, the delete of a typed rule counts in its repository. The delete of a note with no repository counts for every project of that store.
 - Upper and lower case and a slash at the end of a path do not count: `ls -A` and `ls -a` are one text. A label needs a space after its colon. An underscore or a star at the edge of a word does not count either: `_id` and `id`, `*.env` and `.env` are one text.
 - A chat copy that has faded into the dormant store is neither removed nor named.
 - The marks stay in their store: an export carries none, so a chat file that moves to a new store brings the note back.

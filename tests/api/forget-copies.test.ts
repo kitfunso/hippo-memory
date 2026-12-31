@@ -178,6 +178,21 @@ describe('the copies that hippo saved from the chat', () => {
     expect([gone.sort(), left()]).toEqual([copies.sort(), [other]]);
   });
 
+  it.each<[string, string | null, string, string | null, 'goes' | 'is named' | 'is left alone']>([
+    ['a named note takes the same words with no name', 'acme/birch', NOTE, null, 'goes'],
+    ['a named note names a longer row with no name', 'acme/birch', `${NOTE}. Ask first.`, null, 'is named'],
+    ['a named note leaves the words of another repository', 'acme/birch', NOTE, 'acme/cedar', 'is left alone'],
+    ['an unnamed note names the rule of a repository', null, NOTE, 'acme/birch', 'is named'],
+  ])('on a shared store, %s', async (_name, noteProject, text, originProject, fate) => {
+    writeFileSync(join(root, 'config.json'), JSON.stringify({ sharedStore: true }));
+    ctx = apiCtx(root);
+    const id = add(text, { ...CHAT, originProject });
+    const { gone, named } = await forgetNote(add(NOTE, { originProject: noteProject }));
+    expect(gone).toEqual(fate === 'goes' ? [id] : []);
+    expect(named).toEqual(fate === 'is named' ? [{ id, raw: false }] : []);
+    expect(left()).toEqual(fate === 'goes' ? [] : [id]);
+  });
+
   it('are found with the email masked, as the chat saved them', async () => {
     const mail = (to: string) => `Always mail the Alder report to ${to}`;
     const copy = add(mail('[email]'), CHAT);

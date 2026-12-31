@@ -6,6 +6,7 @@ import {
   USER_MESSAGE_TAG,
   type MemoryEntry,
 } from '../../base/memory/entry.js';
+import type { StoreHome } from '../../base/ports/store/folder-files.js';
 import type { EntryNarrowing } from '../../base/ports/store/reports.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { copyTest, deletedForms, holdsForm, placeOf } from '../../base/records/forgotten-value.js';
@@ -58,14 +59,17 @@ export async function chatCopiesOf(
   started = ctx.infra.clock().getTime(),
 ): Promise<ChatCopies> {
   const place = placeOf(note);
-  const names = place.project === '' ? undefined : await namesOf(ctx, place.project);
+  const home = await ctx.store.folderFiles?.home();
+  // A shared store's chat names only its typed rules, so the search reads every project.
+  const shared = home?.shared === true;
+  const names = place.project === '' ? undefined : namesOf(home, place.project);
   const reader = scopeReaderOf(ctx.actor);
   const forms = deletedForms(note);
   const isCopy = copyTest(note);
   const copies: MemoryEntry[] = [];
   const alsoHolds: HoldingRow[] = [];
   for (const from of FROM_CHAT) {
-    const filter = { tenantId: ctx.tenantId, ...from, origins: names };
+    const filter = { tenantId: ctx.tenantId, ...from, origins: shared ? undefined : names };
     const pages = readPages((after: EntryCursor | undefined) =>
       ctx.store.entriesWhere(filter, { limit: READ_PAGE_ROWS, after }),
     );
@@ -73,11 +77,15 @@ export async function chatCopiesOf(
       for (const row of page) {
         if (Date.parse(row.created) > started) continue;
         const { scope, project } = placeOf(row);
-        const isHere = scope === place.scope && (names !== undefined || project === '');
+        const own = project === '' || names?.includes(project) === true;
+        const inProject = shared
+          ? own || names === undefined
+          : names !== undefined || project === '';
+        const isHere = scope === place.scope && inProject;
         if (row.id === note.id || !isHere || !readerReaches(reader, row.scope)) continue;
         const writable = readerMayChange(reader, row);
         const copy = isCopy(row);
-        if (copy && writable) copies.push(row);
+        if (copy && writable && (own || !shared)) copies.push(row);
         else if (copy || holdsForm(row, forms)) {
           alsoHolds.push(writable ? holding(row) : { ...holding(row), readOnly: true });
         }
@@ -88,8 +96,7 @@ export async function chatCopiesOf(
 }
 
 /** Every name of the note's project: all of the store's own when it is that one. */
-async function namesOf(ctx: FolderContext, project: string): Promise<readonly string[]> {
-  const home = await ctx.store.folderFiles?.home();
+function namesOf(home: StoreHome | undefined, project: string): readonly string[] {
   const names = home === undefined ? [] : homeProjectNames(home);
   return names.includes(project) ? names : [project];
 }

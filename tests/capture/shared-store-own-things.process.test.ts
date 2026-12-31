@@ -186,11 +186,11 @@ describe('a rule typed on a shared store', () => {
     [other, plain] = [linked('carl', 'ledger'), linked('dee')];
   });
 
-  function chat(id: string, turns: readonly Turn[], day = 1): string {
+  function chat(id: string, turns: readonly Turn[], day = 1, cwd?: string): string {
     const file = path.join(home, `${id}.jsonl`);
     const lines = turns.map(([role, text]) => {
       const content = role === 'user' ? text : [{ type: 'text', text }];
-      return { type: role, timestamp: `2026-01-0${day}T10:00:00.000Z`, message: { role, content } };
+      return { type: role, cwd, timestamp: `2026-01-0${day}T10:00:00.000Z`, message: { role, content } };
     });
     fs.writeFileSync(file, lines.map((line) => JSON.stringify(line) + '\n').join(''));
     return file;
@@ -333,6 +333,23 @@ describe('a rule typed on a shared store', () => {
     const again = ['capture', '--last-session', '--transcript', path.join(home, 's1.jsonl')];
     expect(await printed(again, bob)).toContain('1 rejected');
     await expectAtStart(bob, RULE, false);
+  });
+
+  it('once forgotten is not said again by the summary of its chat', async () => {
+    const echo = 'I will always install with `yarn` in this repository.';
+    const turns: readonly Turn[] = [
+      ['user', RULE],
+      ['assistant', `${echo} The build of the Alder service is green.`],
+    ];
+    // A summary is written only for a chat that names the folder it ran in.
+    const file = chat('s1', turns, 1, ana);
+    await hippo(['capture', '--last-session', '--transcript', file], ana);
+    await hippo(['forget', rowsOf(RULE)[0].id], ana);
+    await hippo(['__session-end-worker', '--transcript', file, '--session-id', 's1'], ana);
+    const digests = loadAllEntries(store, 'default').filter((e) => e.source === 'session-digest');
+    expect(digests.map((e) => e.originProject)).toEqual([null]);
+    expect(digests[0].content).toContain('Alder service is green');
+    expect(digests[0].content).not.toContain('install with');
   });
 
   it('does not come back from an old chat after a supersede of its unnamed row', async () => {

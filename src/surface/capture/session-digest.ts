@@ -22,7 +22,7 @@ import {
 } from '../../api/memories/session-digest.js';
 import { errorFields, errorMessage, log, type LineLog } from '../../base/util/log.js';
 import { tryParseJson } from '../../base/util/json.js';
-import { isInitialized } from '../../host/project-identity.js';
+import { isInitialized, repositoryNames } from '../../host/project-identity.js';
 import { homeProjectNames } from '../../base/scope/project-identity.js';
 import { isSyntheticMessage } from '../../base/session/transcript-calls.js';
 import { chatStart, readOpenTranscriptTail } from '../../infra/transcript-tail.js';
@@ -446,7 +446,8 @@ async function writeScanDigest(
   opts: SessionDigestOptions,
 ): Promise<DigestOutcome> {
   const home = await store.folderFiles?.home();
-  const projectNames = home === undefined ? [] : homeProjectNames(home);
+  // A delete on a shared store marks the words under the repository of the typed rule.
+  const projectNames = home?.shared ? repositoryNames() : home ? homeProjectNames(home) : [];
   const { tenantId, config } = opts;
   return writeSessionDigest(
     { store, tenantId, config, actor: adminActor(CLI_ACTOR), projectNames },

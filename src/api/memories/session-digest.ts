@@ -21,7 +21,8 @@ export type DigestStore = Pick<
 export type DigestContext = Pick<Context, 'tenantId' | 'actor'> & {
   readonly store: DigestStore;
   readonly config: Pick<HippoConfig, 'defaultHalfLifeDays'>;
-  /** Every name of the project whose folder holds the store. */
+  /** Every name of the project whose folder holds the store; on a shared store, of the chat's
+   * repository. */
   readonly projectNames: readonly string[];
 };
 
