@@ -5,7 +5,8 @@ import {
   recordSessionDigest,
   type SessionScan,
 } from '../../capture/session-digest.js';
-import type { ProjectRef } from '../../../base/scope/project-identity.js';
+import { inGlobalStore, type ProjectRef } from '../../../base/scope/project-identity.js';
+import { isInitialized } from '../../../host/project-identity.js';
 import { runCapture } from '../../capture/command.js';
 import { transcriptWorkingState, turnsWorkingState } from '../../capture/working-state.js';
 import { collectHandoffEvidence } from '../../capture/handoff-evidence.js';
@@ -29,6 +30,7 @@ import {
 } from '../../../api/session-end.js';
 import { isPointerSafeId } from '../../../base/util/session-id.js';
 import { cliApiContext, type CliContext } from '../api-context.js';
+import { cliGlobalRoot } from '../cli-global.js';
 import { workingFolder } from '../shared.js';
 import { type CliFlags, type CommandContext, boolFlag, stringFlag } from '../flag-values.js';
 import {
@@ -129,6 +131,12 @@ function sessionCursor(
   };
 }
 
+/** The folder's name in the home store, which marks a folder that has a store of its own. */
+function nameOutside(ctx: CliContext, hippoRoot: string): ProjectRef {
+  const project = ctx.infra.machine.projectIdentity(workingFolder(ctx));
+  return isInitialized(hippoRoot) ? inGlobalStore(project) : project;
+}
+
 function runSessionEndWork({
   hippoRoot,
   tenantId,
@@ -152,22 +160,17 @@ function runSessionEndWork({
     importAgentNotes: () => logSessionEndImport(logFile, tenantId, transcriptPath),
     ...transcriptReads(transcriptPath),
     cursor: sessionCursor(flags, logLine),
-    currentProject: () => ctx.infra.machine.projectIdentity(workingFolder(ctx)),
+    currentProject: () => nameOutside(ctx, hippoRoot),
     capture: async (into, turns, originProject, fromStart) => {
-      const root = into === ctx ? hippoRoot : ctx.reach?.global?.root;
-      if (root === undefined) return false;
-      const saveMessages = into === ctx;
-      const ended = {
-        tenantId,
-        flags,
-        transcriptPath,
-        turns,
-        originProject,
-        fromStart,
-        mode,
-        saveMessages,
-      };
-      return captureInRuns(root, ended);
+      const root = into === ctx ? hippoRoot : cliGlobalRoot();
+      const read = { tenantId, flags, transcriptPath, turns, fromStart, mode };
+      return captureInRuns(root, { ...read, originProject, saveMessages: into === ctx });
+    },
+    privateStore: async (scan, log) => {
+      const chat = { tenantId, sessionId, turns: scan?.turns ?? [], ownRoot: hippoRoot };
+      // Loaded here, so the hook that starts this worker does not load it.
+      const home = await (await import('./private-chat.js')).storeOfChat({ ...chat, log, logFile });
+      return home === null || home === undefined ? home : cliApiContext(home, tenantId);
     },
     digest: (scan, key, log) =>
       recordSessionDigest(hippoRoot, ctx.store, scan, { key, tenantId, log, config: ctx.config }),

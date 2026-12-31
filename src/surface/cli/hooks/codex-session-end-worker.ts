@@ -8,6 +8,7 @@ import { readSessionScan, recordSessionDigest } from '../../capture/session-dige
 import { runCapture, sessionFromName, type CaptureOptions } from '../../capture/command.js';
 import type { SessionTurn } from '../../capture/transcript.js';
 import type { LineLog } from '../../../base/util/log.js';
+import { inGlobalStore, type ProjectRef } from '../../../base/scope/project-identity.js';
 import { isInitialized, resolveProjectIdentity } from '../../../host/project-identity.js';
 import { cliApiContext, cliConfig, cliStore } from '../api-context.js';
 import { type CliFlags, type CommandContext, parseCountFlag, stringFlag } from '../flag-values.js';
@@ -139,14 +140,27 @@ async function captureFreshTurns(
   saveTurnPosition(sessionId, transcriptPath, turns, logLine, moved);
 }
 
+/** The folder's name in the home store, which marks a folder that has a store of its own. */
+function nameOutside(hasStore: boolean): ProjectRef {
+  const project = resolveProjectIdentity(process.cwd());
+  return hasStore ? inGlobalStore(project) : project;
+}
+
 async function captureCodexRollout(
-  { hippoRoot, tenantId, store, logFile }: CodexStoreOptions,
+  { hippoRoot, tenantId, store: usual, logFile }: CodexStoreOptions,
   transcriptPath: string,
 ): Promise<void> {
   const digestLog: LineLog = (message, opts) => appendSessionEndCloseLog(logFile, message, opts);
   const scan = readSessionScan(transcriptPath, digestLog, {
     scriptedIsHuman: envCaptureScripted(),
   });
+  const sessionId = sessionFromName(transcriptPath);
+  // Loaded here, after the scan, so the wrapper that starts Codex does not load it.
+  const { storeOfChat } = await import('./private-chat.js');
+  const chat = { tenantId, sessionId, turns: scan?.turns ?? [], ownRoot: hippoRoot };
+  const home = await storeOfChat({ ...chat, log: digestLog, logFile });
+  if (home === null) return;
+  const store = home ?? usual;
   const captureOpts: CaptureOptions = {
     source: 'last-session',
     transcriptPath,
@@ -154,7 +168,7 @@ async function captureCodexRollout(
     dryRun: false,
     global: false,
     tenantId,
-    originProject: store === hippoRoot ? undefined : resolveProjectIdentity(process.cwd()),
+    originProject: store === hippoRoot ? undefined : nameOutside(home !== undefined),
     saveMessages: store === hippoRoot,
   };
   try {
@@ -165,14 +179,17 @@ async function captureCodexRollout(
   }
   // The Codex wrapper passes no session id, so the rollout file names the session.
   const digestOpts = {
-    key: sessionFromName(transcriptPath),
+    key: sessionId,
     // Releases up to 3.42.0 keyed the digest by the whole file name.
     heldKey: path.basename(transcriptPath, '.jsonl'),
     tenantId,
     log: digestLog,
     config: cliConfig(hippoRoot),
   };
-  await recordSessionDigest(hippoRoot, cliStore(hippoRoot), scan, digestOpts);
+  // The digest goes into the folder's store, which a private chat stays out of.
+  if (home === undefined) {
+    await recordSessionDigest(hippoRoot, cliStore(hippoRoot), scan, digestOpts);
+  }
   // Loaded here, after the capture, so the wrapper that starts Codex does not load it.
   const { closeCodexSession } = await import('./session-end-worker.js');
   const ownStore = store === hippoRoot;

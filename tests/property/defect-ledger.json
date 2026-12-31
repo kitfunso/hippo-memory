@@ -2883,6 +2883,13 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-1105",
+      "behaviour": "A rule typed as just for me went into the project's .hippo, which git or a shared folder gives to others.",
+      "sources": ["changelog.d/fix-private-stays-at-home.md"],
+      "state": "written",
+      "test": "tests/capture/private-chat-goes-home.process.test.ts"
     }
   ]
 }

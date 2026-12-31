@@ -323,7 +323,8 @@ export const TOOLS: readonly McpToolDefinition[] = [
             'true stores it for this person only, in every project: nobody else can recall it. Set it ' +
             'whenever the person says, in any words, that something is just for them or not for the team. ' +
             'On a shared store, what hippo saves from this chat by itself then stays with them too; in a later ' +
-            'chat its automatic notes can still repeat it in other words. Needs a key you minted or a sign-in. ' +
+            'chat its automatic notes can still repeat it in other words. On a server it needs a key you minted ' +
+            "or a sign-in; without a server it goes into the person's home store under this project's name. " +
             'Default false. Do not put in hippo what the team must never see.',
         },
         scope: {

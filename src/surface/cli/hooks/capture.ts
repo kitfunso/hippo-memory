@@ -9,9 +9,10 @@ import {
   stringFlag,
   stringFlagOrExit,
 } from '../flag-values.js';
-import { captureTarget } from '../hook-runtime.js';
+import { captureTarget, hostSessionId } from '../hook-runtime.js';
 import { fail } from '../exit.js';
 import { cliGlobalRoot } from '../cli-global.js';
+import { isPrivateChat } from '../../../host/private-chat.js';
 
 export async function handleCapture({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   const { captureSource, captureFile, transcriptPath } = captureSourceFlags(flags);
@@ -24,7 +25,11 @@ export async function handleCapture({ hippoRoot, tenantId, flags }: CommandConte
       : { text: undefined, timedOut: false };
 
   const useGlobal = boolFlag(flags, 'global');
-  await runCapture(captureTarget(useGlobal ? cliGlobalRoot() : hippoRoot, 'full'), {
+  const home = isPrivateChat(hostSessionId())
+    ? (await import('../private-store.js')).privateNotesPlace(hippoRoot)
+    : undefined;
+  const root = home?.root ?? (useGlobal ? cliGlobalRoot() : hippoRoot);
+  await runCapture(captureTarget(root, 'full'), {
     source: captureSource,
     filePath: captureFile,
     transcriptPath,
@@ -35,6 +40,7 @@ export async function handleCapture({ hippoRoot, tenantId, flags }: CommandConte
     global: useGlobal,
     tenantId,
     scriptedIsHuman: envCaptureScripted(),
+    ...(home && { originProject: home.project, saveMessages: false }),
   });
 }
 

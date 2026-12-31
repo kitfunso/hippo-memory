@@ -15,8 +15,9 @@ import { readHookStdin } from '../stdin.js';
 import { readCompactResumePayload } from '../compact-resume-payload.js';
 import { cliApiContext, cliHookRequest, cliLedgerReach } from '../api-context.js';
 import type { CommandContext } from '../flag-values.js';
+import { hookPayloadSessionId } from '../../../base/util/hook-payload.js';
 import {
-  hookStoreRoot,
+  chatStoreRoot,
   hostSessionId,
   inPilotHoldout,
   resetHookInjection,
@@ -26,7 +27,8 @@ export async function handleCompactResume({ hippoRoot, tenantId }: CommandContex
   const { text: stdinText, timedOut: stdinTimedOut } = await readHookStdin();
   await cliHookRequest(async () => {
     await resetHookInjection(hippoRoot, tenantId, stdinText, 'compact');
-    await resumeAfterCompact(hookStoreRoot(hippoRoot), tenantId, stdinText, stdinTimedOut);
+    const store = await chatStoreRoot(hippoRoot, hookPayloadSessionId(stdinText, null));
+    if (store !== null) await resumeAfterCompact(store, tenantId, stdinText, stdinTimedOut);
   });
 }
 

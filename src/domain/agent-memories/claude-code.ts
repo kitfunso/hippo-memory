@@ -195,23 +195,30 @@ function autoMemoryDirectory(
   return null;
 }
 
+// Claude nests this one under `metadata:`.
+const WRITTEN_IN = /^[ \t]*originSessionId:[ \t]*["']?([\w-]+)/m;
+
 // Claude counts a note only when it carries frontmatter; `modified` there beats the file time.
-const NOTES: FolderRules = {
+const notesOf = ({ isPrivateChat }: AdapterContext): FolderRules => ({
   recursive: false,
   include: markdownNotes,
   item(text, mtimeMs) {
     const { yaml, body } = splitFrontmatter(text);
     if (yaml === null) return null;
+    // Claude reads its own file in each chat, so a note of a private chat needs no copy.
+    const writtenIn = WRITTEN_IN.exec(yaml)?.[1];
+    if (writtenIn !== undefined && isPrivateChat?.(writtenIn)) return null;
     const updatedAt = itemTime(frontmatterField(yaml, 'modified'), mtimeMs);
     const title = frontmatterField(yaml, 'name');
     return title === null
       ? { text: body.trim(), updatedAt }
       : { text: body.trim(), updatedAt, title };
   },
-};
+});
 
 function readFolders(ctx: AdapterContext, folders: readonly string[], scope: Scope): Container[] {
+  const notes = notesOf(ctx);
   return uniqueFolders(folders, ctx.platform)
-    .map((dir) => readFolderStore(ctx.files, dir, scope, NOTES))
+    .map((dir) => readFolderStore(ctx.files, dir, scope, notes))
     .filter((c): c is Container => c !== null);
 }

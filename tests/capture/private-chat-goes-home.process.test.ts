@@ -1,0 +1,272 @@
+// A chat in which the person asks for privacy saves into that person's home store, never into the project's.
+import { describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { chatWorld, type ChatWorld, type ChatWorldOptions } from '../_helpers/chat-world.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
+import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
+
+const RULE = 'No: never run the tests on port 5432, because my own database is there. Please fix it.';
+const ASK = 'Keep that between us, please.';
+const FACT = 'port 5432';
+const FOR_YOU = 'Hippo keeps the notes of this chat for you only.';
+/** The folder's name in the home store, where a mark tells it from every other `birch`. */
+const OF_BIRCH = expect.stringMatching(/^birch~[0-9a-f]{8}$/);
+const NO_PLACE = 'Hippo saves nothing from this chat.';
+
+const homeRoot = (w: ChatWorld): string => path.join(w.home, '.hippo');
+const homeRows = (w: ChatWorld) => loadAllEntries(homeRoot(w), 'default');
+const inHome = (w: ChatWorld, words = FACT) => homeRows(w).filter((row) => row.content.includes(words));
+
+/** Every byte of the project's store that another person can get: Git never takes the database of a store. */
+function othersGet(w: ChatWorld, options: ChatWorldOptions): string {
+  const files = fs
+    .readdirSync(w.root, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && (options.git === false || !f.name.startsWith('hippo.db')));
+  return files.map((f) => fs.readFileSync(path.join(f.parentPath, f.name), 'latin1')).join('\n');
+}
+
+async function prompt(w: ChatWorld, text: string, session = 's1'): Promise<string> {
+  w.say('user', text);
+  const input = JSON.stringify({
+    hook_event_name: 'UserPromptSubmit',
+    session_id: session,
+    cwd: w.folder,
+    prompt: text,
+  });
+  const args = ['context', '--pinned-only', '--format', 'additional-context'];
+  return (await w.hippo(args, { input })).stdout;
+}
+
+/** What the agent reads after a save through the local tool server. */
+async function saveTool(w: ChatWorld, args: Readonly<Record<string, string | boolean>>): Promise<string> {
+  const clientInfo = { name: 'test', version: '1' };
+  const frames = [
+    { id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo } },
+    { method: 'notifications/initialized' },
+    { id: 2, method: 'tools/call', params: { name: 'hippo_remember', arguments: args } },
+  ];
+  const input = frames.map((frame) => `${JSON.stringify({ jsonrpc: '2.0', ...frame })}\n`).join('');
+  const at = { HIPPO_HOME: homeRoot(w), HOME: w.home, USERPROFILE: w.home, CLAUDE_CODE_SESSION_ID: 's1' };
+  return (await hippoRunAsync(['mcp'], { cwd: w.folder, input, env: { ...process.env, ...at } })).stdout;
+}
+
+async function chatStart(w: ChatWorld, session: string): Promise<string> {
+  const input = JSON.stringify({
+    hook_event_name: 'SessionStart',
+    source: 'startup',
+    session_id: session,
+    cwd: w.folder,
+  });
+  return (await w.hippo(['session-rules'], { input })).stdout;
+}
+
+const lastSleep = async (w: ChatWorld): Promise<string> =>
+  (await w.hippo(['last-sleep', '--path', path.join(w.home, 'end.log')])).stdout;
+
+const ROUTES: readonly (readonly [string, ChatWorldOptions])[] = [
+  ['a project in git', {}],
+  ['a shared folder', { git: false, config: { sharedStore: true } }],
+];
+
+describe.each(ROUTES)('a private request in %s', (_name, options) => {
+  it('keeps every save of the chat out of the project when the words come first', async () => {
+    const w = chatWorld(options);
+    expect(await prompt(w, ASK)).toContain(FOR_YOU);
+    expect(await prompt(w, RULE)).not.toContain(FOR_YOU);
+    w.say('assistant', 'I moved the tests to another port.');
+    for (const save of ['notes', 'turn']) {
+      await w.end('--close', save);
+      expect(w.rows()).toEqual([]);
+    }
+    await w.end();
+    expect(w.rows()).toEqual([]);
+    expect(othersGet(w, options)).not.toMatch(/5432|between us/);
+    expect(inHome(w).map((row) => row.originProject)).toEqual([OF_BIRCH]);
+  });
+
+  it('takes back what the chat saved before the request', async () => {
+    const w = chatWorld(options);
+    w.say('user', RULE);
+    w.say('assistant', 'Decision: the tests run on port 6000 from now on.');
+    await w.end();
+    expect(w.holding(FACT)).not.toEqual([]);
+    w.say('user', ASK);
+    w.say('assistant', 'Understood.');
+    await w.end();
+    expect(w.rows()).toEqual([]);
+    expect(othersGet(w, options)).not.toMatch(/5432|between us/);
+    expect(inHome(w)).toHaveLength(1);
+  });
+
+  it('hears the answer of an agent that understood other words', async () => {
+    const w = chatWorld(options);
+    w.say('user', RULE);
+    w.say('user', 'solo preference, that one');
+    w.say('assistant', 'Done. Kept for you only.');
+    await w.end();
+    expect(w.rows()).toEqual([]);
+    expect(inHome(w)).toHaveLength(1);
+  });
+
+  it('gives the writer the own rule at the next chat start in that project', async () => {
+    const w = chatWorld(options);
+    await prompt(w, `${RULE} ${ASK}`);
+    await w.end();
+    expect(await chatStart(w, 's2')).toContain(FACT);
+  });
+
+  it('saves nothing, and says so, when others read the home store too', async () => {
+    const w = chatWorld(options);
+    fs.writeFileSync(path.join(homeRoot(w), 'config.json'), JSON.stringify({ sharedStore: true }));
+    expect(await prompt(w, `${RULE} ${ASK}`)).toContain(NO_PLACE);
+    await w.end();
+    expect(w.rows()).toEqual([]);
+    expect(homeRows(w)).toEqual([]);
+  });
+
+  it('leaves an ordinary chat as it was', async () => {
+    const w = chatWorld(options);
+    expect(await prompt(w, RULE)).not.toContain('systemMessage');
+    await w.end();
+    expect(w.holding(FACT)).not.toEqual([]);
+    expect(homeRows(w)).toEqual([]);
+  });
+});
+
+describe('a private request beside git', () => {
+  const git = (cwd: string, ...args: string[]): string =>
+    execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@b.c', ...args], { cwd, encoding: 'utf8' });
+
+  it('says when git already holds a note that it takes back', async () => {
+    const w = chatWorld();
+    git(w.folder, 'init', '-q');
+    w.say('user', RULE);
+    await w.end();
+    git(w.folder, 'add', '-A');
+    git(w.folder, 'commit', '-q', '-m', 'notes');
+    w.say('user', ASK);
+    await w.end();
+    expect(git(w.folder, 'status', '--porcelain')).toMatch(/^ D \.hippo\//m);
+    const told = await lastSleep(w);
+    expect(told).toContain('Git already holds');
+    expect(told).toContain('birch');
+    expect(told).not.toContain('5432');
+  });
+
+  it('saves nothing when git can take the home store', async () => {
+    const w = chatWorld();
+    git(w.home, 'init', '-q');
+    expect(await prompt(w, `${RULE} ${ASK}`)).toContain(NO_PLACE);
+    await w.end();
+    expect([...w.rows(), ...homeRows(w)]).toEqual([]);
+  });
+
+  it('uses the home store when git ignores it', async () => {
+    const w = chatWorld();
+    git(w.home, 'init', '-q');
+    fs.writeFileSync(path.join(w.home, '.gitignore'), '/.hippo/\n');
+    expect(await prompt(w, `${RULE} ${ASK}`)).toContain(FOR_YOU);
+    await w.end();
+    expect(inHome(w)).toHaveLength(1);
+  });
+});
+
+describe('the other saves of a private chat', () => {
+  const failure = { tool_name: 'Bash', tool_input: { command: 'npm run zebra' }, error: 'zebra-port 5432 is in use' };
+
+  it('sends a failed tool call home', async () => {
+    const w = chatWorld();
+    await prompt(w, ASK);
+    const input = JSON.stringify({
+      hook_event_name: 'PostToolUseFailure',
+      session_id: 's1',
+      cwd: w.folder,
+      ...failure,
+    });
+    await w.hippo(['capture-error'], { input });
+    expect(w.rows()).toEqual([]);
+    expect(inHome(w, 'zebra')).toHaveLength(1);
+  });
+
+  it('sends a compaction home', async () => {
+    const [, options] = ROUTES[1]!;
+    const w = chatWorld(options);
+    await prompt(w, ASK);
+    const summary = '<memories>\n- the zebra service needs port 5432\n</memories>';
+    const base = { session_id: 's1', cwd: w.folder, trigger: 'auto', transcript_path: path.join(w.home, 'chat.jsonl') };
+    await w.hippo(['pre-compact'], { input: JSON.stringify({ hook_event_name: 'PreCompact', ...base }) });
+    const after = { hook_event_name: 'PostCompact', ...base, compact_summary: summary };
+    await w.hippo(['post-compact'], { input: JSON.stringify(after) });
+    expect(othersGet(w, options)).not.toMatch(/zebra|between us/);
+    const resume = { hook_event_name: 'SessionStart', source: 'compact', session_id: 's1', cwd: w.folder };
+    const { stdout } = await w.hippo(['compact-resume'], { input: JSON.stringify(resume) });
+    expect(stdout).toContain('between us');
+  });
+
+  it('sends the commands of the agent home', async () => {
+    const w = chatWorld();
+    await prompt(w, ASK);
+    const env = { CLAUDE_CODE_SESSION_ID: 's1' };
+    await w.hippo(['remember', 'the zebra service needs port 5432'], { env });
+    const said = path.join(w.home, 'said.txt');
+    fs.writeFileSync(said, '- Decision: the okapi service moves to port 6000\n');
+    await w.hippo(['capture', '--file', said], { env });
+    expect(w.rows()).toEqual([]);
+    expect(inHome(w, 'zebra').map((row) => row.originProject)).toEqual([OF_BIRCH]);
+    expect(inHome(w, 'okapi').map((row) => row.originProject)).toEqual([OF_BIRCH]);
+  });
+
+  it('sends a save of the local tool home, until the person says to share it', async () => {
+    const w = chatWorld();
+    const first = await saveTool(w, { text: 'the zebra service needs port 5432', personal: true });
+    expect(first).toContain('nobody else can read it');
+    expect(await saveTool(w, { text: 'the okapi service needs port 6000' })).toContain('saved for you only');
+    expect(w.rows()).toEqual([]);
+    expect(inHome(w, 'service needs').map((row) => row.originProject)).toEqual([OF_BIRCH, OF_BIRCH]);
+    w.say('user', RULE);
+    await w.end();
+    expect(w.rows()).toEqual([]);
+    await saveTool(w, { text: 'the lemur service needs port 7000', scope: 'open' });
+    expect(w.holding('lemur')).toHaveLength(1);
+  });
+
+  it('sends a Codex chat home', async () => {
+    const w = chatWorld();
+    const codexHome = path.join(w.home, '.codex');
+    fs.mkdirSync(path.join(codexHome, 'sessions'), { recursive: true });
+    const said = [RULE, ASK].map((text) => ({
+      type: 'response_item',
+      payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] },
+    }));
+    const lines = [{ type: 'session_meta', payload: { id: 's1', cwd: w.folder } }, ...said];
+    const rollout = path.join(codexHome, 'sessions', 'rollout-s1.jsonl');
+    fs.writeFileSync(rollout, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+    fs.writeFileSync(path.join(codexHome, 'history.jsonl'), `${JSON.stringify({ session_id: 's1' })}\n`);
+    const log = path.join(w.home, 'end.log');
+    await w.hippo(['__codex-session-end-worker', '--codex-home', codexHome, '--log-file', log]);
+    expect(w.rows()).toEqual([]);
+    expect(inHome(w).map((row) => row.originProject)).toEqual([OF_BIRCH]);
+  });
+
+  it('leaves the memory file that the agent wrote in the chat out of the project', async () => {
+    const w = chatWorld();
+    const notes = path.join(w.home, '.claude', 'projects', w.folder.replace(/[^a-zA-Z0-9]/g, '-'), 'memory');
+    fs.mkdirSync(notes, { recursive: true });
+    const note = (name: string, session: string, text: string): void =>
+      fs.writeFileSync(
+        path.join(notes, `${name}.md`),
+        `---\nname: ${name}\nmetadata:\n  type: feedback\n  originSessionId: ${session}\n---\n${text}\n`,
+      );
+    note('zebra', 's1', 'The zebra service needs port 5432 on my laptop.');
+    note('okapi', 's0', 'The okapi service needs port 6000 on each laptop.');
+    const env = { HIPPO_AGENT_MEMORY_TOOLS: 'claude-code' };
+    await w.hippo(['import', '--agents'], { env });
+    expect(w.holding('service needs')).toHaveLength(2);
+    await prompt(w, ASK);
+    await w.hippo(['import', '--agents'], { env });
+    expect(w.holding('zebra service')).toEqual([]);
+    expect(w.holding('okapi service')).toHaveLength(1);
+  });
+});

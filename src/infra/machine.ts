@@ -6,6 +6,7 @@ import { envReadOnly } from '../base/util/env.js';
 import type { Machine } from '../base/util/agent-homes.js';
 import { processHomes } from '../host/agent-homes.js';
 import type { Host } from '../host/host.js';
+import { isPrivateChat } from '../host/private-chat.js';
 import { rememberProjectFolder } from '../host/project-identity.js';
 import { processGit } from './git-runner.js';
 
@@ -26,5 +27,6 @@ export function currentMachine(host: Host): Machine {
     globalRoot: host.globalRoot,
     isGlobalRoot: host.isGlobalRoot,
     isSharedStore: host.isSharedStore,
+    isPrivateChat,
   };
 }

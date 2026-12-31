@@ -239,6 +239,12 @@ export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Tu
     fromStart: boolean,
   ) => Promise<boolean>;
   digest: (scan: Scan | null, key: string, log: LineLog) => Promise<void>;
+  /** The home store for a chat in which the person asked for privacy, once `into` holds none of it;
+   * null when there is no private place, and undefined for any other chat. */
+  privateStore: (
+    scan: Scan | null,
+    log: LineLog,
+  ) => Promise<ContextWith<'sessions'> | null | undefined>;
   workingState: (log: LineLog) => ReturnType<SessionClose['workingState']>;
   evidence: () => HandoffEvidence;
   runtime: DeliveryRuntime;
@@ -311,12 +317,29 @@ async function sleepStep<Turn, Scan extends { readonly turns: readonly Turn[] }>
   }
 }
 
+/** Where a chat is saved. */
+interface ChatStore {
+  readonly into: ContextWith<'sessions'>;
+  /** Whether that is the folder's own store, which holds typed messages, a digest and a handoff. */
+  readonly own: boolean;
+}
+
+/** Null for a private chat with no private place, of which nothing is saved. */
+async function chatStore<Turn, Scan extends { readonly turns: readonly Turn[] }>(
+  usual: ChatStore,
+  scan: Scan | null,
+  w: SessionEndWork<Turn, Scan>,
+): Promise<ChatStore | null> {
+  const home = await w.privateStore(scan, (line, opts) => w.log(line, opts));
+  if (home === undefined) return usual;
+  return home === null ? null : { into: home, own: false };
+}
+
 /** Captures the session into `into`: the turns after the session's cursor, which then moves, so what
  * the person typed is extracted once. False when a reply's close failed, so the next close reads the
  * same turns again. */
 async function captureStep<Turn, Scan extends { readonly turns: readonly Turn[] }>(
-  ctx: Context,
-  into: Context,
+  { into, own }: ChatStore,
   scan: Scan | null,
   w: SessionEndWork<Turn, Scan>,
 ): Promise<boolean> {
@@ -331,7 +354,7 @@ async function captureStep<Turn, Scan extends { readonly turns: readonly Turn[] 
       return false;
     }
     // In the global store, rows would otherwise read as user-global and show up in every project.
-    return w.capture(into, turns, hasOwnStore(ctx) ? undefined : w.currentProject(), fromStart);
+    return w.capture(into, turns, own ? undefined : w.currentProject(), fromStart);
   };
   if (!w.transcriptPath || !w.sessionId || !scan) {
     if (w.mode === 'full') await capture(scan?.turns);
@@ -367,7 +390,8 @@ async function replySave<Turn, Scan extends { readonly turns: readonly Turn[] }>
   const scan = w.readScan((line, opts) => {
     if (opts?.fields !== undefined) w.log(line, opts);
   });
-  await captureStep(ctx, into, scan, { ...w, log: () => undefined });
+  const store = await chatStore({ into, own: hasOwnStore(ctx) }, scan, w);
+  if (store !== null) await captureStep(store, scan, { ...w, log: () => undefined });
 }
 
 async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Turn[] }>(
@@ -414,17 +438,20 @@ export async function sessionEndWork<Turn, Scan extends { readonly turns: readon
   }
   const scan = w.readScan((line, opts) => w.log(line, opts));
   const closeLog: LineLog = (line, opts) => w.log(line, opts);
-  if (await captureStep(ctx, into, scan, w)) {
+  const store = await chatStore({ into, own: hasOwnStore(ctx) }, scan, w);
+  if (store === null) return;
+  if (await captureStep(store, scan, w)) {
     const session = w.sessionId || path.basename(w.transcriptPath ?? '', '.jsonl');
-    await w.digest(scan, session, closeLog);
+    // The digest goes into the folder's store, which a private chat stays out of.
+    if (store.into === into) await w.digest(scan, session, closeLog);
   } else {
     // A digest holds a decision's own words, so the next close would take the decision as stored.
     w.log('skip digest: the next save reads these turns again');
   }
-  await closeEndedSession(into, {
+  await closeEndedSession(store.into, {
     sessionId: w.sessionId,
     turn: w.mode === 'turn',
-    ownStore: hasOwnStore(ctx),
+    ownStore: store.own,
     workingState: () => (w.transcriptPath ? w.workingState(closeLog) : null),
     evidence: w.evidence,
     log: closeLog,

@@ -12,4 +12,5 @@ export const HOOK_PATH = [
   'dist/surface/cli/context.js',
   'dist/surface/hooks-install/rules/codex-wrapper.js',
   'dist/api/context/context-meaning.js',
+  'dist/api/private-asks.js',
 ];

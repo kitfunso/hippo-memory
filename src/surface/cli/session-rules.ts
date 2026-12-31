@@ -1,6 +1,6 @@
 // `hippo session-rules`: the SessionStart hook that sends the rule page and the rules the person
 // taught, and reminds them when the page is old.
-import { inGlobalStore, type ProjectRef } from '../../base/scope/project-identity.js';
+import { inGlobalStore, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
 import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
@@ -10,6 +10,7 @@ import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { readRulePage } from '../../infra/rule-page-file.js';
 import { userRulesGet } from '../../api/index.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
 import { printedTokens, userRuleLine, userRuleLines } from '../../api/context/context-render.js';
 import { newestWithin, sessionRulesBudgetOf } from '../../domain/context/select-policy.js';
 import { bookTokenUse } from '../../api/ledger-db.js';
@@ -106,6 +107,20 @@ function printHookOutput(text: string, reminder: string | undefined): void {
   process.stdout.write(JSON.stringify(output));
 }
 
+/** The person's rules, oldest first. Beside a shared store stand those that the home store keeps of
+ * this project for this person alone. */
+async function personRules(
+  ctx: CliContext,
+  opts: { readonly currentProject: ProjectRef; readonly currentSessionId: string | undefined },
+): Promise<MemoryEntry[]> {
+  const rules = await userRulesGet(ctx, opts);
+  const home = cliGlobalRoot();
+  if (!ctx.config.sharedStore || !isInitialized(home) || isSharedStore(home)) return rules;
+  const names = projectNames(inGlobalStore(opts.currentProject));
+  const own = await userRulesGet(cliApiContext(home, ctx.tenantId), opts);
+  return [...own.filter((rule) => names.includes(rule.originProject ?? '')), ...rules];
+}
+
 async function printSessionRules(
   ownRoot: string,
   tenantId: string,
@@ -123,14 +138,18 @@ async function printSessionRules(
   const ctx = cliApiContext(hippoRoot, tenantId);
   const current = ctx.infra.machine.projectIdentity(workingFolder(ctx));
   const page = sessionPage(ctx, ownRoot, current);
-  const rules = await userRulesGet(ctx, { currentProject: current, currentSessionId });
+  const rules = await personRules(ctx, { currentProject: current, currentSessionId });
   // A store with hundreds of rules would fill the first context, so the newest that fit are sent.
   let kept = newestWithin(rules, sessionRulesBudgetOf(ctx.config.pinnedInject), (e) =>
     printedTokens(userRuleLine(e)),
   );
-  const room = page.text === '' ? Infinity : CONTEXT_CHARS - page.text.length - 2;
+  // Loaded only here, so `hippo rules`, which shares this file, starts without it.
+  const privacy = isInitialized(ownRoot)
+    ? (await import('./private-store.js')).privacyLine(ownRoot)
+    : '';
+  const room = page.text === '' ? Infinity : CONTEXT_CHARS - page.text.length - privacy.length - 4;
   while (kept.length > 0 && typedText(kept, rules.length).length > room) kept = kept.slice(1);
-  const text = [page.text, typedText(kept, rules.length)]
+  const text = [page.text, typedText(kept, rules.length), privacy]
     .filter((part) => part !== '')
     .join('\n\n');
   if (text === '' && page.reminder === undefined) return;

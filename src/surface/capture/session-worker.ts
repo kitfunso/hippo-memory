@@ -3,7 +3,6 @@
 // before either writes.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { homeDir } from '../../host/agent-homes.js';
 import { takeFileLock, type StatFn } from '../../host/file-lock.js';
 import {
   errorCode,
@@ -22,9 +21,9 @@ import type { TurnsToSave } from '../../api/session-end.js';
 import { SESSION_ID_RE } from '../../base/util/session-id.js';
 import type { SessionTurn } from './transcript.js';
 import { blockHash } from '../../base/util/token-text.js';
-import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { PRIVATE_MARK, sessionsDir } from '../../host/private-chat.js';
 import { realpathOrResolve } from '../../host/real-path.js';
 import { nameWithSuffix } from '../../host/temp-name.js';
 import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
@@ -40,7 +39,6 @@ interface SessionStateFiles {
 }
 
 const TURNS = '.turns.jsonl';
-const sessionsDir = (): string => path.join(homeDir(), HIPPO_DIR, 'sessions');
 
 /** Null for a missing id or one that could climb out of the sessions folder. */
 function sessionStateFiles(sessionId: string | null): SessionStateFiles | null {
@@ -262,6 +260,12 @@ export function turnsToSave(
   };
 }
 
+/** Forgets how far a save read, so the next one reads the whole chat. */
+export function dropCursor(sessionId: string): void {
+  const file = sessionStateFiles(sessionId)?.cursor;
+  if (file && fs.existsSync(file)) removeFile(file);
+}
+
 /** Null when no place was saved, it names another file, or it is unreadable. */
 export function loadCursor(sessionId: string, transcriptPath: string): TurnCursor | null {
   const file = sessionStateFiles(sessionId)?.cursor;
@@ -333,7 +337,8 @@ const LEGACY_LOCK_MAX_AGE_MS = DAY_MS;
 
 /** Age limit in ms for a file in the sessions folder that a prune may remove; null for any other. */
 function pruneLimit(name: string): number | null {
-  if (name.endsWith('.cursor.json') || name.endsWith(TURNS) || LEFTOVER.test(name)) {
+  const kept = ['.cursor.json', TURNS, PRIVATE_MARK];
+  if (kept.some((end) => name.endsWith(end)) || LEFTOVER.test(name)) {
     return CURSOR_MAX_AGE_MS;
   }
   return name.endsWith('.lock') ? LEGACY_LOCK_MAX_AGE_MS : null;

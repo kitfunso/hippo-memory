@@ -41,6 +41,7 @@ import {
 } from '../../base/util/log.js';
 import { type CliFlags, stringFlag } from './flag-values.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { isPrivateChat } from '../../host/private-chat.js';
 import { cliGlobalRoot } from './cli-global.js';
 
 /**
@@ -85,11 +86,20 @@ export function sleepFailures(logText: string): string[] {
   return lines.map((line) => line.slice(FAILED.length).trim());
 }
 
+/** Starts what a worker logs for the person, who reads it at the next chat start. */
+export const FOR_THE_PERSON = 'for the person: ';
+
+/** Each such line in the log, once. */
+export function personLines(logText: string): string[] {
+  const parts = logText.split(/\r?\n/).map((line) => line.split(` ${FOR_THE_PERSON}`)[1]);
+  return [...new Set(parts.filter((part) => part !== undefined))];
+}
+
 const CAPTURE_FAILED = 'session-end: capture failed: ';
 const KEPT_CAPTURE_FAILURES = 20;
 
-/** Starts the log again with `line`, but keeps the newest failed captures and the failed sleeps no
- * session has shown yet; a new sleep of `sleeping` replaces that store's own. */
+/** Starts the log again with `line`, but keeps the newest failed captures, and the lines for the
+ * person and the failed sleeps no session has shown yet; a new sleep of `sleeping` replaces that store's own. */
 export function startSleepLog(logFile: string, line: string, sleeping?: string): void {
   const before = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
   const kept = sleepFailures(before)
@@ -97,7 +107,7 @@ export function startSleepLog(logFile: string, line: string, sleeping?: string):
     .map((failure) => `${FAILED}${failure}\n`);
   const captures = before
     .split(/\r?\n/)
-    .filter((old) => old.includes(CAPTURE_FAILED))
+    .filter((old) => old.includes(CAPTURE_FAILED) || old.includes(` ${FOR_THE_PERSON}`))
     .slice(-KEPT_CAPTURE_FAILURES)
     .map((old) => `${old}\n`);
   fs.writeFileSync(logFile, `${[...kept, ...captures].join('')}${line}\n`, 'utf8');
@@ -209,6 +219,16 @@ export function hookStoreRoot(hippoRoot: string): string {
     cliClaimFolderRows(folder);
   }
   return own ? hippoRoot : globalRoot;
+}
+
+/** The store a hook of this chat writes to; null for a private chat with no private place. */
+export async function chatStoreRoot(
+  ownRoot: string,
+  sessionId: string | null,
+): Promise<string | null> {
+  if (!isPrivateChat(sessionId)) return hookStoreRoot(ownRoot);
+  // Loaded only here, so every other hook starts without it.
+  return (await import('./private-store.js')).privateStoreRoot(ownRoot);
 }
 
 /**

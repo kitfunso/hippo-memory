@@ -100,6 +100,17 @@ One worker runs per chat. A request that comes meanwhile waits in `~/.hippo/sess
 
 A reply save that worked writes no log line, because the Codex wrapper prints that log at its start. A failed one writes one line and leaves the cursor, so the next close reads the same words.
 
+## A private chat on this machine
+
+A person who asks for privacy in a chat gets the notes of that chat in the own home store, under the name that the home store gives the project. The project's store gets none of them. (On a server, `private_reads` below does this job.)
+
+- **The mark.** `~/.hippo/sessions/<chat id>.private` (src/host/private-chat.ts) holds the path of the project's store and no words of the chat. Three places write it: the prompt hook when `asksPrivate` knows the words, the save worker when a typed message has them or a reply has "Kept for you only.", and `hippo_remember` with `personal: true`. It goes after 30 days, with the other files of that folder.
+- **Who reads it.** Each command that saves for a chat asks the mark first: the worker, `capture-error`, `pre-compact`, `post-compact`, `compact-resume`, `hippo remember` and `hippo capture`. The import of the agent's memory files skips a file whose `originSessionId` is a marked chat.
+- **Taking back.** A request can come after a save. The worker then removes every row that hippo saved from that chat in the project (src/api/memories/take-back.ts), moves the read position back to the start, and saves the chat again in the home store. A row that cannot go stops the save. When git already tracks a removed file, the next chat start says so once.
+- **No private place.** The home store can be a shared store, or lie in a checkout that does not ignore it. Then nothing is saved, and the person reads one line.
+- **The local tool.** `hippo_remember` with no scope saves in the home store for 24 hours after a request in that project. `scope: "open"` saves in the project.
+- **What stays.** `hippo.db` of the project can still hold a compaction record from before a late request; git never takes that file. A row that `hippo remember` or `hippo_remember` saved before a late request carries no chat id, so it stays where it is.
+
 ## The dashboard's reads
 
 The dashboard reads hippo.db through `DashboardReads` (src/base/ports/store/dashboard-reads.ts), served by `sqliteDashboardReads`. No read hands JavaScript a number of rows that grows with the tenant. Per-project counts come from SQL aggregates. A memory list is one sorted `LIMIT ... OFFSET` page. A project with more than 4,000 live rows draws a 64 by 32 grid per layer in place of its points. `tests/dashboard/dashboard-reads-bounded.server.test.ts` holds this: five times the rows reads the same rows. Before wave 1020g, a reader thread held an in-memory snapshot of every live row of the tenant and rebuilt it on each new snapshot id.

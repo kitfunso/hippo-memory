@@ -82,6 +82,15 @@ export function mcpErrorResponse<E>(
 
 export type { McpRequest, McpResponse };
 
+/** A local store has no keys, so a note for one person goes into that person's home store. */
+export interface OwnNotes {
+  /** Whether the person asked for privacy in this project since `sinceMs`. */
+  readonly asked: (sinceMs: number) => boolean;
+  readonly noteAsk: () => void;
+  /** The home store and this project's name there, or why there is no private place. */
+  readonly place: () => { readonly ctx: ApiContext; readonly project: string } | string;
+}
+
 /** One tool call's caller, as the transport bound it: the HTTP server's hippoRoot and
  * auth-resolved tenantId/actor, or the stdio host's folder walk and HIPPO_TENANT. */
 export interface McpCaller<S extends RequiredStore = RequiredStore> {
@@ -106,6 +115,8 @@ export interface McpCaller<S extends RequiredStore = RequiredStore> {
   /** The store's config, loaded by the transport's root for this call. */
   config: HippoConfig;
   stdio?: true;
+  /** Set by the stdio host alone; loaded when a note is saved. */
+  own?: () => Promise<OwnNotes>;
   reach?: ContextReach;
   /** The transport root's per-caller state; without it no session ring, last-shown list or
    * auto-sleep is kept. */

@@ -14,6 +14,7 @@ import {
 } from '../../api/private-reads.js';
 import { admitProjectWrite } from '../../api/project-write-gate.js';
 import { isRestrictedScope, personalScopeOf } from '../../base/scope/recall-scope.js';
+import { isStringValue } from '../../base/session/capture-contract.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { ERROR_TAG } from '../../base/memory/entry.js';
 import { sharedStoreOf, type Context } from '../../api/types.js';
@@ -78,33 +79,75 @@ async function staysPersonal(
   if (personal || scope !== undefined || !(await askedPrivate(ctx, since))) {
     return { personal, line: '' };
   }
-  const why =
-    'Saved for this person only, because they asked for privacy here in the last 24 hours.';
-  const how = 'Tell them: "saved for you only". To share it, send it again with scope: "open".';
-  return { personal: true, line: `\n${why} ${how}` };
+  return { personal: true, line: ASKED_LINE };
 }
 
-export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> {
+const ASKED_LINE =
+  '\nSaved for this person only, because they asked for privacy here in the last 24 hours. ' +
+  'Tell them: "saved for you only". To share it, send it again with scope: "open".';
+
+interface ReadersChoice {
+  readonly ctx: Context;
+  readonly personal: boolean;
+  readonly scope: string | undefined;
+  readonly project: ToolCall['ctx']['project'];
+  /** What the answer adds for the person. */
+  readonly line: string;
+}
+
+/** The home store for a note of a local store that is this person's alone, else undefined. */
+async function homeChoice(
+  { args, ctx }: ToolCall,
+  apiCtx: Context,
+  scope: string | undefined,
+): Promise<ReadersChoice | undefined> {
+  if (ctx.own === undefined) return undefined;
+  const own = await ctx.own();
+  const personal = boolArg(args, 'personal');
+  if (personal) own.noteAsk();
+  const since = apiCtx.infra.clock().getTime() - DAY_MS;
+  if (!personal && (scope !== undefined || !own.asked(since))) return undefined;
+  const place = own.place();
+  if (isStringValue(place)) throw new ToolRefusal(`Not saved. ${place}`);
+  const project = { name: place.project, legacyName: place.project };
+  const line = personal
+    ? "\nSaved in this person's home store: nobody else can read it."
+    : ASKED_LINE;
+  const home = { ...place.ctx, actor: apiCtx.actor };
+  return { ctx: home, personal: false, scope: undefined, project, line };
+}
+
+/** Which store takes the note, and who can recall it there. */
+async function readersChoice(call: ToolCall): Promise<ReadersChoice> {
+  const { args, ctx } = call;
+  const asked = stringArg(args, 'scope', MAX_ID_LEN) || undefined;
+  const apiCtx = mcpApiContext(ctx);
+  const home = await homeChoice(call, apiCtx, asked);
+  if (home !== undefined) return home;
+  const { personal, line } = await staysPersonal(apiCtx, boolArg(args, 'personal'), asked);
+  const scope = await chosenScope(apiCtx, asked, personal, ctx?.project);
+  return { ctx: apiCtx, personal, scope, project: ctx?.project, line };
+}
+
+export async function runRememberTool(call: ToolCall): Promise<string> {
+  const { args, ctx } = call;
   const text = stringArg(args, 'text', MAX_CONTENT_LEN);
   if (!text) return 'No text provided.';
   const tags: string[] = [];
   if (boolArg(args, 'error')) tags.push(ERROR_TAG);
   const tag = stringArg(args, 'tag', MAX_ID_LEN);
   if (tag) tags.push(tag);
-  const asked = stringArg(args, 'scope', MAX_ID_LEN) || undefined;
-  const apiCtx = mcpApiContext(ctx);
-  const { personal, line } = await staysPersonal(apiCtx, boolArg(args, 'personal'), asked);
-  const scope = await chosenScope(apiCtx, asked, personal, ctx?.project);
+  const { line, ...choice } = await readersChoice(call);
   // Route through api/index.ts so audit_log captures the caller identity like CLI/REST: the
   // auth-resolved ctx.actor under HTTP-MCP, 'mcp' for stdio. It also starts the root's auto-sleep
   // when one is due.
-  const result = await apiRemember(apiCtx, {
+  const result = await apiRemember(choice.ctx, {
     content: text,
     leadIn: optionalStringArg(args, 'lead_in', MAX_CONTENT_LEN),
     tags,
-    personal,
-    scope,
-    project: ctx?.project,
+    personal: choice.personal,
+    scope: choice.scope,
+    project: choice.project,
   });
 
   const tagStr = result.tags.join(', ') || 'none';
@@ -115,7 +158,7 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
   }
   const where = result.scope === undefined ? '' : `, scope: ${result.scope}`;
   const everywhere =
-    ctx.stdio && !personal && isGlobalStoreRoot(ctx.hippoRoot)
+    ctx.stdio && line === '' && isGlobalStoreRoot(ctx.hippoRoot)
       ? '\nSaved in the global store, so every project sees it. ' +
         'For notes of one project, run `hippo init` in its folder.'
       : '';

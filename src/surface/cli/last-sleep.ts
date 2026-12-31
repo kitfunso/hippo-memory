@@ -10,7 +10,7 @@ import { ignoringCodes, PATH_UNREADABLE } from '../../base/util/expected-errors.
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { printError } from './output.js';
 import { type CommandContext, boolFlag, stringFlag } from './flag-values.js';
-import { hookStoreRoot, sleepFailures } from './hook-runtime.js';
+import { hookStoreRoot, personLines, sleepFailures } from './hook-runtime.js';
 import { plural } from '../../base/util/format.js';
 
 const FAILURE_CHARS = 240;
@@ -65,10 +65,11 @@ export function handleLastSleep(
   }
 
   const problems = sleepProblems(content, badSpoolFiles(hippoRoot));
-  if (problems !== null && out === 'hook') {
-    process.stdout.write(`${JSON.stringify({ systemMessage: problems })}\n`);
+  const told = [...personLines(content), ...(problems === null ? [] : [problems])].join('\n');
+  if (told !== '' && out === 'hook') {
+    process.stdout.write(`${JSON.stringify({ systemMessage: told })}\n`);
   }
-  if (problems !== null && out === 'terminal') printError(problems);
+  if (told !== '' && out === 'terminal') printError(told);
 
   if (!boolFlag(flags, 'keep')) {
     try {

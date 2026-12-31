@@ -34,6 +34,8 @@ export interface Machine {
   readonly isGlobalRoot: (hippoRoot: string) => boolean;
   /** Whether a folder's store is one a team shares. */
   readonly isSharedStore: (hippoRoot: string) => boolean;
+  /** Whether the person asked for privacy in a chat; absent, no chat is known to be private. */
+  readonly isPrivateChat?: (sessionId: string) => boolean;
 }
 
 /** The home folder and environment the path rules below read. */

@@ -1,12 +1,14 @@
 // The write verbs: `hippo remember` and `hippo supersede`.
 
-import { envActiveScope } from '../../base/util/env.js';
+import { envActiveScope, hostSessionId } from '../../base/util/env.js';
 import * as fs from 'node:fs';
 import { ERROR_TAG, Layer, ConfidenceLevel, type MemoryEntry } from '../../base/memory/entry.js';
 import * as api from '../../api/index.js';
 import { memoryGet } from '../../api/memories/memories.js';
 import { ConflictError, NotFoundError, RejectedValueError } from '../../base/errors/api-errors.js';
 import { extractPathTags } from '../../api/memories/remember-local.js';
+import { isPrivateChat } from '../../host/private-chat.js';
+import { projectId } from '../../base/scope/project-identity.js';
 import { assertClientScope } from '../../base/scope/recall-scope.js';
 import {
   type MemoryWrites,
@@ -270,6 +272,22 @@ async function supersedeMemory({
   }
 }
 
+/** The home store when the person asked for privacy in the chat that runs this command. */
+async function rememberPrivately(
+  request: RememberRequest,
+  { hippoRoot, tenantId }: Pick<CommandContext, 'hippoRoot' | 'tenantId'>,
+): Promise<boolean> {
+  if (!isPrivateChat(hostSessionId())) return false;
+  const home = (await import('./private-store.js')).privateNotesPlace(hippoRoot);
+  const project = projectId(home.project);
+  await printRemembered(
+    await localWrites(home.root, tenantId).remember({ ...request, project }),
+    true,
+  );
+  console.log('   Saved for you only: you asked for privacy in this chat.');
+  return true;
+}
+
 function notePrivateLookalike(scope: string | undefined): void {
   if (!scope || !/^private:/i.test(scope)) return;
   printError(
@@ -292,6 +310,7 @@ export async function handleRemember({
   }
   const useGlobal = boolFlag(flags, 'global');
   const request = rememberRequest(text, flags, useGlobal);
+  if (await rememberPrivately(request, { hippoRoot, tenantId })) return;
   const writes = await rememberWrites(hippoRoot, tenantId, flags);
   await printRemembered(await writes.remember(request), useGlobal);
   notePrivateLookalike(request.scope);

@@ -108,3 +108,15 @@ export function asksPrivate(message: string): boolean {
       .trim(),
   );
 }
+
+/** What an agent writes when it understood, in any words, that something is only for this person. */
+export const KEPT_FOR_YOU = 'Kept for you only.';
+
+/** Whether a person asks for privacy in one of the chat's messages, or its agent heard it. */
+export function chatAsksPrivate(
+  turns: readonly { readonly role: 'user' | 'assistant'; readonly text: string }[],
+): boolean {
+  return turns.some(({ role, text }) =>
+    role === 'user' ? asksPrivate(text) : text.includes(KEPT_FOR_YOU),
+  );
+}
