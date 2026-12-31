@@ -2890,6 +2890,13 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-0121",
+      "behaviour": "A retired memory did not tell when, by whom or why it was retired, and an invalidation lost its reason.",
+      "sources": ["changelog.d/fix-retired-note-facts.md"],
+      "state": "written",
+      "test": "tests/cli/retired-notes-tell-how.test.ts"
     }
   ]
 }

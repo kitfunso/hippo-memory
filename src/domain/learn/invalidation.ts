@@ -5,7 +5,16 @@ import { INVALIDATION_STOPWORDS } from '../../base/util/stopwords.js';
 import { joinAccents } from '../../base/util/same-text.js';
 import { CJK_LETTERS, hasCjk, splitCjkRuns } from '../../base/util/tokenize.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
-import { INVALIDATED_TAG, markStale } from '../../base/memory/stale-mark.js';
+import {
+  INVALIDATED_TAG,
+  markStale,
+  retiredNote,
+  type RetiredNote,
+} from '../../base/memory/stale-mark.js';
+import type { RetiringAct } from '../../base/ports/store.js';
+import { CLI_ACTOR } from '../../base/scope/actor.js';
+import { ownScopeTouches } from '../../base/scope/recall-scope.js';
+import { vetSecrets } from '../../base/util/secret-detect.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
@@ -150,31 +159,53 @@ export function extractInvalidationTarget(message: string): InvalidationTarget |
 /** Find memories that reference the invalidated pattern and weaken them (halve half_life_days once,
  * confidence 'stale', add 'invalidated' tag; pinned are skipped). Tag matching is EXACT: the
  * FULL pattern must equal a tag, so a pattern merely containing a common tag word cannot
- * mass-weaken every memory with that tag. */
+ * mass-weaken every memory with that tag. The write records `actor` and the reason `target.to`. */
 export async function invalidateMatching(
   store: StoreWith<'learning' | 'lessonWrites'>,
   target: InvalidationTarget,
   tenantId: string,
   options?: InvalidationOptions,
+  actor = CLI_ACTOR,
 ): Promise<Invalidated> {
+  const write = ({ weakened, before }: Matched): Promise<void> => {
+    const act = retiringAct(actor, before, (row) => personsNote(target, row));
+    return store.lessonWrites.writeTogether(weakened, act);
+  };
   // Only that tenant's memories are weakened; the onlyId read is tenant-scoped, so another tenant's
   // id is invisible.
   if (options?.onlyId !== undefined) {
     const entries = [await store.learning.readEntry(options.onlyId, tenantId)].filter(
       (entry) => entry !== null,
     );
-    const { result, weakened } = weakenMatches(entries, target, options);
-    await store.lessonWrites.writeTogether(weakened);
-    return { ...result, weakened };
+    const found = weakenMatches(entries, target, options);
+    await write(found);
+    return { ...found.result, weakened: found.weakened };
   }
+  const { result, weakened } = await matchPages(store, target, tenantId, options);
+  if (weakened.length === 0) return { ...result, weakened };
+  // The pages took a while: each match is read again, so one another session forgot stays forgotten.
+  const ids = weakened.map((entry) => entry.id);
+  const fresh = weakenMatches(await store.entriesByIds(ids, tenantId), target, options);
+  // One write for every page, so a failed invalidation weakens none of them.
+  await write(fresh);
+  const { invalidated, targets } = fresh.result;
+  return { ...result, invalidated, targets, weakened: fresh.weakened };
+}
+
+/** The match pass over every page of the tenant's rows that may mention the pattern. */
+async function matchPages(
+  store: StoreWith<'learning'>,
+  target: InvalidationTarget,
+  tenantId: string,
+  options: InvalidationOptions | undefined,
+) {
   const tokens = invalidationTokenize(target.from);
   const tag = foldTag(target.from).trim();
-  const dryRun = options?.dryRun === true;
   const result: InvalidationResult = {
     invalidated: 0,
     targets: [],
     skippedPinned: [],
-    dryRun,
+    dryRun: options?.dryRun === true,
     preview: [],
   };
   const weakened: MemoryEntry[] = [];
@@ -192,38 +223,63 @@ export async function invalidateMatching(
     weakened.push(...found.weakened);
     after = page.next ?? undefined;
   } while (after);
-  if (weakened.length === 0) return { ...result, weakened };
-  // The pages took a while: each match is read again, so one another session forgot stays forgotten.
-  const ids = weakened.map((entry) => entry.id);
-  const fresh = weakenMatches(await store.entriesByIds(ids, tenantId), target, options);
-  // One write for every page, so a failed invalidation weakens none of them.
-  await store.lessonWrites.writeTogether(fresh.weakened);
-  const { invalidated, targets } = fresh.result;
-  return { ...result, invalidated, targets, weakened: fresh.weakened };
+  return { result, weakened };
 }
 
-/** invalidateMatching for a batch: matches against `live`, the caller's list of the tenant's
- * rows, and keeps it current. Each match is read again before it is weakened, so a row another
- * writer changed since the list was read is never written back stale. */
+/** invalidateMatching for a batch of commits: matches against `live`, the caller's list of the
+ * tenant's rows, and keeps it current. Each match is read again before it is weakened, so a row
+ * another writer changed since the list was read is never written back stale. */
 export async function invalidateMatchingAmong(
   store: StoreWith<'lessonWrites'>,
   live: MemoryEntry[],
   target: InvalidationTarget,
   tenantId: string,
+  actor = CLI_ACTOR,
 ): Promise<InvalidationResult> {
   const seen = weakenMatches(live, target, { dryRun: true }).result;
   const ids = [...seen.targets, ...seen.skippedPinned];
   const fresh = new Map(
     (await store.entriesByIds(ids, tenantId)).map((entry) => [entry.id, entry]),
   );
-  const { result, weakened } = weakenMatches(
+  const { result, weakened, before } = weakenMatches(
     ids.flatMap((id) => fresh.get(id) ?? []),
     target,
   );
-  if (weakened.length > 0) await store.lessonWrites.writeTogether(weakened);
+  if (weakened.length > 0) {
+    // No words of the commit: they can name what a reader of this note may not see.
+    const act = retiringAct(actor, before, () => ({ by: 'commit' }));
+    await store.lessonWrites.writeTogether(weakened, act);
+  }
   const byId = new Map(weakened.map((entry) => [entry.id, entry]));
   for (let i = 0; i < live.length; i++) live[i] = byId.get(live[i].id) ?? live[i];
   return result;
+}
+
+/** The marked rows and, in the same order, each as it was read just before. */
+interface Matched {
+  readonly weakened: readonly MemoryEntry[];
+  readonly before: readonly MemoryEntry[];
+}
+
+/** What a write of the marked rows records on each. */
+function retiringAct(
+  actor: string,
+  before: readonly MemoryEntry[],
+  noteOf: (row: MemoryEntry) => RetiredNote,
+): RetiringAct {
+  const notes = before.flatMap((row) => {
+    const note = retiredNote(row, noteOf(row));
+    return note ? [[row.id, note] as const] : [];
+  });
+  return { actor, notes: Object.fromEntries(notes) };
+}
+
+// An admin lists the audit log, so the reason for a private note stays out of it.
+function personsNote(target: InvalidationTarget, row: MemoryEntry): RetiredNote {
+  if (target.to === null) return { by: 'invalidate' };
+  const open = ownScopeTouches(null, row.scope ?? null);
+  const reason = open ? vetSecrets(target.to).content : 'not kept, the note is private';
+  return { by: 'invalidate', reason };
 }
 
 /** Whether `entry` is a row any of `targets` would weaken or skip, by the match pass's own test. */
@@ -262,6 +318,7 @@ function weakenMatches(
     preview: [],
   };
   const weakened: MemoryEntry[] = [];
+  const before: MemoryEntry[] = [];
 
   for (const entry of entries) {
     if (options?.onlyId !== undefined) {
@@ -280,10 +337,11 @@ function weakenMatches(
     countTarget(result, entry);
     if (dryRun) continue;
 
+    before.push(entry);
     weakened.push(markStale(entry, INVALIDATED_TAG));
   }
 
-  return { result, weakened };
+  return { result, weakened, before };
 }
 
 /** The one-line text a preview row shows for an entry. */

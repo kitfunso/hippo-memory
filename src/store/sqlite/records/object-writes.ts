@@ -6,7 +6,13 @@ import { placeholders } from '../../../db/sql.js';
 import { chunked } from '../../../base/util/chunked.js';
 import { calculateStrength, LEGACY_TYPED_HALF_LIFE } from '../../../base/memory/strength.js';
 import { deriveHalfLife, type MemoryEntry } from '../../../base/memory/entry.js';
-import { INVALIDATED_TAG, markStale, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
+import {
+  INVALIDATED_TAG,
+  markStale,
+  retiredNote,
+  SUPERSEDED_TAG,
+  type RetiredNote,
+} from '../../../base/memory/stale-mark.js';
 import { staleFactsOf } from '../entries/merge-sources.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
@@ -34,6 +40,7 @@ import type {
   ObjectSaveArgs,
   SaveRefusal,
 } from '../../../base/ports/store/objects.js';
+import type { AuditedBy } from '../../../base/ports/store/entry-writes.js';
 import {
   incidentOpenAudit,
   incidentResolveAudit,
@@ -105,7 +112,8 @@ function closeRow<K extends ObjectKind>(
     // A closed rule no longer holds; a closed incident still happened, so its memory stays as saved.
     const mirrorId = kind === 'incident' ? undefined : mirrorIdOf(db, tenantId, kind, id);
     const mirror = readEntriesByIds(db, mirrorId ? [mirrorId] : [], tenantId);
-    const weakened = weaken(db, mirror, INVALIDATED_TAG, close.actor);
+    const retired: RetiredNote = { by: 'closed', kind };
+    const weakened = weaken(db, mirror, INVALIDATED_TAG, { actor: close.actor, retired });
     return { object: spec.rowTo(row), weakened };
   });
 }
@@ -273,7 +281,7 @@ function withMirror<R extends object, F extends Refused>(
           upsertEntryRow(db, mirror);
           const row = writeRow(db, memoryId);
           if (refusalOf<R, F>(row)) return rollback(row);
-          auditEntryWrite(db, mirror, write.actor);
+          auditEntryWrite(db, mirror, { actor: write.actor });
           const others = write.alsoWrite?.(db) ?? [];
           if (refusalOf<MemoryEntry[], F>(others)) return rollback(others);
           also = others;
@@ -322,7 +330,8 @@ function weakenWithSave(
   if (named !== undefined && !held.has(named)) {
     return { refused: 'memory_missing', memoryId: named };
   }
-  const weakened = weaken(db, held, SUPERSEDED_TAG, save.actor);
+  const retired: RetiredNote = { by: 'replaced', kind, replacedBy: save.mirror.id };
+  const weakened = weaken(db, held, SUPERSEDED_TAG, { actor: save.actor, retired });
   for (const { id } of weakened) staleFactsOf(db, { tenantId, id, actor: save.actor });
   return weakened;
 }
@@ -332,14 +341,14 @@ function weaken(
   db: DatabaseSyncLike,
   held: ReadonlyMap<string, MemoryEntry>,
   marker: string,
-  actor: string,
+  { actor, retired }: Required<AuditedBy>,
 ): MemoryEntry[] {
-  const weakened = [...held.values()].map((entry) => markStale(entry, marker));
-  for (const marked of weakened) {
+  return [...held.values()].map((entry) => {
+    const marked = markStale(entry, marker);
     upsertEntryRow(db, marked);
-    auditEntryWrite(db, marked, actor);
-  }
-  return weakened;
+    auditEntryWrite(db, marked, { actor, retired: retiredNote(entry, retired) });
+    return marked;
+  });
 }
 
 function save<K extends SavableKind>(

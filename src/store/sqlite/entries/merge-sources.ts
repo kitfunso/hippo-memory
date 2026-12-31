@@ -11,7 +11,7 @@ import {
   type MergeUndo,
   type SourceRemoval,
 } from '../../../base/records/merge-undo.js';
-import { markStale, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
+import { markStale, retiredNote, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
 import type { LoadedRows } from '../../../base/ports/store/consolidation.js';
 import type { UnaskedRemoval } from '../../../base/ports/store/entry-writes.js';
 import { ownScopeTouches } from '../../../base/scope/recall-scope.js';
@@ -90,6 +90,7 @@ export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving)
   for (const fact of facts) removeAlong(db, leaving, fact, 'extracted from a removed memory');
   done.removed.push(...old, ...facts);
   clearCompactionTexts(db, leaving.tenantId);
+  forgetReasons(db, leaving.tenantId, [...ids, ...done.removed.map((row) => row.id)]);
   markRewriteDue(db);
   leaving.alongside?.push(...done.removed);
   return done;
@@ -274,7 +275,9 @@ export function staleFactsOf(
     // A fact of a deleted twin gets this row's id, so the caller finds it by its source.
     upsertEntryRow(db, { ...stale, extractedFrom: id, dagParentId: null });
     const { id: targetId, kind, scope = null, dagParentId } = fact;
-    audit(db, 'remember', { tenantId, actor, targetId, metadata: { kind, scope } });
+    const retired = retiredNote(fact, { by: 'source_replaced' });
+    const metadata = retired ? { kind, scope, retired } : { kind, scope };
+    audit(db, 'remember', { tenantId, actor, targetId, metadata });
     if (dagParentId) markSummaryDirtyInTx(db, { summaryId: dagParentId, tenantId, actor });
   }
   markMirrorsDue(
@@ -292,16 +295,29 @@ function withDeletedTwins(
 ): readonly string[] {
   const all = new Set(ids);
   for (let next = [...ids]; next.length > 0;) {
+    const names = JSON.stringify(next);
+    // Older versions wrote `duplicate of`.
     const twins = cachedStatement(
       db,
       `SELECT target_id AS id FROM audit_log
        WHERE tenant_id = ? AND op = 'forget' AND target_id IS NOT NULL AND metadata_json IN
-         (SELECT json_object('reason', 'dedup: duplicate of ' || value) FROM json_each(?))`,
-    ).all(tenantId, JSON.stringify(next)) as Array<{ id: string }>;
+         (SELECT json_object('reason', 'dedup: duplicate of ' || value) FROM json_each(?)
+          UNION ALL SELECT json_object('reason', 'dedup: same text as ' || value) FROM json_each(?))`,
+    ).all(tenantId, names, names) as Array<{ id: string }>;
     next = twins.map((row) => row.id).filter((id) => !all.has(id));
     for (const id of next) all.add(id);
   }
   return [...all];
+}
+
+/** A person's reason for retiring a note leaves the audit log with the note, or with its twin. */
+function forgetReasons(db: DatabaseSyncLike, tenantId: string, ids: readonly string[]): void {
+  cachedStatement(
+    db,
+    `UPDATE audit_log SET metadata_json = json_remove(metadata_json, '$.retired.reason')
+     WHERE tenant_id = ? AND op = 'remember' AND target_id IN (SELECT value FROM json_each(?))
+       AND instr(metadata_json, '"retired"') > 0 AND json_valid(metadata_json)`,
+  ).run(tenantId, JSON.stringify(withDeletedTwins(db, tenantId, ids)));
 }
 
 function removeAlong(

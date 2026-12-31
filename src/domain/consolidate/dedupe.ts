@@ -223,7 +223,7 @@ async function deletePairs(
 ): Promise<DedupPair[]> {
   const targets = pairs.map((p) => ({
     id: p.removed,
-    reason: `dedup: duplicate of ${p.kept}`,
+    reason: `dedup: same text as ${p.kept}`,
     twinId: p.kept,
   }));
   const gone = new Set(

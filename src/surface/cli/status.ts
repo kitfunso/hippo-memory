@@ -212,15 +212,25 @@ async function inspectMemory({ hippoRoot, tenantId, id }: InspectMemoryOptions):
   const local = cliApiContext(hippoRoot, tenantId);
   const own = await memoryGet(local, id);
   const found = own ? { ctx: local, entry: own } : await globalMemory(tenantId, id);
+  // Loaded here, not at the top, since the modules this verb starts with have a ceiling.
+  const { printGoneMemory, retiredLines } = await import('./retired.js');
   if (!found) {
+    if (await printGoneMemory(local, id)) return;
     fail(`Memory not found: ${id}`);
   }
   const { ctx, entry } = found;
   if (!own) console.log(`Store:  global (${ctx.hippoRoot})`);
-  printMemoryDetail(entry, ctx.infra.clock(), strengthOf(ctx));
+  const retired = await retiredLines(ctx, entry);
+  printMemoryDetail({ entry, retired }, ctx.infra.clock(), strengthOf(ctx));
 }
 
-function printMemoryDetail(entry: MemoryEntry, now: Date, rules: StrengthModel): void {
+/** A row and the lines that tell how it was retired. */
+interface Inspected {
+  readonly entry: MemoryEntry;
+  readonly retired: readonly string[];
+}
+
+function printMemoryDetail({ entry, retired }: Inspected, now: Date, rules: StrengthModel): void {
   const currentStrength = calculateStrength(entry, now, rules);
   const lastRetrieved = new Date(entry.lastRetrieved);
   const created = new Date(entry.created);
@@ -250,7 +260,9 @@ function printMemoryDetail(entry: MemoryEntry, now: Date, rules: StrengthModel):
   if (entry.conflictsWith.length > 0) {
     console.log(`Conflicts with:   ${entry.conflictsWith.join(', ')}`);
   }
-  if (entry.supersededBy) {
+  if (retired.length > 0) {
+    console.log(retired.join('\n'));
+  } else if (entry.supersededBy) {
     console.log(`Replaced by:      ${entry.supersededBy} (recall hides this memory)`);
   }
   console.log('');

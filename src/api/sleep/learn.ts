@@ -373,7 +373,8 @@ async function invalidateAfterLanding(
 ): Promise<void> {
   const { store, tenantId } = batch.ctx;
   await landLessons(batch, queue.splice(0));
-  const { invalidated } = await invalidateMatchingAmong(store, batch.live, target, tenantId);
+  const actor = batch.ctx.actor.subject;
+  const { invalidated } = await invalidateMatchingAmong(store, batch.live, target, tenantId, actor);
   if (invalidated > 0) batch.counts.invalidations.push({ from: target.from, count: invalidated });
 }
 
@@ -391,6 +392,7 @@ export async function memoryInvalidate(
     target,
     ctx.tenantId,
     options,
+    ctx.actor.subject,
   );
   // The memory stays, marked, but its shared copy carries no mark, so the copy goes.
   const copies = await reportRemoval(ctx, weakened, [], { promoted: 'keep', replaced: true });

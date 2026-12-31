@@ -168,7 +168,8 @@ async function replaceHeld(
   await removeAtSource(ctx, editKey, {
     ...artifact,
     keepIds: kept.map((row) => row.id),
-    reason: `source_edited:github:${event.eventName}:${event.deliveryId}`,
+    // The ref last: it tells which item's new text took this one's place.
+    reason: `source_edited:github:${event.eventName}:${event.deliveryId}:${artifact.artifactRef}`,
     unasked: true,
   });
   if (opts && gone.some((row) => row.pinned)) opts.local = { pinned: true };

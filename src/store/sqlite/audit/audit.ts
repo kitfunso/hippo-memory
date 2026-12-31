@@ -75,6 +75,10 @@ export function listAuditEvents(db: DatabaseSyncLike, opts: QueryAuditOptions): 
     where.push('actor = ?');
     params.push(opts.actor);
   }
+  if (opts.targetIds !== undefined) {
+    where.push('target_id IN (SELECT value FROM json_each(?))');
+    params.push(JSON.stringify(opts.targetIds));
+  }
   const after = keysetAfter('ts', 'id', opts.after);
   const limit = auditRowsRead(opts.limit);
   const rows = cachedStatement(

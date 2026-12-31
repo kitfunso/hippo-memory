@@ -17,6 +17,35 @@ export const isOutOfDate = (entry: Pick<MemoryEntry, 'confidence' | 'tags'>): bo
   isReplacedByDecision(entry) ||
   (entry.confidence === 'stale' && entry.tags.includes(INVALIDATED_TAG));
 
+/** The acts whose note a retired row's `remember` audit row holds; supersede has an audit row of its own. */
+export const RETIRED_BY = [
+  'invalidate',
+  'commit',
+  'replaced',
+  'closed',
+  'source_replaced',
+] as const;
+
+/** What one act that retired a row records about it. A type, not an interface, so it is JSON. */
+export type RetiredNote = {
+  readonly by: (typeof RETIRED_BY)[number];
+  readonly kind?: string;
+  readonly reason?: string;
+  readonly replacedBy?: string;
+  /** The row was retired before this act. */
+  readonly again?: true;
+};
+
+/** The note of an act on `before`: on a row already retired, only a new reason or replacement counts. */
+export function retiredNote(
+  before: Pick<MemoryEntry, 'confidence' | 'tags' | 'supersededBy'>,
+  note: RetiredNote,
+): RetiredNote | undefined {
+  if (!isOutOfDate(before) && !before.supersededBy) return note;
+  const adds = note.reason !== undefined || note.replacedBy !== undefined;
+  return adds ? { ...note, again: true } : undefined;
+}
+
 /** The row marked stale under tag `marker`, its half-life halved only when it is not already stale under that
  * marker: repeating the act changes nothing, and a marker copied onto a fresh row does not block the first halving. */
 export function markStale(entry: MemoryEntry, marker: string): MemoryEntry {

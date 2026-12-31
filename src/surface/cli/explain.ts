@@ -9,7 +9,8 @@ import { cliApiContext, cliSecondStore, cliStore, type CliStore } from './api-co
 import type { RankRecallResult } from '../../api/recall/pipeline.js';
 import { framedText, untrustedField } from '../../domain/trust/instruction-detect.js';
 import { printError } from './output.js';
-import { type CliFlags, type CommandContext, DASH_TEXT_HINT } from './flag-values.js';
+import { boolFlag, type CliFlags, type CommandContext, DASH_TEXT_HINT } from './flag-values.js';
+import type { RetiredShown } from './retired.js';
 import { undeclaredFlags } from './flags.js';
 import { requireInit } from './shared.js';
 import { MEMORY_VERBS } from './verbs/memory.js';
@@ -56,6 +57,7 @@ async function explainQuery(options: ExplainQueryOptions): Promise<void> {
   const { hippoRoot, tenantId, query, flags } = options;
   requireInit(hippoRoot);
   // Loaded here, not at the top, since the modules this verb starts with have a ceiling.
+  const { explainRetirements } = await import('./retired.js');
   const { parseRecallFlags } = await import('./recall-flags.js');
   const { fitRecallBlock, priceRecallEntries, rankOptions } = await import('./recall-block.js');
   const ctx = cliApiContext(hippoRoot, tenantId);
@@ -89,7 +91,10 @@ async function explainQuery(options: ExplainQueryOptions): Promise<void> {
   );
   const { rank, results } = slot;
   if (!rank || !results) throw new Error('explain ranked but inspected nothing');
+  const sides = { isGlobal: priced.isGlobal, globalRoot };
+  const crossProject = boolFlag(flags, 'cross-project');
   printExplainResults({
+    retired: await explainRetirements(ctx, results, { ...sides, crossProject }),
     rank,
     results,
     usePhysics: parsed.engine.usePhysics,
@@ -99,7 +104,10 @@ async function explainQuery(options: ExplainQueryOptions): Promise<void> {
   });
 }
 
+type RetiredById = ReadonlyMap<string, RetiredShown>;
+
 interface PrintExplainResultsOptions {
+  readonly retired: RetiredById;
   readonly rank: RankRecallResult;
   readonly results: SearchResult[];
   readonly usePhysics: boolean;
@@ -109,6 +117,7 @@ interface PrintExplainResultsOptions {
 }
 
 function printExplainResults({
+  retired,
   rank,
   results,
   usePhysics,
@@ -123,7 +132,7 @@ function printExplainResults({
   const candidates = rank.localEntries.length + rank.globalEntries.length;
 
   if (asJson) {
-    printExplainJson({ results, query, modeUsed, candidates, now });
+    printExplainJson({ retired, results, query, modeUsed, candidates, now });
     return;
   }
 
@@ -135,12 +144,13 @@ function printExplainResults({
   }
 
   printExplainTable(results, query, modeUsed, candidates);
-  results.forEach((r, i) => printExplainBreakdown(r, i));
+  results.forEach((r, i) => printExplainBreakdown(r, i, retired.get(r.entry.id)));
 
   console.log('Note: explain does not mark memories as retrieved (read-only).');
 }
 
 interface PrintExplainJsonOptions {
+  readonly retired: RetiredById;
   readonly results: SearchResult[];
   readonly query: string;
   readonly modeUsed: string;
@@ -149,6 +159,7 @@ interface PrintExplainJsonOptions {
 }
 
 function printExplainJson({
+  retired,
   results,
   query,
   modeUsed,
@@ -167,6 +178,7 @@ function printExplainJson({
     content: r.entry.content,
     ...untrustedField(r.entry.tags),
     ...leadInField(r.entry),
+    retired: retired.get(r.entry.id)?.json,
     breakdown: r.breakdown,
     ...(r.rerankTrace && { rerankTrace: r.rerankTrace }),
   }));
@@ -211,9 +223,10 @@ function printExplainTable(
   console.log();
 }
 
-function printExplainBreakdown(r: SearchResult, i: number): void {
+function printExplainBreakdown(r: SearchResult, i: number, retired?: RetiredShown): void {
   const b = r.breakdown;
   console.log(`[${i + 1}] ${r.entry.id}   composite=${fmt(r.score, 4)}`);
+  for (const line of retired?.lines ?? []) console.log(line);
   if (!b) {
     console.log('    (no breakdown available)');
     console.log();

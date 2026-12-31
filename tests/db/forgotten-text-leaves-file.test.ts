@@ -5,7 +5,16 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it, onTestFinished, vi } from 'vitest';
-import { forget, reject, remember, retrieve, shareToGlobal, sleepWholeStore, supersede } from '../../src/api/index.js';
+import {
+  forget,
+  memoryInvalidate,
+  reject,
+  remember,
+  retrieve,
+  shareToGlobal,
+  sleepWholeStore,
+  supersede,
+} from '../../src/api/index.js';
 import { objectCreate } from '../../src/api/objects/objects.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { getHippoDbPath } from '../../src/db/connect.js';
@@ -144,6 +153,34 @@ it.each([
   await take(ctx, row.id);
 
   expect(piecesLeft(home, SECRETS[0]!)).toEqual([]);
+});
+
+const NOTE = 'the nightly export writes parquet files to the alder bucket';
+
+it.each([
+  ['a forget', (ctx: FullContext, id: string) => forget(ctx, id)],
+  ['a reject', (ctx: FullContext) => reject(ctx, { value: NOTE, reason: 'wrong' })],
+  [
+    'a forget of its twin, after sleep joined the two',
+    async (ctx: FullContext, id: string) => {
+      const twin = createMemory(NOTE);
+      writeEntry(ctx.hippoRoot, twin);
+      await sleepWholeStore(ctx, { noShare: true });
+      expect(readEntry(ctx.hippoRoot, id)).toBeNull();
+      return forget(ctx, twin.id);
+    },
+  ],
+])('the reason that retired a note leaves no part on %s', async (_how, take) => {
+  const ctx = apiCtx(makeRoot('forgotten-reason'));
+  const row = createMemory(NOTE);
+  writeEntry(ctx.hippoRoot, row);
+  const target = { from: 'parquet files', to: `the code is ${SECRETS[2]}`, type: 'migration' as const };
+  await memoryInvalidate(ctx, target, { onlyId: row.id });
+  expect(piecesLeft(ctx.hippoRoot, SECRETS[2]!)).not.toEqual([]);
+
+  await take(ctx, row.id);
+
+  expect(piecesLeft(ctx.hippoRoot, SECRETS[2]!)).toEqual([]);
 });
 
 /** Makes one part of the clean after a removal fail, and gives the way to end that. */

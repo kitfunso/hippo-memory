@@ -241,7 +241,7 @@ export const SESSION_VERBS = {
     flags: {},
     usage: [
       `
-  inspect <id>             Show full memory detail`,
+  inspect <id>             Show full memory detail, and how a retired memory was retired`,
     ],
   }),
   embed: verb(() => import('../maintenance.js'), 'handleEmbed', {

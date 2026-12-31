@@ -257,6 +257,7 @@ export const MEMORY_VERBS = {
     --budget <n>           Token budget, counted as recall prints (default: ${DEFAULT_RECALL_BUDGET})
     --limit <n>            Cap the number of results displayed
     --cross-project        Also rank memories of your other projects
+    --include-superseded   Also rank replaced memories, and show how each was retired
     --json                 Output as JSON
     --physics | --classic  Force search mode (default: from config)
     --no-mmr               Disable MMR diversity re-ranking

@@ -1,9 +1,9 @@
 diff --git a/src/api/sleep/learn.ts b/src/api/sleep/learn.ts
-index 725df2c65..daa40b89f 100644
+index af249d94e..f4c600b0b 100644
 --- a/src/api/sleep/learn.ts
 +++ b/src/api/sleep/learn.ts
-@@ -370,6 +370,6 @@ export async function memoryInvalidate(
-     options,
+@@ -395,6 +395,6 @@ export async function memoryInvalidate(
+     ctx.actor.subject,
    );
    // The memory stays, marked, but its shared copy carries no mark, so the copy goes.
 -  const copies = await reportRemoval(ctx, weakened, [], { promoted: 'keep', replaced: true });

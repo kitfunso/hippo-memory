@@ -45,8 +45,8 @@ function lessonWritesBodies(
 ): Bodies<Omit<LessonWrites, 'textsHolding' | 'contentsWithTag'>> {
   return {
     writeSkippingRejected: (db, ...args) => writeSkippingRejected(db, files, ...args),
-    writeTogether: (db, entries) => {
-      writeEntriesTogether(db, files, entries);
+    writeTogether: (db, entries, by) => {
+      writeEntriesTogether(db, files, entries, by);
     },
   };
 }

@@ -1,0 +1,13 @@
+diff --git a/src/domain/learn/invalidation.ts b/src/domain/learn/invalidation.ts
+index 60acd4234..d9ec46e51 100644
+--- a/src/domain/learn/invalidation.ts
++++ b/src/domain/learn/invalidation.ts
+@@ -169,7 +169,7 @@ export async function invalidateMatching(
+ ): Promise<Invalidated> {
+   const write = ({ weakened, before }: Matched): Promise<void> => {
+     const act = retiringAct(actor, before, (row) => personsNote(target, row));
+-    return store.lessonWrites.writeTogether(weakened, act);
++    return store.lessonWrites.writeTogether(weakened);
+   };
+   // Only that tenant's memories are weakened; the onlyId read is tenant-scoped, so another tenant's
+   // id is invisible.
