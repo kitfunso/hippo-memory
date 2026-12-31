@@ -131,6 +131,11 @@ export interface HippoConfig {
   review: {
     enabled: boolean;
   };
+  /** Captured lines keep the sentences beside them, and recall shows a long note by its best pieces.
+   * Default off. */
+  keySentences: {
+    enabled: boolean;
+  };
   /** Dormant memories (sqlite/dormant/dormant.ts), on by default: the sleep decay pass moves a memory
    * that faded below the threshold there instead of deleting it (`hippo dormant restore|forget
    * <id>`); a faded memory the secret detector flags is always deleted. `{"enabled": false}`
@@ -309,6 +314,9 @@ export const DEFAULT_CONFIG: HippoConfig = {
     enabled: false,
   },
   review: {
+    enabled: false,
+  },
+  keySentences: {
     enabled: false,
   },
   dormant: {
