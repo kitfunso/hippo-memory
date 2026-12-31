@@ -369,7 +369,7 @@ describe('a question that fails', () => {
     expect(await rows()).toEqual(['mem_old > mem_new REPLACED']);
   });
 
-  it('asks a refused question again, gives it up after the third sleep, and logs no words of a note', async () => {
+  it('asks the same notes again, gives them up after the third sleep of a refusal, and logs no words of a note', async () => {
     saveStandup();
     answer = () => ({ status: 400 });
     const warn = warnings();

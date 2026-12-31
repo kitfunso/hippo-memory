@@ -190,13 +190,10 @@ async function askQuestions(
       timeoutMs: ASK_TIMEOUT_MS,
       log: (line, opts) => log.warn(`sleep: ${line}`, opts?.fields),
     });
-    if (reply.ok) {
-      question.outcome = 'answered';
-      sorted.push(...labelled(question.pairs, reply.text, at));
-      continue;
-    }
-    question.outcome = reply.refused ? 'refused' : 'failed';
-    if (reply.stop) break;
+    question.outcome = reply.ok ? 'answered' : 'failed';
+    if (!reply.ok && reply.refused) question.outcome = 'refused';
+    if (reply.ok) sorted.push(...labelled(question.pairs, reply.text, at));
+    else if (reply.stop) break;
   }
   return sorted;
 }
