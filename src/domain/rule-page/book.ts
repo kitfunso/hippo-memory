@@ -1,6 +1,11 @@
 // One rule page for each project: which pages a reader gets, and the line numbers that stay with their
 // rules. Pure.
-import { projectId, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
+import {
+  isFolderId,
+  projectId,
+  projectNames,
+  type ProjectRef,
+} from '../../base/scope/project-identity.js';
 import type { Line, RulePage } from './page.js';
 
 export interface RuleBook {
@@ -23,10 +28,13 @@ export const pageKey = (project: string | null): string => project?.normalize('N
 export const pageAt = (book: RuleBook, key: string): RulePage | undefined =>
   Object.hasOwn(book.pages, key) ? book.pages[key] : undefined;
 
-/** The page of this project: under its id, else under an id it had before. In no project, the page
- * of home. */
-export const pageFor = (book: RuleBook, current: ProjectRef): RulePage | undefined =>
-  projectNames(current).flatMap((id) => pageAt(book, pageKey(id)) ?? [])[0];
+const pageKeys = (book: RuleBook, current: ProjectRef): string[] =>
+  [...new Set(projectNames(current).map(pageKey))].filter((key) => pageAt(book, key));
+
+/** The pages of this project: under its id, and under each id it had before, so a new name hides no
+ * rule. In no project, the page of home. */
+export const pagesFor = (book: RuleBook, current: ProjectRef): RulePage[] =>
+  pageKeys(book, current).map((key) => book.pages[key]);
 
 export const linesOf = (pages: readonly (RulePage | undefined)[]): Line[] =>
   pages.flatMap((p) => p?.page?.lines ?? []);
@@ -40,16 +48,33 @@ export const latest = (times: readonly (string | null | undefined)[]): string | 
 
 export const isBuilt = (book: RuleBook | null): boolean => (book?.builtAt ?? null) !== null;
 
-/** `book` where a build of this project goes on from the page under an id it had before. That page
- * stays, since another checkout can still go by the earlier id. */
-export function withOwnPage(book: RuleBook, current: ProjectRef): RuleBook {
-  const key = pageKey(projectId(current));
-  const page = pageFor(book, current);
-  if (page === undefined || page === pageAt(book, key)) return book;
-  return withPage(book, key, {
-    ...page,
-    notes: page.notes.map((note) => ({ ...note, project: key })),
-  });
+/** `book` where this project's page holds the pages that its folder made under a name of its own.
+ * A page under a remote's id stays apart, since another checkout can still go by that id. */
+export function withFolderPages(book: RuleBook, current: ProjectRef): RuleBook {
+  const own = pageKey(projectId(current));
+  const moved = pageKeys(book, current).filter((key) => key !== own && isFolderId(key));
+  if (moved.length === 0) return book;
+  const page = [...moved, own].flatMap((key) => pageAt(book, key) ?? []).reduce(joined);
+  const stay = Object.entries(book.pages).filter(([key]) => !moved.includes(key));
+  const notes = page.notes.map((note) => ({ ...note, project: own }));
+  return { ...book, pages: { ...Object.fromEntries(stay), [own]: { ...page, notes } } };
+}
+
+/** Two pages as one that waits for its join. Each line keeps its number. */
+function joined(a: RulePage, b: RulePage): RulePage {
+  const idOf = (id: number): number => a.nextId + id;
+  const moved = linesOf([b]).map((line) => ({ ...line, from: line.from.map(idOf) }));
+  const builtAt = latest([a.page?.builtAt, b.page?.builtAt]);
+  // The earlier time: a message read twice does less harm than one never read.
+  const aFirst = a.readTo === null || latest([a.readTo, b.readTo]) === b.readTo;
+  return {
+    version: 1,
+    readTo: aFirst ? a.readTo : b.readTo,
+    nextId: a.nextId + b.nextId,
+    notes: [...a.notes, ...b.notes.map((note) => ({ ...note, id: idOf(note.id) }))],
+    page: builtAt === null ? null : { builtAt, joinedTo: null, lines: [...linesOf([a]), ...moved] },
+    dropped: [...a.dropped, ...b.dropped],
+  };
 }
 
 /** `book` with the page of one project. A line with the words of an old line of the page keeps its

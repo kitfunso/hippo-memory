@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Llm, LlmReply } from '../../src/base/ports/llm.js';
 import { estimateTokens } from '../../src/base/util/token-text.js';
-import { linesOf, pageFor, type RuleBook } from '../../src/domain/rule-page/book.js';
+import { linesOf, pagesFor, type RuleBook } from '../../src/domain/rule-page/book.js';
 import { buildRulePage, type BuildInput } from '../../src/domain/rule-page/build.js';
 import {
   checkPrompt,
@@ -219,13 +219,13 @@ describe('the page', () => {
   it.each([
     ['in a project', 'alpha', [2]],
     ['in a project that had another id', { name: 'new-id', legacyName: '', aliases: ['alpha'] }, [2]],
-    ['in a project with a page and an earlier one', { name: 'beta', legacyName: '', aliases: ['alpha'] }, [3]],
+    ['in a project with a page and an earlier one', { name: 'beta', legacyName: '', aliases: ['alpha'] }, [3, 2]],
     ['outside a project', '', [1]],
     ['in a folder named like a property of each object', 'constructor', []],
   ])('holds the page for a reader %s', (_name, current, numbers) => {
     const pages = { '': paged([line(1, 'a')]), alpha: paged([line(2, 'b')]), beta: paged([line(3, 'c')]) };
     const book: RuleBook = { version: 2, pages, nextLine: 4, readTo: null, builtAt: null };
-    expect(linesOf([pageFor(book, current)]).map((l) => l.n)).toEqual(numbers);
+    expect(linesOf(pagesFor(book, current)).map((l) => l.n)).toEqual(numbers);
   });
 
   it('drops one line, keeps the other numbers and a note that another line cites', () => {

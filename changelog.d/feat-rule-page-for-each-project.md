@@ -8,13 +8,15 @@
 - **The new pages are in `~/.hippo/rule-pages.json`.** `hippo rules forget` deletes them and your old page.
 - **`hippo forget --person` cuts the name from both files.** A later build then reads no message that a plain `hippo rules build` of your older hippo read. So when you delete a person before your first new build, type your older rules once more. Claude Code's own session files stay, so a later `hippo rules build` can read the name in a message that no build has read, or in every message after `hippo rules forget`.
 - **You lose the rules that you typed in a folder that is now deleted.** No chat could show them. `hippo rules build --deleted-folders` is still accepted, says so and reads nothing.
-- **A project that gets a Git remote or a `.hippo-project.json` later keeps its page.** The next build goes on from it, and its lines get new numbers. `hippo rules --all` still shows the page under the earlier name.
+- **A project that gets a Git remote or a `.hippo-project.json` later keeps its rules.** A new chat gets the page under each name of the project, and `hippo rules` says when there is more than one. The next build moves the page of the folder into the new one, and each line whose words stay keeps its number.
 - **A line number stays only while the words of its line stay.**
 - **A chat with no project no longer gets the saved typed rules of your projects at each prompt.**
 
 ### Known limitations
 
-- When the remote address of a project changes, its page stays under the old name. `hippo rules --all` shows it, and `hippo projects merge` moves the notes only.
+- When a project loses its `.hippo-project.json`, or its remote address changes or goes away, its page stays under that name. `hippo rules --all` shows it, and `hippo projects merge` moves the notes only.
+- hippo knows the earlier name of a folder from the file `hippo-folder.json`, which it writes at a chat start. When no chat had started in the folder before the change, the earlier page shows only in `hippo rules --all`.
+- When a project with a remote gets a `.hippo-project.json`, the page under the remote's name shows beside the new one and no build changes it, because another checkout can still use it. `hippo rules drop <n>` takes an old line off.
 - A worktree with a hippo store of its own, in a repo with no remote and no `.hippo-project.json`, counts as a project of its own.
 - When a chat changes its folder, each message goes to the page of the folder it was typed in.
 

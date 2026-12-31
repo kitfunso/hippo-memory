@@ -1,7 +1,7 @@
 // `hippo rules`: show the rule pages, build them from the messages you typed, drop a line, or delete them.
 import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
 import type { Llm } from '../../base/ports/llm.js';
-import { inGlobalStore, type ProjectRef } from '../../base/scope/project-identity.js';
+import { inGlobalStore, projectId, type ProjectRef } from '../../base/scope/project-identity.js';
 import { envAnthropicApiKey, envReadOnly } from '../../base/util/env.js';
 import { errorMessage } from '../../base/util/log.js';
 import { estimateTokens } from '../../base/util/token-text.js';
@@ -11,8 +11,8 @@ import {
   linesOf,
   pageAt,
   pageKey,
-  pageFor,
-  withOwnPage,
+  pagesFor,
+  withFolderPages,
   withPage,
   type RuleBook,
 } from '../../domain/rule-page/book.js';
@@ -125,12 +125,17 @@ const pageName = (key: string): string => (key === '' ? 'Home and folders with n
 const isUnjoined = (page: RulePage): boolean =>
   page.page === null || page.page.joinedTo !== page.readTo;
 
-function showPage(page: RulePage): void {
-  if (page.page === null) return say(UNFINISHED);
-  const { lines, builtAt } = page.page;
+/** The pages of one project: its own, and those under the ids it had before. */
+function showPages(pages: readonly RulePage[]): void {
+  const made = latest(pages.map((p) => p.page?.builtAt));
+  if (made === null) return say(UNFINISHED);
+  const lines = linesOf(pages);
   if (lines.length === 0) say('No lasting rules found.');
-  else sayLines(lines, `made ${shortDay(builtAt)}`);
-  if (isUnjoined(page)) say('The last build did not finish.');
+  else sayLines(lines, `made ${shortDay(made)}`);
+  if (pages.length > 1) {
+    say(`This project changed its name and has ${pages.length} pages. New sessions get them all.`);
+  }
+  if (pages.some(isUnjoined)) say('The last build did not finish.');
 }
 
 function currentProject(): ProjectRef {
@@ -143,11 +148,11 @@ function show(globalRoot: string, all: boolean): void {
   const notice = oldPageNotice(globalRoot, book);
   if (notice !== null) say(notice);
   if (book === null) return notice === null ? say(NO_PAGE) : undefined;
-  const mine = pageFor(book, currentProject());
-  if (mine === undefined) say('No rules for this project yet.');
-  else showPage(mine);
+  const mine = pagesFor(book, currentProject());
+  if (mine.length === 0) say('No rules for this project yet.');
+  else showPages(mine);
   const others = Object.entries(book.pages).filter(
-    ([, page]) => page !== mine && (linesOf([page]).length > 0 || isUnjoined(page)),
+    ([, page]) => !mine.includes(page) && (linesOf([page]).length > 0 || isUnjoined(page)),
   );
   if (!all) {
     if (others.length > 0) say(`${count(others.length, 'other page')}: hippo rules --all`);
@@ -155,7 +160,7 @@ function show(globalRoot: string, all: boolean): void {
   }
   for (const [key, page] of others) {
     say(`\n${pageName(key)}`);
-    showPage(page);
+    showPages([page]);
   }
 }
 
@@ -193,7 +198,8 @@ async function scan(book: RuleBook): Promise<TypedHistory> {
     last = performance.now();
     say(`Read ${done.toLocaleString('en-US')} of ${count(of, 'session file')}.`);
   };
-  const marks = (project: ProjectRef) => pageFor(book, project);
+  const marks = (project: ProjectRef) =>
+    pageAt(withFolderPages(book, project), pageKey(projectId(project)));
   return typedHistory(book.readTo, { marks, onProgress });
 }
 
@@ -325,7 +331,7 @@ async function build(globalRoot: string, dryRun: boolean): Promise<void> {
   }
   const history = await scan(stored);
   sayHistory(history);
-  const from = [...history.projects].reduce(withOwnPage, stored);
+  const from = [...history.projects].reduce(withFolderPages, stored);
   const due = dueProjects(from, history);
   // With nothing due, one page still goes to the builder, which says so.
   const work: Due[] = due.length > 0 ? due : [[Object.keys(from.pages)[0] ?? '', []]];

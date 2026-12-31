@@ -5,7 +5,7 @@ import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import { isBuilt, latest, linesOf, pageFor, type RuleBook } from '../../domain/rule-page/book.js';
+import { isBuilt, latest, linesOf, pagesFor, type RuleBook } from '../../domain/rule-page/book.js';
 import { linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
@@ -92,7 +92,7 @@ function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): Ses
     });
   }
   if (file.kind === 'unreadable') return NO_PAGE;
-  const lines = book === null ? [] : linesOf([pageFor(book, inGlobalStore(current))]);
+  const lines = book === null ? [] : linesOf(pagesFor(book, inGlobalStore(current)));
   const text = pageText(lines, PAGE_TOKENS);
   const reminder = reminderFor(book, notice, ctx.infra.clock().getTime());
   return { text, lines: linesIn(text), reminder };
