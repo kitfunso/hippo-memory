@@ -167,6 +167,12 @@ export async function projectsRemove(
   const apply = boolFlag(flags, 'apply');
   const json = boolFlag(flags, 'json');
   if (boolFlag(flags, 'undo')) {
+    // Only the project's folder knows both names, and the undo takes back both stores by itself.
+    if (boolFlag(flags, 'global')) {
+      printError(`--undo takes back both stores: run it without --global. ${NOTHING}`);
+      process.exitCode = 1;
+      return;
+    }
     const { projectsUndoRemove } = await import('./project-removal-undo.js');
     return projectsUndoRemove(ctx, { project, apply, json });
   }

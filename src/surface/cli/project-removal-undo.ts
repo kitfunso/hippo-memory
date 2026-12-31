@@ -1,7 +1,7 @@
 // `hippo projects remove <name> --undo`: every removal of that name from the last 7 days, newest first.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { projectNotesUndo } from '../../api/objects/project-removal.js';
+import { globalName, projectNotesUndo } from '../../api/objects/project-removal.js';
 import { isStoreBusy } from '../../base/ports/store.js';
 import type { Change, UndoResult } from '../../base/ports/store/undo.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -136,7 +136,9 @@ export async function projectsUndoRemove(
   await dropOldUndos();
   const { files, unread } = projectUndoFiles(cliGlobalRoot(), ctx.tenantId, new Date());
   for (const file of unread) printError(`! ${file} cannot be read, so it is left out.`);
-  const mine = files.filter(({ undo }) => undo.project === project);
+  // A removal with --global is recorded under the name the global store has for this folder.
+  const names = [project, await globalName(ctx, project)];
+  const mine = files.filter(({ undo }) => names.includes(undo.project));
   if (mine.length === 0) {
     return fail([
       `No removal of ${project} to take back: undo files stay for 7 days. Nothing was changed.`,

@@ -177,7 +177,7 @@ async function removeCopies(
 }
 
 /** The project's name in the global store: a folder's own id, when only a folder names it. */
-async function globalName(ctx: RemovalContext, project: string): Promise<string> {
+export async function globalName(ctx: RemovalContext, project: string): Promise<string> {
   const home = await ctx.store.folderFiles?.home();
   return (home && sharedOrigin(home, { originProject: project })) ?? project;
 }

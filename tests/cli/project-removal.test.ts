@@ -533,6 +533,27 @@ describe('hippo projects remove and hippo sync', () => {
     expect(copies()).toEqual([]);
   });
 
+  it('brings back, by the local name, the copies removed with --global under their own id', async () => {
+    const home = makeRoot('project-removal-home');
+    vi.stubEnv('HIPPO_HOME', home);
+    await hippo('remember', 'the deploy failed on a stale lock file', '--error');
+    await hippo('sleep');
+    const copies = () => storeTables(home).memories;
+    const before = copies();
+    const name = ownName();
+    const inGlobal = onHandle(home, (db) =>
+      String(db.prepare('SELECT origin_project AS name FROM memories').get()?.name),
+    );
+    expect(inGlobal).not.toBe(name);
+    expect((await hippo('projects', 'remove', inGlobal, '--global', '--apply')).status).toBe(0);
+    expect((await hippo('projects', 'remove', name, '--apply')).status).toBe(0);
+    expect((await hippo('projects', 'remove', name, '--undo', '--apply', '--global')).stderr).toContain(
+      'without --global',
+    );
+    expect((await hippo('projects', 'remove', name, '--undo', '--apply')).status).toBe(0);
+    expect(copies()).toEqual(before);
+  });
+
   it('says that a sleep in the project shares its notes again, as it does', async () => {
     await hippo('remember', 'the deploy failed on a stale lock file', '--error');
     await hippo('sleep');
