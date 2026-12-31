@@ -6,7 +6,12 @@ import { placeholders } from '../../../db/sql.js';
 import { chunked } from '../../../base/util/chunked.js';
 import { calculateStrength, LEGACY_TYPED_HALF_LIFE } from '../../../base/memory/strength.js';
 import { deriveHalfLife, type MemoryEntry } from '../../../base/memory/entry.js';
-import { INVALIDATED_TAG, markStale, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
+import {
+  INVALIDATED_TAG,
+  markStale,
+  SUPERSEDED_TAG,
+  type RetiredNote,
+} from '../../../base/memory/stale-mark.js';
 import { staleFactsOf } from '../entries/merge-sources.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
@@ -273,7 +278,7 @@ function withMirror<R extends object, F extends Refused>(
           upsertEntryRow(db, mirror);
           const row = writeRow(db, memoryId);
           if (refusalOf<R, F>(row)) return rollback(row);
-          auditEntryWrite(db, mirror, write.actor);
+          auditEntryWrite(db, mirror, { actor: write.actor });
           const others = write.alsoWrite?.(db) ?? [];
           if (refusalOf<MemoryEntry[], F>(others)) return rollback(others);
           also = others;
@@ -322,7 +327,10 @@ function weakenWithSave(
   if (named !== undefined && !held.has(named)) {
     return { refused: 'memory_missing', memoryId: named };
   }
-  const weakened = weaken(db, held, SUPERSEDED_TAG, save.actor);
+  // The replaced object's row holds its own link; for a plain memory only its audit row can.
+  const retired: RetiredNote = { by: 'replaced', kind, replacedBy: save.mirror.id };
+  const plain = named === undefined || named === derived ? undefined : { id: named, retired };
+  const weakened = weaken(db, held, SUPERSEDED_TAG, save.actor, plain);
   for (const { id } of weakened) staleFactsOf(db, { tenantId, id, actor: save.actor });
   return weakened;
 }
@@ -333,11 +341,13 @@ function weaken(
   held: ReadonlyMap<string, MemoryEntry>,
   marker: string,
   actor: string,
+  noted?: { readonly id: string; readonly retired: RetiredNote },
 ): MemoryEntry[] {
   const weakened = [...held.values()].map((entry) => markStale(entry, marker));
   for (const marked of weakened) {
     upsertEntryRow(db, marked);
-    auditEntryWrite(db, marked, actor);
+    const retired = marked.id === noted?.id ? noted.retired : undefined;
+    auditEntryWrite(db, marked, { actor, retired });
   }
   return weakened;
 }

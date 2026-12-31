@@ -1266,7 +1266,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo outcome --good` | Strengthen last recalled memories |
 | `hippo outcome --bad` | Weaken last recalled memories |
 | `hippo outcome --id <id> --good` | Target a specific memory |
-| `hippo inspect <id>` | Full detail on one memory |
+| `hippo inspect <id>` | Full detail on one memory, and for a retired one the day, the actor, the replacement and the reason |
 | `hippo forget <id>` | Force remove a memory, with the facts, topic summaries, profiles and merged memories built from it, and the copy that was shared to your global store. A copy that you promoted stays. Hippo removes chat copies you can change and lists readable matches that stay. The local server key covers the captured note and the message you typed. Open scopes share copies and marks. Private and restricted notes match only their own scope. What was said in a chat before the delete does not bring the note back: a sentence of three words or more from it counts too. What you say after the delete is saved, when the chat file of your agent has times. Other words for the same thing are not found. `hippo remember` saves the note again. A decision, policy or other record made with it keeps its text; close the record with the command of its kind, for example `hippo decide close <id>` or `hippo policy close <id>` |
 | `hippo forget --person "<name>"` | Remove each memory that names a person, in every project and in your global store, and take the name out of the records that stay. It shows a list and asks you to type the name. [What goes and what stays](#forget-a-person) |
 | `hippo forget --undo` | Bring the last `--person` delete back, for 7 days |

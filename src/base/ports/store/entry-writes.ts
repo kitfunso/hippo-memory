@@ -1,5 +1,6 @@
 import type { ScopeReader } from '../../scope/recall-scope.js';
 import type { MemoryEntry } from '../../memory/entry.js';
+import type { RetiredNote } from '../../memory/stale-mark.js';
 import type { HeldText } from './types.js';
 import type { MethodEffects } from './effects.js';
 
@@ -145,6 +146,18 @@ export const ENTRY_WRITES_EFFECTS = {
   remove: 'write',
 } as const satisfies MethodEffects<EntryWrites>;
 
+/** Who retired rows in a write, and by row id the note that the row's `remember` audit row records. */
+export interface RetiringAct {
+  readonly actor: string;
+  readonly notes: Readonly<Record<string, RetiredNote>>;
+}
+
+/** Who a `remember` audit row names, with the note when the write retired the row. */
+export interface AuditedBy {
+  readonly actor: string;
+  readonly retired?: RetiredNote;
+}
+
 /** The reads and writes behind git auto-learn's batch. */
 export interface LessonWrites {
   /** Content, source and origin of the tenant's rows that may hold one of `texts`, as
@@ -166,8 +179,9 @@ export interface LessonWrites {
   /** Writes each entry in one transaction; a rejected value writes its refusal row and is
    * skipped. Resolves to the ids written. */
   writeSkippingRejected(entries: readonly MemoryEntry[], actor: string): Promise<string[]>;
-  /** Rewrites each entry in one transaction, all or none. */
-  writeTogether(entries: readonly MemoryEntry[]): Promise<void>;
+  /** Rewrites each entry in one transaction, all or none. With `by`, each remember row names its
+   * actor and holds that entry's note. */
+  writeTogether(entries: readonly MemoryEntry[], by?: RetiringAct): Promise<void>;
 }
 
 /** What each LessonWrites method does to the store; every adapter honours it. */
