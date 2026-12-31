@@ -391,6 +391,7 @@ export async function memoryInvalidate(
     target,
     ctx.tenantId,
     options,
+    ctx.actor.subject,
   );
   // The memory stays, marked, but its shared copy carries no mark, so the copy goes.
   const copies = await reportRemoval(ctx, weakened, [], { promoted: 'keep', replaced: true });

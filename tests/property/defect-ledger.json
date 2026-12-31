@@ -2890,6 +2890,13 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-0121",
+      "behaviour": "hippo inspect did not tell when, by whom or why a memory was retired.",
+      "sources": ["changelog.d/fix-inspect-tells-how-retired.md"],
+      "state": "written",
+      "test": "tests/cli/retired-notes-tell-how.test.ts"
     }
   ]
 }

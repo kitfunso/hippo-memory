@@ -5,7 +5,13 @@ import { INVALIDATION_STOPWORDS } from '../../base/util/stopwords.js';
 import { joinAccents } from '../../base/util/same-text.js';
 import { CJK_LETTERS, hasCjk, splitCjkRuns } from '../../base/util/tokenize.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
-import { INVALIDATED_TAG, markStale } from '../../base/memory/stale-mark.js';
+import {
+  INVALIDATED_TAG,
+  isOutOfDate,
+  markStale,
+  type RetiredNote,
+} from '../../base/memory/stale-mark.js';
+import { CLI_ACTOR } from '../../base/scope/actor.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
@@ -150,12 +156,13 @@ export function extractInvalidationTarget(message: string): InvalidationTarget |
 /** Find memories that reference the invalidated pattern and weaken them (halve half_life_days once,
  * confidence 'stale', add 'invalidated' tag; pinned are skipped). Tag matching is EXACT: the
  * FULL pattern must equal a tag, so a pattern merely containing a common tag word cannot
- * mass-weaken every memory with that tag. */
+ * mass-weaken every memory with that tag. The audit row of each newly retired memory names `actor`. */
 export async function invalidateMatching(
   store: StoreWith<'learning' | 'lessonWrites'>,
   target: InvalidationTarget,
   tenantId: string,
   options?: InvalidationOptions,
+  actor = CLI_ACTOR,
 ): Promise<Invalidated> {
   // Only that tenant's memories are weakened; the onlyId read is tenant-scoped, so another tenant's
   // id is invisible.
@@ -163,8 +170,8 @@ export async function invalidateMatching(
     const entries = [await store.learning.readEntry(options.onlyId, tenantId)].filter(
       (entry) => entry !== null,
     );
-    const { result, weakened } = weakenMatches(entries, target, options);
-    await store.lessonWrites.writeTogether(weakened);
+    const { result, weakened, notes } = weakenMatches(entries, target, options);
+    await store.lessonWrites.writeTogether(weakened, { actor, notes });
     return { ...result, weakened };
   }
   const tokens = invalidationTokenize(target.from);
@@ -197,7 +204,7 @@ export async function invalidateMatching(
   const ids = weakened.map((entry) => entry.id);
   const fresh = weakenMatches(await store.entriesByIds(ids, tenantId), target, options);
   // One write for every page, so a failed invalidation weakens none of them.
-  await store.lessonWrites.writeTogether(fresh.weakened);
+  await store.lessonWrites.writeTogether(fresh.weakened, { actor, notes: fresh.notes });
   const { invalidated, targets } = fresh.result;
   return { ...result, invalidated, targets, weakened: fresh.weakened };
 }
@@ -262,6 +269,7 @@ function weakenMatches(
     preview: [],
   };
   const weakened: MemoryEntry[] = [];
+  const notes: Record<string, RetiredNote> = {};
 
   for (const entry of entries) {
     if (options?.onlyId !== undefined) {
@@ -281,9 +289,11 @@ function weakenMatches(
     if (dryRun) continue;
 
     weakened.push(markStale(entry, INVALIDATED_TAG));
+    // A memory retired before keeps the day of its first act.
+    if (!isOutOfDate(entry) && !entry.supersededBy) notes[entry.id] = { by: 'invalidate' };
   }
 
-  return { result, weakened };
+  return { result, weakened, notes };
 }
 
 /** The one-line text a preview row shows for an entry. */

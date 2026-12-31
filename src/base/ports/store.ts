@@ -396,6 +396,8 @@ export type {
   RemovedRows,
   EntryWrites,
   LessonWrites,
+  RetiringAct,
+  AuditedBy,
 } from './store/entry-writes.js';
 export type {
   PredictionSave,

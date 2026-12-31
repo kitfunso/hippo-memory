@@ -65,6 +65,8 @@ import type {
   RawArchive,
   RowRemovalWrite,
   SupersedeWrite,
+  RetiringAct,
+  AuditedBy,
 } from '../../../base/ports/store.js';
 import type { PinWrite, RemovedAlongside } from '../../../base/ports/store/entry-writes.js';
 import type { AppendAuditOptions } from '../../../base/ports/store/types.js';
@@ -90,6 +92,7 @@ export interface WriteEntryOptions {
 interface WriteEntryInternalOptions extends WriteEntryOptions {
   /** Runs in the same SAVEPOINT as the INSERT, so a throw rolls the row back. */
   afterWrite?: (db: DatabaseSyncLike, memoryId: string) => void;
+  by?: RetiringAct;
 }
 
 /** Writes a promoted copy on the caller's open store; with `auditAs` the `promote` audit row
@@ -128,11 +131,12 @@ export function writeEntriesTogether(
   db: DatabaseSyncLike,
   files: StoreFiles,
   entries: readonly MemoryEntry[],
+  by?: RetiringAct,
 ): number {
   const stamped = entries.map((entry) => stampOriginProject(files, entry));
   try {
     withWriteScope(db, 'write_entries_together', () => {
-      for (const entry of stamped) writeEntryDbOnly(db, entry, { leaveIndex: true });
+      for (const entry of stamped) writeEntryDbOnly(db, entry, { leaveIndex: true, by });
       // One scan of the index for the batch, not one per row; the last write of an id counts.
       const last = new Map(stamped.map((entry) => [entry.id, entry]));
       replaceFtsRows(db, [...last.values()], [...last.keys()]);
@@ -140,7 +144,9 @@ export function writeEntriesTogether(
     for (const entry of stamped) writeEntryMirrors(files.hippoRoot, entry);
   } catch (error) {
     // The scope has unwound, so the refusal row outlives the rollback, as writeEntry's does.
-    if (error instanceof RejectedValueError) auditRejectionRefusal(db, error, CLI_ACTOR);
+    if (error instanceof RejectedValueError) {
+      auditRejectionRefusal(db, error, by?.actor ?? CLI_ACTOR);
+    }
     throw error;
   }
   return stamped.length;
@@ -227,27 +233,26 @@ export function writeEntryOn(
 export function writeEntryDbOnly(
   db: DatabaseSyncLike,
   entry: MemoryEntry,
-  opts?: Pick<WriteEntryInternalOptions, 'actor' | 'afterWrite'> & { leaveIndex?: boolean },
+  opts?: Pick<WriteEntryInternalOptions, 'actor' | 'afterWrite' | 'by'> & { leaveIndex?: boolean },
 ): void {
   // Inside a caller's transaction (e.g. supersede's BEGIN IMMEDIATE) the scope is a SAVEPOINT, so a
   // throw here rolls back only this write and leaves the outer open.
   withWriteScope(db, 'write_entry', () => {
     upsertEntryRow(db, entry, opts);
     opts?.afterWrite?.(db, entry.id);
-    auditEntryWrite(db, entry, opts?.actor ?? CLI_ACTOR);
+    const actor = opts?.by?.actor ?? opts?.actor ?? CLI_ACTOR;
+    auditEntryWrite(db, entry, { actor, retired: opts?.by?.notes[entry.id] });
   });
 }
 
 /** What follows a row's upsert inside its write scope: the remember row, last of the write's
  * audit rows, then the summary parent's dirty mark. */
-export function auditEntryWrite(db: DatabaseSyncLike, entry: MemoryEntry, actor: string): void {
+export function auditEntryWrite(db: DatabaseSyncLike, entry: MemoryEntry, by: AuditedBy): void {
+  const { actor, retired } = by;
   const tenantId = entry.tenantId;
-  audit(db, 'remember', {
-    targetId: entry.id,
-    metadata: rememberAuditMetadata(entry),
-    actor,
-    tenantId,
-  });
+  const row = rememberAuditMetadata(entry);
+  const metadata = retired ? { ...row, retired } : row;
+  audit(db, 'remember', { targetId: entry.id, metadata, actor, tenantId });
   // A child write marks its summary parent dirty for the sleep-cycle rebuild; most writes have no
   // parent, so the hot path pays one null check.
   if (entry.dagParentId) {

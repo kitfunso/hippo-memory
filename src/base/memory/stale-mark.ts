@@ -17,6 +17,12 @@ export const isOutOfDate = (entry: Pick<MemoryEntry, 'confidence' | 'tags'>): bo
   isReplacedByDecision(entry) ||
   (entry.confidence === 'stale' && entry.tags.includes(INVALIDATED_TAG));
 
+/** What the act that retired a row records in the row's `remember` audit row: ids and kinds, never typed
+ * words. A supersede has an audit row of its own, and a replaced object's row holds its own link. */
+export type RetiredNote =
+  | { readonly by: 'invalidate' }
+  | { readonly by: 'replaced'; readonly kind: string; readonly replacedBy: string };
+
 /** The row marked stale under tag `marker`, its half-life halved only when it is not already stale under that
  * marker: repeating the act changes nothing, and a marker copied onto a fresh row does not block the first halving. */
 export function markStale(entry: MemoryEntry, marker: string): MemoryEntry {
