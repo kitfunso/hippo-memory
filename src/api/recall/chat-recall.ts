@@ -126,7 +126,7 @@ async function standing(ctx: ReadContext, rows: Rows, shows: Rule, depth = 0): P
   );
 }
 
-/** The newest rows of one place. Only the outside-text marks go out, never a lead-in the person typed. */
+/** The newest rows of one place, without a typed lead-in, or a source link that nothing scans for secrets. */
 async function readPlace(ctx: ReadContext, filter: EntryNarrowing, rule: Rule) {
   const retired = await retiredThroughCopies(ctx);
   const shows: Rule = (row) => !retired.has(row.id) && rule(row);
@@ -139,6 +139,7 @@ async function readPlace(ctx: ReadContext, filter: EntryNarrowing, rule: Rule) {
     ...row,
     tags: row.tags.filter((tag) => UNTRUSTED_TAGS.includes(tag)),
     leadIn: null,
+    artifactRef: null,
   }));
 }
 

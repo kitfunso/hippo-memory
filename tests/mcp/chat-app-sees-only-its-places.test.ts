@@ -478,7 +478,7 @@ describe('what a chat app reads of a picked project', () => {
   });
 
   it('shows open notes, saved under an older folder name and merged by sleep too, without the typed lead-in', async () => {
-    const old = note('harbor old-name-note', { originProject: 'alder-before', leadIn: 'TYPED words' });
+    const old = note('harbor old-name-note', { originProject: 'alder-old', leadIn: 'TYPED', artifactRef: 'TYPED' });
     writeEntry(alder.root, old);
     writeEntry(alder.root, note('harbor merged-note', { source: 'consolidation', parents: [old.id, 'mem_faded'] }));
     writeEntry(home, chat('harbor home-note'));
