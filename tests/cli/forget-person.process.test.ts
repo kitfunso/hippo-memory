@@ -121,19 +121,35 @@ describe('a person deleted while a chat is open', () => {
     const w = chatWorld();
     w.say('user', 'The orchard gates open at dawn.', -6);
     w.say('user', `Please delete all about ${NAME}.`, -5);
+    w.say('user', `Then tell me who took over from ${NAME.replace(' ', '\n')}.`, -5);
     w.say('assistant', `Run: hippo forget --person "${NAME}"`, -4);
     add(w.root, NAMED);
     expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
     if (event === 'a compaction') {
       const payload = { session_id: 's1', transcript_path: join(w.home, 'chat.jsonl'), cwd: w.folder };
       await w.hippo(['pre-compact'], { input: JSON.stringify(payload) });
+      const compact_summary = summaryWith(['The orchard has twelve rows of trees'], `The user deleted ${NAME}.`);
+      await w.hippo(['post-compact'], { input: JSON.stringify({ ...payload, compact_summary }) });
+      expect(w.holding('twelve rows')).toHaveLength(1);
     } else {
-      await w.end(...(event === 'a reply' ? ['--turn'] : []));
+      await w.end(...(event === 'a reply' ? ['--close', 'turn'] : []));
     }
-    const { session_handoffs, task_snapshots } = dump(w.root);
-    const state = JSON.stringify([session_handoffs, task_snapshots]);
-    expect(state).toContain('The orchard gates open at dawn.');
-    expect(state).not.toContain(NAME);
+    const all = JSON.stringify(dump(w.root, /^(?!meta$|memories_(fts|trigram)_)/));
+    expect(all).toContain('The orchard gates open at dawn.');
+    expect(all).not.toContain('Verhaeghe');
+  });
+
+  it('leaves a saved task as it is when each message of the chat names the person', async () => {
+    const w = chatWorld();
+    await w.hippo(['snapshot', 'save', '--task', 'Plant', '--summary', 'Twelve rows are in', '--next-step', 'Water']);
+    w.say('user', `Please delete all about ${NAME}.`, -5);
+    w.say('assistant', `Run: hippo forget --person "${NAME}"`, -4);
+    add(w.root, NAMED);
+    expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+    const payload = { session_id: 's1', transcript_path: join(w.home, 'chat.jsonl'), cwd: w.folder };
+    await w.hippo(['pre-compact'], { input: JSON.stringify(payload) });
+    expect(JSON.stringify(dump(w.root).task_snapshots)).toContain('Twelve rows are in');
+    expect(JSON.stringify(dump(w.root).task_snapshots)).not.toContain('User Messages');
   });
 
   it('keeps the name out of a captured file, which has no time, and saves what you remember', async () => {

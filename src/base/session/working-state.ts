@@ -53,8 +53,8 @@ export function fitWorkingState(state: WorkingState): WorkingState {
   };
 }
 
-/** The state without each line that names a person who was deleted after the chat began; null when
- * no line is left. An unknown start counts as before every delete. */
+/** The state without each list item or paragraph that names a person who was deleted after the chat
+ * began; null when no words are left. An unknown start counts as before every delete. */
 export async function withoutDeletedPeople(
   { rejections }: { readonly rejections?: Pick<Rejections, 'forgottenAmong'> },
   tenantId: string,
@@ -63,15 +63,18 @@ export async function withoutDeletedPeople(
 ): Promise<WorkingState | null> {
   if (state === null) return null;
   const without = async (text: string): Promise<string> => {
-    const lines = text.split('\n');
-    const checks = lines.map((content) => ({
+    const parts = text.split(/\n(?=- |#|\n)/);
+    const checks = parts.map((content) => ({
       row: { content },
       projectNames: [],
       saidAt: chatStartedAt,
       onlyNames: true as const,
     }));
     const held = (await rejections?.forgottenAmong?.(tenantId, checks)) ?? [];
-    return lines.filter((_, i) => held[i] !== true).join('\n');
+    if (!held.includes(true)) return text;
+    const left = parts.filter((_, i) => !held[i]).join('\n');
+    // Headings alone would replace the summary that a person saved.
+    return /^[^\s#[]/m.test(left) ? left : '';
   };
   const task = await without(state.task);
   const summary = await without(state.summary);

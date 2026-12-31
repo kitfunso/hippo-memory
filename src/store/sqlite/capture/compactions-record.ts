@@ -557,6 +557,31 @@ export interface SaveItemsOptions {
   readonly onPersonal?: (written: number) => void;
 }
 
+/** One check for each row, then one for all that the record keeps: the whole summary, and the items
+ * that become no row. */
+function saveChecks(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  ctx: ItemContext,
+  rows: readonly string[],
+): ForgottenCheck[] {
+  const { tenantId, recordId, items, chatStartedAt: saidAt } = ctx;
+  const summary = recordId === null ? null : compactionProgress(db, tenantId, recordId)?.summary;
+  const row = { content: [summary ?? '', ...items].join('\n') };
+  return [...itemChecks(files, ctx, rows), { row, projectNames: [], saidAt, onlyNames: true }];
+}
+
+/** The items that stay in the record; undefined when nothing was refused, so all of it stays. */
+function itemsToKeep(
+  items: readonly string[],
+  rows: readonly string[],
+  forgotten: ReadonlySet<string>,
+  named: boolean,
+): string[] | undefined {
+  if (!named && forgotten.size === 0) return undefined;
+  return (named ? rows : items).filter((item) => !forgotten.has(item));
+}
+
 /** Items that become rows, then the record `done`, in one transaction so two sessions cannot
  * both insert one text. Mirrors after commit. */
 export function saveItems(
@@ -566,7 +591,7 @@ export function saveItems(
   const rows = writableItemRows(ctx.items, log);
 
   let finishedItems = 0;
-  const question = { tenantId: ctx.tenantId, checks: () => itemChecks(files, ctx, rows) };
+  const question = { tenantId: ctx.tenantId, checks: () => saveChecks(db, files, ctx, rows) };
   const save = (
     isForgotten: (check: number) => boolean,
     rollback: <V>(value: V) => RolledBack<V>,
@@ -595,7 +620,7 @@ export function saveItems(
     };
     strengthenRetrievedOn(db, written.restated, strengthen, files);
     if (ctx.recordId !== null) {
-      const kept = forgotten.size ? ctx.items.filter((item) => !forgotten.has(item)) : undefined;
+      const kept = itemsToKeep(ctx.items, rows, forgotten, isForgotten(rows.length));
       markCompactionDone(db, ctx.tenantId, ctx.recordId, written.written.length, kept);
     }
     return written;
