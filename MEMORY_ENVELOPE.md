@@ -201,8 +201,9 @@ failure message names the exact leftover path(s) for a human to delete.
 This is not silent data loss, because the tombstone does the actual work: a
 stale mirror sitting on disk cannot resurrect the value it names.
 Only `bootstrapLegacyStore` (the first open of an empty store) and
-`importNewFiles` (each `hippo init`, only the files that git tracks) read mirrors in,
-and both leave out each id that
+`importNewFiles` read mirrors in. `importNewFiles` runs at each `hippo init`
+(the files that git tracks) and at the start of a Claude Code chat (the files that
+are also the same as on `origin/HEAD`). Both leave out each id that
 this store forgot, archived, rejected or made dormant, also after an
 `unreject`. But the FILE itself persists until a human deletes it. To take
 such a file back in, run `hippo import --markdown <file>`.

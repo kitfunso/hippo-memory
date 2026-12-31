@@ -1,17 +1,22 @@
-// Two people keep `.hippo` in git: a pull never stops on a file that only one machine uses, and `hippo init` reads in
-// the memories the pull brought.
+// Two people keep `.hippo` in git: a pull never stops on a file that only one machine uses, and `hippo init` or the
+// next chat start reads in the memories the pull brought.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Layer } from '../../src/base/memory/entry.js';
+import { Layer, USER_RULE_TAG } from '../../src/base/memory/entry.js';
 import { serializeEntry } from '../../src/base/memory/markdown.js';
+import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
+import { auditRowsOn } from '../_helpers/audit-rows.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { removeDir } from '../_helpers/remove-dir.js';
+import { loadAllEntries } from '../_helpers/root-forms.js';
 import { runCliOut } from '../_helpers/run-cli-as.js';
 
 const INIT = ['init', '--no-hooks', '--no-schedule', '--no-learn', '--no-embeddings'];
+// What a developer's shell sets that would send a command to another store or another repository.
+const OWN_SHELL = /^(GIT_|CLAUDE_CODE_|HIPPO_(?!SKIP_|TEST_))/;
 let base: string;
 
 class Person {
@@ -20,7 +25,7 @@ class Person {
   constructor(readonly name: string) {
     this.repo = path.join(base, name, 'shop');
     this.env = {
-      ...process.env,
+      ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !OWN_SHELL.test(key))),
       HIPPO_HOME: path.join(base, name, 'global'),
       GIT_AUTHOR_NAME: name,
       GIT_AUTHOR_EMAIL: `${name}@example.com`,
@@ -207,5 +212,253 @@ describe('a store kept in git', () => {
     ben.git('restore', '.hippo');
     ben.git('pull', '-q');
     expect(ben.git('ls-files', '.hippo')).toMatch(/^\.hippo\/\.gitignore\n\.hippo\/episodic\/mem_\w+\.md\n$/);
+  });
+});
+
+const GOOD = 'Always write the release notes before the tag';
+const BAD = 'Always run the billing export on the old cluster';
+
+/** A typed rule as another machine's hippo wrote it: the file, with no project of its own. Returns its id. */
+function ruleFile(person: Person, text: string, name?: string): string {
+  const typed = { tags: [USER_RULE_TAG], pinned: true, source: 'capture', confidence: 'observed' } as const;
+  const entry = createMemory(text, { ...typed, tags: [...typed.tags] });
+  fs.mkdirSync(person.file(entry.layer), { recursive: true });
+  fs.writeFileSync(person.file(entry.layer, name ?? `${entry.id}.md`), serializeEntry(entry));
+  return entry.id;
+}
+
+/** The person says `text` in a chat, and the capture hook saves it. */
+async function typeRule(person: Person, text: string): Promise<string> {
+  const transcript = path.join(base, `${person.name}.jsonl`);
+  const turn = { type: 'user', message: { role: 'user', content: text } };
+  fs.writeFileSync(transcript, `${JSON.stringify(turn)}\n`);
+  await person.hippo('capture', '--last-session', '--transcript', transcript);
+  return rows(person).find((row) => row.content.includes(text.slice(-30)))!.id;
+}
+
+const rows = (person: Person) => loadAllEntries(person.file(), 'default');
+const ids = (person: Person): string[] => rows(person).map((row) => row.id);
+
+/** What the SessionStart hook of Claude Code prints in this person's repo. */
+const chatStart = (person: Person, env: NodeJS.ProcessEnv = {}): Promise<string> =>
+  runCliOut(['session-rules'], { cwd: person.repo, env: { ...person.env, ...env } });
+
+function onStore<T>(person: Person, run: (db: ReturnType<typeof openHippoDb>) => T): T {
+  const db = openHippoDb(person.file());
+  try {
+    return run(db);
+  } finally {
+    closeHippoDb(db);
+  }
+}
+
+const refusals = (person: Person): number =>
+  onStore(person, (db) => auditRowsOn(db).filter((row) => row.op === 'reject_refusal').length);
+
+interface Pulled {
+  readonly id: string;
+  readonly text: string;
+}
+
+/** Puts the good rule and one more file into Ben's folder; returns the one that must stay out. */
+type Arrange = (ana: Person, ben: Person) => Promise<Pulled>;
+
+/** Ana's main branch gets what stands in her folder, and Ben pulls it. */
+function pullFromAna(ana: Person, ben: Person): void {
+  ana.share();
+  ben.git('pull', '-q');
+}
+
+function reword(person: Person, id: string): Pulled {
+  const file = person.file('episodic', `${id}.md`);
+  const text = 'Always run the billing export on the new cluster';
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(BAD, text));
+  return { id, text };
+}
+
+async function deletedThenPulled(ana: Person, ben: Person, said: string): Promise<Pulled> {
+  await ben.hippo('forget', await typeRule(ben, `From now on: ${BAD}`));
+  const id = ruleFile(ana, said);
+  pullFromAna(ana, ben);
+  return { id, text: BAD };
+}
+
+async function rejected(ana: Person, ben: Person): Promise<Pulled> {
+  await ben.hippo('reject', '--value', BAD, '--reason', 'wrong');
+  const id = ruleFile(ana, BAD);
+  pullFromAna(ana, ben);
+  return { id, text: BAD };
+}
+
+const LEFT_OUT: ReadonlyArray<{ name: string; initReads: boolean; arrange: Arrange }> = [
+  {
+    name: 'a file on a checked-out branch only',
+    initReads: true,
+    arrange: async (ana, ben) => {
+      ana.share();
+      ana.git('checkout', '-qb', 'review');
+      const id = ruleFile(ana, BAD);
+      ana.git('add', '.hippo');
+      ana.git('commit', '-qm', 'for review');
+      ana.git('push', '-q', 'origin', 'review');
+      ben.git('pull', '-q');
+      ben.git('checkout', '-q', 'review');
+      return { id, text: BAD };
+    },
+  },
+  {
+    name: 'a file that is only staged',
+    initReads: true,
+    arrange: async (ana, ben) => {
+      pullFromAna(ana, ben);
+      const id = ruleFile(ben, BAD);
+      ben.git('add', '.hippo');
+      return { id, text: BAD };
+    },
+  },
+  {
+    name: 'a file changed and committed on the checked-out branch',
+    initReads: true,
+    arrange: async (ana, ben) => {
+      const id = ruleFile(ana, BAD);
+      pullFromAna(ana, ben);
+      ben.git('checkout', '-qb', 'work');
+      const changed = reword(ben, id);
+      ben.git('commit', '-qam', 'reworded');
+      return changed;
+    },
+  },
+  {
+    name: 'a file edited in the folder',
+    initReads: true,
+    arrange: async (ana, ben) => {
+      const id = ruleFile(ana, BAD);
+      pullFromAna(ana, ben);
+      return reword(ben, id);
+    },
+  },
+  {
+    name: 'a file in the folder that git does not track',
+    initReads: false,
+    arrange: async (ana, ben) => {
+      pullFromAna(ana, ben);
+      return { id: ruleFile(ben, BAD), text: BAD };
+    },
+  },
+  {
+    name: 'the text of a rule deleted here, under a new id with no project',
+    initReads: true,
+    arrange: (ana, ben) => deletedThenPulled(ana, ben, BAD),
+  },
+  {
+    name: 'the words of a rule deleted here, inside a longer note',
+    initReads: true,
+    arrange: (ana, ben) => deletedThenPulled(ana, ben, `Also for each team. ${BAD}. Ask before a change.`),
+  },
+  { name: 'a value rejected here', initReads: false, arrange: rejected },
+  {
+    name: 'a value rejected by a hippo that kept no marks',
+    initReads: false,
+    arrange: async (ana, ben) => {
+      const pulled = await rejected(ana, ben);
+      onStore(ben, (db) => db.exec('DELETE FROM forgotten_values'));
+      return pulled;
+    },
+  },
+  {
+    name: 'a file under a wrong name',
+    initReads: false,
+    arrange: async (ana, ben) => {
+      const id = ruleFile(ana, BAD, 'copy.md');
+      pullFromAna(ana, ben);
+      return { id, text: BAD };
+    },
+  },
+];
+
+describe('a chat start after a pull', () => {
+  it('prints the rule that a teammate typed, with no command', async () => {
+    const { ana, ben } = await team();
+    const id = await typeRule(ana, `From now on: ${GOOD}`);
+    expect(await chatStart(ana)).toContain(GOOD);
+    ana.share();
+    expect(await chatStart(ben)).not.toContain(GOOD);
+
+    ben.git('pull', '-q');
+    expect(await chatStart(ben)).toContain(GOOD);
+    const project = (person: Person) => rows(person).find((row) => row.id === id)?.originProject;
+    expect(project(ben)).toBe(project(ana));
+  });
+
+  it.each(LEFT_OUT)('leaves out $name, and reads the merged rule beside it', async ({ arrange, initReads }) => {
+    const { ana, ben } = await team();
+    const good = ruleFile(ana, GOOD);
+    const bad = await arrange(ana, ben);
+
+    const shown = await chatStart(ben);
+    expect(shown).toContain(GOOD);
+    expect(shown).not.toContain(bad.text);
+    expect(ids(ben)).toContain(good);
+    expect(ids(ben)).not.toContain(bad.id);
+    expect(refusals(ben)).toBe(0);
+
+    await ben.hippo(...INIT);
+    expect(ids(ben).includes(bad.id)).toBe(initReads);
+    if (initReads) expect(await chatStart(ben)).toContain(bad.text);
+  });
+
+  it('starts no git when nothing is new, and does when a file is', async () => {
+    const { ana, ben } = await team();
+    const transcript = path.join(base, 'compacted.jsonl');
+    const turn = { type: 'user', message: { role: 'user', content: 'Please add the retry to the export.' } };
+    fs.writeFileSync(transcript, `${JSON.stringify(turn)}\n`);
+    const payload = { session_id: 'sess-compacted', transcript_path: transcript, cwd: ben.repo };
+    await runCliOut(['pre-compact'], { cwd: ben.repo, env: ben.env, input: JSON.stringify(payload) });
+    expect(fs.existsSync(ben.file('buffer', 'active-task.md'))).toBe(true);
+    const trace = path.join(base, 'git-trace.log');
+    const traced = (): string => (fs.existsSync(trace) ? fs.readFileSync(trace, 'utf8') : '');
+
+    await chatStart(ben, { GIT_TRACE: trace });
+    expect(traced()).toBe('');
+
+    ruleFile(ana, GOOD);
+    pullFromAna(ana, ben);
+    expect(await chatStart(ben, { GIT_TRACE: trace })).toContain(GOOD);
+    expect(traced()).toContain('ls-files');
+  });
+
+  const NOT_NOW: ReadonlyArray<{ name: string; off: (ben: Person) => NodeJS.ProcessEnv; on?: (ben: Person) => void }> =
+    [
+      { name: 'a read-only store', off: () => ({ HIPPO_READ_ONLY: '1' }) },
+      { name: 'the global store', off: (ben) => ({ HIPPO_HOME: ben.file() }) },
+      {
+        name: 'a shared store',
+        off: (ben) => {
+          fs.writeFileSync(ben.file('config.json'), JSON.stringify({ sharedStore: true }));
+          return {};
+        },
+        on: (ben) => fs.rmSync(ben.file('config.json')),
+      },
+      {
+        name: 'a clone that does not know the main branch of its remote',
+        off: (ben) => {
+          ben.git('remote', 'set-head', 'origin', '--delete');
+          return {};
+        },
+        on: (ben) => ben.git('remote', 'set-head', 'origin', 'main'),
+      },
+    ];
+
+  it.each(NOT_NOW)('reads nothing into $name', async ({ off, on }) => {
+    const { ana, ben } = await team();
+    const good = ruleFile(ana, GOOD);
+    pullFromAna(ana, ben);
+
+    await chatStart(ben, off(ben));
+    expect(ids(ben)).not.toContain(good);
+
+    on?.(ben);
+    expect(await chatStart(ben)).toContain(GOOD);
+    expect(ids(ben)).toContain(good);
   });
 });

@@ -1,4 +1,6 @@
 // The reads of the port groups that were hippo.db's local files, as the reader-thread parity test runs them, and the rows they need.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { inspect } from 'node:util';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { rejectionDigest } from '../../src/base/records/rejection-digest.js';
@@ -62,6 +64,9 @@ const live = (id: string, content: string, over: Partial<MemoryEntry> = {}): Mem
 
 /** The rows these reads need that the shared seed lacks, each written through a store or the helper that makes it. */
 export async function seedLocalGroups(root: string): Promise<void> {
+  // A file with no row, as a pull brings one; the unread read must name it.
+  mkdirSync(join(root, 'episodic'), { recursive: true });
+  writeFileSync(join(root, 'episodic', 'mem_u_pulled.md'), 'pulled');
   const note = live(NOTE, 'the rollout runbook lives in the team wiki', {
     source: `${IMPORTED}note.md#h1`,
     originProject: PROJECT,
@@ -100,6 +105,7 @@ export async function seedLocalGroups(root: string): Promise<void> {
 const CUTOFFS = { since: EVER, stuckBefore: NEVER, transcriptFloor: EVER };
 
 export const LOCAL_GROUP_READS: readonly Read[] = [
+  read('folderFiles.unread', (s) => s.folderFiles.unread!(), /episodic\/mem_u_pulled\.md/),
   // A rejected text leaves marks too, so a chat save is told to leave it out.
   read(
     'rejections.forgottenAmong',

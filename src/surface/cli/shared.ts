@@ -1,13 +1,16 @@
-// Store helpers the CLI verbs share: init checks, git learning and the auth root.
+// Store helpers the CLI verbs share: init checks, git learning, what git says of the store's files
+// and the auth root.
 // This module must never import cli.ts.
 
 import * as path from 'node:path';
 import { isSharedStore } from '../../host/config-file.js';
 import { HIPPO_DIR, SHARED_STORE_SKIP } from '../../base/util/agent-homes.js';
 import { isImport } from '../../base/memory/agent-memory-tools.js';
-import type { MemoryEntry } from '../../base/memory/entry.js';
+import { Layer, type MemoryEntry } from '../../base/memory/entry.js';
 import type { ChurnStaleResult } from '../../api/sleep/churn.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
+import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
+import { processGit } from '../../infra/git-runner.js';
 import { cliApiContext, cliInitGlobal, type CliContext } from './api-context.js';
 import { fail } from './exit.js';
 import { type CliFlags, boolFlag, spokenWords } from './flag-values.js';
@@ -29,6 +32,42 @@ export function workingFolder({ infra }: Pick<CliContext, 'infra'>): string {
   return (
     infra.machine.cwd ?? fail('This command needs a working folder, and its context names none.')
   );
+}
+
+// About a million memory files.
+const GIT_LIST_MAX_BYTES = 32 * 1024 * 1024;
+// A chat start still has to print the rules that are here, so it waits on git far less than init.
+const CHAT_START_GIT_MS = 2_000;
+
+/** git's output under the store, or null when the call failed. */
+function gitInStore(hippoRoot: string, args: readonly string[], timeoutMs: number): string | null {
+  const run = processGit.run(args, {
+    cwd: hippoRoot,
+    maxBuffer: GIT_LIST_MAX_BYTES,
+    timeoutMs,
+    stderr: 'drop',
+  });
+  return run.ok ? run.stdout : null;
+}
+
+/** The files under the store that match `specs` and git tracks; none outside a git repository. */
+export function trackedByGit(hippoRoot: string, specs: readonly string[]): string[] {
+  const listed = gitInStore(hippoRoot, ['ls-files', '--', ...specs], GIT_CALL_TIMEOUT_MS);
+  return listed === null ? [] : listed.split('\n').filter(Boolean);
+}
+
+/** The tracked memory files that are, in the folder, as on the main branch of `origin`. A branch
+ * under review holds text nobody accepted, and its row would outlive the checkout. */
+export function mergedInGit(hippoRoot: string): string[] {
+  const layers = Object.values(Layer);
+  const names = (args: readonly string[]): string[] | null =>
+    gitInStore(hippoRoot, args, CHAT_START_GIT_MS)?.split('\0').filter(Boolean) ?? null;
+  const diff = ['diff', '-z', '--name-only', '--relative', 'refs/remotes/origin/HEAD', '--'];
+  const differ = names([...diff, ...layers]);
+  // No answer is not "no difference": with no main branch to compare, nothing counts as merged.
+  if (differ === null) return [];
+  const changed = new Set(differ);
+  return (names(['ls-files', '-z', '--', ...layers]) ?? []).filter((name) => !changed.has(name));
 }
 
 /** Runs churn staleness for the repo this process runs in, against every store its memories can

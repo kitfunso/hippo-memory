@@ -1,15 +1,16 @@
 // `hippo session-rules`: the SessionStart hook that sends the rule page and the rules the person
 // taught, and reminds them when the page is old.
 import { inGlobalStore, type ProjectRef } from '../../base/scope/project-identity.js';
-import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
+import { errorClassFields, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
 import { linesFor, linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
-import { isInitialized } from '../../host/project-identity.js';
+import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { readRulePage } from '../../infra/rule-page-file.js';
 import { userRulesGet } from '../../api/index.js';
+import { readOnlyOf } from '../../api/types.js';
 import { printedTokens, userRuleLine, userRuleLines } from '../../api/context/context-render.js';
 import { newestWithin, sessionRulesBudgetOf } from '../../domain/context/select-policy.js';
 import { bookTokenUse } from '../../api/ledger-db.js';
@@ -19,7 +20,7 @@ import { resolveContextSession } from './context.js';
 import type { CommandContext } from './flag-values.js';
 import { hookStoreRoot, inPilotHoldout } from './hook-runtime.js';
 import { readHookStdin } from './stdin.js';
-import { workingFolder } from './shared.js';
+import { mergedInGit, workingFolder } from './shared.js';
 
 // Claude Code cuts a longer additionalContext.
 const CONTEXT_CHARS = 10_000;
@@ -106,6 +107,23 @@ function printHookOutput(text: string, reminder: string | undefined): void {
   process.stdout.write(JSON.stringify(output));
 }
 
+/** Reads in the rules that a git pull brought, so this chat has them. Only the folder's own store:
+ * the global one and a shared one are not a team's copy in git. A fault never stops the rules. */
+async function readPulledRules(ctx: CliContext, ownRoot: string): Promise<void> {
+  try {
+    if (!isInitialized(ownRoot) || isGlobalStoreRoot(ownRoot)) return;
+    if (isSharedStore(ownRoot) || readOnlyOf(ctx)) return;
+    // Loaded only here, so `hippo rules`, which shares this file, starts without it.
+    const { loadPulledNotes } = await import('../../api/store-init.js');
+    await loadPulledNotes(ctx, () => mergedInGit(ownRoot));
+  } catch (error) {
+    log.warn(
+      `session-rules: pulled memory files not read in: ${errorMessage(error)}`,
+      errorFields(error),
+    );
+  }
+}
+
 async function printSessionRules(
   ownRoot: string,
   tenantId: string,
@@ -122,6 +140,7 @@ async function printSessionRules(
 
   const ctx = cliApiContext(hippoRoot, tenantId);
   const current = ctx.infra.machine.projectIdentity(workingFolder(ctx));
+  await readPulledRules(ctx, ownRoot);
   const page = sessionPage(ctx, ownRoot, current);
   const rules = await userRulesGet(ctx, { currentProject: current, currentSessionId });
   // A store with hundreds of rules would fill the first context, so the newest that fit are sent.
