@@ -1,6 +1,8 @@
 // `hippo conflicts` and `hippo resolve`: list the contradicting memory pairs and settle one.
 
 import { framedText } from '../../domain/trust/instruction-detect.js';
+import { savedText } from '../../base/memory/saved-day.js';
+import { tailBehind } from '../../base/util/token-text.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { conflictToWire } from '../../base/memory/conflict-wire.js';
 import * as api from '../../api/index.js';
@@ -9,8 +11,8 @@ import { cliApiContext } from './api-context.js';
 import {
   type CommandContext,
   boolFlag,
+  nonEmptyStringFlag,
   parsePositiveId,
-  stringFlag,
   stringFlagOrExit,
 } from './flag-values.js';
 import { requireInit } from './shared.js';
@@ -109,12 +111,12 @@ async function showConflictForResolve(
   if (entryA) {
     console.log(`  [A] ${conflict.memoryAId}:`);
     const text = truncateWithEllipsis(entryA.content, CONFLICT_PREVIEW_CHARS);
-    console.log(`      ${framedText(entryA.tags, text)}`);
+    console.log(`      ${tailBehind(framedText(entryA.tags, text), savedText(entryA))}`);
   }
   if (entryB) {
     console.log(`  [B] ${conflict.memoryBId}:`);
     const text = truncateWithEllipsis(entryB.content, CONFLICT_PREVIEW_CHARS);
-    console.log(`      ${framedText(entryB.tags, text)}`);
+    console.log(`      ${tailBehind(framedText(entryB.tags, text), savedText(entryB))}`);
   }
   console.log('');
   console.log(
@@ -148,7 +150,7 @@ export async function handleResolve({
   // it. --reason is optional here, unlike `hippo reject`: resolve already has the conflict id and
   // keepId.
   const rejectLoser = boolFlag(flags, 'reject-loser');
-  const reasonFlag = stringFlag(flags, 'reason');
+  const reasonFlag = nonEmptyStringFlag(flags, 'reason');
   const result = await api.conflictResolve(cliApiContext(hippoRoot, tenantId), conflictId, {
     keepId,
     forget: forgetLoser,

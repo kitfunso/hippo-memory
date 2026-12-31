@@ -5,15 +5,15 @@ import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { createMemory, Layer, type MemoryEntry } from '../../base/memory/entry.js';
 import { SESSION_DIGEST_TAG, sessionDigestId } from '../../base/session/session-digest-row.js';
 import { SNAPSHOT_AMBIENT_MAX_AGE_MS } from '../../base/session/session-snapshot.js';
-import { buildSessionDigest } from '../../domain/learn/session-digest.js';
+import { buildSessionDigest, type DigestDraft } from '../../domain/learn/session-digest.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 import type { Context } from '../types.js';
 
 /** The repo store's reads and the digest's write. */
 export type DigestStore = Pick<
-  StoreWith<'sessions'>,
-  'entriesByIds' | 'entriesWhere' | 'sessions' | 'entryWrites'
+  StoreWith<'sessions', 'rejections' | 'folderFiles'>,
+  'entriesByIds' | 'entriesWhere' | 'sessions' | 'entryWrites' | 'rejections' | 'folderFiles'
 >;
 
 /** Where a digest writes: the repo's own store, its tenant and config, and the actor its audit
@@ -21,6 +21,8 @@ export type DigestStore = Pick<
 export type DigestContext = Pick<Context, 'tenantId' | 'actor'> & {
   readonly store: DigestStore;
   readonly config: Pick<HippoConfig, 'defaultHalfLifeDays'>;
+  /** Every name of the project whose folder holds the store. */
+  readonly projectNames: readonly string[];
 };
 
 /** The repo's paths as the disk has them; the surface reads them, so the api names no file
@@ -44,6 +46,8 @@ export interface SessionDigestRequest {
   /** The first working folder the transcript names: where the session ran. */
   readonly cwd: string | null;
   readonly editCount: number;
+  /** When the chat began, if its file says so. */
+  readonly chatStartedAt?: string;
   readonly repo: DigestRepo;
   /** The instant the digest is stamped with. */
   readonly now: Date;
@@ -111,6 +115,24 @@ function skipReason(req: SessionDigestRequest): { reason: string } | { root: str
   return { root };
 }
 
+/** The draft without each sentence that holds the words of a deleted note; null when nothing is left.
+ * A reply counts as said when its chat began. */
+async function withoutForgotten(
+  { store, tenantId, projectNames }: DigestContext,
+  draft: DigestDraft,
+  saidAt: string | undefined,
+): Promise<DigestDraft | null> {
+  const lines = draft.content.split('\n');
+  const checks = lines
+    .slice(0, draft.sentences)
+    .map((content) => ({ row: { content, originProject: projectNames[0] }, projectNames, saidAt }));
+  const held = (await store.rejections?.forgottenAmong?.(tenantId, checks)) ?? [];
+  const kept = lines.filter((_, i) => held[i] !== true);
+  if (kept.length === 0) return null;
+  const sentences = draft.sentences - (lines.length - kept.length);
+  return { ...draft, content: kept.join('\n'), sentences };
+}
+
 /** Writes the session's digest row, keyed on the session so a second run updates it; a rejected
  * value skips. */
 export async function writeSessionDigest(
@@ -120,13 +142,15 @@ export async function writeSessionDigest(
   const gate = skipReason(req);
   if ('reason' in gate) return skipped(gate.reason);
   const { root } = gate;
-  const draft = buildSessionDigest({
+  const whole = buildSessionDigest({
     finalText: req.finalText,
     echoTexts: [...req.prompts, ...(await injectedTexts(ctx, req.key))],
     files: req.repo.changedFiles(root),
     relativePath: (p) => req.repo.relative(p, root),
   });
-  if (!draft) return skipped('nothing left after the filters');
+  if (!whole) return skipped('nothing left after the filters');
+  const draft = await withoutForgotten(ctx, whole, req.chatStartedAt);
+  if (!draft) return skipped('it matches a deleted note');
   const entry: MemoryEntry = {
     ...createMemory(
       draft.content,

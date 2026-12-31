@@ -15,6 +15,8 @@ export interface CallerItemsRequest {
   /** The "Memories for hippo" list the caller parsed from its compact summary. */
   readonly items: readonly string[];
   readonly requestId: string;
+  /** When the chat began (ISO). Unset, a text with the words of a deleted note is never saved. */
+  readonly chatStartedAt?: string;
 }
 
 export interface CallerItemsResult {
@@ -59,6 +61,7 @@ export async function saveCompactionItemsForCaller(
     owner: ctx.actor.subject,
     origins: key.project,
     baseHalfLifeDays: ctx.config.defaultHalfLifeDays,
+    chatStartedAt: req.chatStartedAt,
   });
   for (const note of notes) log.info(`post-compact: ${note}`);
   return { written, ...(kept > 0 && { personal: kept }) };

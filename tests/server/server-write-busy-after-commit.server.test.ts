@@ -156,7 +156,7 @@ describe('routed writes under a busy store', () => {
       const { id } = await client.postRemember(url, undefined, { content: 'forget-busy-canary', force: true });
       const before = await forgottenTotal(home);
       await expect(landedOnRetry(home, () => client.postForget(url, adminKey, id))).resolves.toEqual({
-        result: { ok: true, id },
+        result: { ok: true, id, marked: true },
         statuses: [503, 200],
       });
       expect(count(home, `SELECT COUNT(*) AS n FROM memories WHERE id = ?`, id)).toBe(0);

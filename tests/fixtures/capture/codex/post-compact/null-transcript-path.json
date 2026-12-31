@@ -1,0 +1,17 @@
+{
+  "stdin": "{\"session_id\": \"thr_123\", \"transcript_path\": null, \"cwd\": \"/workspace\", \"model\": \"gpt-5.5-codex\", \"turn_id\": \"turn_7\", \"hook_event_name\": \"PostCompact\", \"trigger\": \"auto\"}",
+  "timedOut": false,
+  "expect": {
+    "status": "received",
+    "input": {
+      "runtime": "codex",
+      "event": "post-compact",
+      "manual": false,
+      "sessionId": "thr_123",
+      "cwd": "/workspace",
+      "transcriptPath": null,
+      "trigger": "auto",
+      "compactSummary": null
+    }
+  }
+}

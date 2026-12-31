@@ -158,6 +158,18 @@ export {
   rowDigests,
   tombstoneDigest,
 } from '../base/records/rejection-digest.js';
+// An add-on store marks a deleted note and asks about a text by hippo.db's rule, so it holds only the
+// lookup of the marks and the comparison of the times.
+export {
+  deletedForms,
+  markOf,
+  MAX_FORM_WORDS,
+  MAX_FORMS,
+  placeOf,
+  placesOf,
+  wordCount,
+  wordRuns,
+} from '../base/records/forgotten-value.js';
 // An add-on's rejections find the texts a sleep-merged row holds with hippo.db's rule, and its row
 // writes keep hippo.db's duplicate hash.
 export { duplicateHash, heldTexts, identityText } from '../base/util/same-text.js';

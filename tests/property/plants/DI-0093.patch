@@ -1,0 +1,13 @@
+diff --git a/src/host/json-file.ts b/src/host/json-file.ts
+index 3cbf19209..c591e57c6 100644
+--- a/src/host/json-file.ts
++++ b/src/host/json-file.ts
+@@ -7,7 +7,7 @@ import { parseJson, tryParseJson, type JsonValue } from '../base/util/json.js';
+  * `>` there writes UTF-16, which shows in the mark; every other file is read as UTF-8. */
+ export function readTextFile(file: string): string {
+   const bytes = fs.readFileSync(file);
+-  const isUtf16 = bytes[0] === 0xff && bytes[1] === 0xfe;
++  const isUtf16 = false;
+   return new TextDecoder(isUtf16 ? 'utf-16le' : 'utf-8').decode(bytes);
+ }
+ 

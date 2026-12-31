@@ -23,8 +23,9 @@ import {
 import { errorFields, errorMessage, log, type LineLog } from '../../base/util/log.js';
 import { tryParseJson } from '../../base/util/json.js';
 import { isInitialized } from '../../host/project-identity.js';
+import { homeProjectNames } from '../../base/scope/project-identity.js';
 import { isSyntheticMessage } from '../../base/session/transcript-calls.js';
-import { readOpenTranscriptTail } from '../../infra/transcript-tail.js';
+import { chatStart, readOpenTranscriptTail } from '../../infra/transcript-tail.js';
 import { evalClock } from '../../infra/eval-switches.js';
 
 /** Bounds a detached worker's memory; the final message sits at the end, so a tail read loses
@@ -47,6 +48,8 @@ export interface SessionScan {
   codexSessionId: string | null;
   /** Edits that landed, in call order. */
   edits: DigestEdit[];
+  /** When the chat began, from the head of its file; the turns can start later. */
+  chatStartedAt?: string;
 }
 
 /** Claude Code content blocks and Codex response items share these optional fields. */
@@ -345,7 +348,8 @@ export function readSessionScan(
   opts: TranscriptReadOptions = {},
 ): SessionScan | null {
   try {
-    return scanSessionTranscript(readSessionTranscript(transcriptPath, log), opts);
+    const scan = scanSessionTranscript(readSessionTranscript(transcriptPath, log), opts);
+    return { ...scan, chatStartedAt: chatStart(transcriptPath) };
   } catch (err) {
     log(`digest: could not read the transcript: ${errorMessage(err)}`, {
       fields: errorFields(err),
@@ -435,20 +439,24 @@ function diskRepo(hippoRoot: string, edits: readonly DigestEdit[]): DigestRepo {
   };
 }
 
-function writeScanDigest(
+async function writeScanDigest(
   hippoRoot: string,
   store: DigestStore,
   scan: SessionScan,
   opts: SessionDigestOptions,
 ): Promise<DigestOutcome> {
+  const home = await store.folderFiles?.home();
+  const projectNames = home === undefined ? [] : homeProjectNames(home);
+  const { tenantId, config } = opts;
   return writeSessionDigest(
-    { store, tenantId: opts.tenantId, config: opts.config, actor: adminActor(CLI_ACTOR) },
+    { store, tenantId, config, actor: adminActor(CLI_ACTOR), projectNames },
     {
       key: opts.key,
       prompts: scan.turns.filter((t) => t.role === 'user').map((t) => t.text),
       finalText: scan.finalText,
       cwd: scan.cwd,
       editCount: scan.edits.length,
+      chatStartedAt: scan.chatStartedAt,
       repo: diskRepo(hippoRoot, scan.edits),
       now: evalClock()(),
     },

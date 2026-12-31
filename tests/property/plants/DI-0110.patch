@@ -1,0 +1,15 @@
+diff --git a/src/domain/search/hybrid.ts b/src/domain/search/hybrid.ts
+index 6466d92..4d8cfaf 100644
+--- a/src/domain/search/hybrid.ts
++++ b/src/domain/search/hybrid.ts
+@@ -240,7 +240,9 @@ function armFusions(
+     const held = (doc: number) => queryTerms.filter((t) => corpus.docs[doc].includes(t)).length;
+     return {
+       entries: arm.entries,
+-      bm25Scores: docs.map((doc) => bm25Score(corpus, doc, queryTerms)),
++      bm25Scores: arm.entries.map((_, j) =>
++        bm25Score(buildCorpus(arm.entries.map(entryText)), j, queryTerms),
++      ),
+       dense: dense[i],
+       bm25Weight,
+       wordWeights: docs.map((doc) =>

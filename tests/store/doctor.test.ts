@@ -13,7 +13,7 @@ import { createMemory } from '../../src/entry/memory.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { runDoctor, formatDoctor, type DoctorCheck } from '../../src/surface/cli/doctor.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
-import { installJsonHooks } from '../../src/surface/hooks-install/json-hooks.js';
+import { installJsonHooks, resolveJsonHookPaths } from '../../src/surface/hooks-install/json-hooks.js';
 import type { SpoolFs } from '../../src/infra/spool-files.js';
 import { startCompaction } from '../../src/store/sqlite/capture/compactions-record.js';
 import type { JsonObject } from '../../src/base/util/json.js';
@@ -106,6 +106,7 @@ describe('hippo doctor', () => {
             },
           ],
           SessionEnd: [{ hooks: [{ type: 'command', command: 'hippo session-end --log-file x' }] }],
+          Stop: [{ hooks: [{ type: 'command', command: 'hippo session-end --turn --runtime claude-code' }] }],
           PreCompact: [{ hooks: [{ type: 'command', command: 'hippo pre-compact --log-file x' }] }],
           SessionStart: [
             { matcher: 'compact', hooks: [{ type: 'command', command: 'hippo compact-resume' }] },
@@ -400,6 +401,7 @@ describe('hippo doctor', () => {
       'hippo session-rules',
       'hippo last-sleep',
       'hippo session-end',
+      'hippo session-end --turn',
       'hippo pre-compact',
       'hippo compact-resume',
       'hippo post-compact',
@@ -413,6 +415,33 @@ describe('hippo doctor', () => {
         (c) => c.id === 'claude-code',
       )!.status,
     ).toBe('pass');
+  });
+
+  it.each([
+    ['claude-code', 'end', 'session-end capture and sleep'],
+    ['claude-code', 'reply', 'saving what you typed when a reply ends'],
+    ['codex', 'reply', 'saving when a reply ends'],
+  ] as const)('warns when the %s hooks lack only the %s line', async (target, gone, what) => {
+    const cwd = tmp('doctor-reply-');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    vi.stubEnv('HOME', cwd);
+    vi.stubEnv('USERPROFILE', cwd);
+    initTestStore(join(cwd, '.hippo'));
+    const { settings } = resolveJsonHookPaths(target);
+    installJsonHooks(target);
+    const check = async () =>
+      (await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' })).checks.find(
+        (c) => c.id === target,
+      );
+    expect(await check()).toMatchObject({ status: 'pass' });
+    const file = JSON.parse(readFileSync(settings, 'utf8'));
+    delete file.hooks[gone === 'end' ? 'SessionEnd' : 'Stop'];
+    writeFileSync(settings, JSON.stringify(file));
+    expect(await check()).toMatchObject({
+      status: 'warn',
+      detail: expect.stringContaining(what),
+      fix: expect.stringContaining(`hippo hook install ${target}`),
+    });
   });
 
   it('exits 1 with --json when a check fails', async () => {

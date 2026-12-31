@@ -472,11 +472,11 @@ export function entryIdTaken(db: DatabaseSyncLike, id: string): boolean {
   return cachedStatement(db, `SELECT 1 FROM memories WHERE id = ?`).get(id) !== undefined;
 }
 
-/** The text, lead-in, tenant and scope of memory `id`, or undefined when no row holds it. */
+/** The text, lead-in, tenant, scope, source and tags of memory `id`, or undefined when no row holds it. */
 export function entryRejectRow(db: DatabaseSyncLike, id: string): EntryRejectRow | undefined {
   return cachedStatement(
     db,
-    `SELECT content, lead_in, tenant_id, scope FROM memories WHERE id = ?`,
+    `SELECT content, lead_in, tenant_id, scope, source, tags_json FROM memories WHERE id = ?`,
   ).get(id) as EntryRejectRow | undefined;
 }
 
@@ -486,6 +486,8 @@ interface EntryRejectRow {
   lead_in: string | null;
   tenant_id: string;
   scope: string | null;
+  source: string;
+  tags_json: string;
 }
 
 /** A page of the rows holding at least one signal, in loadAllEntries' order. A superset: callers

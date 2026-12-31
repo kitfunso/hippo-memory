@@ -4,7 +4,7 @@ Hippo gives GitHub Copilot memory through a hooks file hippo owns, one `hippo` M
 
 | Surface | What hippo gives it |
 |---------|---------------------|
-| Copilot CLI, and Copilot sessions in VS Code | Session-start context, stored tool failures, a pre-compact snapshot, capture and sleep when the session ends, the MCP server in `mcp-config.json` and the instructions block |
+| Copilot CLI, and Copilot sessions in VS Code | Session-start context, stored tool failures, a pre-compact snapshot, what you typed saved when a reply ends, capture and sleep when the session ends, the MCP server in `mcp-config.json` and the instructions block |
 | VS Code's Local agent, which [goes away in February 2027](https://code.visualstudio.com/docs/copilot/customization/hooks) | Session-start context, a pre-compact snapshot, capture after every reply, the MCP server in the profile's `mcp.json` and the instructions file |
 
 VS Code's Local agent has no session-end or tool-failure event. So hippo captures the chat after each reply instead, and stores no tool failures there.
@@ -47,8 +47,8 @@ Hippo sets up VS Code's default profile only. When it finds profile folders unde
 {
   "version": 1,
   "hooks": {
-    "sessionStart": [{ "type": "command", "bash": "hippo context --pinned-only --include-recent 5 --format copilot", "powershell": "hippo.cmd context --pinned-only --include-recent 5 --format copilot", "timeoutSec": 10 }],
-    "postToolUseFailure": [{ "type": "command", "bash": "hippo capture-error --runtime copilot", "powershell": "hippo.cmd capture-error --runtime copilot", "timeoutSec": 10 }],
+    "sessionStart": [{ "type": "command", "bash": "hippo context --pinned-only --include-recent 5 --format copilot", "powershell": "hippo.cmd context --pinned-only --include-recent 5 --format copilot", "timeoutSec": 30 }],
+    "postToolUseFailure": [{ "type": "command", "bash": "hippo capture-error --runtime copilot", "powershell": "hippo.cmd capture-error --runtime copilot", "timeoutSec": 30 }],
     "preCompact": [{ "type": "command", "bash": "hippo pre-compact --runtime copilot", "powershell": "hippo.cmd pre-compact --runtime copilot", "timeoutSec": 30 }],
     "PreCompact": [{ "type": "command", "bash": "hippo pre-compact --runtime copilot", "powershell": "hippo.cmd pre-compact --runtime copilot", "timeoutSec": 30 }],
     "agentStop": [{ "type": "command", "bash": "hippo session-end --runtime copilot --turn", "powershell": "hippo.cmd session-end --runtime copilot --turn", "timeoutSec": 30 }],
@@ -60,8 +60,10 @@ Hippo sets up VS Code's default profile only. When it finds profile folders unde
 - `sessionStart` loads your pinned memories, plus up to 5 recent ones, into the session as context. The Copilot CLI and VS Code both fire it.
 - `postToolUseFailure` stores a failed tool call as an error memory, so the same mistake is easier to avoid next time. The Copilot CLI only.
 - `preCompact` and `PreCompact` save a snapshot of the task before Copilot compacts the conversation. VS Code maps no camelCase `preCompact`, so `PreCompact` is there for it. The Copilot CLI may run both, so `pre-compact` skips a snapshot the same session saved in the last 10 seconds. Copilot has no post-compact hook to close a compaction record, so these save the snapshot alone.
-- `agentStop` runs after each reply. VS Code reads it as its `Stop` event, and `--turn` captures the turns since the last reply, as [Capture after each reply](#capture-after-each-reply-in-vs-code) describes. `--turn` acts only on a VS Code payload: snake_case `hook_event_name: "Stop"`, a `.jsonl` transcript path and a session id. The Copilot CLI's `agentStop` sends none of these, so there it does nothing and `sessionEnd` stays the CLI's capture.
-- `sessionEnd` captures the session and runs `hippo sleep`. The Copilot CLI only. With no `--log-file`, `session-end --runtime copilot` logs to `~/.hippo/logs/copilot-sleep.log`.
+- `agentStop` runs after each reply, and the payload says which host sent it. VS Code reads it as its `Stop` event (snake_case `hook_event_name: "Stop"`), and the hook captures the turns since the last reply, as [Capture after each reply](#capture-after-each-reply-in-vs-code) describes. The Copilot CLI sends camelCase keys with a `stopReason`. There a detached worker saves only what you typed since the last save; the agent's words, the sleep and the handoff wait for `sessionEnd`. Both need a `.jsonl` transcript path and a session id, else the hook does nothing.
+- `sessionEnd` runs `hippo sleep` and captures what no reply save has read. The Copilot CLI only. With no `--log-file`, `session-end --runtime copilot` logs to `~/.hippo/logs/copilot-sleep.log`.
+
+Each hook may take up to 30 seconds, so a busy computer does not cut it off. The first message of a session can wait that long for `sessionStart`, a failed tool call for `postToolUseFailure`, each reply for `agentStop`, and a compaction or the end of a session for its hooks. A normal moment takes as long as hippo itself. `hippo hook install copilot` rewrites the file of an earlier hippo.
 
 Each hook has a `powershell` form that runs `hippo.cmd`, because on Windows a PowerShell execution policy can block npm's `hippo.ps1`. No command names a path, so nothing in them has to be quoted for bash or PowerShell.
 
@@ -74,7 +76,7 @@ After each reply, the `agentStop` hook starts a detached worker and exits, so th
 - reads the chat's transcript, `<VS Code User>/workspaceStorage/<id>/github.copilot-chat/transcripts/<session id>.jsonl`, and captures only the turns after the last reply it read. Its place is kept in `~/.hippo/sessions/<session id>.cursor.json`.
 - runs `hippo sleep` only when the store reaches its auto-sleep threshold (`autoSleep.threshold` in the store's `config.json`, 50 new memories by default), and never when `autoSleep.enabled` is false.
 - keeps one handoff per chat, rewritten after each reply, and leaves the chat's snapshot open for the next compaction.
-- logs to `~/.hippo/logs/copilot-sleep.log`, which starts afresh after each reply.
+- logs to `~/.hippo/logs/copilot-sleep.log`, which starts afresh after each reply but keeps the last lines of saves that failed.
 
 One worker runs per chat at a time. A reply that lands while one is running is queued for it, so the last reply is never dropped. A worker that died leaves a lock naming its process, and the next reply clears it. Windows reuses process ids, so a lock older than 15 minutes is cleared too.
 
@@ -153,6 +155,30 @@ GitHub's page "Managing plugin marketplaces and plugins with enterprise-managed 
 
 The admin also puts the `hippo` CLI and Node 22.16 or later on every machine with device management. Without the CLI, the MCP server prints its install line and each hook prints a warning.
 
+### When the organisation lists allowed MCP servers
+
+Nobody has tried this part with an organisation account. It comes from GitHub's page "Enterprise managed settings", as it stood on 30 December 2026.
+
+`allowedMcpServers` in the same `managed-settings.json` lists the MCP servers that may run. Once the key is there, Copilot blocks every server that no entry matches, hippo or not, except its built-in ones. So add these entries to the list your organisation has:
+
+```json
+{
+  "allowedMcpServers": [
+    { "serverUrl": "https://hippo.example.com/mcp" },
+    { "serverCommand": ["hippo", "mcp"] },
+    { "serverCommand": ["hippo.cmd", "mcp"] }
+  ]
+}
+```
+
+- `serverUrl` allows a team's own `hippo serve` by its address. Put your host in it and keep `/mcp`. It can hold a `*` for subdomains or after a path prefix, such as `https://hippo.example.com/*`. It matches remote servers only.
+- `serverCommand` allows the local server that `hippo hook install copilot` writes: `hippo mcp`, and `hippo.cmd mcp` on Windows. The command and each argument must be the same, and it takes no wildcards. A member who starts hippo another way, such as `npx -y hippo-memory mcp`, needs an entry with that command. It matches local servers only.
+- None of these entries matches the server of the plugin above, which starts `node` with a path in the plugin's folder. The page says that the Copilot CLI still runs the servers of managed plugins when device management sets `allowManagedMcpServersOnly` to `true`, and does not say what happens without that key. Do not allow the plugin's server by `serverName`: GitHub warns that users choose server names, so such an entry allows any server with that name.
+
+Each entry holds one of these three keys. A match in `deniedMcpServers` wins over a match here. When more than one settings source has an `allowedMcpServers` list, a server must be on each of them. With no list at all, every server may run that `deniedMcpServers` does not name.
+
+The page marks the key as supported in the Copilot CLI, VS Code, the GitHub Copilot app, JetBrains IDEs and Copilot's cloud sandbox, and as not supported in Copilot on GitHub Actions. It does not apply to servers in a repository's custom agent profiles.
+
 ### When the user hooks file is also there
 
 A developer who also has `~/.copilot/hooks/hippo.json` gets each event twice, as with any two hooks files that both run hippo. Session start adds two context blocks, joined by a blank line, and every capture runs twice. Nothing is lost. Two MCP servers also run: the user entry `hippo` and the plugin's `hippo-memory`.
@@ -160,7 +186,7 @@ A developer who also has `~/.copilot/hooks/hippo.json` gets each event twice, as
 Two fixes:
 
 - `allowManagedHooksOnly: true` in the managed block lasts. The Copilot CLI then runs no user hooks, whatever `hippo init` writes. The Copilot CLI hooks reference and the VS Code agent plugin reference both describe the setting. It also blocks repository hooks and the hooks of a plugin a user enabled by hand. It does not enable the plugin, so the block keeps `enabledPlugins`. `strictPluginOnlyCustomization` with `"hooks"` is the narrower block: it stops standalone user and repository hooks and lets plugin hooks run.
-- `hippo hook uninstall copilot` removes the user hooks file, hippo's server in `mcp-config.json`, the instructions block, and hippo's server and `prompts/hippo.instructions.md` in each VS Code User folder. It lasts only until the next `hippo setup`, `hippo init` or `hippo init --scan` writes them again. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave them out.
+- `hippo hook uninstall copilot` removes the user hooks file, hippo's server in `mcp-config.json`, the instructions block, and hippo's server and `prompts/hippo.instructions.md` in each VS Code User folder. It lasts only until the next `hippo setup`, `hippo init` or `hippo init --scan ~` writes them again. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave them out.
 
 Neither managed setting removes the user MCP entry. Only `hippo hook uninstall copilot` does.
 

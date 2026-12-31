@@ -22,6 +22,7 @@ import { errorMessage } from '../../base/util/log.js';
 import { localDay } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 import { copyFailure, removalLines } from '../render/also-removed.js';
+import type { CommandStore } from '../render/refused-text.js';
 import { globalStoreName, printAlsoRemoved } from './also-removed.js';
 
 const DORMANT_PREVIEW_CHARS = 100;
@@ -185,27 +186,28 @@ async function everyHeld(
 }
 
 /** `hippo quarantine [list] [--all] [--json] [--global | --server <url>]`, `quarantine approve <id> [<id> ...]`,
- * `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id> [<id> ...]`
+ * `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id> [<id> ...]`,
+ * `quarantine unscreened [--json] [--global]`
  * (poisoning defence). */
-export async function handleQuarantine({
-  hippoRoot,
-  tenantId,
-  args,
-  flags,
-}: CommandContext): Promise<void> {
+export async function handleQuarantine(command: CommandContext): Promise<void> {
+  const { hippoRoot, tenantId, args, flags } = command;
   const sub = args[0];
+  if (sub === 'unscreened') {
+    return (await import('./unscreened.js')).handleUnscreened(command);
+  }
   // Read first: a server admin can have no local store for resolveAuthRoot to find.
   const server = await serverOf(flags, sub);
   const queue = server
     ? serverQueue(server)
     : localQueue(cliApiContext(resolveAuthRoot(hippoRoot, flags), tenantId));
+  const at = { remote: server !== undefined, global: boolFlag(flags, 'global') };
 
   if (sub === 'approve' || sub === 'reject') {
     const ids = args
       .slice(1)
       .map((id) => id.trim())
       .filter(Boolean);
-    await decideQuarantined(queue, sub, ids);
+    await decideQuarantined(queue, sub, ids, at);
     return;
   }
   if (sub === 'edit') {
@@ -229,8 +231,7 @@ export async function handleQuarantine({
     console.log(status === 'all' ? 'No quarantined memories.' : 'No memories pending review.');
     return;
   }
-  const remote = server !== undefined;
-  printQuarantineRows(rows, { remote, global: boolFlag(flags, 'global') });
+  printQuarantineRows(rows, at);
 }
 
 /** True when a copy could not go: the other ids still get their decision, so this ends nothing. */
@@ -245,11 +246,15 @@ async function decideQuarantined(
   queue: ReviewQueue,
   sub: 'approve' | 'reject',
   ids: readonly string[],
+  store: CommandStore,
 ): Promise<void> {
   if (ids.length === 0) {
     fail(`Usage: hippo quarantine ${sub} <id> [<id> ...]`);
   }
+  // Loaded here, so a list and `hippo dormant` load no module more.
+  const { otherHoldersLine, refusedTextLine } = await import('../render/refused-text.js');
   let failed = false;
+  let others: string | undefined;
   for (const id of ids) {
     try {
       if (sub === 'approve') {
@@ -259,8 +264,12 @@ async function decideQuarantined(
         );
         failed = printCopies(report, 'replaced') || failed;
       } else {
-        const report = await queue.reject(id);
+        const { mark, ...report } = await queue.reject(id);
         console.log(`Rejected ${id}: stays quarantined.`);
+        if (mark) {
+          console.log(`  ${oneLine(refusedTextLine(mark, store))}`);
+          others ??= otherHoldersLine(mark, store);
+        }
         failed = printCopies(report, 'rejected') || failed;
       }
     } catch (err) {
@@ -268,6 +277,7 @@ async function decideQuarantined(
       failed = true;
     }
   }
+  if (others) console.log(oneLine(others));
   if (failed) throw new CliExit(1);
 }
 
@@ -340,7 +350,7 @@ function whyHeld({ source, reason, originalScope }: ListedQuarantineItem): strin
 
 function printQuarantineRows(
   rows: readonly ListedQuarantineItem[],
-  { remote, global }: { readonly remote: boolean; readonly global: boolean },
+  { remote, global }: CommandStore,
 ): void {
   console.log(
     `${rows.length} quarantined memor${rows.length === 1 ? 'y' : 'ies'} (newest first):\n`,

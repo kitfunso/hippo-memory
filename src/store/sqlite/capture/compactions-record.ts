@@ -10,8 +10,10 @@ import {
   ruleText,
   writableItemRows,
 } from '../../../base/util/compaction-items.js';
-import { withWriteScopeOr, type DatabaseSyncLike } from '../../../db/index.js';
+import type { RolledBack } from '../../../db/busy.js';
+import type { DatabaseSyncLike } from '../../../db/index.js';
 import { gatedWrite } from './gated-write.js';
+import { askInWrite } from '../review/forgotten.js';
 import {
   COMPACTION_MEMORY_TAG,
   COMPACTION_SOURCE_PREFIX,
@@ -45,6 +47,7 @@ import { strengthenRetrievedOn, writeEntryMirrors } from '../entries/entry-write
 import { updateStats } from '../entries/index-and-stats.js';
 import type { StoreFiles } from '../runtime/open.js';
 import { errorFields, errorMessage, log as hippoLog } from '../../../base/util/log.js';
+import type { ForgottenCheck } from '../../../base/ports/store/rejections.js';
 import type {
   CallerItems,
   CompactionStart,
@@ -299,6 +302,8 @@ export interface ItemContext {
   /** Where the session ran, so rows held under the project's older folder name count too. */
   cwd: string | null;
   items: string[];
+  /** When the chat began, if known. */
+  chatStartedAt?: string;
   /** Set when another machine sent the items: its audit actor and its project's names, since the
    * server's folder is neither, and the restricted scope its rows go into, or the person's own scope
    * for the `personal` ones. */
@@ -384,6 +389,7 @@ interface WriteItemRowsOptions {
   readonly ctx: ItemContext;
   readonly rows: readonly string[];
   readonly baseHalfLifeDays: number;
+  readonly isForgotten: (item: string) => boolean;
 }
 
 interface ItemPlace {
@@ -396,14 +402,46 @@ interface ItemPlaces {
   readonly rule: ItemPlace;
 }
 
-/** Where ordinary items and 'Rule:' items go, each with the rows a restatement is checked against. */
-function itemPlaces(db: DatabaseSyncLike, files: StoreFiles, ctx: ItemContext): ItemPlaces {
+interface ItemOrigins {
+  /** Every name of the project the session ran in. */
+  readonly origins: readonly string[];
+  readonly origin: string | null;
+  readonly ruleOrigin: string | null;
+}
+
+function itemOrigins(files: StoreFiles, ctx: ItemContext): ItemOrigins {
   const origins = ctx.caller?.origins ?? heldOrigins(files, ctx.cwd, ctx.originProject);
   const origin = ctx.caller === undefined ? itemOrigin(files, ctx) : ctx.originProject;
   // A standing rule holds in every folder the person works in, so the global store gives it none.
   // SHORTCUT: a project store keeps its rules in that project; also write them global if users ask.
   const ruleOrigin =
     ctx.caller === undefined && files.host.isGlobalRoot(files.hippoRoot) ? '' : origin;
+  return { origins, origin, ruleOrigin };
+}
+
+/** What the marks of deleted notes are asked: each item as it is stored. A summary has no
+ * times, so its items count as said when the chat began. */
+function itemChecks(
+  files: StoreFiles,
+  ctx: ItemContext,
+  items: readonly string[],
+): ForgottenCheck[] {
+  const { origins: projectNames, origin, ruleOrigin } = itemOrigins(files, ctx);
+  const { scope, personal } = ctx.caller ?? {};
+  return items.map((item) => {
+    const rule = ruleText(item);
+    const row = {
+      content: rule ?? item,
+      scope: personal?.items.includes(item) ? personal.scope : scope,
+      originProject: rule === null ? origin : ruleOrigin,
+    };
+    return { row, projectNames, saidAt: ctx.chatStartedAt };
+  });
+}
+
+/** Where ordinary items and 'Rule:' items go, each with the rows a restatement is checked against. */
+function itemPlaces(db: DatabaseSyncLike, files: StoreFiles, ctx: ItemContext): ItemPlaces {
+  const { origins, origin, ruleOrigin } = itemOrigins(files, ctx);
   const scope = ctx.caller?.scope;
   // Rules match pins only: an unpinned row that says the same must not stop the pin.
   const rulePins = heldRows(db, ctx.tenantId, ruleOrigin === '' ? [''] : origins, true, scope);
@@ -418,7 +456,7 @@ function itemPlaces(db: DatabaseSyncLike, files: StoreFiles, ctx: ItemContext): 
  * through the write gate. */
 function writeItemRows(
   db: DatabaseSyncLike,
-  { files, ctx, rows, baseHalfLifeDays }: WriteItemRowsOptions,
+  { files, ctx, rows, baseHalfLifeDays, isForgotten }: WriteItemRowsOptions,
 ): ItemWrites {
   const out: ItemWrites = { written: [], repeats: 0, refused: 0, restated: [] };
   const places = itemPlaces(db, files, ctx);
@@ -435,7 +473,7 @@ function writeItemRows(
       continue;
     }
     // createMemory throws below 3 chars, which would sink the whole transaction.
-    if (text.trim().length < 3) {
+    if (text.trim().length < 3 || isForgotten(item)) {
       out.refused++;
       continue;
     }
@@ -528,7 +566,11 @@ export function saveItems(
   const rows = writableItemRows(ctx.items, log);
 
   let finishedItems = 0;
-  const writes = withWriteScopeOr<ItemWrites, null>(db, 'save_items', (rollback) => {
+  const question = { tenantId: ctx.tenantId, checks: () => itemChecks(files, ctx, rows) };
+  const save = (
+    isForgotten: (check: number) => boolean,
+    rollback: <V>(value: V) => RolledBack<V>,
+  ): ItemWrites | RolledBack<null> => {
     if (ctx.recordId !== null) {
       // A replayer that read the record before another finished it must not write its items again.
       const current = compactionProgress(db, ctx.tenantId, ctx.recordId);
@@ -537,7 +579,14 @@ export function saveItems(
         return rollback(null);
       }
     }
-    const written = writeScopedRows(db, { files, ctx, rows, baseHalfLifeDays });
+    const forgotten = new Set(rows.filter((_, i) => isForgotten(i)));
+    const written = writeScopedRows(db, {
+      files,
+      ctx,
+      rows,
+      baseHalfLifeDays,
+      isForgotten: (item) => forgotten.has(item),
+    });
     // Said again by another session is the same signal as being recalled; the same session carrying
     // it forward is not.
     const strengthen = {
@@ -546,10 +595,12 @@ export function saveItems(
     };
     strengthenRetrievedOn(db, written.restated, strengthen, files);
     if (ctx.recordId !== null) {
-      markCompactionDone(db, ctx.tenantId, ctx.recordId, written.written.length);
+      const kept = forgotten.size ? ctx.items.filter((item) => !forgotten.has(item)) : undefined;
+      markCompactionDone(db, ctx.tenantId, ctx.recordId, written.written.length, kept);
     }
     return written;
-  });
+  };
+  const writes = askInWrite<ItemWrites, null>(db, 'save_items', question, save);
   if (writes === null) {
     log(`${ctx.recordId} was already finished by another process`);
     return finishedItems;

@@ -44,6 +44,8 @@ import { bound } from '../runtime/bound.js';
 import type { EntryCursor } from '../../../base/ports/store/types.js';
 import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import { parseJsonArray } from '../runtime/rows.js';
+import { EVERYWHERE, forgottenAmong, liftMarks, markForgotten } from './forgotten.js';
 
 /** Whether a row's text and lead-in hold the rejected value; a merged row's source texts have none. */
 type HoldsValue = (text: string, leadIn?: string | null) => boolean;
@@ -244,7 +246,7 @@ function applyRejection(
   const leadIn = row?.lead_in || null;
   const digest = tombstoneDigest({ content, leadIn });
   const rejectedAt = files.clock().toISOString();
-  withWriteScope(db, 'reject_value_row', () =>
+  withWriteScope(db, 'reject_value_row', () => {
     insertRejectedValue(db, {
       tenantId,
       digest,
@@ -253,8 +255,10 @@ function applyRejection(
       rejectedAt,
       sourceMemoryId: memoryId ?? null,
       normalizedChars: normalizeValueForRejection(identityText({ content, leadIn })).length,
-    }),
-  );
+    });
+    const said = { content, leadIn, source: row?.source, tags: parseJsonArray(row?.tags_json) };
+    markForgotten(db, { tenantId, row: said, root: digest, places: [EVERYWHERE] });
+  });
   // SHORTCUT: hashes every text of the tenant, a page at a time with no lock held; a digest column
   // needs a schema migration, held until approved.
   const holdsValue: HoldsValue = (text, lead) =>
@@ -278,12 +282,15 @@ function liftRejection(
   if (target === undefined) return { status: 'not_found' };
   if (matches.length > 1) return { status: 'ambiguous', candidates: matches };
 
-  deleteRejectedValue(db, tenantId, target.digest);
-  audit(db, 'unreject_value', {
-    tenantId,
-    actor,
-    targetId: target.sourceMemoryId ?? undefined,
-    metadata: { digest: target.digest, reason: target.reason },
+  withWriteScope(db, 'lift_rejection', () => {
+    deleteRejectedValue(db, tenantId, target.digest);
+    liftMarks(db, tenantId, target.digest);
+    audit(db, 'unreject_value', {
+      tenantId,
+      actor,
+      targetId: target.sourceMemoryId ?? undefined,
+      metadata: { digest: target.digest, reason: target.reason },
+    });
   });
   return { status: 'ok', digest: target.digest, reason: target.reason };
 }
@@ -312,6 +319,9 @@ export function sqliteRejections({ on, files }: Handles): Rejections {
       { lift: liftRejection, list: listRejectedValues },
       openStore,
     ),
-    ...bound<Pick<Rejections, 'refusedAmong'>>(on, { refusedAmong: refusedAmong }),
+    ...bound<Required<Pick<Rejections, 'refusedAmong' | 'forgottenAmong'>>>(on, {
+      refusedAmong,
+      forgottenAmong,
+    }),
   };
 }

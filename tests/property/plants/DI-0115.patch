@@ -1,0 +1,13 @@
+diff --git a/src/api/recall/rank-search.ts b/src/api/recall/rank-search.ts
+index 72112ef..a7deec4 100644
+--- a/src/api/recall/rank-search.ts
++++ b/src/api/recall/rank-search.ts
+@@ -326,7 +326,7 @@ export async function searchPool(
+   const ranked = opts.engineNamed ? await engineSearch(ctx, opts, { pool, scope }) : [];
+   const order = withMissing(
+     ranked.map((r) => r.entry),
+-    pool.local.filter(holdsWordOf(opts.query)),
++    pool.local,
+   );
+   return order.map((entry, i) => ({
+     entry,

@@ -1,3 +1,4 @@
+import { CORRECTIONS, LEAD_LABEL } from '../../base/session/lead-label.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import {
   assessAutomaticMemory,
@@ -414,13 +415,6 @@ function extractFromPatterns(
   const content = statedText(sentence);
   return content.length <= MAX_CHARS ? { content, category, tags: [category, 'captured'] } : null;
 }
-
-const CORRECTIONS = String.raw`no|yes,? keep doing that`;
-const LEAD_LABEL = new RegExp(
-  String.raw`^(?:decision|plan|rule|important|critical|remember|${CORRECTIONS}|error|bug|gotcha|` +
-    String.raw`watch out|careful|warning|caveat|trap|don't forget|easy to miss):\s*`,
-  'i',
-);
 
 /** A sentence as capture stores it: its lead label and closing marks trimmed. */
 export function statedText(sentence: string): string {

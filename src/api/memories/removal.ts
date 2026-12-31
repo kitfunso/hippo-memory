@@ -1,6 +1,7 @@
 // What a person's removal takes beside the row itself: the summaries over it, and the copies hippo
 // shared to the operator's global store. Also how the reply names each.
 import { NotFoundError } from '../../base/errors/api-errors.js';
+import { isImport } from '../../base/memory/agent-memory-tools.js';
 import { REFINED_TAG, type MemoryEntry } from '../../base/memory/entry.js';
 import { isQuarantineScope, isSuperseded } from '../../base/memory/liveness.js';
 import { isReplacedByDecision, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
@@ -16,12 +17,13 @@ import { duplicateKey, heldTexts, identityText } from '../../base/util/same-text
 import { removeDormantRow, removeRow } from '../../domain/trust/reject-flow.js';
 import { globalTargetOf } from '../infra.js';
 import type { Context, ContextWith } from '../types.js';
+import type { HoldingRow, RemovedChatCopies } from './forget-copies.js';
 
 /** A row that went with the memory: a merged memory or a fact made from it, the row that an import
- * replaced with it, or a copy in the operator's global store. */
+ * replaced with it, a copy that hippo saved from the chat, or one in the operator's global store. */
 export interface AlsoRemoved {
   readonly id: string;
-  readonly kind: 'merged' | 'fact' | 'import' | 'copy';
+  readonly kind: 'merged' | 'fact' | 'import' | 'copy' | 'chat copy';
   /** Set when the text was a person's own edit. */
   edited?: true;
   pinned?: true;
@@ -46,6 +48,12 @@ export interface RemovalReport {
   sharedCopyError?: string;
   /** The files that can hold the removed words until that store's next sleep, and why. */
   fileCleanLater?: readonly FileCleanLater[];
+  /** Rows that hippo saved from the chat and that stay, though they hold words of the memory. */
+  alsoHolds?: readonly HoldingRow[];
+  /** The note went, but the search for its chat copies failed. */
+  chatSearchFailed?: true;
+  /** Set when no chat of this store will save the words of the removed memory as a note again. */
+  marked?: true;
 }
 
 export interface FileCleanLater {
@@ -58,10 +66,13 @@ export interface FileCleanLater {
 export async function reportRemoval(
   ctx: Context,
   gone: readonly MemoryEntry[],
-  alongside: readonly MemoryEntry[],
+  beside: readonly MemoryEntry[],
   opts: CopyRemoval,
 ): Promise<RemovalReport> {
-  const { copies, kept, error } = await removeSharedCopies(ctx, [...gone, ...alongside], opts);
+  const chatCopies = opts.chat?.copies ?? [];
+  const alongside = [...beside, ...(opts.chat?.alongside ?? [])];
+  const all = [...gone, ...chatCopies, ...alongside];
+  const { copies, kept, error } = await removeSharedCopies(ctx, all, opts);
   // A replaced row stays on record here, but its shared copies are gone all the same.
   const rowsWent = !opts.replaced && gone.length + alongside.length > 0;
   const here = ctx.reach?.isGlobal ? 'global' : 'project';
@@ -71,9 +82,11 @@ export async function reportRemoval(
       ? await dropRemovedWords('global', globalTargetOf(ctx)?.store, opts)
       : []),
   ];
-  const alsoRemoved = [...alongside.map((row) => named(row, kindOf(row))), ...copies].map(
-    ({ row, kind }) => describe(row, kind, alongside),
-  );
+  const alsoRemoved = [
+    ...chatCopies.map((row) => named(row, 'chat copy')),
+    ...alongside.map((row) => named(row, kindOf(row))),
+    ...copies,
+  ].map(({ row, kind }) => describe(row, kind, alongside));
   const report: RemovalReport = {};
   if (alsoRemoved.length > 0) report.alsoRemoved = alsoRemoved;
   if (kept.length > 0) report.keptCopies = kept;
@@ -84,7 +97,16 @@ export async function reportRemoval(
   if (keptSources > 0) report.keptSources = keptSources;
   if (error !== undefined) report.sharedCopyError = error;
   if (later.length > 0) report.fileCleanLater = later;
+  if (opts.chat?.alsoHolds.length) report.alsoHolds = opts.chat.alsoHolds;
+  if (opts.chat?.searchFailed) report.chatSearchFailed = true;
+  if (opts.marked && !comesBack(ctx, opts.marked)) report.marked = true;
   return report;
+}
+
+/** Whether a marked row can still come back: from the agent's memory file it was read out of, from the
+ * sources that sleep merged into it, or, for a row of the global store, from a project's own chats. */
+function comesBack(ctx: Context, { source }: MemoryEntry): boolean {
+  return ctx.reach?.isGlobal === true || source === 'consolidation' || isImport(source);
 }
 
 /** The search indexes, the write-ahead log and gaps in the file keep a removed row's words, so a
@@ -199,6 +221,9 @@ interface CopyRemoval {
   readonly replaced?: boolean;
   /** As in the project's own removal: what a person pinned or reworded stays. */
   readonly unasked?: boolean;
+  /** The removed row whose words the store marked. */
+  readonly marked?: MemoryEntry;
+  readonly chat?: RemovedChatCopies;
 }
 
 /** The two stores share no transaction, so a failure here is told and undoes nothing. */

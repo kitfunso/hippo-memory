@@ -4,6 +4,7 @@ import {
   COMPACTION_MEMORY_TAG,
   isRecallOnly,
   isRulePin,
+  USER_MESSAGE_TAG,
   type MemoryEntry,
 } from '../memory/entry.js';
 import { isWorthSurfacing } from '../memory/memory-quality.js';
@@ -36,6 +37,8 @@ export interface AmbientAdmission {
   readonly grants?: readonly string[];
   /** The reader's session, whose own compaction items are left out. */
   readonly ownSessionId?: string;
+  /** Leaves out the unpinned notes saved from `ownSessionId`, whose chat still holds the words. */
+  readonly ownNotesOut?: boolean;
   /** The session of a shown or omitted transcript handoff: it stands for the closing message its
    * digest rows hold, so that session's digest stays out. */
   readonly handoffSessionId?: string;
@@ -109,6 +112,7 @@ export function ambientAdmits(e: MemoryEntry, a: AmbientAdmission): boolean {
   return (
     !isSuperseded(e) &&
     !isOwnCompactionItem(e, a.ownSessionId) &&
+    !(a.ownNotesOut && isOwnNote(e, a.ownSessionId)) &&
     !hasExcludedTag(e, a.excludeTags) &&
     ambientEnvelopeAdmits(e, a)
   );
@@ -138,6 +142,18 @@ function isOwnCompactionItem(e: MemoryEntry, ownSessionId: string | undefined): 
     e.sourceSessionId === ownSessionId &&
     e.tags.includes(COMPACTION_MEMORY_TAG) &&
     !isRulePin(e)
+  );
+}
+
+function isOwnNote(e: MemoryEntry, ownSessionId: string | undefined): boolean {
+  return (
+    !!ownSessionId &&
+    e.sourceSessionId === ownSessionId &&
+    !e.pinned &&
+    // Only a correction of a captured note is verified, and its words are new to the chat.
+    e.confidence !== 'verified' &&
+    // Tags too: a copy in the global store has a source of its own.
+    (e.source === 'capture' || e.tags.includes('captured') || e.tags.includes(USER_MESSAGE_TAG))
   );
 }
 

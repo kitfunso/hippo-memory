@@ -1,8 +1,8 @@
 diff --git a/src/db/backup.ts b/src/db/backup.ts
-index 7329c76a6..d99490301 100644
+index 99b173e..2fcfab6 100644
 --- a/src/db/backup.ts
 +++ b/src/db/backup.ts
-@@ -12,7 +12,7 @@ export function backupStore(
+@@ -13,7 +13,7 @@ export function backupStore(
    now = new Date(),
  ): string {
    const dir = path.join(hippoRoot, 'backups');
@@ -12,7 +12,7 @@ index 7329c76a6..d99490301 100644
    db.prepare('VACUUM INTO ?').run(file);
    return file;
 diff --git a/src/infra/compaction-spool.ts b/src/infra/compaction-spool.ts
-index 01593505c..2b91382a9 100644
+index 0159350..2b91382 100644
 --- a/src/infra/compaction-spool.ts
 +++ b/src/infra/compaction-spool.ts
 @@ -44,7 +44,7 @@ export interface SpoolOptions {
@@ -25,10 +25,10 @@ index 01593505c..2b91382a9 100644
    fsx.writeFileSync(`${file}.tmp`, spoolBody(tenantId, payload, text, at), {
      encoding: 'utf8',
 diff --git a/src/surface/capture/command.ts b/src/surface/capture/command.ts
-index f3ef04ae5..7a3a8ec48 100644
+index 5c4ffbb..d209d48 100644
 --- a/src/surface/capture/command.ts
 +++ b/src/surface/capture/command.ts
-@@ -123,7 +123,7 @@ function beginLogTee(logFile: string): () => void {
+@@ -134,7 +134,7 @@ function beginLogTee(logFile: string): () => void {
   * cannot be written. */
  function writeLogBanner(logFile: string): boolean {
    try {
@@ -38,12 +38,12 @@ index f3ef04ae5..7a3a8ec48 100644
        logFile,
        `[hippo] ${new Date().toISOString()} capturing session...\n`,
 diff --git a/src/surface/capture/compact.ts b/src/surface/capture/compact.ts
-index 98d53c2cf..1c8dc4183 100644
+index 1b188ab..f764788 100644
 --- a/src/surface/capture/compact.ts
 +++ b/src/surface/capture/compact.ts
-@@ -41,7 +41,7 @@ const PRE_COMPACT_LOG_MAX_BYTES = 256 * 1024;
- 
- function appendPreCompactLog(logFile: string, message: string, fields?: LogFields): void {
+@@ -42,7 +42,7 @@ const PRE_COMPACT_LOG_MAX_BYTES = 256 * 1024;
+ /** Adds one line to a capped hook log, and never throws. */
+ export function appendPreCompactLog(logFile: string, message: string, fields?: LogFields): void {
    try {
 -    fs.mkdirSync(path.dirname(logFile), PRIVATE_DIR);
 +    fs.mkdirSync(path.dirname(logFile), { recursive: true });
@@ -51,7 +51,7 @@ index 98d53c2cf..1c8dc4183 100644
      // can overwrite one diagnostic line, which this log accepts.
      const fd = fs.openSync(logFile, fs.constants.O_RDWR | fs.constants.O_CREAT);
 diff --git a/src/surface/capture/session-worker.ts b/src/surface/capture/session-worker.ts
-index 40d1f96bd..4abbe1cbf 100644
+index ef5c82a..1538e8a 100644
 --- a/src/surface/capture/session-worker.ts
 +++ b/src/surface/capture/session-worker.ts
 @@ -59,7 +59,7 @@ function warnUnusableLockOnce<E>(lock: string, cause: E): void {
@@ -63,7 +63,7 @@ index 40d1f96bd..4abbe1cbf 100644
    } catch (err) {
      logger.warn(
        `session worker: cannot create ${path.dirname(files.queued)}, ` +
-@@ -243,7 +243,7 @@ export function saveTurnPosition(
+@@ -244,7 +244,7 @@ export function saveTurnPosition(
      updatedAt: new Date().toISOString(),
    };
    try {
@@ -73,10 +73,10 @@ index 40d1f96bd..4abbe1cbf 100644
        durable: false,
        inPlace: false,
 diff --git a/src/surface/cli/dashboard-banner.ts b/src/surface/cli/dashboard-banner.ts
-index 93eff6b49..3c1136bc9 100644
+index f38195e..478ae6f 100644
 --- a/src/surface/cli/dashboard-banner.ts
 +++ b/src/surface/cli/dashboard-banner.ts
-@@ -42,7 +42,7 @@ export function printDashboardBanner({
+@@ -43,7 +43,7 @@ export function printDashboardBanner({
    platform = process.platform,
  }: PrintDashboardBannerOptions): void {
    const file = dashboardUrlFile(hippoRoot, platform, port);
@@ -86,10 +86,10 @@ index 93eff6b49..3c1136bc9 100644
    removeFile(file);
    fs.writeFileSync(file, `http://localhost:${port}/?token=${ticket}\n`, {
 diff --git a/src/surface/cli/hook-runtime.ts b/src/surface/cli/hook-runtime.ts
-index c8c9c47ea..5add4d8f5 100644
+index 7ceac30..0a404fe 100644
 --- a/src/surface/cli/hook-runtime.ts
 +++ b/src/surface/cli/hook-runtime.ts
-@@ -104,7 +104,7 @@ export function appendSessionEndCloseLog(
+@@ -114,7 +114,7 @@ export function appendSessionEndCloseLog(
  ): void {
    if (!logFile) return;
    try {
@@ -99,10 +99,10 @@ index c8c9c47ea..5add4d8f5 100644
      // log-forgery guard appendPreCompactLog applies.
      const text = sanitizeLogMessage(`${message}${formatFields(opts.fields)}`);
 diff --git a/src/surface/cli/sleep.ts b/src/surface/cli/sleep.ts
-index b2e737d4e..54425ab27 100644
+index 541da69..7a3eceb 100644
 --- a/src/surface/cli/sleep.ts
 +++ b/src/surface/cli/sleep.ts
-@@ -55,7 +55,7 @@ export async function sleepStore({ hippoRoot, tenantId, flags }: CommandContext)
+@@ -63,7 +63,7 @@ export async function sleepStore(
    const sleepLog = logFile ? await import('./hook-runtime.js') : null;
    if (logFile && sleepLog) {
      try {

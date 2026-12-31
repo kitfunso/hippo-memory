@@ -1,0 +1,11 @@
+diff --git a/src/surface/cli/verbs/sessions.ts b/src/surface/cli/verbs/sessions.ts
+--- a/src/surface/cli/verbs/sessions.ts
++++ b/src/surface/cli/verbs/sessions.ts
+@@ -212,6 +212,6 @@
+   }),
+   forget: verb(() => import('../curate.js'), 'handleForget', {
+-    words: { '': 1 },
++    words: { '': 2 },
+     readOnly: 'refuse',
+     destructive: true,
+     scoped: true,
