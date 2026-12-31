@@ -38,3 +38,6 @@ A person types a correction in a chat. The `.hippo` of the folder is a shared st
 - A shared store in a folder above several repositories counts as one folder with no remote.
 - When the chat file of one repository is saved from another, a rule that was forgotten in the first can come back as a rule of the second.
 - The repository is that of the folder in which the hook runs.
+- `hippo capture --last-session` with no named chat takes the newest chat of the computer. That chat can be of another project, so its rules get no name.
+- An SSH host alias, such as `git@github-work:team/app.git`, is another name, so a rule does not show between the two.
+- A repository inside a checkout that has the `.hippo` counts as that checkout, as before.

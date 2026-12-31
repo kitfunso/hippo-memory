@@ -390,9 +390,14 @@ async function captureDedup(
     const names = projectNames(origin);
     return { tenantId, everyScope: true, project: names, ruleProject: names };
   }
-  // A shared store stamps no project of its own, so a typed rule names the repository it was typed in.
+  // A shared store stamps no project, so a typed rule names this repository; a chat found by scan may be another's.
+  const chatNamed = Boolean(options.transcriptPath || options.stdinText?.trim());
   const shared =
-    origin === undefined && !options.global && !isGlobalStoreRoot(root) && isSharedStore(root);
+    chatNamed &&
+    origin === undefined &&
+    !options.global &&
+    !isGlobalStoreRoot(root) &&
+    isSharedStore(root);
   const remote = shared ? remoteName(resolveProjectIdentity()) : undefined;
   if (remote !== undefined) {
     return { tenantId, everyScope: true, ruleProject: projectNames(remote), sharedRules: true };

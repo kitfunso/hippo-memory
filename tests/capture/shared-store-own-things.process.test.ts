@@ -359,12 +359,21 @@ describe('a rule typed on a shared store', () => {
     expect(hippoRun(['capture', '--stdin'], { cwd: ana, env, input: piped }).status).toBe(0);
   };
 
+  const foundChat = async (): Promise<void> => {
+    env.CLAUDE_CONFIG_DIR = path.join(home, 'claude');
+    const folder = path.join(env.CLAUDE_CONFIG_DIR, 'projects', 'some-folder');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.renameSync(chat('s1', [['user', RULE]]), path.join(folder, 's1.jsonl'));
+    await hippo(['capture', '--last-session'], ana);
+  };
+
   it.each([
     ['a line of the reply', reply, () => endChat(ana, 's1', sameChat)],
     ['an unpinned note of the chat', note, () => endChat(ana, 's1', sameChat)],
     ['remember --pin', pinned, () => hippo(['remember', pinned, '--pin'], ana)],
     ['capture --stdin', piped, pipe],
     ['a typed rule in a folder with no remote', RULE, () => type(plain, 's1', RULE)],
+    ['a typed rule in a chat that capture found by itself', RULE, foundChat],
   ])('leaves %s with no name', async (_, text, save) => {
     await save();
     expect(namesOf(text)).toEqual([null]);
