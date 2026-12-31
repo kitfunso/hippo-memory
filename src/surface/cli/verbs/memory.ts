@@ -375,6 +375,7 @@ export const MEMORY_VERBS = {
     usage: [
       `
   sleep                    Run consolidation pass (auto-learns + dedup + auto-shares)
+                           Covers every tenant in the store, merging and deduping each by itself.
                            Runs at Claude Code and OpenCode session end and in the daily job.
                            With HIPPO_LLM_BASE_URL and HIPPO_LLM_MODEL set it sends memory text to that
                            endpoint for fact extraction, else with ANTHROPIC_API_KEY set to Anthropic;
@@ -405,6 +406,7 @@ export const MEMORY_VERBS = {
     usage: [
       `
   dedup                    Remove duplicate memories (keeps stronger copy)
+                           Covers every tenant in the store; the same text in two tenants stays in both.
     --dry-run              Preview without removing
     --threshold <n>        Ignored, kept for old scripts: a duplicate is the same text
                            apart from spacing and accent spelling`,
