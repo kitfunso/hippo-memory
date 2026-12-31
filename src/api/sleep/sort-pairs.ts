@@ -11,6 +11,7 @@ import {
   type SortedPair,
 } from '../../base/ports/store/consolidation.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
+import { plural } from '../../base/util/format.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { askModel } from '../../domain/llm/ask-model.js';
@@ -170,7 +171,7 @@ function labelled(pairs: readonly Pair[], reply: string, at: string): SortedPair
     return label ? [{ older, newer, label, at }] : [];
   });
   if (sorted.length === 0) {
-    log.warn(`sleep: the model's answer held no label for any of ${pairs.length} pairs`);
+    log.warn(`sleep: the model's answer held no label (${plural(pairs.length, 'pair')} asked)`);
   }
   return sorted;
 }
