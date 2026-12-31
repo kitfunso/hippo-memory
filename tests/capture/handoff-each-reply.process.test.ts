@@ -120,6 +120,68 @@ describe.each(AGENTS)('a chat in %s', (agent) => {
   });
 });
 
+describe('ten chats that die after a reply', () => {
+  const asked = [
+    'Open the next file of the export and tell me what each row holds before you change it. Then stop there.',
+    'Run the tests for that part and show me the first failure in full, if there is one. Then stop there.',
+    'That reads well. Go on to the next step and say when the names match the old ones. Then stop there.',
+    'Check the column order against the sample from last week and tell me where it differs. Then stop there.',
+  ];
+  type Row = [Agent, number, number, string, string, string];
+  // agent, turns, the turn that corrects, the task, the limit, the correction
+  const chats: readonly Row[] = [
+    [
+      'claude-code',
+      6,
+      2,
+      'Move the Alder export into a worker.',
+      'Do not add a public method.',
+      'The worker is birch-export.',
+    ],
+    [
+      'codex',
+      7,
+      3,
+      'Add paging to the Birch list.',
+      'Do not add anything shared to the worker.',
+      'Pages hold 50 rows.',
+    ],
+    ['copilot', 8, 4, 'Split the Cedar report in two.', 'Never push to the public repo.', 'The second file is totals.'],
+    [
+      'claude-code',
+      9,
+      2,
+      'Cache the Alder lookups.',
+      'Do not use a shared in-memory cache.',
+      'Cache for one hour only.',
+    ],
+    ['codex', 10, 5, 'Rename the Birch columns.', 'Keep the team repo layout as it is.', 'Cedar keeps its old name.'],
+    ['copilot', 11, 6, 'Port the Cedar parser.', 'Do not touch the public API.', 'The input is tab separated.'],
+    ['claude-code', 12, 5, 'Trim the Alder startup.', 'Add no new dependency.', 'Measure it on a cold start.'],
+    ['codex', 12, 7, 'Fix the Birch date sort.', 'Change nothing under vendor.', 'Sort by the day, then by id.'],
+    ['copilot', 6, 4, 'Write the Cedar import.', 'Never delete a row of the old table.', 'Skip rows with no key.'],
+    ['claude-code', 12, 9, 'Log the Alder retries.', 'Do not log a user name.', 'Three retries, not five.'],
+  ];
+
+  it.each(chats)('keeps both, in %s with %i turns', async (agent, turns, at, task, limit, correction) => {
+    const chat = openChat(s, agent);
+    const first = `${task} ${limit}`;
+    const said = Array.from({ length: turns }, (_, i) => asked[i % asked.length] ?? '');
+    said[0] = first;
+    said[at] = correction;
+    for (const typed of said.slice(0, -1)) {
+      chat.say('user', typed);
+      chat.say('assistant', 'Done, and the tests for it pass.');
+    }
+    await turn(chat, said[turns - 1] ?? '');
+    const summary = (await newest(chat.id))?.summary ?? '';
+    expect(summary).toContain(`- ${first}\n`);
+    expect(summary).toContain(`- ${correction}\n`);
+    // The two longest chat sizes pass the cap on typed words, so the cut runs.
+    expect(summary.includes('[...earlier turns trimmed]')).toBe(turns > 10);
+  });
+});
+
 describe('a chat with a snapshot saved by hand', () => {
   const CORRECTION = 'Correction: the worker is called birch-export.';
   const BY_HAND = 'Early state';
@@ -445,12 +507,9 @@ describe('a private chat', () => {
     'Do not post this anywhere public for now',
     'Do not publish this to the public because it names a client',
     'Do not post this in public before Friday',
-  ])(
-    'is one that says %j',
-    (message) => {
-      expect(chatAsksPrivate(message)).toBe(true);
-    },
-  );
+  ])('is one that says %j', (message) => {
+    expect(chatAsksPrivate(message)).toBe(true);
+  });
 
   it.each([
     ['claude-code', 'notes'],
