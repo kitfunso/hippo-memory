@@ -33,7 +33,8 @@ function shiftableClock() {
   vi.spyOn(performance, 'now').mockImplementation(() => (held ?? realNow()) + shift);
   return {
     pass: (ms: number) => void (shift += ms),
-    hold: () => void (held = realNow()),
+    // A whole number, so 60 seconds more is exact and never rounds to just under the limit.
+    hold: () => void (held = Math.ceil(realNow())),
   };
 }
 
