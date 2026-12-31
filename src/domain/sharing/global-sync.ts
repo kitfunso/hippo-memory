@@ -205,6 +205,8 @@ interface Copies {
   readonly copies: MemoryEntry[];
   /** The texts a later row held again, left out behind the first. */
   readonly twins: Set<string>;
+  /** How many texts stay in the global store, since nobody shared them. */
+  readonly left: number;
 }
 
 /** The rows to copy, in order: one per text, never a secret, and another project's only when
@@ -218,6 +220,7 @@ function copiesOf(
   const copies: MemoryEntry[] = [];
   const copied = new Set<string>();
   const twins = new Set<string>();
+  const own = new Set<string>();
   for (const key of candidates) {
     const entry = byId.get(key.id);
     // A row the global store dropped or edited between the two reads waits for the next sync.
@@ -235,21 +238,22 @@ function copiesOf(
     if (detectSecret(entry).flagged) continue;
     // A copy would carry no review record, so no person could ever decide it.
     if (isQuarantineScope(entry.scope)) continue;
-    // A project's row that nobody shared, such as a note of a private chat, is for this person alone.
-    if (entry.originProject && !GIVEN_COPIES.some((from) => entry.source.startsWith(from))) {
-      continue;
-    }
     if (
       rules.includeCrossProject !== true &&
       classifyOriginProject(entry.originProject, inGlobalStore(rules.project)) === 'cross-project'
     ) {
       continue;
     }
+    // A project's row that nobody shared, such as a note of a private chat, is for this person alone.
+    if (entry.originProject && !GIVEN_COPIES.some((from) => entry.source.startsWith(from))) {
+      if (!isSuperseded(entry)) own.add(textKey(entry));
+      continue;
+    }
     copies.push(entry);
     // A refused text is no copy, so its twin is tried too and leaves its own refusal row.
     if (!refused.has(textKey(entry))) copied.add(textKey(entry));
   }
-  return { copies, twins };
+  return { copies, twins, left: [...own].filter((key) => !copied.has(key)).length };
 }
 
 /** The texts held twice whose first copy a rejection refuses. */
@@ -284,7 +288,7 @@ async function copyMissingRows(
   // by default and secret rows never copied. origin_project is preserved on the copy (the write
   // stamps it only when missing).
   const first = copiesOf(candidates, byId, rules);
-  const { copies } =
+  const { copies, left } =
     first.twins.size === 0
       ? first
       : copiesOf(candidates, byId, rules, await refusedTexts(into.store, first));
@@ -294,8 +298,18 @@ async function copyMissingRows(
     copies.length === 0
       ? []
       : await into.store.lessonWrites.writeSkippingRejected(copies, CLI_ACTOR);
+  if (left > 0) warnLeftHome(left);
   finishSyncDown(into, written.length, copies.length - written.length, embedding);
   return written.length;
+}
+
+/** Sync copied such notes before, so a person who waits for one reads where it is. */
+function warnLeftHome(count: number): void {
+  log.warn(
+    `sync: left ${plural(count, 'note')} in your home store, because nobody shared ${count === 1 ? 'it' : 'them'}. ` +
+      '`hippo recall` still reads both stores. ' +
+      'To put a note in this project too, save its words again with `hippo remember`.',
+  );
 }
 
 function finishSyncDown(

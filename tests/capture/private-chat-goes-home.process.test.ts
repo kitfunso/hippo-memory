@@ -261,7 +261,10 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     await w.end();
     expect(w.holding('my own queue')).toHaveLength(1);
     expect(told).toContain('After /clear');
-    await w.hippo(['forget', w.rows()[0]!.id]);
+    expect(told).toContain('`hippo recall <words> --cross-project` finds it');
+    const [note] = w.rows();
+    expect((await w.hippo(['recall', 'my own queue', '--cross-project'])).stdout).toContain('5672');
+    await w.hippo(['forget', note!.id]);
     expect(w.rows()).toEqual([]);
   });
 
@@ -339,6 +342,20 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
 });
 
 describe('a private request beside git', () => {
+  it('says how many notes hippo sync leaves at home, until the person saves them here', async () => {
+    const w = chatWorld({});
+    await prompt(w, ASK);
+    const mine = 'my own database is on port 5432';
+    await w.hippo(['remember', mine], { env: { CLAUDE_CODE_SESSION_ID: 's1' } });
+    const left = 'left 1 note in your home store, because nobody shared it';
+    for (const more of [[], ['--cross-project']]) {
+      expect((await w.hippo(['sync', ...more])).stderr).toContain(left);
+    }
+    expect(w.rows()).toEqual([]);
+    await w.hippo(['remember', mine]);
+    expect((await w.hippo(['sync'])).stderr).not.toContain('left 1 note');
+  });
+
   const git = (cwd: string, ...args: string[]): string =>
     execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@b.c', ...args], { cwd, encoding: 'utf8' });
 

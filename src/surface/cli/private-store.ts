@@ -18,7 +18,7 @@ import { hookStoreRoot } from './hook-runtime.js';
 const KEPT_LINE =
   'Hippo keeps the notes of this chat for you only. To share one, ask the agent to save it with scope "open". ' +
   'After /clear, a note that the agent saved with hippo_remember can still be in the project: ' +
-  '`hippo recall <words>` finds it, and `hippo forget <id>` removes it.';
+  '`hippo recall <words> --cross-project` finds it, and `hippo forget <id>` removes it.';
 export const NO_PLACE_LINE =
   'Hippo saves nothing from this chat. Other people can read your home store too, so there is no private place. ' +
   'A note that was saved by hand before stays in the project.';
