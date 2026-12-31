@@ -31,7 +31,7 @@ Three causes:
 - A folder with no store of its own has no handoff.
 - The HTTP prompt hook of Claude Code does not print the line.
 - "Once" rests on the token ledger. When that write fails, the line can come a second time.
-- `hippo_context` through MCP gives no session id, so it can print the chat's own handoff.
+- `hippo_context` through MCP gives no session id, so it can print the chat's own handoff. It prints another chat's whole, not as one line.
 - A third chat after "go on" sees the handoff of the second chat. Its first message is "go on", not the first person's limit.
 - Words such as "mark them private" about code also stop the handoff of that chat.
 - A limit about code can read as a wish and cost the handoff: "public" as the last word of a sentence or before "and" or "or", and "to the public until ...".
@@ -45,6 +45,10 @@ Three causes:
 - The task snapshot that a compaction saved for a private chat stays, and a new chat is still pointed to it.
 - A private chat has no handoff of its own, so the one line can reach it at a later prompt.
 - A handoff made with `hippo handoff create` is not rewritten by later replies of that chat.
+- A program's chat that ends after the person's last reply is the newest, so a new chat is told of it and not of the person's.
+- A note removed with `hippo forget --archive` stays in the handoff of its chat.
+- A skill command with no words after it is not a typed message, so that chat has no handoff until the person types.
+- "public/index.html" and "shared.ts" at the end of a limit read as a privacy wish.
 - After `hippo session complete --outcome success`, a later task in the same chat keeps that outcome, so no new chat is told of it.
 - The task snapshot that a compaction saves does not read the words after a skill command, as before.
 - A session end that a program sends with its own state does not check the privacy words.
