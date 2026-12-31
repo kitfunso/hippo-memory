@@ -416,6 +416,7 @@ describe('Codex wrapper of another hippo, seen from a second home', () => {
   it.each([
     ['still names the other hippo', () => otherCli],
     ['names a newer folder of that hippo', () => hippoInstall('2.1.0')],
+    ['now names this same hippo, since its owner moved to it', () => HIPPO_JS],
   ])('uninstall drops this record and moves no launcher when the wrapper %s', (_, named) => {
     installCodexWrapper();
     const cli = named();

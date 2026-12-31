@@ -344,11 +344,9 @@ function backUpRealLauncher(realCodexPath: string, backupPath: string): void {
   }
 }
 
-/** Whether a shared record's launcher still runs the hippo of the home that wrapped it. */
-function isStillTheOtherWrapper(record: CodexWrapperMetadata): boolean {
-  if (!record.sharedLauncher) return false;
-  const cli = wrappedHippo(record.commandPath);
-  return cli !== null && (cli === record.hippoCliPath || !pathEquals(cli, resolveHippoCliPath()));
+function removeExeShellWrapper(original: string): void {
+  const shell = exeShellLauncher(original);
+  if (isExe(original) && isHippoCodexWrapperFile(shell)) fs.unlinkSync(shell);
 }
 
 /** Moves files only along the install plan of the recorded launcher, and never puts the backup
@@ -360,9 +358,9 @@ function restoreCodexLauncher(metadata: CodexWrapperMetadata, metadataPath: stri
     );
     return false;
   }
-  if (isStillTheOtherWrapper(metadata)) return false;
-  const shell = exeShellLauncher(metadata.originalCodexPath);
-  if (isExe(metadata.originalCodexPath) && isHippoCodexWrapperFile(shell)) fs.unlinkSync(shell);
+  // Taking the launcher over clears the field, so with it the wrapper is another home's.
+  if (metadata.sharedLauncher) return false;
+  removeExeShellWrapper(metadata.originalCodexPath);
   const slots = [
     launcherSlot(metadata.originalCodexPath),
     ...siblingSlots(metadata.originalCodexPath),
@@ -394,6 +392,7 @@ function restoreLeftoverBackups(): boolean {
     if (fs.existsSync(original) && !isHippoCodexWrapperFile(original)) continue;
     if (!commandPathIsFree(plan)) continue;
     if (isHippoCodexWrapperFile(plan.commandPath)) removeFile(plan.commandPath);
+    removeExeShellWrapper(original);
     fs.renameSync(plan.backupPath, original);
     changed = true;
   }

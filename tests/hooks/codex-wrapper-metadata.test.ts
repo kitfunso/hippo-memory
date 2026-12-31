@@ -234,13 +234,17 @@ describe('the launchers npm writes for each Windows shell', () => {
     expect(rules.wrapperHippoCliPath('# a wrapper with no codex-run line', npm)).toBeNull();
   });
 
-  it('gives Git Bash a launcher beside the cmd shim of a codex.exe, and uninstall removes it', () => {
+  it.each([
+    ['its record', () => {}],
+    ['no record left', () => fs.unlinkSync(wrapper.resolveCodexWrapperPaths().metadataPath)],
+  ])('gives Git Bash a launcher beside the cmd shim of a codex.exe, and uninstall with %s removes it', (_, before) => {
     fs.writeFileSync(path.join(bin, 'codex.exe'), 'MZ');
     wrapper.installCodexWrapper();
     expect(inBin()['codex']).toMatch(/^#!\/usr\/bin\/env sh\n[^]*codex-run --[^]*codex\.hippo-real\.exe" "\$@"\n$/);
     const said = vi.spyOn(console, 'log').mockImplementation(() => {});
     for (const moved of ['codex.hippo-real.cmd', 'codex.hippo-real.exe']) printMovedCodexExe(moved, '');
     expect(said.mock.calls).toEqual([[expect.stringContaining('codex.exe is now codex.hippo-real.exe')]]);
+    before();
     wrapper.uninstallCodexWrapper();
     expect(inBin()).toEqual({ 'codex.exe': 'MZ' });
   });
