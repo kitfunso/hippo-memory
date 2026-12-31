@@ -142,15 +142,19 @@ export function isRulePin(e: Pick<MemoryEntry, 'pinned' | 'tags'>): boolean {
 /** Tag on a rule the person stated, which only capture may set. */
 export const USER_RULE_TAG = 'from-user';
 
-/** A rule the person stated that an older release saved with no project, so hippo cannot know it. */
+/** A captured rule with no project that an older release pinned, or a copy of one: hippo cannot know
+ * its project. */
 export function isUnhomedUserRule(e: {
   readonly source?: string;
+  readonly pinned?: boolean;
   readonly tags?: readonly string[];
   readonly originProject?: string | null;
 }): boolean {
-  const { source, originProject, tags = [] } = e;
-  const fromCapture = source === 'capture' && tags.includes('captured');
-  return fromCapture && originProject === '' && tags.includes(USER_RULE_TAG);
+  const { source = '', originProject, pinned, tags = [] } = e;
+  if (originProject !== '' || !tags.includes(RULE_TAG) || !tags.includes('captured')) return false;
+  if (tags.includes(USER_RULE_TAG)) return true;
+  // The oldest releases pinned a rule with no tag of its own, so only the pin and source tell.
+  return pinned === true && /^(?:capture$|shared:|promoted:)/.test(source);
 }
 
 /** Tag and category of a later statement capture keeps with no rule word. */

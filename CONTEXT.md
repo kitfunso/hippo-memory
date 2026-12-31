@@ -438,8 +438,9 @@ prints under `## Rules from the user` as the person's own words, less a lead lab
 _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule is a user rule)
 
 **Unhomed rule**:
-A user rule that an older release saved into the global store with no project. Hippo cannot know its
-project, so no read inside a project shows it unless the read asks for every project, pinned or not.
+A captured rule that an older release pinned in the global store with no project, or a shared copy of
+one. Hippo cannot know its project, so no read inside a project shows it unless the read asks for
+every project. `--apply` keeps that true after the unpin.
 `hippo audit repair --global --pins` lists the pinned ones and `--apply` unpins them; `hippo doctor`
 counts only the pinned ones.
 _Avoid_: orphan pin, stray rule

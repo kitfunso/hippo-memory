@@ -10,6 +10,13 @@ import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { runCliOut } from '../_helpers/run-cli-as.js';
 
 const COUNT = 20;
+const TAGS = ['rule', 'captured', USER_RULE_TAG];
+// The kinds of row on disk: a tagged rule, one pinned before the tag existed, and a copy sleep shared.
+const ROW_KINDS = [
+  { source: 'capture', tags: TAGS },
+  { source: 'capture', tags: ['rule', 'captured'] },
+  { source: 'shared:home:2026-01-01T00:00:00.000Z', tags: TAGS },
+];
 const HAND_PIN = 'Run the quokka check by hand before a release.';
 const rule = (i: number): string => `Always run the zorble-${String(i).padStart(2, '0')} check before you ship`;
 
@@ -27,12 +34,7 @@ beforeEach(() => {
   loose = join(base, 'loose');
   for (const dir of [home, join(project, '.git'), loose]) mkdirSync(dir, { recursive: true });
   for (let i = 1; i <= COUNT; i++) {
-    const row = createMemory(rule(i), {
-      source: 'capture',
-      confidence: 'observed',
-      pinned: true,
-      tags: ['rule', 'captured', USER_RULE_TAG],
-    });
+    const row = createMemory(rule(i), { ...ROW_KINDS[i % ROW_KINDS.length], confidence: 'observed', pinned: true });
     writeEntry(store, { ...row, originProject: '' });
   }
 });
@@ -101,7 +103,6 @@ describe('a rule an old release pinned with no project', () => {
     await hippo(home, 'sleep', '--global', '--no-learn');
 
     expect(oldRows()).toHaveLength(COUNT);
-    expect(oldRows().filter((row) => row.source !== 'capture')).toHaveLength(0);
     expect(printed(await hippo(project, 'context', '--auto'))).toBe(0);
     expect(printed(await hippo(project, 'context', 'zorble check before you ship'))).toBe(0);
   });
