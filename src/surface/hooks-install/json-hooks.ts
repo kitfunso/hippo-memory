@@ -19,7 +19,7 @@ import {
 } from './rules/json-hooks.js';
 import { claudeCommandGroup } from './rules/claude-hooks.js';
 import { handlerCommands, runsHippo, stripHandlers } from './rules/hook-handlers.js';
-import { HOOK_LONG_TIMEOUT_SECONDS } from './rules/install-plan.js';
+import { HOOK_TIMEOUT_SECONDS } from './rules/install-plan.js';
 import {
   defaultNoteWrittenLogPath,
   defaultPreCompactLogPath,
@@ -100,7 +100,7 @@ export function guardSettings() {
 /** Adds or removes the guard check and returns whether the file changed. */
 export function setGuardHook(on: boolean): boolean {
   const { file, settings, hooks, stop } = guardSettings();
-  const group = claudeCommandGroup(HIPPO_GUARD_CHECK_MARKER, HOOK_LONG_TIMEOUT_SECONDS);
+  const group = claudeCommandGroup(HIPPO_GUARD_CHECK_MARKER, HOOK_TIMEOUT_SECONDS);
   const onceAsIs =
     handlerCommands(stop).filter(isGuardCheck).length === 1 &&
     stop.some((g) => isDeepStrictEqual(g, group));

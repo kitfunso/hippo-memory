@@ -767,7 +767,10 @@ describe('a long file that a file tool edited', () => {
     ['over the limit', (dir) => touch(dir, 'f.py', long(400_001))],
     ['binary', (dir) => touch(dir, 'f.py', `\0${long(20_000)}`)],
     ['changed after the turn', (dir) => touch(dir, 'f.py', long(20_000), 101)],
-    ['a folder', (dir) => (touch(dir, 'f.py/g', 'x'), utimesSync(`${dir}/f.py`, new Date(clock(1)), new Date(clock(1))))],
+    [
+      'a folder',
+      (dir) => (touch(dir, 'f.py/g', 'x'), utimesSync(`${dir}/f.py`, new Date(clock(1)), new Date(clock(1)))),
+    ],
   ])('gives no text and no error for a file that is %s', (_name, arrange) => {
     const dir = folder();
     arrange(dir);

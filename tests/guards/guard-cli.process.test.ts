@@ -51,6 +51,15 @@ const add = (code: string | undefined, file = note) => hippo(['guard', 'add', fi
 const list = async (): Promise<string> => (await hippo(['guard', 'list'])).stdout;
 const read = (): string => fs.readFileSync(settings, 'utf8');
 const stopGroups = (): JsonValue => JSON.parse(read()).hooks.Stop;
+// The per-turn save that `hook install` puts beside the check.
+const TURN_SAVE = {
+  hooks: [expect.objectContaining({ command: expect.stringContaining('hippo session-end --turn') })],
+};
+const expectCheckBesideTurnSave = (): void => {
+  const groups = stopGroups();
+  expect(groups).toHaveLength(2);
+  expect(groups).toEqual(expect.arrayContaining([OURS, TURN_SAVE]));
+};
 const mark = () => fs.existsSync(path.join(root, 'guards', 'on'));
 const lockFile = () => path.join(root, 'guards', 'hook.lock');
 const saved = () => guardFiles(root).list();
@@ -344,7 +353,7 @@ describe('hippo guard on and off', () => {
       ['hook', 'install', 'claude-code'],
     ]) {
       expect((await hippo(args)).status).toBe(0);
-      expect(stopGroups()).toEqual([OURS]);
+      expectCheckBesideTurnSave();
     }
     expect((await hippo(['hook', 'uninstall', 'claude-code'])).status).toBe(0);
     expect(read()).not.toContain('guard-check');
@@ -470,7 +479,7 @@ describe('hippo guard on and off', () => {
     seed(withSleep);
     await setup();
     await setup();
-    expect(stopGroups()).toEqual([OURS]);
+    expectCheckBesideTurnSave();
   });
 
   it.each([
