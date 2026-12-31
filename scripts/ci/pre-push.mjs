@@ -1,4 +1,4 @@
-// Runs the ci.yml checks job before a push.
+// Runs the ci.yml checks job before a push, and asks for a green dry run before a version tag.
 // SHORTCUT: checks the working tree, not the pushed commit; a dirty tree can differ from CI.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { gitEnv } from '../lib/git-env.mjs';
 import { isMainModule } from '../lib/is-main-module.mjs';
 import { gitBash } from '../token-eval/homes.mjs';
+import { tagRefusal } from './dry-run.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const POOL = 6;
@@ -135,6 +136,11 @@ function report(results, startedAt) {
 
 async function main() {
   const stdinText = process.stdin.isTTY ? '' : readFileSync(0, 'utf8');
+  const refusal = tagRefusal(stdinText);
+  if (refusal !== null) {
+    console.error(`pre-push: ${refusal}`);
+    return 1;
+  }
   if (!needsChecks(stdinText)) return 0;
   if (!existsSync(join(ROOT, 'node_modules'))) {
     throw new Error('no node_modules; run npm ci to get the pre-push check');

@@ -69,7 +69,7 @@ export const functionGroups: readonly FnGroup[] = [
     ['Answer on your phone', 'Run the dashboard over Tailscale, tell agents to ask through hippo, then tap answers.'],
     ['Work cards', 'An agent takes a card, and others leave it alone while it checks in.'],
     ['Travels with the code', "Commit the text copies, and a teammate's first hippo init loads them."],
-    ['Team server', 'Run a team server, and lessons reach everyone, each person with their own key.'],
+    ['Team server', 'Run a team server, and each agent can look up what the others saved, each person with their own key.'],
     ['Slack and GitHub', 'Connect Slack or GitHub, and the answers your team wrote can become memories.'],
   ] },
   { name: 'What it stands on', fns: [
