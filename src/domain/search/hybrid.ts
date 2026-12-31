@@ -151,6 +151,8 @@ export type HybridRankOptions = HybridRanking & {
   /** The global store the graph stream also walks; the published wrapper opens it from
    * `graphStream.globalRoot`. */
   graphGlobal?: StoreWith<never, 'graphReads'>;
+  /** Every word score keeps its whole weight, however rare the words it shares with the query. */
+  wholeWordWeight?: boolean;
 };
 
 /**
@@ -237,7 +239,7 @@ function armFusions(
   const bestCosine = dense.flatMap((d) => d.cosine).reduce((a, b) => Math.max(a, b), 0);
   const bm25Weight = 1 - embeddingWeight;
   const cover = rareWordCover(corpus, queryTerms);
-  const hadVec = dense.flatMap((d) => d.hadVec);
+  const byRarity = options.wholeWordWeight ? [] : dense.flatMap((d) => d.hadVec);
   let next = 0;
   return arms.map((arm, i) => {
     const docs = arm.entries.map(() => next++);
@@ -250,7 +252,7 @@ function armFusions(
       dense: dense[i],
       bm25Weight,
       wordWeights: docs.map((doc) =>
-        hadVec[doc]
+        byRarity[doc]
           ? bm25Weight * Math.min(1, cover(doc) / FULL_WEIGHT_COVER)
           : bm25Weight + (standIn * held(doc)) / queryTerms.length,
       ),
