@@ -1,6 +1,6 @@
-// `hippo forget --undo` and the backup file of `hippo projects remove` never touch each other's files or deletes.
-import { readFileSync, readdirSync, utimesSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+// `hippo forget --person` beside `hippo projects remove`: each undo keeps to its own files, and a forgotten person stays out.
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { runCli } from '../../src/cli.js';
 import { NAMED, personWorld } from '../_helpers/person-world.js';
@@ -15,116 +15,57 @@ async function hippo(...args: string[]) {
   process.chdir(dirname(world.shop));
   try {
     const done = await runInProcess(() => runCli(['node', 'hippo', ...args]));
-    expect(done.status, done.stderr).toBe(0);
+    if (done.status !== 0) throw new Error(done.stderr);
     return done.stdout;
   } finally {
     process.chdir(cwd);
   }
 }
 
-/** Every file of the two commands with its bytes. */
-const files = (folder: string) =>
-  readdirSync(join(world.home, folder), { recursive: true, encoding: 'utf8' })
-    .filter((name) => name.endsWith('.json'))
+const remove = () => hippo('projects', 'remove', 'alder', '--apply');
+const bringBack = () => hippo('projects', 'remove', 'alder', '--undo', '--apply');
+
+/** Every undo file with its bytes. */
+const files = () =>
+  undoFiles()
     .sort()
-    .map((name) => [name, readFileSync(join(world.home, folder, name), 'utf8')]);
+    .map((name) => [name, readFileSync(join(world.home, 'undo', name), 'utf8')]);
 
-async function removeProject(): Promise<string> {
-  const { backup } = JSON.parse(await hippo('projects', 'remove', 'alder', '--apply', '--json'));
-  return backup;
-}
-
-it('a removal and its import leave the file of forget --undo alone, and the undo leaves theirs', async () => {
+it('forget --undo and a project undo leave the files of each other alone', async () => {
   add(world.shop, PLAIN, { originProject: 'alder' });
   add(world.desk, NAMED);
   await forget();
-  const undoBytes = files('undo');
-  const backup = await removeProject();
-  const backupBytes = files('removed');
-  await hippo('import', '--file', backup);
-  expect(files('undo')).toEqual(undoBytes);
+  const forgotten = files();
+  await remove();
+  await bringBack();
+  expect(files()).toEqual(forgotten);
   expect([texts(world.shop), texts(world.desk)]).toEqual([[PLAIN], []]);
 
+  await remove();
   expect((await undo()).status).toBe(0);
-  expect(files('removed')).toEqual(backupBytes);
-  expect([texts(world.shop), texts(world.desk)]).toEqual([[PLAIN], [NAMED]]);
-});
-
-it('forget --undo after a removal, and its 7-day clean-up, leave the backup file alone', async () => {
-  add(world.shop, PLAIN, { originProject: 'alder' });
-  add(world.desk, NAMED);
-  const backup = await removeProject();
-  await forget();
-  const both = files('removed');
-  const old = new Date(Date.now() - 8 * 86_400_000);
-  for (const [folder, names] of [
-    ['undo', undoFiles()],
-    ['removed', both.map(([name]) => name!)],
-  ] as const) {
-    for (const name of names) utimesSync(join(world.home, folder, name), old, old);
-  }
-  await undo();
-  expect(files('removed')).toEqual(both);
-  expect(undoFiles()).toEqual([]);
-  await hippo('import', '--file', backup);
+  expect([texts(world.shop), texts(world.desk)]).toEqual([[], [NAMED]]);
+  await bringBack();
   expect(texts(world.shop)).toEqual([PLAIN]);
 });
 
-it('a backup file does not bring back a note about a person who was forgotten since', async () => {
-  add(world.shop, PLAIN, { originProject: 'alder' });
-  add(world.shop, NAMED, { originProject: 'alder' });
-  const backup = await removeProject();
-  await hippo('import', '--file', backup);
-  await forget();
-
-  expect(await hippo('import', '--file', backup)).toContain('Left out 1 note that was forgotten or rejected since.');
-  expect(texts(world.shop)).toEqual([PLAIN]);
-});
-
-it.each([
-  ['the same store', () => world.shop],
-  ['the global store', () => world.home],
-])(
-  'a backup file does not bring back a person forgotten before the import, with the name in %s',
-  async (_in, other) => {
-    add(world.shop, PLAIN, { originProject: 'alder' });
-    const { id } = add(world.shop, NAMED, { originProject: 'alder' });
-    add(world.shop, 'the sign-off takes two days', { originProject: 'alder', extractedFrom: id });
-    const backup = await removeProject();
-    add(other(), `${NAMED}, every friday`);
-    await forget();
-
-    const left = 'Left out 2 notes that were forgotten or rejected since.';
-    expect(await hippo('import', '--file', backup, '--dry-run')).toContain(left);
-    expect(await hippo('import', '--file', backup)).toContain(left);
-    expect(texts(world.shop)).toEqual([PLAIN]);
-  },
-);
-
-it('a backup file does not bring back the shared copy of a joined note about a forgotten person', async () => {
-  add(world.shop, PLAIN, { originProject: 'alder' });
+it('brings no note back about a person who was forgotten after the removal', async () => {
   const { id } = add(world.shop, NAMED, { originProject: 'alder' });
   const joined = add(world.shop, 'the team settled on one plan', {
     originProject: 'alder',
     source: 'consolidation',
     parents: [id],
   });
-  add(world.home, joined.content, { source: 'shared:alder', created: joined.created, originProject: 'alder' });
-  const backup = await removeProject();
-  add(world.home, `${NAMED}, every friday`);
-  await forget();
+  const copy = add(world.home, joined.content, {
+    source: 'shared:alder',
+    created: joined.created,
+    originProject: 'alder',
+  });
+  add(world.home, 'one plan for every team', { source: 'consolidation', parents: [copy.id], originProject: null });
+  await remove();
+  expect((await forget()).stdout).toContain('undo file');
 
-  await hippo('import', '--file', backup);
-  expect([texts(world.shop), texts(world.home)]).toEqual([[PLAIN], []]);
-});
-
-it('forget --person names a backup file that holds the name', async () => {
-  add(world.shop, NAMED, { originProject: 'alder' });
-  await removeProject();
-
-  const { stdout } = await forget();
-  expect(stdout).toContain('removed/alder-');
-  expect(stdout).toContain('An import of this file can bring the notes back.');
+  await expect(bringBack()).rejects.toThrow('No removal of alder');
+  expect([texts(world.shop), texts(world.home)]).toEqual([[], []]);
 });
 
 /** Each file of the home folder and the two projects with a byte of the name in it, database files too. */
@@ -137,12 +78,11 @@ const filesWithName = (): string[] =>
   );
 
 it.each([
-  ['after the notes were put back', ['remove', 'import', 'forget']],
-  ['before the notes are put back', ['remove', 'forget', 'import']],
-  ['with no import', ['remove', 'forget']],
-  ['with no import and the name only in another project', ['remove', 'forget'], () => world.desk],
+  ['after the notes came back', ['remove', 'undo', 'forget']],
+  ['with no undo', ['remove', 'forget']],
+  ['with the name only in another project', ['remove', 'forget'], () => world.desk],
 ])(
-  'leaves no byte of a forgotten person but in the backup file it names, %s',
+  'leaves no byte of a forgotten person but in the undo file of the forget, %s',
   async (_when, steps, other = () => world.shop) => {
     add(world.shop, PLAIN, { originProject: 'alder' });
     const { id, created } = add(world.shop, NAMED, { originProject: 'alder' });
@@ -150,17 +90,13 @@ it.each([
     add(world.shop, 'the sign-off takes two days', { originProject: 'alder', extractedFrom: id });
     add(other(), `${NAMED}, every friday`);
     expect(filesWithName()).toContain(join(world.shop, 'hippo.db'));
-    let backup = '';
-    let said = '';
     for (const step of steps) {
-      if (step === 'remove') backup = await removeProject();
-      if (step === 'import') await hippo('import', '--file', backup);
-      if (step === 'forget') said = (await forget()).stdout;
+      if (step === 'remove') await remove();
+      if (step === 'undo') await bringBack();
+      if (step === 'forget') await forget();
     }
-    // The undo file holds the notes for 7 days, as the forget says.
-    expect(filesWithName().filter((file) => !file.startsWith(join(world.home, 'undo')))).toEqual([backup]);
-    expect(said).toContain(`the file removed/${basename(backup)}\n`);
-    expect(said).toContain('An import of this file can bring the notes back.');
-    expect(texts(world.shop)).toEqual(steps.includes('import') ? [PLAIN] : []);
+    expect(filesWithName().filter((file) => !file.startsWith(join(world.home, 'undo')))).toEqual([]);
+    expect(files().filter(([, text]) => text.includes('"project":"alder"'))).toEqual([]);
+    expect(texts(world.shop)).toEqual(steps.includes('undo') ? [PLAIN] : []);
   },
 );

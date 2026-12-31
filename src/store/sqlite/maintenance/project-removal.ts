@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import { isGeneratedSummary, type MemoryEntry } from '../../../base/memory/entry.js';
 import { isImport } from '../../../base/memory/agent-memory-tools.js';
 import type {
@@ -5,9 +6,15 @@ import type {
   Removal,
   RemovalAsk,
   StayingNotes,
+  UndoRemovalAsk,
 } from '../../../base/ports/store/project-removal.js';
 import type { ProjectTagScope } from '../../../base/ports/store/project-tags.js';
-import { readerMayChange, type ScopeReader } from '../../../base/scope/recall-scope.js';
+import type { UndoResult } from '../../../base/ports/store/undo.js';
+import {
+  ownScopeTouches,
+  readerMayChange,
+  type ScopeReader,
+} from '../../../base/scope/recall-scope.js';
 import {
   isFtsAvailable,
   withWriteScope,
@@ -18,16 +25,21 @@ import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { fallbackOrigin } from '../../../host/host.js';
 import { realpathOfNearest } from '../../../host/real-path.js';
+import { writeUndoFile } from '../../../host/undo-file.js';
+import { errorMessage } from '../../../base/util/log.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { deleteDormantRow, dormantSnapshotsByIds, entryField } from '../dormant/dormant-rows.js';
 import { MEMORY_BACKED_TABLES, memoriesBackingAmong } from '../entries/delete-and-batch.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
 import { deleteRowButWordsInTx } from '../entries/entry-writes.js';
+import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import { removeDerivedRows, type SourcesLeaving } from '../entries/merge-sources.js';
 import { archiveRawMemories, refuseRelearning } from '../entries/raw-archive.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
+import { handleStamp } from '../runtime/handle-clock.js';
 import type { StoreFiles } from '../runtime/open.js';
-import { saveRemoval, lastCopies } from './removal-backup.js';
+import { recordChanges } from './change-recorder.js';
+import { undoPerson } from './undo.js';
 
 type Notes = ReadonlyMap<string, MemoryEntry>;
 
@@ -75,17 +87,20 @@ const mayChange = (reader: ScopeReader, row: MemoryEntry): boolean =>
 const isMadeByHippo = (row: MemoryEntry): boolean =>
   row.source === 'consolidation' || Boolean(row.extractedFrom) || isGeneratedSummary(row);
 
-/** The generated summaries over `rows`: each quotes the facts under it. */
+/** The generated summaries over `rows`: each quotes the facts under it. Another person's private one
+ * stays, as with `hippo forget`. */
 function summariesAbove(
   db: DatabaseSyncLike,
-  tenantId: string,
+  { tenantId, ownScope }: Remover,
   rows: readonly MemoryEntry[],
 ): MemoryEntry[] {
   const found = new Map<string, MemoryEntry>();
   let under = rows;
   for (let level = 0; level < MAX_LEVELS_ABOVE && under.length > 0; level++) {
     const ids = under.flatMap((row) => row.dagParentId || []);
-    under = [...notesByIds(db, tenantId, ids).values()].filter((row) => !found.has(row.id));
+    under = [...notesByIds(db, tenantId, ids).values()].filter(
+      (row) => !found.has(row.id) && ownScopeTouches(ownScope, row.scope ?? null),
+    );
     for (const row of under.filter(isGeneratedSummary)) found.set(row.id, row);
   }
   return [...found.values()];
@@ -115,7 +130,7 @@ function removeMadeFrom(
     const done = removeDerivedRows(db, { ...by, ids, rejected: ONE_AUDIT_ROW });
     for (const id of [...done.successorIds, ...done.dormantSuccessorIds]) written.add(id);
     for (const row of done.removed) gone.set(row.id, row);
-    next = summariesAbove(db, by.tenantId, [...next, ...done.removed]).filter(
+    next = summariesAbove(db, by, [...next, ...done.removed]).filter(
       (row) => !notes.has(row.id) && !summaries.has(row.id) && !gone.has(row.id),
     );
     for (const row of next) summaries.set(row.id, row);
@@ -270,7 +285,7 @@ const LEFT = `SELECT COUNT(*) AS c FROM memories
   WHERE tenant_id = ? AND origin_project = ? AND superseded_by IS NULL`;
 
 type Takes = Extract<Removal, { state: 'takes' }>;
-type Counted = Omit<Takes, 'store' | 'backup' | 'copyBackup'>;
+type Counted = Omit<Takes, 'store'>;
 type Taking = { state: 'none' } | { state: 'stays'; stays: StayingNotes } | Counted;
 
 /** Takes the notes out inside the caller's transaction and says what went and what stays. */
@@ -312,7 +327,9 @@ function takeNotes(
   };
 }
 
-/** A trial under the same write lock finds the original rows before a cascade changes their links. */
+type RealAsk = Extract<RemovalAsk, { dryRun: false }>;
+
+/** A dry run takes the notes out and rolls that back, so its counts are those of the real run. */
 export function removeNotes(
   db: DatabaseSyncLike,
   files: StoreFiles,
@@ -320,28 +337,42 @@ export function removeNotes(
   ask: RemovalAsk,
 ): Removal {
   const store = realpathOfNearest(files.hippoRoot);
-  const trial = () =>
-    withWriteScopeOr<never, Taking>(db, 'remove_project_trial', (rollback) =>
+  if (ask.dryRun) {
+    const look = withWriteScopeOr<never, Taking>(db, 'remove_project_trial', (rollback) =>
       rollback(takeNotes(db, files, scope, ask)),
     );
-  if (ask.dryRun) return { store, ...trial() };
+    return { store, ...look };
+  }
   const done = withWriteScope(db, 'remove_project', (): Removal => {
-    const taken = trial();
+    return { store, ...takeRecorded(db, files, scope, ask) };
+  });
+  if (done.state === 'takes') {
+    deferDueMirrors(files);
+    const forgotten = done.rows.length;
+    updateStatsUnlessBusy(db, files, { forgotten }, 'the notes are removed');
+  }
+  return done;
+}
+
+/** Records every change of the removal; the undo file is written last, and a throw takes all back. */
+function takeRecorded(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  scope: ProjectTagScope,
+  ask: RealAsk,
+): Taking {
+  const deletedAt = handleStamp(db);
+  const recording = recordChanges(db);
+  try {
+    const taken = takeNotes(db, files, scope, ask);
+    recording.stop();
+    if (taken.state !== 'takes') return taken;
     const { tenantId, actor } = scope;
-    const { project, copies } = ask;
-    if (taken.state !== 'takes') {
-      const copyBackup = copies && lastCopies(db, tenantId, project, copies.of);
-      return { store, ...taken, copyBackup };
-    }
+    const { project, copies, undoPath } = ask;
     const { rows, faded, raw, made, stays } = taken;
-    const removedIds = rows.map((row) => row.id);
-    const saved = saveRemoval(db, files, tenantId, ask, removedIds);
-    const gone = takeOut(db, { ...scope, ownScope: ask.reader.ownScope }, ask);
-    if (gone.size !== rows.length || removedIds.some((id) => !gone.has(id))) {
-      throw new Error('The removal changed. Nothing was removed.');
-    }
+    const run = path.basename(path.dirname(undoPath));
     const metadata = {
-      ...saved.audit,
+      run,
       project,
       ...(copies && { copiesOf: copies.of }),
       notes: rows.length,
@@ -349,12 +380,36 @@ export function removeNotes(
       raw,
       made,
       stays,
-      removedIds,
+      removedIds: rows.map((row) => row.id),
     };
     appendAuditEvents(db, [{ tenantId, actor, op: 'project_remove', metadata }]);
-    const copyBackup = copies && { ...saved.audit, file: saved.data };
-    return { store, ...taken, backup: saved.path, copyBackup };
-  });
-  if (done.state === 'takes') deferDueMirrors(files);
-  return done;
+    const head = { run, store: files.hippoRoot, tenant: tenantId, deletedAt, names: [], project };
+    saveUndo(undoPath, { ...head, ended: true, changes: recording.changes });
+    return taken;
+  } finally {
+    recording.stop();
+  }
+}
+
+function saveUndo(file: string, undo: Parameters<typeof writeUndoFile>[1]): void {
+  try {
+    writeUndoFile(file, undo);
+  } catch (error) {
+    const why = `Could not save the undo file. Nothing was removed. ${errorMessage(error)}`;
+    throw new Error(why, { cause: error });
+  }
+}
+
+const COMMITTED = `SELECT 1 FROM audit_log WHERE tenant_id = ? AND op = 'project_remove'
+  AND json_extract(metadata_json, '$.run') = ? AND json_extract(metadata_json, '$.project') = ?`;
+
+/** A stop before the commit can leave an undo file of a removal that never was: the log tells. */
+export function undoRemoval(
+  db: DatabaseSyncLike,
+  files: StoreFiles,
+  { tenantId, actor }: ProjectTagScope,
+  { run, project, ...undo }: UndoRemovalAsk,
+): UndoResult | null {
+  if (!cachedStatement(db, COMMITTED).get(tenantId, run, project)) return null;
+  return undoPerson(db, files, { ...undo, tenantId, actor, projectNames: [project] });
 }

@@ -143,29 +143,56 @@ function readable(file: string, unread: string[], now: Date): UndoFile[] {
   }
 }
 
-/** The runs of `tenant` that forgot a person. */
-export function personRuns(globalRoot: string, tenant: string, now: Date): PersonRuns {
+/** The run folders under the home store, newest first. */
+function runFolders(globalRoot: string): string[] {
   const root = path.join(globalRoot, 'undo');
-  if (!fs.existsSync(root)) return { runs: [], unread: [] };
-  const unread: string[] = [];
+  if (!fs.existsSync(root)) return [];
   const entries = fs.readdirSync(root, { withFileTypes: true });
-  const folders = entries.filter((entry) => entry.isDirectory()).map(({ name }) => name);
-  const runs = folders
+  const names = entries.filter((entry) => entry.isDirectory()).map(({ name }) => name);
+  return names
     .sort()
     .reverse()
-    .flatMap((name) => {
-      const folder = path.join(root, name);
-      const own = undoFilesIn(folder).flatMap((file) =>
-        readable(file, unread, now)
-          .filter((undo) => undo.project === undefined && undo.tenant === tenant)
-          .map((undo) => ({ file, undo })),
-      );
-      if (own.length === 0) return [];
-      const { names, ids = [] } = own[0]!.undo;
-      const stores = own.map(({ undo }) => undo.store);
-      const files = own.map(({ file }) => file);
-      return [{ folder, names, ids, stores, files, ended: own.every(({ undo }) => undo.ended) }];
-    });
+    .map((name) => path.join(root, name));
+}
+
+/** The undo file of one store of a `hippo projects remove`. */
+export interface ProjectUndo {
+  readonly file: string;
+  readonly undo: UndoFile & { readonly project: string };
+}
+
+/** The files of `tenant` that removed a project: newest run first, and in a run the last file first. */
+export function projectUndoFiles(globalRoot: string, tenant: string, now: Date) {
+  const unread: string[] = [];
+  const files = runFolders(globalRoot).flatMap((folder) =>
+    undoFilesIn(folder)
+      .reverse()
+      .flatMap((file) =>
+        readable(file, unread, now).flatMap((undo): ProjectUndo[] => {
+          const { project } = undo;
+          const mine = project !== undefined && undo.tenant === tenant;
+          return mine ? [{ file, undo: { ...undo, project } }] : [];
+        }),
+      ),
+  );
+  return { files, unread };
+}
+
+/** The runs of `tenant` that forgot a person. */
+export function personRuns(globalRoot: string, tenant: string, now: Date): PersonRuns {
+  const unread: string[] = [];
+  const runs = runFolders(globalRoot).flatMap((folder) => {
+    const own = undoFilesIn(folder).flatMap((file) =>
+      readable(file, unread, now)
+        .filter((undo) => undo.project === undefined && undo.tenant === tenant)
+        .map((undo) => ({ file, undo })),
+    );
+    if (own.length === 0) return [];
+    const { names, ids = [] } = own[0]!.undo;
+    const stores = own.map(({ undo }) => undo.store);
+    const files = own.map(({ file }) => file);
+    return [{ folder, names, ids, stores, files, ended: own.every(({ undo }) => undo.ended) }];
+  });
   return { runs, unread };
 }
 

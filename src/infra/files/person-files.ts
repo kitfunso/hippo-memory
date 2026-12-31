@@ -13,6 +13,7 @@ import {
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { removeFile } from '../../host/atomic-write.js';
+import { projectUndoFiles } from '../../host/undo-file.js';
 import { readRulePage, rulePagePath, takeRulePageLock, writeRulePage } from '../rule-page-file.js';
 import { SPOOL_DIR } from '../spool-files.js';
 
@@ -153,6 +154,10 @@ export function findPersonFiles({
       log.warn(hide(`could not search ${full}: ${errorMessage(err)}`), errorFields(err, hide));
       found.push({ file, fate: 'unread' });
     }
+  }
+  // A removed project can hold text about the person with no name in it, so each of its files goes.
+  for (const { file } of projectUndoFiles(folder, tenantId, new Date()).files) {
+    found.push({ file: path.relative(folder, file).split(path.sep).join('/'), fate: 'delete' });
   }
   return found;
 }

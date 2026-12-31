@@ -1,11 +1,9 @@
 import { errorMessage } from '../../base/util/log.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
-import {
-  UNPROVEN_REMOVAL,
-  type CopyBackup,
-  type Removal,
-  type RemovedProject,
-  type StayingNotes,
+import type {
+  Removal,
+  StayingNotes,
+  UndoRemovalAsk,
 } from '../../base/ports/store/project-removal.js';
 import type { ProjectTags, ProjectTagScope } from '../../base/ports/store/project-tags.js';
 import type { GlobalTargetGroup } from '../../base/ports/store/reach.js';
@@ -27,10 +25,11 @@ import type { ContextWith } from '../types.js';
 
 type RemovalContext = ContextWith<'projectTags', 'folderFiles' | 'rejections'>;
 
-export interface ProjectNotesOptions {
-  readonly project: string;
-  readonly dryRun: boolean;
-}
+export type ProjectNotesOptions = { readonly project: string } & (
+  | { readonly dryRun: true }
+  /** `nextUndoPath` names the undo file of the next store of this run. */
+  | { readonly dryRun: false; readonly nextUndoPath: () => string }
+);
 
 /** The copies in the global store: how many go, how many stay and why. */
 export interface CopiesRemoval {
@@ -47,17 +46,21 @@ export interface CopiesRemoval {
 type Takes = Extract<Removal, { state: 'takes' }>;
 
 /** What went or would go, in counts only. */
-export type ProjectNotesRemoval = { readonly project: string } & (
-  | { readonly state: 'none' }
-  | { readonly state: 'stays'; readonly stays: StayingNotes }
-  | (Omit<Takes, 'store' | 'copyBackup' | 'rows' | 'left'> & {
-      readonly notes: number;
-      /** Rows of the global store that a project's own store shared: its next sleep can do so again. */
-      readonly shared: number;
-      readonly copies: CopiesRemoval;
-      readonly fileCleanLater: readonly FileCleanLater[];
-    })
-);
+export type ProjectNotesRemoval = { readonly project: string } &
+  /** `inGlobal` counts the live notes of that name in the global store, seen from a project. */
+  (
+    | { readonly state: 'none'; readonly inGlobal: number }
+    | { readonly state: 'stays'; readonly stays: StayingNotes }
+    | (Omit<Takes, 'store' | 'rows' | 'left'> & {
+        readonly notes: number;
+        /** Rows of the global store that a project's own store shared: its next sleep can do so again. */
+        readonly shared: number;
+        readonly copies: CopiesRemoval;
+        /** Why the notes are out of this store and their copies are still in the global one. */
+        readonly copiesFailed?: string;
+        readonly fileCleanLater: readonly FileCleanLater[];
+      })
+  );
 
 const NO_COPIES = {
   notes: 0,
@@ -80,13 +83,13 @@ const scopeOf = (ctx: RemovalContext): ProjectTagScope => ({
 
 /** The global store, which its owner can have built before the group had these methods. */
 type GlobalStore = StoreWith<GlobalTargetGroup, 'projectTags'>;
-type Removals = Required<Pick<ProjectTags, 'originTallies' | 'removeNotes' | 'putBackNotes'>>;
+type Removals = Required<Pick<ProjectTags, 'originTallies' | 'removeNotes' | 'undoRemoval'>>;
 
 /** The removal methods, which a store written before them leaves out. */
 function removalsOf({ kind, projectTags }: Pick<GlobalStore, 'kind' | 'projectTags'>): Removals {
-  if (projectTags?.removeNotes && projectTags.putBackNotes) {
-    const { originTallies, removeNotes, putBackNotes } = projectTags;
-    return { originTallies, removeNotes, putBackNotes };
+  if (projectTags?.removeNotes && projectTags.undoRemoval) {
+    const { originTallies, removeNotes, undoRemoval } = projectTags;
+    return { originTallies, removeNotes, undoRemoval };
   }
   throw new StoreNotPortedError(kind, 'projectTags.removeNotes');
 }
@@ -138,7 +141,6 @@ async function liveNotes(ctx: RemovalContext, store: GlobalStore, project: strin
 }
 
 interface Copies {
-  readonly copyBackup?: CopyBackup;
   readonly removal: CopiesRemoval;
   /** What the step did to other records of the global store. */
   readonly emptied: number;
@@ -148,67 +150,50 @@ interface Copies {
 /** Takes out, or looks at, the copies in the global store of the rows that go here. */
 async function removeCopies(
   ctx: RemovalContext,
-  { project, dryRun }: ProjectNotesOptions,
-  { rows, store: of }: Takes,
+  opts: ProjectNotesOptions,
+  { rows, store: of, name }: Takes & { readonly name: string },
 ): Promise<Copies> {
+  const { project } = opts;
   const global = globalStoreOf(ctx);
   const nothing = { emptied: 0, unlinked: 0 };
-  if (global === undefined) return { ...nothing, removal: { ...NO_COPIES, name: project } };
-  const home = await ctx.store.folderFiles?.home();
-  const name = (home && sharedOrigin(home, { originProject: project })) ?? project;
+  if (global === undefined) return { ...nothing, removal: { ...NO_COPIES, name } };
   const live = await liveNotes(ctx, global, name);
   const { ids, others } = await copiesOf(ctx, global, { rows, names: [name, project] });
   const none = { ...NO_COPIES, name, left: live, others };
-  if (dryRun && ids.length === 0) return { ...nothing, removal: none };
-  const ask = { project, reader: scopeReaderOf(ctx.actor), dryRun, copies: { of, ids, name } };
+  if (ids.length === 0) return { ...nothing, removal: none };
+  const base = { project, reader: scopeReaderOf(ctx.actor), copies: { of, ids, name } };
+  const ask = opts.dryRun
+    ? { ...base, dryRun: true as const }
+    : { ...base, dryRun: false as const, undoPath: opts.nextUndoPath() };
   const done = await removalsOf(global).removeNotes(scopeOf(ctx), ask);
-  const { copyBackup } = done;
-  if (done.state === 'none') return { ...nothing, copyBackup, removal: none };
+  if (done.state === 'none') return { ...nothing, removal: none };
   const removal = { ...none, stays: done.stays };
-  if (done.state === 'stays') return { ...nothing, copyBackup, removal };
+  if (done.state === 'stays') return { ...nothing, removal };
   return {
-    copyBackup,
     removal: { ...removal, notes: done.rows.length, left: done.left },
     emptied: done.emptied,
     unlinked: done.unlinked,
   };
 }
 
-const COPIES_GONE =
-  'The copies in the global store are gone, the notes are still here. Run the same command ' +
-  'again to finish.';
-
-/** Takes the notes themselves out; the copies are gone by now, so a failure says how to go on. */
-async function removeOwn(
-  ctx: RemovalContext,
-  project: string,
-  { copyBackup, removal }: Copies,
-): Promise<Removal> {
-  const ask = { project, reader: scopeReaderOf(ctx.actor), dryRun: false, copyBackup };
-  try {
-    return await removalsOf(ctx.store).removeNotes(scopeOf(ctx), ask);
-  } catch (error) {
-    if (removal.notes === 0) throw error;
-    const failure = await undoCopies(ctx, copyBackup?.file);
-    if (failure === undefined) throw error;
-    const why = `${errorMessage(error)}. Could not put the copies back: ${failure}`;
-    throw new Error(`${why}. ${COPIES_GONE}`, { cause: error });
-  }
+/** The project's name in the global store: a folder's own id, when only a folder names it. */
+async function globalName(ctx: RemovalContext, project: string): Promise<string> {
+  const home = await ctx.store.folderFiles?.home();
+  return (home && sharedOrigin(home, { originProject: project })) ?? project;
 }
 
-/** Puts the copies back that the first step took; the answer is why it could not. */
-async function undoCopies(
+/** As `removeCopies`; after a real removal a failure is part of the answer, for the notes are out. */
+async function copiesStep(
   ctx: RemovalContext,
-  file: RemovedProject | undefined,
-): Promise<string | undefined> {
-  const global = globalStoreOf(ctx);
-  if (!file || !global) return 'nothing saved them';
-  const ask = { file, part: 'copies', reader: scopeReaderOf(ctx.actor), dryRun: false } as const;
+  opts: ProjectNotesOptions,
+  takes: Takes & { readonly name: string },
+): Promise<Copies & { readonly copiesFailed?: string }> {
   try {
-    await removalsOf(global).putBackNotes(scopeOf(ctx), ask);
-    return undefined;
+    return await removeCopies(ctx, opts, takes);
   } catch (error) {
-    return errorMessage(error);
+    if (opts.dryRun) throw error;
+    const removal = { ...NO_COPIES, name: takes.name };
+    return { removal, emptied: 0, unlinked: 0, copiesFailed: errorMessage(error) };
   }
 }
 
@@ -220,26 +205,21 @@ export async function projectNotesRemove(
 ): Promise<ProjectNotesRemoval> {
   const { project, dryRun } = opts;
   assertProjectName(project);
-  const ask = { project, reader: scopeReaderOf(ctx.actor), dryRun: true };
-  const look = await removalsOf(ctx.store).removeNotes(scopeOf(ctx), ask);
-  if (look.state === 'none') return { project, state: 'none' };
-  if (look.state === 'stays') return { project, state: 'stays', stays: look.stays };
-  const copies = await removeCopies(ctx, opts, look);
-  const done = dryRun ? look : await removeOwn(ctx, project, copies);
-  if (done.state !== 'takes') {
-    // Another command took the notes out since the look, or put a record on each.
-    if (copies.removal.notes > 0) {
-      throw new Error(
-        `Another command changed the notes of ${project} meanwhile. The copies in the global store ` +
-          'are gone. Run the same command again after restoring the project name.',
-      );
-    }
-    return done.state === 'none'
-      ? { project, state: 'none' }
-      : { project, state: 'stays', stays: done.stays };
-  }
-  const { rows, store: _store, copyBackup: _copyBackup, left: _left, ...counts } = done;
+  const base = { project, reader: scopeReaderOf(ctx.actor) };
+  const ask = opts.dryRun
+    ? { ...base, dryRun: true as const }
+    : { ...base, dryRun: false as const, undoPath: opts.nextUndoPath() };
+  const done = await removalsOf(ctx.store).removeNotes(scopeOf(ctx), ask);
+  if (done.state === 'stays') return { project, state: 'stays', stays: done.stays };
   const global = globalStoreOf(ctx);
+  const name = await globalName(ctx, project);
+  if (done.state === 'none') {
+    const inGlobal = global ? await liveNotes(ctx, global, name) : 0;
+    return { project, state: 'none', inGlobal };
+  }
+  const copies = await copiesStep(ctx, opts, { ...done, name });
+  const { rows, store: _store, left: _left, ...counts } = done;
+  const { removal, copiesFailed } = copies;
   return {
     project,
     ...counts,
@@ -247,11 +227,15 @@ export async function projectNotesRemove(
     emptied: counts.emptied + copies.emptied,
     unlinked: counts.unlinked + copies.unlinked,
     shared: ctx.reach?.isGlobal ? rows.filter(isAutoShared).length : 0,
-    copies: copies.removal,
-    fileCleanLater: dryRun
-      ? []
-      : await dropWords(ctx, copies.removal.notes > 0 ? global : undefined),
+    copies: removal,
+    copiesFailed,
+    fileCleanLater: dryRun ? [] : await dropWords(ctx, removal.notes > 0 ? global : undefined),
   };
+}
+
+/** Takes one removal back in this store, or with `look` says what that would do. */
+export async function projectNotesUndo(ctx: RemovalContext, ask: UndoRemovalAsk) {
+  return removalsOf(ctx.store).undoRemoval(scopeOf(ctx), ask);
 }
 
 async function dropWords(
@@ -264,54 +248,4 @@ async function dropWords(
     ...(await dropRemovedWords(here, ctx.store, asForget)),
     ...(await dropRemovedWords('global', global, asForget)),
   ];
-}
-
-/** The file's rows that name a person whom `hippo forget --person` took out since. Both stores are
- * asked: a forget marks the name only where it found it. */
-async function namesForgotten(ctx: RemovalContext, file: RemovedProject): Promise<string[]> {
-  const rows = [...file.notes, ...file.copies];
-  const checks = rows.map(({ content, lead_in: leadIn }) => ({
-    row: { content, leadIn },
-    projectNames: [],
-    saidAt: file.savedAt,
-    onlyNames: true as const,
-  }));
-  const stores = [ctx.store, globalStoreOf(ctx)];
-  const answers = await Promise.all(
-    stores.map((store) => store?.rejections?.forgottenAmong?.(ctx.tenantId, checks)),
-  );
-  return rows.flatMap(({ id }, i) => (answers.some((held) => held?.[i]) ? [id] : []));
-}
-
-/** Verify both stores and the caller's rights before putting back a single copy. */
-export async function putBackProject(ctx: RemovalContext, file: RemovedProject, dryRun: boolean) {
-  if (file.tenant !== ctx.tenantId || !file.notes.length) throw new Error(UNPROVEN_REMOVAL);
-  const global = file.copies.length ? globalStoreOf(ctx) : undefined;
-  if (file.copies.length && !global) throw new Error(UNPROVEN_REMOVAL);
-  const reader = scopeReaderOf(ctx.actor);
-  const restore = async (trial: boolean, named?: readonly string[]) => {
-    const ask = { file, reader, dryRun: trial };
-    const scope = scopeOf(ctx);
-    // First here, so a copy never comes back before the rejections of this store are read.
-    const here = await removalsOf(ctx.store).putBackNotes(scope, { ...ask, named, part: 'notes' });
-    const { rejected, stayOut } = here;
-    const there =
-      global &&
-      (await removalsOf(global).putBackNotes(scope, { ...ask, part: 'copies', rejected, stayOut }));
-    const inGlobal = ctx.reach?.isGlobal === true;
-    return {
-      notes: here.restored,
-      copies: there?.restored ?? 0,
-      skipped: here.skipped + (there?.skipped ?? 0),
-      already: here.already + (there?.already ?? 0),
-      // The copies first: a reject in the project also takes the copy of its note.
-      holding: [
-        ...(there?.holding ?? []).map((row) => ({ ...row, global: true })),
-        ...here.holding.map((row) => ({ ...row, global: inGlobal })),
-      ],
-    };
-  };
-  // The look proves the file, so its rows can be read here.
-  await restore(true);
-  return restore(dryRun, await namesForgotten(ctx, file));
 }

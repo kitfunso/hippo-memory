@@ -1,6 +1,6 @@
 /** `hippo projects remove` as its own process: a kill leaves each store before or after, never half. */
 import { spawn } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
@@ -12,21 +12,17 @@ import { hippoRun } from '../_helpers/spawn-hippo.js';
 import { storeContents, storeTables } from '../_helpers/store-contents.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { holdStoreWriteLock, releaseStoreWriteLock } from '../_helpers/store-write-lock.js';
-import { onHandle } from '../_helpers/test-session.js';
 import { childEnv } from '../_helpers/with-fake-home.js';
 
-const { session, writeEntry } = sessionPerTest();
+const { writeEntry } = sessionPerTest();
 
 const NOTES = 150;
-const KILLS = 20;
+const KILLS = 24;
 const AT_ONCE = 4;
 const REMOVE = ['projects', 'remove', 'alder', '--apply'];
-function importIn(place: Place): string[] {
-  const dir = join(place.stores[1], 'removed');
-  const files = readdirSync(dir).filter((name) => name.endsWith('.json'));
-  expect(files).toHaveLength(1);
-  return ['import', '--file', join(dir, files[0]!)];
-}
+const UNDO = ['projects', 'remove', 'alder', '--undo', '--apply'];
+// Over the 1,000 rows that one page of a read holds.
+const MANY = 1016;
 
 interface Place {
   readonly cwd: string;
@@ -67,6 +63,18 @@ function seed({ stores: [local, shared] }: Place, notes: number): void {
 const contents = ({ stores }: Place) => stores.map(storeContents);
 const rowsOf = (root: string) => JSON.stringify(storeTables(root));
 
+/** Undoes what a stopped command left; no file left is an answer too. */
+function undoRest(place: Place): void {
+  const { status, stderr } = hippoRun(UNDO, place);
+  if (status !== 0) expect(stderr).toMatch(/No removal of alder|no record of that removal/);
+}
+
+/** Both stores, after the command that writes the note files a killed command left due. */
+function settled(place: Place) {
+  for (const flags of [[], ['--global']]) run(place, ['projects', 'list', ...flags]);
+  return contents(place);
+}
+
 function run({ cwd, env }: Place, args: readonly string[]): number {
   const started = performance.now();
   const done = hippoRun(args, { cwd, env });
@@ -98,106 +106,86 @@ async function killAt({ cwd, env }: Place, args: readonly string[], moment: () =
 // The first timed run can be a slow one: a run that ended before its kill gives the next kills a better time.
 const fastest = (took: number, ends: ReadonlyArray<number | null>) => Math.min(took, ...ends.filter((e) => e !== null));
 
+/** Kills `args` at many moments, each on a fresh copy of `from`, and hands each copy to `after`. */
+async function killedAtEachMoment(from: Place, name: string, args: readonly string[], after: (place: Place) => void) {
+  let took = run(copyOf(from, `${name}-timed`), args);
+  let inTime = 0;
+  for (let k = 0; k < KILLS; k += AT_ONCE) {
+    const batch = Array.from({ length: AT_ONCE }, (_, i) => k + i);
+    const places = batch.map((n) => copyOf(from, `${name}-${n}`));
+    // From the end of the start-up to just past the end of a run by itself.
+    const moments = batch.map((n) => took * (0.4 + (0.8 * n) / KILLS));
+    const kills = places.map((place, i) => killAt(place, args, () => sleep<void>(moments[i])));
+    const ends = await Promise.all(kills);
+    inTime += ends.filter((end) => end === null).length;
+    took = fastest(took, ends);
+    places.forEach(after);
+  }
+  expect(inTime).toBeGreaterThan(KILLS / 2);
+}
+
 describe('hippo projects remove, killed', () => {
-  it(`leaves no half state: ${KILLS} kills in a removal`, async () => {
+  it(`leaves no half state: ${KILLS} kills in a removal, then ${KILLS} in an undo`, async () => {
     const start = newPlace();
     seed(start, NOTES);
-    const before = contents(start);
+    const before = settled(start);
     const gone = copyOf(start, 'gone');
     run(gone, REMOVE);
+    settled(gone);
     const wholes = start.stores.map((root, i) => [rowsOf(root), rowsOf(gone.stores[i]!)]);
-    const [from, args] = [start, REMOVE];
-    let took = run(copyOf(from, 'timed'), args);
+    const either = (place: Place) => place.stores.forEach((root, i) => expect(wholes[i]).toContain(rowsOf(root)));
 
+    await killedAtEachMoment(start, 'removal', REMOVE, (place) => {
+      either(place);
+      undoRest(place);
+      expect(settled(place)).toEqual(before);
+    });
+
+    // An undo file names its store by path, so each copy removes by itself.
+    const removed = (place: Place) => {
+      run(place, REMOVE);
+      return place;
+    };
+    let took = run(removed(copyOf(start, 'undo-timed')), UNDO);
     let inTime = 0;
     for (let k = 0; k < KILLS; k += AT_ONCE) {
-      const batch = Array.from({ length: AT_ONCE }, (_, i) => k + i);
-      const places = batch.map((n) => copyOf(from, `kill-${n}`));
-      // From the end of the start-up to just past the end of a run by itself.
-      const moments = batch.map((n) => took * (0.4 + (0.8 * n) / KILLS));
-      const kills = places.map((place, i) => killAt(place, args, () => sleep<void>(moments[i])));
+      const places = Array.from({ length: AT_ONCE }, (_, i) => removed(copyOf(start, `undo-${k + i}`)));
+      const moments = places.map((_, i) => took * (0.4 + (0.8 * (k + i)) / KILLS));
+      const kills = places.map((place, i) => killAt(place, UNDO, () => sleep<void>(moments[i])));
       const ends = await Promise.all(kills);
       inTime += ends.filter((end) => end === null).length;
       took = fastest(took, ends);
       for (const place of places) {
-        place.stores.forEach((root, i) => expect(wholes[i]).toContain(rowsOf(root)));
-        if (rowsOf(place.stores[1]) !== wholes[1]![0]) {
-          if (rowsOf(place.stores[0]) === wholes[0]![0]) run(place, REMOVE);
-          run(place, importIn(place));
-        }
-        expect(contents(place)).toEqual(before);
+        undoRest(place);
+        expect(settled(place)).toEqual(before);
       }
     }
     expect(inTime).toBeGreaterThan(KILLS / 2);
-  });
-
-  it(`shows no rejected text: ${KILLS} kills in an import`, async () => {
-    const start = newPlace();
-    seed(start, NOTES);
-    const text = 'alder line 7 about crate 49';
-    // The file belongs to the store of one folder, so each place removes and rejects by itself.
-    const places = Array.from({ length: AT_ONCE }, (_, i) => copyOf(start, `import-${i}`));
-    for (const place of places) {
-      run(place, REMOVE);
-      run(place, ['reject', '--value', text, '--reason', 'wrong']);
-      cpSync(place.cwd, `${place.cwd}-saved`, { recursive: true });
-    }
-    // From here each look at a store closes it again: Windows deletes no folder with an open file.
-    session().close();
-    const reset = ({ cwd }: Place) => {
-      rmSync(cwd, { recursive: true, maxRetries: 5, retryDelay: 100 });
-      cpSync(`${cwd}-saved`, cwd, { recursive: true });
-      for (const root of placeAt(cwd).stores) chmodSync(root, 0o700);
-    };
-    const counts = ({ stores }: Place) => stores.map((root) => storeTables(root).memories!.length);
-    const shown = ({ stores }: Place) => stores.some((root) => rowsOf(root).includes(text));
-    let took = run(places[0]!, importIn(places[0]!));
-    const whole = [NOTES - 1, NOTES - 1];
-
-    let inTime = 0;
-    for (let k = 0; k < KILLS; k += AT_ONCE) {
-      places.forEach(reset);
-      const moments = places.map((_, i) => took * (0.4 + (0.8 * (k + i)) / KILLS));
-      const kills = places.map((place, i) => killAt(place, importIn(place), () => sleep<void>(moments[i])));
-      const ends = await Promise.all(kills);
-      inTime += ends.filter((end) => end === null).length;
-      took = fastest(took, ends);
-      expect(places.map(shown)).toEqual(places.map(() => false));
-      for (const place of places) run(place, importIn(place));
-      expect(places.map(shown)).toEqual(places.map(() => false));
-      expect(places.map(counts)).toEqual(places.map(() => whole));
-    }
-    expect(inTime).toBeGreaterThan(KILLS / 2);
-  }, 60_000);
-
-  it('finishes a stopped removal with one file that puts both stores back', async () => {
-    const place = newPlace();
-    seed(place, 3);
-    const before = contents(place);
-    const [local, shared] = place.stores;
-    const [here, there] = place.stores.map(rowsOf);
-    // Holds the project store's transaction open until the copies have gone.
-    onHandle(local, (db) =>
-      db.exec(`CREATE TRIGGER slow BEFORE INSERT ON audit_log WHEN NEW.op = 'project_remove' BEGIN
-        SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM ${Array.from({ length: 7 }, (_, i) => `pragma_function_list AS f${i}`).join(', ')} LIMIT 40000000));
-      END`),
-    );
-    const copiesMoved = async () => {
-      while (rowsOf(shared) === there) await sleep(20);
-    };
-    expect(await killAt(place, REMOVE, copiesMoved)).toBeNull();
-    expect(rowsOf(local)).toBe(here);
-    onHandle(local, (db) => db.exec('DROP TRIGGER slow'));
-    const done = hippoRun(REMOVE, place);
-    expect(done.status).toBe(0);
-    expect(done.stdout).toContain('The removed notes are in ');
-    expect(done.stdout).toContain('The file holds their text until you delete it.');
-    const file = /To put them back: hippo import --file "([^"]+)"/.exec(done.stdout)?.[1];
-    expect(file).toBeTruthy();
-    run(place, ['import', '--file', file!]);
-    expect(contents(place)).toEqual(before);
-  });
+  }, 240_000);
 });
+
+it(`removes and brings back ${MANY} notes`, () => {
+  const place = newPlace();
+  seed(place, MANY);
+  const before = settled(place);
+  run(place, REMOVE);
+  expect(place.stores.map((root) => storeTables(root).memories)).toEqual([[], []]);
+  run(place, UNDO);
+  expect(settled(place)).toEqual(before);
+}, 120_000);
+
+it('keeps the undo files while a store is busy, and a second run ends the work', async () => {
+  const place = newPlace();
+  seed(place, 1);
+  const before = settled(place);
+  run(place, REMOVE);
+  const holder = await holdStoreWriteLock(join(place.stores[1], 'hippo.db'));
+  const busy = hippoRun(UNDO, place);
+  expect([busy.status, busy.stderr]).toEqual([1, expect.stringContaining('busy')]);
+  await releaseStoreWriteLock(holder);
+  run(place, UNDO);
+  expect(settled(place)).toEqual(before);
+}, 60_000);
 
 it('waits for a store that another process writes to, for a look too', async () => {
   const place = newPlace();

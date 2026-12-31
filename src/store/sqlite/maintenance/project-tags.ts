@@ -281,15 +281,14 @@ const markBodies: Bodies<Pick<ProjectTags, 'markRepairedOnce'>> = {
   markRepairedOnce: (db) => setMeta(db, META_KEY.projectRepairAuto, '1'),
 };
 
-type Removals = Required<Pick<ProjectTags, 'removeNotes' | 'putBackNotes'>>;
+type Removals = Required<Pick<ProjectTags, 'removeNotes' | 'undoRemoval'>>;
 
-// Loaded at the first ask: no command pays for a removal or an import at its start.
+// Loaded at the first ask: no command pays for a removal or an undo at its start.
 async function removalBodies(files: StoreFiles): Promise<Bodies<Removals>> {
-  const { removeNotes } = await import('./project-removal.js');
-  const { putBackNotes } = await import('./put-back-notes.js');
+  const { removeNotes, undoRemoval } = await import('./project-removal.js');
   return {
     removeNotes: (db, ...args) => removeNotes(db, files, ...args),
-    putBackNotes: (db, ...args) => putBackNotes(db, files, ...args),
+    undoRemoval: (db, ...args) => undoRemoval(db, files, ...args),
   };
 }
 
@@ -300,7 +299,7 @@ export function sqliteProjectTags({ on, files }: Handles, readOpener?: HandleOpe
   const removals = async (open: HandleOpener) => bound(on, await removalBodies(files), open);
   return {
     removeNotes: async (...args) => (await removals(openStore)).removeNotes(...args),
-    putBackNotes: async (...args) => (await removals(openStore)).putBackNotes(...args),
+    undoRemoval: async (...args) => (await removals(openStore)).undoRemoval(...args),
     ...bound(on, readsBodies, readOpener),
     ...bound(on, writesBodies(files)),
     ...bound(on, markBodies),

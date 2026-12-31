@@ -1015,20 +1015,27 @@ and so does one that is not yours to remove. The answer counts them. Session log
 records stay too. Notes from a coding agent's own files come back at the next sync while the files hold them.
 Other notes of that name in the global store stay until you run it with `--global`.
 
-**Put the notes back.** Before removing notes, hippo saves them and their shared copies in one private
-JSON file under `~/.hippo/removed/` (or `$HIPPO_HOME/removed/`). Each run gets its own file.
-It holds the text until you delete it. Older copies in `.hippo/backups/` may also hold the text.
+**Take a removal back.** You have 7 days. It is the undo that `hippo forget` has.
 
-Run the command hippo prints, `hippo import --file "<path>"`, from the same project.
-Keep `--global` if you used it for the removal. Add `--dry-run` for a preview.
-Hippo checks the file against the original stores' logs. It restores the original IDs, dates, links, tags
-and pins. Faded notes stay faded. Hippo skips notes already there and leaves out notes forgotten, archived
-or rejected since, and the shared copies of those notes or of a rejected text. It also leaves out a note whose text names a
-person whom `hippo forget --person` took out of the same project or the global store since. When that
-command found the name only in other places, an import brings the note back: the command names this file,
-so delete the file. A joined note, a fact or a summary that hippo made from a rejected note comes back:
-the answer names it, with the command that takes the whole note out. After a removal with `--global`,
-reject with `--global` too. You can run the command again.
+```bash
+hippo projects remove github.com/acme/old-shop --undo          # shows what would come back
+hippo projects remove github.com/acme/old-shop --undo --apply  # brings it back
+```
+
+Hippo writes one private undo file for each store under `~/.hippo/undo/` (or `$HIPPO_HOME/undo/`). `--undo` takes back
+every removal of that name from the last 7 days, in each store, newest first. The notes come back with their ids, dates,
+links, tags and pins, and so do chat summaries and record links.
+
+- After 7 days there is no way back. To keep the notes longer, run `hippo export` first.
+- If one text of a removal was rejected since, nothing comes back until you run `hippo unreject <digest>`.
+  `hippo rejections` lists the digests. Add `--global` to both for a text rejected in the global store.
+- `hippo forget --person` deletes the undo files of all removed projects, and lists them before you type the name.
+- Two removals of one name in 7 days come back together.
+- If the step in the global store fails, the notes are out and the copies stay.
+  `hippo projects remove <name> --global --apply` then takes all notes of that name there.
+- If you remove with `--global`, forget the same note in the project and then undo, its copy comes back in the global store.
+- A `hippo sleep` between the removal and the undo can leave an extra copy.
+- If `hippo audit prune` removed the log row of the removal, the undo refuses.
 
 A project's name is the `id` in a committed `.hippo-project.json`, else its `origin` remote
 (`github.com/acme/api`), else its folder name with a mark of its own (`api~1f0c9a2b`). So two repos
@@ -1125,11 +1132,13 @@ you the list. Only a person at a terminal can delete.
   copies made from it, chat summaries that wait to be saved, old hippo logs that hold the name, and
   older copies of the store in its `backups/` folder. Hippo refuses the same text if something saves it
   again.
+- **Also goes:** the undo files of every project that `hippo projects remove` took out, so no removal can be
+  taken back after it.
 - **Stays, without the name:** decisions, policies, tasks, customer notes and other records, the graph,
   your rule page, and a memory that such a record stands on. `[removed]` stands where the name was.
 - **Is not cleaned, and the command says so:** the Git history of a shared `.hippo` folder, exports and
-  support bundles, backups you made, the files that `hippo projects remove` saved, your shell history, the
-  log of who did what, session files and own notes of your agents, and names of folders and projects.
+  support bundles, backups you made, your shell history, the log of who did what, session files and own
+  notes of your agents, and names of folders and projects.
 
 `--also` adds a second spelling, an e-mail address or a user id. With `--also user:<id>`, the team
 memories that this id saved stay without the id, and its API keys stop working. The personal memories of

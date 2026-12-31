@@ -171,7 +171,7 @@ export async function handleProjects({
     if (sub === 'repair') return await projectsRepair(ctx, flags);
     printError(
       'Usage: hippo projects [list] [--json] | merge <from> <into> [--apply] | repair [--apply]' +
-        ' | remove <name> [--apply]  [--global]',
+        ' | remove <name> [--undo] [--apply]  [--global]',
     );
     process.exitCode = 1;
   } catch (err) {

@@ -226,12 +226,10 @@ _Avoid_: project scope, workspace, repo (for the grouping)
 including notes hippo made from them and copies it shared to the global store.
 _Avoid_: purge, project delete
 
-**Project backup**:
-One private file in the home store's `removed/` folder. It holds the removed notes until you delete it.
-`hippo import --file "<path>"` checks the file against the original stores and puts the notes back.
-It keeps newer notes and skips notes forgotten, archived or rejected since, and those that name a
-person forgotten in the same project or the global store since. It names what hippo made
-from a rejected note, with the command that takes it out.
+**Project undo**:
+`hippo projects remove <name> --undo --apply` takes back every removal of that name from the last 7 days,
+from one private file for each store under the home store's `undo/` folder. If a text of the removal was
+rejected since, nothing comes back. `hippo forget --person` deletes these files.
 
 **Scope**:
 The access boundary of a memory's source, one channel or one repo (`slack:private:C123`,

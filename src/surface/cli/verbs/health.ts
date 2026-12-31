@@ -251,7 +251,7 @@ export const HEALTH_VERBS = {
   projects: verb(() => import('../projects.js'), 'handleProjects', {
     words: { '': 1, merge: 3, remove: 2 },
     destructive: true,
-    flags: { switches: ['apply', 'global', 'json'] },
+    flags: { switches: ['apply', 'global', 'json', 'undo'] },
     usage: [
       `
   projects [list]          List the project names in a store, with a hint for old worktree names
@@ -267,8 +267,9 @@ export const HEALTH_VERBS = {
     projects remove <name> [--apply]
                            Take out every note of one project, with what hippo made from
                            them and their shared copies (dry run unless --apply)
-                           --apply saves the notes in a private file until you delete it.
-                           Run hippo import --file "<path>" to put them back.`,
+    projects remove <name> --undo [--apply]
+                           Take back each removal of that name from the last 7 days
+                           (dry run unless --apply)`,
     ],
   }),
   quarantine: verb(() => import('../curate-held.js'), 'handleQuarantine', {

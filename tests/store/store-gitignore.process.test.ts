@@ -28,7 +28,6 @@ const LINES = [
   'sessions/',
   'sleep.lock.db*',
   'stats.json',
-  'removed/',
   'undo/',
   'vector-graph-*.bin',
 ];
@@ -71,7 +70,6 @@ describe("a store's .gitignore", () => {
       'sessions/chat.turns.jsonl',
       'sleep.lock.db',
       'stats.json',
-      'removed/alder-2026-12-30T10-00-00.000.json',
       'undo/2026-12-30T10-00-00.000/1.json',
       'vector-graph-384.bin',
     ];

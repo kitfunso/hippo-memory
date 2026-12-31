@@ -1,11 +1,14 @@
-// `hippo projects remove`: what a removal of one project's notes takes and leaves, and its way back.
+// `hippo projects remove`: what a removal of one project's notes takes and leaves.
+import * as path from 'node:path';
 import * as api from '../../api/objects/project-removal.js';
+import { nextUndoPath, undoFolder } from '../../host/undo-file.js';
 import type { CliContext } from './api-context.js';
+import { cliGlobalRoot } from './cli-global.js';
 import { type CliFlags, boolFlag } from './flag-values.js';
 import { printError } from './output.js';
 import { removalLines } from '../render/also-removed.js';
 
-const USAGE = 'Usage: hippo projects remove <name> [--apply] [--global] [--json]';
+const USAGE = 'Usage: hippo projects remove <name> [--undo] [--apply] [--global] [--json]';
 const NOTHING = 'Nothing was changed.';
 
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
@@ -95,37 +98,56 @@ interface Asked {
   readonly command?: string;
 }
 
-function removeLines(r: api.ProjectNotesRemoval, { apply, global, command }: Asked): string[] {
-  if (r.state === 'none') return [`No notes of ${r.project} here. ${NOTHING}`];
+function noneLines(project: string, inGlobal: number): string[] {
+  const them_ = them(inGlobal);
+  return told([
+    `No notes of ${project} here. ${NOTHING}`,
+    inGlobal > 0 &&
+      `${count(inGlobal, 'note')} of that name ${inGlobal === 1 ? 'is' : 'are'} in the global store: ` +
+        `hippo projects remove ${pasteable(project)} --global shows ${them_}.`,
+  ]);
+}
+
+function wayBack({ apply, command }: Asked): string[] {
+  if (!apply) return [NOTHING, 'With --apply you can take the removal back for 7 days.'];
+  return [
+    `To take this back within 7 days: ${command}`,
+    `Until then the undo files under ${path.join(cliGlobalRoot(), 'undo')} hold the removed text.`,
+    'Any older copy in .hippo/backups/ still holds the text.',
+  ];
+}
+
+function removeLines(r: api.ProjectNotesRemoval, asked: Asked): string[] {
+  if (r.state === 'none') return noneLines(r.project, r.inGlobal);
   if (r.state === 'stays') {
     return [`No note of ${r.project} can be removed. ${NOTHING}`, ...stayLines(r.stays, 'note')];
   }
   const later = removalLines({ fileCleanLater: r.fileCleanLater }, '').map((line) => line.trim());
   return [
-    ...whatWent(r, apply),
-    ...whatStays(r, apply),
+    ...whatWent(r, asked.apply),
+    ...whatStays(r, asked.apply),
     ...whatComesBack(r),
     ...told([
-      global &&
+      asked.global &&
         "Copies that hippo sync brought into a project's own store can stay there: run this command there too.",
     ]),
     ...later,
-    ...(apply
-      ? [
-          `The removed notes are in ${r.backup}. The file holds their text until you delete it.`,
-          `To put them back: ${command}`,
-          'Any older copy in .hippo/backups/ still holds the text.',
-        ]
-      : [
-          NOTHING,
-          'With --apply hippo first writes the notes to a file, from which one command puts them back.',
-        ]),
+    ...wayBack(asked),
+  ];
+}
+
+/** The notes are out and the copies are not, so both ways on are named. */
+function failedLines({ copiesFailed, copies, project }: Removal, command: string): string[] {
+  return [
+    `! The notes are out of this store. The copies in the global store stay: ${copiesFailed}`,
+    `To take the notes back: ${command}`,
+    `To remove the copies too: hippo projects remove ${pasteable(copies.name || project)} --global --apply`,
   ];
 }
 
 /** The name for a person to paste. It can come from a cloned repo, so one that a shell may read as
  * code is not printed into a command. */
-function pasteable(name: string): string {
+export function pasteable(name: string): string {
   if (/^[\p{L}\p{N}._/~-]+$/u.test(name)) return name;
   return /^[\p{L}\p{N}._/~ -]+$/u.test(name) ? `"${name}"` : '<name>';
 }
@@ -144,15 +166,27 @@ export async function projectsRemove(
   }
   const apply = boolFlag(flags, 'apply');
   const json = boolFlag(flags, 'json');
+  if (boolFlag(flags, 'undo')) {
+    const { projectsUndoRemove } = await import('./project-removal-undo.js');
+    return projectsUndoRemove(ctx, { project, apply, json });
+  }
   const global = boolFlag(flags, 'global');
-  const done = await api.projectNotesRemove(ctx, { project, dryRun: !apply });
+  const folder = undoFolder(cliGlobalRoot(), new Date());
+  const done = await api.projectNotesRemove(
+    ctx,
+    apply
+      ? { project, dryRun: false, nextUndoPath: () => nextUndoPath(folder) }
+      : { project, dryRun: true },
+  );
+  const failed = done.state === 'takes' && done.copiesFailed !== undefined;
   const command =
-    done.state === 'takes' && done.backup
-      ? `hippo import --file "${done.backup}"${global ? ' --global' : ''}`
+    apply && done.state === 'takes'
+      ? `hippo projects remove ${pasteable(project)} --undo --apply`
       : undefined;
-  if (done.state !== 'takes') process.exitCode = 1;
+  if (done.state !== 'takes' || failed) process.exitCode = 1;
   if (json) return console.log(JSON.stringify({ ...done, command }, null, 2));
   const message = removeLines(done, { apply, global, command }).join('\n');
-  if (done.state === 'takes') console.log(message);
-  else printError(message);
+  if (done.state !== 'takes') return printError(message);
+  console.log(message);
+  if (failed) printError(failedLines(done, command!).join('\n'));
 }

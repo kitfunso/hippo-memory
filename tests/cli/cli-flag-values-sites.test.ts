@@ -509,6 +509,7 @@ audit prune --older-than 3 --tenant default
 projects merge aaa bbb --apply
 projects repair --apply
 projects remove bbb --apply
+projects remove bbb --undo --apply
 sleep --no-learn --no-share --log-file sleep.log`
   .split('\n')
   .map((line) => line.split(' '));

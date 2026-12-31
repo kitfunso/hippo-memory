@@ -1,6 +1,6 @@
 // Takes a recorded write back in one transaction, and never over a value written since.
 import { isDeepStrictEqual } from 'node:util';
-import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
+import { withWriteScope, withWriteScopeOr, type DatabaseSyncLike } from '../../../db/index.js';
 import type { Cell, Change, Row, UndoResult } from '../../../base/ports/store/undo.js';
 import type { ForgottenCheck } from '../../../base/ports/store/rejections.js';
 import { audit } from '../audit/audit-event.js';
@@ -429,14 +429,19 @@ function returned(db: DatabaseSyncLike, changes: readonly Change[]): number {
 }
 
 /** Brings a deleted person back: the rows, and with them the search index, the vectors, the mirrors
- * and the count of forgotten notes. */
+ * and the count of forgotten notes. A `look` does the same and rolls it back. */
 export function undoPerson(
   db: DatabaseSyncLike,
   files: StoreFiles,
-  deletion: DeleteContext & { tenantId: string; changes: readonly Change[]; actor: string },
+  deletion: DeleteContext & {
+    tenantId: string;
+    changes: readonly Change[];
+    actor: string;
+    look?: boolean;
+  },
 ): UndoResult {
-  const { tenantId, changes, actor } = deletion;
-  const result = withWriteScope(db, 'undo_person', () => {
+  const { tenantId, changes, actor, look } = deletion;
+  const result = withWriteScopeOr(db, 'undo_person', (rollback) => {
     const here = returned(db, changes);
     const done = undoChanges(db, tenantId, changes, deletion);
     const result = { ...done, notes: returned(db, changes) - here };
@@ -445,8 +450,9 @@ export function undoPerson(
     const barred = counts.reduce((n, count) => n + count, done.barred.length);
     const metadata = { notes: result.notes, records, restored, missed, barred };
     audit(db, 'undo', { tenantId, actor, metadata });
-    return result;
+    return look ? rollback(result) : result;
   });
+  if (look) return result;
   deferDueMirrors(files);
   const forgotten = -result.notes;
   if (forgotten < 0) updateStatsUnlessBusy(db, files, { forgotten }, 'the notes are back');
