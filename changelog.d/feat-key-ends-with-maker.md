@@ -6,5 +6,5 @@
 
 ### Known limitations
 
-- An older hippo on the same store reads the new maker text as the owner of the key. All keys that one admin made for other people then share one rate limit, one key list and one personal scope. Move each server on a store to this version before an admin makes new keys.
-- If you wrote your own store: `owner_subject` can now hold `api_key:made-by:<subject>`. Keep the text as it is, and match it too when your store forgets a person.
+- An older hippo on the same store reads the new maker text as the owner of the key. All keys that one admin made for other people then share one rate limit, one key list and one personal scope, so one colleague can read the personal notes of another. Move each server on a store to this version before an admin makes new keys. Before you go back to an older version, revoke the keys that admins made for others.
+- If you wrote your own store: `owner_subject` can now hold `api_key:made-by:<subject>`. Keep the text as it is and return it from `findApiKey`, or the key outlives its maker. Match it too when your store forgets a person.
