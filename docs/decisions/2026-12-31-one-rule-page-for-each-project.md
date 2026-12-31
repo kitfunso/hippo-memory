@@ -19,7 +19,7 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 
 - A line shows only in the project where the person typed its rule, and in the worktrees of that project. A worktree with a hippo store of its own, in a repo with no remote and no `.hippo-project.json`, is a project of its own. Home and folders with no project share one page, and it shows only there.
 - `rule-pages.json` in the global store holds one page for each project id, the next line number and the read time of typed builds.
-- A project shows the page under its id, and beside it each page under an id that it had before it got a remote or a project file. So a new name hides no rule.
+- A project shows the page under its id, and beside it each page under another id that its folder has: the id of its remote, and the folder's own. So a new name hides no rule, and a checkout with a project file of its own also shows the rules typed in another checkout of its remote.
 - An id of a folder belongs to that folder and its worktrees only. A build moves the page under such an id into the page of the project and joins the two, so a rule that the person takes back goes. The id of a remote can belong to another checkout too, so its page stays where it is, and no build of another id reads it.
 - A typed build runs the builder one time for each project, with the messages of that project only. A stop keeps the finished pages. The read time of a page moves as its project is read.
 - Line numbers are unique over all pages, so `hippo rules drop <n>` needs no project name. A line keeps its number only while its words stay the same.
@@ -52,7 +52,7 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 - A build that runs at the same moment as `hippo forget --person` can still write the name.
 - When `hippo forget --person` finds nothing to delete, it changes no file. The next build then reads the last 30 days.
 - When a project loses its project file, or its remote address changes or goes away, its page stays under that name, and `hippo projects merge` does not move it.
-- hippo knows the earlier id of a folder from the marker that a chat start writes. With no marker the earlier page shows only in `hippo rules --all`.
+- hippo knows the earlier id of a folder from the marker that a chat start writes once the folder has notes. With no marker the earlier page shows only in `hippo rules --all`.
 - A page under a remote's id beside a project file keeps a rule that the person took back, until `hippo rules drop <n>`.
 - The folder of each message picks its page, also when a chat changes its folder.
 - The limit of the 30 newest parts holds for each project. A first build can therefore make more calls than before.

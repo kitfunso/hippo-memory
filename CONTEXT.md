@@ -221,7 +221,6 @@ user-global, shown as Global; null means a row from before schema v39, shown as 
 The Health view groups memories by it. Unlike scope, it grants no access.
 _Avoid_: project scope, workspace, repo (for the grouping)
 
-
 **Scope**:
 The access boundary of a memory's source, one channel or one repo (`slack:private:C123`,
 `github:public:org/repo`), stored on the memory. Null means no boundary.
@@ -449,8 +448,8 @@ _Avoid_: rules file, profile, summary
 **Project page**:
 The rule page of one project: the notes and numbered lines that `hippo rules build` makes from the messages
 typed in that project and its worktrees. Home and folders with no project make one page of their own. A chat
-gets the page of its project and no other, and no model call holds the words of two. A line number is unique
-over all pages.
+gets the page of its project, and after a change of its name also the page under the earlier name. No model
+call holds the words of two projects. A line number is unique over all pages.
 _Avoid_: global page, shared page
 
 **Prompt recall**:

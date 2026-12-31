@@ -15,8 +15,8 @@
 ### Known limitations
 
 - When a project loses its `.hippo-project.json`, or its remote address changes or goes away, its page stays under that name. `hippo rules --all` shows it, and `hippo projects merge` moves the notes only.
-- hippo knows the earlier name of a folder from the file `hippo-folder.json`, which it writes at a chat start. When no chat had started in the folder before the change, the earlier page shows only in `hippo rules --all`.
-- When a project with a remote gets a `.hippo-project.json`, the page under the remote's name shows beside the new one and no build changes it, because another checkout can still use it. `hippo rules drop <n>` takes an old line off.
+- hippo knows the earlier name of a folder from the file `hippo-folder.json`, which it writes at a chat start once the folder has notes. When no chat had written it before the change, the earlier page shows only in `hippo rules --all`.
+- When a project with a remote gets a `.hippo-project.json`, the page under the remote's name shows beside the new one, because another checkout can still use it. Only a build in that checkout changes it. `hippo rules drop <n>` takes an old line off.
 - A worktree with a hippo store of its own, in a repo with no remote and no `.hippo-project.json`, counts as a project of its own.
 - When a chat changes its folder, each message goes to the page of the folder it was typed in.
 
