@@ -101,6 +101,23 @@ it.each([
   },
 );
 
+it('a backup file does not bring back the shared copy of a joined note about a forgotten person', async () => {
+  add(world.shop, PLAIN, { originProject: 'alder' });
+  const { id } = add(world.shop, NAMED, { originProject: 'alder' });
+  const joined = add(world.shop, 'the team settled on one plan', {
+    originProject: 'alder',
+    source: 'consolidation',
+    parents: [id],
+  });
+  add(world.home, joined.content, { source: 'shared:alder', created: joined.created, originProject: 'alder' });
+  const backup = await removeProject();
+  add(world.desk, `${NAMED}, every friday`);
+  await forget();
+
+  await hippo('import', '--file', backup);
+  expect([texts(world.shop), texts(world.home)]).toEqual([[PLAIN], []]);
+});
+
 it('forget --person names a backup file that holds the name', async () => {
   add(world.shop, NAMED, { originProject: 'alder' });
   await removeProject();

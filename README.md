@@ -1023,7 +1023,7 @@ Run the command hippo prints, `hippo import --file "<path>"`, from the same proj
 Keep `--global` if you used it for the removal. Add `--dry-run` for a preview.
 Hippo checks the file against the original stores' logs. It restores the original IDs, dates, links, tags
 and pins. Faded notes stay faded. Hippo skips notes already there and leaves out notes forgotten, archived
-or rejected since, and the shared copies of rejected notes. It also leaves out a note whose text names a
+or rejected since, and the shared copies of those notes or of a rejected text. It also leaves out a note whose text names a
 person whom `hippo forget --person` took out of the same project or the global store since. When that
 command found the name only in other places, an import brings the note back: the command names this file,
 so delete the file. A joined note, a fact or a summary that hippo made from a rejected note comes back:

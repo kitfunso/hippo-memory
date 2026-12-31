@@ -119,6 +119,15 @@ const CASES: ReadonlyArray<readonly [string, () => void | Promise<void>, readonl
     ['2 notes of alder', '1 that hippo made'],
   ],
   [
+    'a faded summary with no project name over its notes',
+    () => {
+      const tags = ['dag-summary'];
+      const summary = faded(local, 'GONE summary of the port rules', { tags, dagLevel: 2, originProject: null });
+      note(local, 'GONE port rule', { dagParentId: summary.id });
+    },
+    ['2 notes of alder', '1 that hippo made'],
+  ],
+  [
     'a fact with no project name, read out of a note',
     () => {
       const source = note(local, 'GONE the billing owner is on call');
@@ -412,6 +421,31 @@ describe('hippo projects remove', () => {
     expect([two.status, two.stderr]).toEqual([0, '']);
     expect(JSON.parse(two.stdout).backup).not.toBe(one);
     if (first === 'kept') expect(readFileSync(one, 'utf8')).toBe(text);
+  });
+
+  it('never writes over a finished backup file, after one of its notes was forgotten', async () => {
+    const row = note(local, 'the printer needs a badge');
+    note(local, 'the queue uses port 7002');
+    const copy = note(shared, row.content, copyOf(row, 'shared:alder'));
+    const one = JSON.parse((await remove('--apply', '--json')).stdout).backup;
+    expect((await hippo('import', '--file', one)).status).toBe(0);
+    const text = readFileSync(one, 'utf8');
+    expect((await hippo('forget', row.id)).status).toBe(0);
+    await hippo('forget', copy.id, '--global');
+    expect(readEntry(shared, copy.id)).toBeNull();
+    onHandle(local, (db) => db.exec('DELETE FROM audit_log'));
+    const two = await remove('--apply', '--json');
+    expect([two.status, two.stderr]).toEqual([0, '']);
+    expect(JSON.parse(two.stdout).backup).not.toBe(one);
+    expect(readFileSync(one, 'utf8')).toBe(text);
+  });
+
+  it('leaves a faded copy that another project shared of the same text', async () => {
+    const mine = note(local, 'the printer needs a badge');
+    const source = 'shared:birch:2026-05-01T00:00:00.000Z';
+    faded(shared, mine.content, { created: mine.created, source, originProject: 'birch' });
+    expect((await remove('--apply')).status).toBe(0);
+    expect(storeTables(shared).dormant_memories).toHaveLength(1);
   });
 
   it('names what it does not take, with counts', async () => {

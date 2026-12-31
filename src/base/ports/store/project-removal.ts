@@ -125,6 +125,8 @@ export interface PutBackAsk {
   readonly rejected?: readonly string[];
   /** Ids of the file's rows that name a person forgotten since: they stay out, with what was made from them. */
   readonly named?: readonly string[];
+  /** `PutBack.stayOut` of the project's own store. */
+  readonly stayOut?: readonly string[];
 }
 
 export interface PutBack {
@@ -135,4 +137,6 @@ export interface PutBack {
   readonly holding: readonly { readonly id: string; readonly faded: boolean }[];
   /** Digests of the texts rejected since the removal, and of the file's rows that hold one. */
   readonly rejected: readonly string[];
+  /** Ids in either part of the file that must not come back. */
+  readonly stayOut: readonly string[];
 }

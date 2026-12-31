@@ -100,6 +100,10 @@ function globalStoreOf(ctx: RemovalContext): GlobalStore | undefined {
 const isAutoShared = ({ source }: { source?: string }): boolean =>
   source?.startsWith('shared:') === true;
 
+/** The project in `shared:<project>:<time>`, for a faded copy, which has no project field. */
+const sourceProject = (source = ''): string =>
+  source.slice('shared:'.length).replace(/:\d{4}-\d\d-\d\dT[\d:.]+Z$/, '');
+
 /** The copies of `rows` that hippo shared to the global store, live and faded: the ids of the
  * project's own, and a count of the others. */
 async function copiesOf(
@@ -120,11 +124,10 @@ async function copiesOf(
     .filter(isAutoShared)
     .filter((copy) => byCreated.get(copy.created ?? '')?.some((row) => isCopyOf(copy, row)));
   // A note that came here by export and import has the text and the stamp of the first project's note.
-  // A faded copy tells no project name, so it goes with either.
-  const own = copies.filter(
-    (copy) =>
-      !('originProject' in copy) || !copy.originProject || names.includes(copy.originProject),
-  );
+  const own = copies.filter((copy) => {
+    const origin = 'originProject' in copy ? copy.originProject : sourceProject(copy.source);
+    return !origin || names.includes(origin);
+  });
   return { ids: own.map((copy) => copy.id), others: copies.length - own.length };
 }
 
@@ -287,14 +290,14 @@ export async function putBackProject(ctx: RemovalContext, file: RemovedProject, 
   if (file.copies.length && !global) throw new Error(UNPROVEN_REMOVAL);
   const reader = scopeReaderOf(ctx.actor);
   const restore = async (trial: boolean, named?: readonly string[]) => {
-    const ask = { file, reader, dryRun: trial, named };
+    const ask = { file, reader, dryRun: trial };
     const scope = scopeOf(ctx);
     // First here, so a copy never comes back before the rejections of this store are read.
-    const here = await removalsOf(ctx.store).putBackNotes(scope, { ...ask, part: 'notes' });
-    const { rejected } = here;
+    const here = await removalsOf(ctx.store).putBackNotes(scope, { ...ask, named, part: 'notes' });
+    const { rejected, stayOut } = here;
     const there =
       global &&
-      (await removalsOf(global).putBackNotes(scope, { ...ask, part: 'copies', rejected }));
+      (await removalsOf(global).putBackNotes(scope, { ...ask, part: 'copies', rejected, stayOut }));
     const inGlobal = ctx.reach?.isGlobal === true;
     return {
       notes: here.restored,

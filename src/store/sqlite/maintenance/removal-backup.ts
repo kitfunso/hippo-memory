@@ -118,7 +118,7 @@ function pending(
     throw new Error(UNPROVEN_REMOVAL);
   }
   // A pruned log no longer tells that the run ended, but its notes are gone from the store.
-  const ended = saved.notes.length > 0 && !saved.notes.some((note) => ids.includes(note.id));
+  const ended = !saved.notes.every((note) => ids.includes(note.id));
   return ended ? undefined : saved;
 }
 

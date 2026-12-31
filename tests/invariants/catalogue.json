@@ -8394,7 +8394,7 @@
     "key": "sort:src/store/sqlite/maintenance/put-back-notes.ts:holdersOf#1",
     "statement": "holdersOf names the rows by level, then newest first, then id, in one total order: a row compares 0 with itself, two different rows never compare equal, swapping the arguments flips the sign, and no three rows form a cycle.",
     "source": "sort",
-    "where": "src/store/sqlite/maintenance/put-back-notes.ts:124",
+    "where": "src/store/sqlite/maintenance/put-back-notes.ts:118",
     "status": "bounded",
     "runsOn": "the code",
     "bound": "every pair and triple of 27 rows (3 values on each of the 3 keys dagLevel, created and id) and every ordered selection of up to 6 of them",

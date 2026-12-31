@@ -142,59 +142,54 @@ function allowed(db: DatabaseSyncLike, row: SavedNote): boolean {
   }
 }
 
+/** `stayOut` lists ids of both parts of the file, so the other store needs no list of its own. */
 function selectNotes(
   db: DatabaseSyncLike,
-  { file, part, rejected = [], named = [] }: PutBackAsk,
+  { file, part, rejected = [], named = [], stayOut = [] }: PutBackAsk,
   tenant: string,
   proof: Proof,
 ) {
-  const rows = file[part];
-  const names = new Set(named);
-  const ofPerson = names.size ? holdersOf(savedRows(file), ({ id }) => names.has(id)) : [];
+  const rows = savedRows(file);
+  const out = new Set(stayOut);
+  for (const { id } of holdersOf(rows, (row) => named.includes(row.id))) out.add(id);
   const later = takenSince(db, tenant, proof.id);
-  for (const { id } of ofPerson) later.add(id);
-  const missing = new Set(rows.filter((row) => later.has(row.id)).map((row) => row.id));
   const exists = db.prepare(`SELECT 1 FROM memories WHERE tenant_id=? AND id=?
     UNION ALL SELECT 1 FROM dormant_memories WHERE tenant_id=? AND id=?`);
-  let already = 0;
-  const absent = rows.filter((row) => {
-    if (!exists.get(tenant, row.id, tenant, row.id)) return true;
-    already++;
-    missing.delete(row.id);
-    return false;
-  });
+  const has = (id: string) => exists.get(tenant, id, tenant, id) !== undefined;
+  const absent = file[part].filter((row) => !has(row.id));
   // A removal may have marked one of several notes with identical text.
   for (const row of absent) {
-    if (missing.has(row.id)) continue;
+    if (later.has(row.id) || out.has(row.id)) continue;
     const digest = rejectionDigest(row.content);
     const mark = readRejectedValue(db, tenant, digest);
     if (mark?.sourceMemoryId === row.id && mark.rejectedAt <= proof.ts) {
       deleteRejectedValue(db, tenant, digest);
     }
   }
-  const outThere = new Set(rejected);
-  const isOut = (row: SavedNote): boolean =>
-    row.source.startsWith('shared:') &&
-    rowDigests({ content: row.content, leadIn: row.lead_in }).some((digest) =>
-      outThere.has(digest),
-    );
-  const keep = absent.filter((row) => {
-    if (missing.has(row.id)) return false;
-    if (!isOut(row) && allowed(db, row)) return true;
-    missing.add(row.id);
-    return false;
-  });
+  for (const row of absent) if (later.has(row.id) || !allowed(db, row)) out.add(row.id);
+  // A shared copy goes by its text: its id and source do not tell which note it copies.
+  const gone = rows.filter((row) => out.has(row.id));
+  const texts = new Set([...rejected, ...gone.flatMap(rowDigests)]);
+  for (const row of rows.filter((one) => one.source.startsWith('shared:'))) {
+    if (rowDigests(row).some((digest) => texts.has(digest))) out.add(row.id);
+  }
+  const keep = absent.filter((row) => !out.has(row.id));
   return {
     keep,
-    missing,
-    counts: { already, restored: keep.length, skipped: absent.length - keep.length },
+    dead: (id: string) => (later.has(id) || out.has(id)) && !has(id),
+    counts: {
+      already: file[part].length - absent.length,
+      restored: keep.length,
+      skipped: absent.length - keep.length,
+      stayOut: [...out],
+    },
   };
 }
 
 /** Reads the links in the file, not in the store, so a second import names the same rows. */
 function heldSince(
   db: DatabaseSyncLike,
-  { file, rejected = [] }: PutBackAsk,
+  { file, part, rejected = [] }: PutBackAsk,
   digestsHere: readonly string[],
   keep: readonly SavedNote[],
 ): Pick<PutBack, 'holding' | 'rejected'> {
@@ -202,6 +197,7 @@ function heldSince(
   const out = new Set(digests);
   const holds = (row: MemoryEntry) => digestsIn(row).some((digest) => out.has(digest));
   const holders = digests.length ? holdersOf(savedRows(file), holds) : [];
+  const own = new Set(file[part].map((row) => row.id));
   const back = new Map(keep.map((row) => [row.id, row.faded === true]));
   const now = db.prepare(`SELECT 0 AS faded FROM memories WHERE tenant_id=? AND id=? AND content=?
     UNION ALL SELECT 1 FROM dormant_memories
@@ -214,30 +210,30 @@ function heldSince(
   };
   return {
     holding: holders.flatMap((row) => {
-      const faded = isFaded(row);
+      const faded = own.has(row.id) ? isFaded(row) : undefined;
       return faded === undefined ? [] : [{ id: row.id, faded }];
     }),
     rejected: [...digests, ...holders.flatMap(rowDigests)],
   };
 }
 
-function withRemainingLinks(row: SavedNote, missing: ReadonlySet<string>) {
+function withRemainingLinks(row: SavedNote, dead: (id: string) => boolean) {
   const entry = fromWire(row);
-  const link = (id: string | null) => (id && missing.has(id) ? null : id);
+  const link = (id: string | null) => (id && dead(id) ? null : id);
   return {
     ...entry,
     supersededBy: link(entry.supersededBy),
     extractedFrom: link(entry.extractedFrom),
     dagParentId: link(entry.dagParentId),
-    parents: entry.parents.filter((id) => !missing.has(id)),
-    conflictsWith: entry.conflictsWith.filter((id) => !missing.has(id)),
+    parents: entry.parents.filter((id) => !dead(id)),
+    conflictsWith: entry.conflictsWith.filter((id) => !dead(id)),
   };
 }
 
 function restoreRows(
   db: DatabaseSyncLike,
   scope: ProjectTagScope,
-  { keep, missing }: ReturnType<typeof selectNotes>,
+  { keep, dead }: ReturnType<typeof selectNotes>,
   ts: string,
 ) {
   const stamps =
@@ -245,7 +241,7 @@ function restoreRows(
     rebuild_count=? WHERE tenant_id=? AND id=?`);
   const live: SavedNote[] = [];
   for (const row of keep) {
-    const entry = withRemainingLinks(row, missing);
+    const entry = withRemainingLinks(row, dead);
     if (row.faded) {
       insertDormantRow(db, {
         entry,

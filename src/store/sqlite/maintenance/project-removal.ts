@@ -85,7 +85,7 @@ function summariesAbove(
   let under = rows;
   for (let level = 0; level < MAX_LEVELS_ABOVE && under.length > 0; level++) {
     const ids = under.flatMap((row) => row.dagParentId || []);
-    under = [...readEntriesByIds(db, ids, tenantId).values()].filter((row) => !found.has(row.id));
+    under = [...notesByIds(db, tenantId, ids).values()].filter((row) => !found.has(row.id));
     for (const row of under.filter(isGeneratedSummary)) found.set(row.id, row);
   }
   return [...found.values()];

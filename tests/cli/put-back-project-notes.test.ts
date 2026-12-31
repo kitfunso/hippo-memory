@@ -145,6 +145,15 @@ it('keeps a newer rejection of the same lesson and clears a missing replacement'
   expect(readEntry(local, old.id)?.supersededBy).toBeNull();
 });
 
+it('clears a link to a note of another project that was forgotten since', async () => {
+  const newer = note(local, 'the queue uses port 7002', { originProject: 'birch' });
+  const old = note(local, 'the queue used port 7001', { supersededBy: newer.id });
+  const file = await backup();
+  expect((await hippo('forget', newer.id)).status).toBe(0);
+  expect((await put(file)).status).toBe(0);
+  expect(readEntry(local, old.id)?.supersededBy).toBeNull();
+});
+
 it.each(['notes', 'copies', 'store', '--no-pins', '--tag'])('checks %s before either store changes', async (which) => {
   seed();
   const file = await backup();
@@ -409,6 +418,16 @@ it('leaves out only the copy that was rejected in the global store', async () =>
     'Put back 1 note of alder.\nLeft out 1 note that was forgotten or rejected since.\n',
   );
   expect([readEntry(local, mine.id)?.content, readEntry(shared, copy.id)]).toEqual([EIGHT, null]);
+});
+
+it('names no global note that the import never took, under the id of its pulled copy', async () => {
+  writeEntry(local, note(shared, EIGHT));
+  shareCopy(note(local, 'the printer needs a badge'));
+  const file = await backup();
+  await reject(EIGHT);
+  const { status, stdout } = await put(file);
+  expect(status).toBe(0);
+  expect(stdout).not.toContain('--global');
 });
 
 it.each<[string, () => MemoryEntry]>([
