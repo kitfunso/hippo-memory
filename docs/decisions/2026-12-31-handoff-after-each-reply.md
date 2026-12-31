@@ -19,6 +19,7 @@ Three causes:
 - The save at the end of each reply also writes the handoff, from the whole chat, and rewrites it in place. It replaces "no handoff" in the 30 December record. A failure is still the only thing it logs. The git state is read at each reply in the worker, 4 seconds at most. A chat that a program drives, a shared store and `capture.userMessages: false` get nothing at a reply's end.
 - A reply save reads the transcript only, never a task snapshot: a copy of a snapshot has no transcript mark, so no later save could replace it. A snapshot saved by hand still wins at a clean end, also over a newer handoff that a reply read.
 - Beside another chat's compaction snapshot, a pointer names the newest unfinished handoff, not the one of the compacted chat. An older compacted chat that never ended took the one line of every new chat.
+- The words after a skill or custom command in Claude Code count as typed, for the handoff and its privacy check. Capture and the digest do not read them.
 - A chat never gets back the handoff that hippo read from its own transcript. One written by hand still prints. JSON stays whole.
 - The prompt hook of Claude Code and Codex prints the pointer line for another chat's handoff, once for each chat, and only while the chat has no handoff of its own. It replaces "no pointer" in the 1 November record. That record dropped the line for its cost: about 50 tokens on every prompt. Now a chat pays it once, so a chat of one prompt pays it again.
 - The summary holds the typed messages first, up to 1,000 characters, and always the first and the newest one.
@@ -42,6 +43,10 @@ Three causes:
 - The privacy words are those of the rest of hippo, so plain wishes such as "this chat is private" or "keep our chat private" are not read. The rule fails to the private side too: "just for my understanding", "leave the commit to me" or "do not send mail to the team" costs a chat its handoff.
 - Only the newest 64 MB of a transcript are read. In a larger chat the first message, its limit and an early privacy wish are not seen.
 - The task snapshot that a compaction saved for a private chat stays, and a new chat is still pointed to it.
+- A private chat has no handoff of its own, so the one line can reach it at a later prompt.
+- A handoff made with `hippo handoff create` is not rewritten by later replies of that chat.
+- After `hippo session complete --outcome success`, a later task in the same chat keeps that outcome, so no new chat is told of it.
+- The task snapshot that a compaction saves does not read the words after a skill command, as before.
 - A session end that a program sends with its own state does not check the privacy words.
 - A custom Sessions store must act on the `reply` field of a session end and on the clear kind `handoff`.
 
