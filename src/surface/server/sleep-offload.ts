@@ -100,6 +100,8 @@ function childAnswer<R>(job: SleepJob, ended: () => void): Promise<R> {
     const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', childEntry()], {
       stdio: ['ignore', 2, 'inherit', 'ipc'],
       windowsHide: true,
+      // Windows ends a child with its parent unless it is detached; elsewhere it lives on by itself.
+      detached: process.platform === 'win32',
     });
     let end: ChildEnd<R> | undefined;
     // SIGKILL because the child is inside synchronous hippo.db work and cannot run a handler; the
