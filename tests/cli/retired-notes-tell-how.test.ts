@@ -194,6 +194,20 @@ it("another project's retired note in the global store shows no fact of its reti
   expect(explained).toContain('why:       invalidate: Birch moved to rollup');
 });
 
+it("another project's superseded note in the global store keeps its link and shows no new fact", async () => {
+  const shared = makeStore('retired-note-global');
+  vi.stubEnv('HIPPO_HOME', shared.root);
+  const theirs = note(OLD, { originProject: 'github.com/birch/reports' }, shared.root);
+  const newer = 'the nightly export writes csv files to the alder bucket';
+  const out = await runCliOut(['supersede', theirs, newer], { cwd: shared.base });
+
+  const shown = await hippo('inspect', theirs);
+
+  // The link printed for any reader before the facts did, so it stays.
+  expect(shown).toContain(`Replaced by:      ${idAfter(out, '→')} (recall hides this memory)`);
+  expect(shown).not.toMatch(/Retired|Why:/);
+});
+
 it("another tenant's retired note is not found, and none of its facts print", async () => {
   vi.stubEnv('HIPPO_TENANT', 'birch');
   const theirs = note(OLD, { tenantId: 'birch' });
