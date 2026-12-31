@@ -279,10 +279,14 @@ function sortRow(look: Look, table: Table, row: Row, tally: Tally): void {
     const value = row[`t${i}`];
     return value ? [{ column, value }] : [];
   });
-  const kept = table.name === 'audit_log' && values.some((c) => look.keep.has(c.value));
+  // A typed reason is listed under the note it retired, so it stays or goes with that note.
+  const retired =
+    table.name === 'audit_log' ? values.find((c) => c.column === 'target_id')?.value : undefined;
   const hits = values.flatMap(({ column, value }) => {
     const hit = hitOf(look, table.name, column, value, id);
-    return hit && !(kept && hit.action === 'json') ? [{ ...hit, at }] : [];
+    if (!hit) return [];
+    if (retired === undefined || hit.action !== 'json') return [{ ...hit, at }];
+    return look.keep.has(retired) ? [] : [{ ...hit, id: retired, at }];
   });
   const scope = row.row_scope ?? null;
   if (scope !== null && !ownScopeTouches(null, scope)) {

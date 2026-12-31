@@ -67,11 +67,14 @@ const planOf = (db: DatabaseSyncLike, { tenantId, query }: PersonLeaving): Plan 
 
 const NOTHING = { removedIds: [], changed: {}, keys: 0 };
 
+// The id of a hit in the log's typed reason is that of the note it retired.
+const hasNoteId = (table: string): boolean => isNoteTable(table) || table === 'audit_log';
+
 /** The places outside the notes that go; each of them may change. */
 function hitsThatStay({ rows, search }: Plan): PlacedHit[] {
   const off = new Set(rows.goes);
   return search.hits.filter(
-    (hit) => hit.action !== 'stays' && !(isNoteTable(hit.table) && off.has(hit.id)),
+    (hit) => hit.action !== 'stays' && !(hasNoteId(hit.table) && off.has(hit.id)),
   );
 }
 

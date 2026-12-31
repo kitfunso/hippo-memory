@@ -18,7 +18,7 @@ export interface PersonQuery {
 export type PlaceAction = 'name' | 'json' | 'id' | 'row' | 'stays';
 
 /** One column of one row that names the person, but no column of a kept note; `id` is the row's key
- * without its tenant. */
+ * without its tenant, or for a typed reason in the log the id of the note it retired. */
 export interface PersonHit {
   readonly table: string;
   readonly column: string;

@@ -103,8 +103,10 @@ const markFor = ({ table, key }: RowAt, column: string): string =>
 /** A log row stays as written but for the reason that a person typed. */
 function cutReason({ names }: Cut, json: string): string {
   const metadata = tryParseJson(json);
-  if (!isJsonObject(metadata) || !isJsonObject(metadata.retired)) return json;
-  const reason = cutNames(typedReason(json), names, MARK);
+  const typed = typedReason(json);
+  // None when a note that went in this delete took it: an empty one must not come back.
+  if (!typed || !isJsonObject(metadata) || !isJsonObject(metadata.retired)) return json;
+  const reason = cutNames(typed, names, MARK);
   return JSON.stringify({ ...metadata, retired: { ...metadata.retired, reason } });
 }
 

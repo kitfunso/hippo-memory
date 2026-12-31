@@ -123,6 +123,8 @@ const MANY = new Map([
 ]);
 
 const isNote = (table: string): boolean => table === 'memories' || table === 'dormant_memories';
+// The id of a hit in the log's typed reason is that of the note it retired.
+const hasNoteId = (table: string): boolean => isNote(table) || table === 'audit_log';
 const RULE_PAGE = 'rule-page.json';
 const isPage = ({ file, fate }: PersonFile): boolean => file === RULE_PAGE && fate === 'rewrite';
 const isBackup = (file: string): boolean => file.startsWith('backups/');
@@ -141,7 +143,7 @@ function changing({ hits, goes }: PersonFound): Map<string, Set<string>> {
   const off = new Set(goes);
   const rows = new Map<string, Set<string>>();
   for (const { table, id, action } of hits) {
-    if (action === 'stays' || (isNote(table) && off.has(id))) continue;
+    if (action === 'stays' || (hasNoteId(table) && off.has(id))) continue;
     rows.set(table, (rows.get(table) ?? new Set()).add(id));
   }
   return rows;

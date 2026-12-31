@@ -168,6 +168,22 @@ it('forget --person takes the name out of a typed reason on a note that stays, a
   expect(whys(await hippo('inspect', kept))).toEqual(['invalidate: Anouk Verhaeghe left in March']);
 });
 
+it('a typed reason of a note that goes leaves with it: not listed as staying, and no blank one after an undo', async () => {
+  const gone = note('Anouk Verhaeghe runs the nightly export');
+  await hippo('invalidate', '--id', gone, '--reason', 'Anouk Verhaeghe left in March');
+  const look = await runCliAs(['forget', '--person', 'Anouk Verhaeghe'], { cwd: base });
+  expect(look.stdout).toContain('This name is in 1 place.');
+  expect(look.stdout).not.toContain('reason of a retired note');
+
+  const undoPath = join(root, 'undo', 'run', '1.json');
+  const query = { names: ['Anouk Verhaeghe'], ids: [] };
+  const done = await forgetPerson(apiCtx(root), query, { undoPath, importSpool: () => Promise.resolve(0) });
+  expect(done.changed).not.toHaveProperty('audit_log');
+  await undoForget(apiCtx(root), readUndoFile(undoPath));
+
+  expect(whys(await hippo('inspect', gone))).toEqual(['invalidate: no reason is on record']);
+});
+
 it('forget --person finds a name that stands in a typed reason and nowhere else', async () => {
   const friday = note('the release branch is cut on friday');
   await hippo('invalidate', '--id', friday, '--reason', 'Anouk Verhaeghe said mondays work better');
