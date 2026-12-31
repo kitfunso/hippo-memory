@@ -456,6 +456,7 @@ describe('what a chat app reads of a picked project', () => {
     ['a session digest', [note(HID, { tags: ['session-digest'] })]],
     ['a compaction item', [note(HID, { tags: ['compaction-memory'] })]],
     ['a captured note', [note(HID, { tags: ['auto-captured'] })]],
+    ['a sentence captured from a session', [note(HID, { source: 'capture', tags: ['decision', 'captured'] })]],
     ['a failed tool call', [note(HID, { source: 'tool-failure' })]],
     ['a summary of summaries', [note(HID, { dagLevel: 2 })]],
     ['a shared copy from another project', [note(HID, { source: 'shared:birch', originProject: 'birch' })]],

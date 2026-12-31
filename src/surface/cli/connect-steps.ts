@@ -26,7 +26,7 @@ const STEPS = new Map<string, Steps>([
      Sign-in   API key, sent as "Authorization: Bearer"
      Key       ${key}   (shown once)
    If you see "Request headers" instead: name authorization, value "Bearer " and then the key.`,
-      place: 'Settings > Instructions',
+      place: 'Settings > Your Claude > Instructions',
     },
   ],
   [

@@ -49,6 +49,8 @@ export const CHAT_PLACE_CAP = 5000;
 const CHAT_BUDGET_TOKENS = 1500;
 /** A chain of merged rows longer than this is a ring. */
 const PARENT_DEPTH = 32;
+/** A failed call can hold a key, and a capture can hold the person's own typed words. */
+const HIDDEN_SOURCES: readonly string[] = ['tool-failure', 'capture'];
 const HIDDEN_TAG = /^(source:|(user-message|session-digest|compaction-memory|auto-captured)$)/;
 
 type Rule = (row: MemoryEntry) => boolean;
@@ -69,7 +71,7 @@ const projectNote =
     // A note of no project is a home note that `hippo sync` copied down.
     row.originProject !== '' &&
     !row.tags.some((tag) => HIDDEN_TAG.test(tag)) &&
-    row.source !== 'tool-failure' &&
+    !HIDDEN_SOURCES.includes(row.source) &&
     (row.dagLevel ?? 0) < 2 &&
     recallProjectAdmits(row, { ...identity, inOwnStore: true }) &&
     unhidden(row);

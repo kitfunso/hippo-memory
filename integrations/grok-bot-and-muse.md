@@ -24,7 +24,7 @@ For any other app, open its settings for a remote MCP server (HTTP). Enter the a
 ## What the app can see
 
 - It reads the notes that chat apps saved, and nothing else until you pick a project.
-- A picked project gives it every open note of that project. A later `--project` replaces the earlier picks. Private notes and notes from Slack or GitHub stay hidden.
+- A picked project gives it every open note of that project. A later `--project` replaces the earlier picks. Private notes, notes from Slack or GitHub, and what hippo took from your sessions by itself stay hidden.
 - A note that a coding tool saved in your home store is not shown.
 - When you correct an app's note on the PC, the app no longer finds that note. Tell the app the new fact.
 - The app sends what it reads to its maker.
