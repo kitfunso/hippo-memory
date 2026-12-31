@@ -2876,6 +2876,13 @@
       "sources": ["changelog.d/fix-stray-words-refused.md"],
       "state": "written",
       "test": "tests/cli/cli-flag-values-sites.test.ts"
+    },
+    {
+      "id": "DI-0120",
+      "behaviour": "A rule that a person typed on a shared store was saved with no project, so no chat start showed it, not even to its author.",
+      "sources": ["changelog.d/fix-shared-store-project.md"],
+      "state": "written",
+      "test": "tests/capture/shared-store-own-things.process.test.ts"
     }
   ]
 }

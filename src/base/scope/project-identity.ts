@@ -90,6 +90,11 @@ export function projectNames(project: ProjectRef): readonly string[] {
   return [...new Set(typedNames(project).flatMap(forms))];
 }
 
+/** The project's remote id, its own name or an alias; any other name can be another repository's too. */
+export function remoteName(project: ProjectRef): string | undefined {
+  return typedNames(project).find((n) => n.includes('/'));
+}
+
 /** The names of `project` that another folder may have too: a plain folder name. Only a remote's id has
  * a slash. */
 export function namesakeNames(project: ProjectRef): readonly string[] {

@@ -8,14 +8,8 @@ import {
   USER_RULE_TAG,
   type MemoryEntry,
 } from '../../base/memory/entry.js';
-import { duplicateKey, storedTextKeys } from '../../base/util/same-text.js';
-import {
-  endsEveryUse,
-  isFileCopy,
-  retiredBefore,
-  ruleReplaces,
-} from '../../base/memory/rule-replaces.js';
-import { isCertainReason, storedDefect } from '../../base/memory/memory-quality.js';
+import { duplicateKey } from '../../base/util/same-text.js';
+import { endsEveryUse } from '../../base/memory/rule-replaces.js';
 import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import {
@@ -23,11 +17,16 @@ import {
   homeProjectNames,
   projectId,
   projectNames,
+  remoteName,
   type ProjectRef,
 } from '../../base/scope/project-identity.js';
 import { captureQuestion } from '../../base/records/forgotten-value.js';
 import { LOCAL_MESSAGE_OWNER } from '../../base/scope/recall-scope.js';
-import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
+import {
+  isGlobalStoreRoot,
+  isInitialized,
+  resolveProjectIdentity,
+} from '../../host/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { readTextFile } from '../../host/json-file.js';
 import { errorMessage, log, errorFields, type LineLog } from '../../base/util/log.js';
@@ -40,10 +39,10 @@ import {
   extractFromTexts,
   isStatedRule,
   oncePerText,
-  type BoldTwin,
   type ExtractedItem,
   statedText,
 } from './extract.js';
+import { laneKey, storedKeysInView, type HeldKeys } from './held-keys.js';
 import { followUpRules, usageLine, withFollowUpRules, type FollowUpRule } from './follow-up.js';
 import {
   type SessionTurn,
@@ -52,7 +51,6 @@ import {
   resolveLastSessionTranscript,
 } from './transcript.js';
 import type { CaptureDedup, CapturedOutcome } from '../../base/ports/store/capture.js';
-import type { HeldText } from '../../base/ports/store/types.js';
 import type { HippoStore, StoreGroups } from '../../base/ports/store.js';
 import type { Llm } from '../../base/ports/llm.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
@@ -382,73 +380,6 @@ export function scrubbedItems(
   return oncePerText(items.map((item) => ({ ...item, content: scrub(item.content) })));
 }
 
-/** A message is the transcript and an item is what capture made of it, so each dedupes in its own
- * lane: the same text can be both, and a held message never stops a rule. */
-function laneKey(item: { readonly content: string; readonly tags?: readonly string[] }): string {
-  const key = duplicateKey(item.content);
-  return isUserMessage(item) ? `${USER_MESSAGE_TAG}\n${key}` : key;
-}
-
-/** Held keys, each twin's clean text too when a held row has its old text and repair keeps that
- * row: a pinned row, or one whose text is no certain defect. A held message adds its lane key. */
-export function heldKeysOf(all: readonly HeldText[], twins: readonly BoldTwin[]): Set<string> {
-  const rows = all.filter((row) => !isUserMessage(row));
-  const keys = storedTextKeys(rows);
-  for (const key of twinKeys(rows, twins)) keys.add(key);
-  for (const row of all) if (isUserMessage(row)) keys.add(laneKey(row));
-  return keys;
-}
-
-/** The held keys that also stop a stated rule written for `ruleProject` (its names): every copy
- * but a file's and one the store's write replaces, which holds the rule's exact text, so a bold
- * twin still stops it. */
-export function ruleHeldKeysOf(
-  all: readonly HeldText[],
-  twins: readonly BoldTwin[],
-  ruleProject: readonly string[],
-): Set<string> {
-  const rows = all.filter((row) => !isUserMessage(row) && !isFileCopy(row));
-  const keys = storedTextKeys(rows.filter((row) => !ruleReplaces(row, ruleProject)));
-  for (const key of twinKeys(rows, twins)) keys.add(key);
-  return keys;
-}
-
-function twinKeys(rows: readonly HeldText[], twins: readonly BoldTwin[]): string[] {
-  const keys = storedTextKeys(rows);
-  const pinned = storedTextKeys(rows.filter((row) => row.pinned));
-  return twins
-    .filter(({ old }) =>
-      (isCertainReason(storedDefect(old)) ? pinned : keys).has(duplicateKey(old)),
-    )
-    .map((twin) => duplicateKey(twin.clean));
-}
-
-/** The held keys, and those that also stop a stated rule. */
-interface HeldKeys {
-  readonly keys: Set<string>;
-  readonly ruleKeys: ReadonlySet<string>;
-}
-
-// Dedup only against rows this capture's reader sees: another tenant's or project's rows are
-// hidden, so they must not stop its own copy.
-async function storedKeysInView(
-  store: Pick<StoreGroups, 'captures'>,
-  { tenantId, project, everyScope, ruleProject = [] }: CaptureDedup,
-  extracted: readonly ExtractedItem[],
-  twins: readonly BoldTwin[],
-): Promise<HeldKeys> {
-  // The lookup matches stored text exactly, so it also asks for the lines as capture once stored them.
-  const texts = [...extracted.map((item) => item.content), ...twins.map((twin) => twin.old)];
-  const rows = await store.captures.textsHolding(tenantId, texts, { project, everyScope });
-  const ruleKeys = ruleHeldKeysOf(rows, twins, ruleProject);
-  for (const item of extracted.filter(isStatedRule)) {
-    const stopping = rows.filter((row) => !retiredBefore(row, item.saidAt));
-    const key = duplicateKey(item.content);
-    if (!ruleHeldKeysOf(stopping, twins, ruleProject).has(key)) ruleKeys.delete(key);
-  }
-  return { keys: heldKeysOf(rows, twins), ruleKeys };
-}
-
 async function captureDedup(
   { root, store }: CaptureTarget,
   options: CaptureOptions,
@@ -458,6 +389,13 @@ async function captureDedup(
   if (origin !== undefined && projectId(origin) !== '') {
     const names = projectNames(origin);
     return { tenantId, everyScope: true, project: names, ruleProject: names };
+  }
+  // A shared store stamps no project of its own, so a typed rule names the repository it was typed in.
+  const shared =
+    origin === undefined && !options.global && !isGlobalStoreRoot(root) && isSharedStore(root);
+  const remote = shared ? remoteName(resolveProjectIdentity()) : undefined;
+  if (remote !== undefined) {
+    return { tenantId, everyScope: true, ruleProject: projectNames(remote), sharedRules: true };
   }
   const ruleProject = origin === undefined ? homeProjectNames(await store.folderFiles.home()) : [];
   const noRuleHome = isGlobalStoreRoot(root) && ruleProject.length === 0;
@@ -760,8 +698,11 @@ function captureEntry(
     },
     options.now,
   );
-  if (options.originProject === undefined) return created;
-  return { ...created, originProject: projectId(options.originProject) };
+  if (options.originProject !== undefined) {
+    return { ...created, originProject: projectId(options.originProject) };
+  }
+  if (!pinned || !options.dedup.sharedRules) return created;
+  return { ...created, originProject: options.dedup.ruleProject?.[0] };
 }
 
 /** A message the person typed is raw transcript, so it is stored as written (MEMORY_ENVELOPE.md)

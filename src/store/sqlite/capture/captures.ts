@@ -11,6 +11,7 @@ import {
   storedTextKeys,
 } from '../../../base/util/same-text.js';
 import {
+  canStopRule,
   isFileCopy,
   isLiveUserRule,
   retiredBefore,
@@ -57,10 +58,15 @@ function ruleStops(
   rows: readonly HeldText[],
   project: readonly string[],
   saidAt: string | undefined,
+  sharedRules: boolean | undefined,
 ): Set<string> {
   return storedTextKeys(
     rows.filter(
-      (row) => !isFileCopy(row) && !ruleReplaces(row, project) && !retiredBefore(row, saidAt),
+      (row) =>
+        canStopRule(row, project, sharedRules) &&
+        !isFileCopy(row) &&
+        !ruleReplaces(row, project) &&
+        !retiredBefore(row, saidAt),
     ),
   );
 }
@@ -293,7 +299,7 @@ function writeCapturedEntries(
       const stops = isUserMessage(entry)
         ? heldMessages
         : project
-          ? ruleStops(rows, project, opts.saidAt?.[i])
+          ? ruleStops(rows, project, opts.saidAt?.[i], opts.dedup.sharedRules)
           : held;
       if (stops.has(duplicateKey(identityText(entry)))) return 'skipped';
       if (isForgotten(i)) return 'rejected';

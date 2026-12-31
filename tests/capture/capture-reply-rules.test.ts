@@ -53,6 +53,7 @@ describe('capture keeps what a person says in reply', () => {
     const global = join(scratch, 'global');
     initTestStore(global);
     vi.stubEnv('HIPPO_HOME', global);
+    vi.spyOn(process, 'cwd').mockReturnValue(dirname(root)); // A folder with no remote, unlike this checkout.
   });
 
   it('keeps a reply with no rule word as a note, and leaves the request and a thanks out', async () => {
