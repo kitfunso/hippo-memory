@@ -9,7 +9,7 @@ import { runCapture, sessionFromName, type CaptureOptions } from '../../capture/
 import type { SessionTurn } from '../../capture/transcript.js';
 import type { LineLog } from '../../../base/util/log.js';
 import { isInitialized, resolveProjectIdentity } from '../../../host/project-identity.js';
-import { cliApiContext, cliConfig, cliStore } from '../api-context.js';
+import { cliApiContext, cliConfig, cliRequest, cliStore } from '../api-context.js';
 import { type CliFlags, type CommandContext, parseCountFlag, stringFlag } from '../flag-values.js';
 import {
   appendSessionEndCloseLog,
@@ -19,11 +19,12 @@ import {
   reportSessionEndFailure,
 } from '../hook-runtime.js';
 
-export async function handleCodexSessionEndWorker({
-  hippoRoot,
-  tenantId,
-  flags,
-}: CommandContext): Promise<void> {
+export function handleCodexSessionEndWorker(ctx: CommandContext): Promise<void> {
+  // One store handle for the sleep and the save; without it each of their reads opens the store.
+  return cliRequest(() => sleepThenCapture(ctx));
+}
+
+async function sleepThenCapture({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   const logFile = stringFlag(flags, 'log-file') ?? null;
   // Like the other hooks: project store, else global; a folder with neither must not get one made.
   const store = hookStoreRoot(hippoRoot);

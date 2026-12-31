@@ -134,4 +134,10 @@ describe('what the worker after a Codex session reads', () => {
     expect(read).toBeLessThanOrEqual(size + 22 * KB + SPARE);
     expect(saved().join()).toContain('Alder tool 59');
   });
+
+  it('is the store through one opening, not one for each step of the save', () => {
+    writeOwnChat(Array.from({ length: 60 }, (_, i) => said(`Always use Alder tool ${i} for Birch part ${i}`)).join(''));
+    expect(closeWindow(['own']).storeOpens).toBeLessThanOrEqual(8);
+    expect(saved().join()).toContain('Alder tool 59');
+  });
 });
