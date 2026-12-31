@@ -87,6 +87,8 @@ const NOTE_CHARS = 60;
 const RECORD_WORDS = new Map([
   ['agent_asks', 'question'],
   ['api_keys', 'API key'],
+  // Of the log, a delete changes only the reason that a person typed.
+  ['audit_log', 'reason of a retired note'],
   ['card_comments', 'card comment'],
   ['card_runs', 'card run'],
   ['cards', 'card'],
@@ -116,6 +118,7 @@ const MANY = new Map([
   ['chat summary', 'chat summaries'],
   ['policy', 'policies'],
   ['process', 'processes'],
+  ['reason of a retired note', 'reasons of retired notes'],
   ['working memory entry', 'working memory entries'],
 ]);
 

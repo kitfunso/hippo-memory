@@ -33,7 +33,7 @@ import { derivedRows } from '../entries/merge-sources.js';
 import { listLiveOwnedKeyIds } from '../keys/auth.js';
 import { handleNow } from '../runtime/handle-clock.js';
 import { MEMORY_SELECT_COLUMNS, rowToEntry, type MemoryRow } from '../runtime/rows.js';
-import { COPY_STAYS, isFolderTag, isNoteTable, placeOf } from './person-places.js';
+import { COPY_STAYS, isFolderTag, isNoteTable, placeOf, typedReason } from './person-places.js';
 
 const jsonKey = (column: string, key: string): string =>
   `CASE WHEN json_valid(${column}) THEN json_extract(${column}, '$.${key}') END`;
@@ -248,6 +248,10 @@ function hitOf(
     const action = copyAction(look, table, value);
     return action && { table, column, id, action };
   }
+  // A typed retirement reason is shown with its note, so it loses the name as a record does.
+  if (column === 'metadata_json' && table === 'audit_log' && look.named(typedReason(value))) {
+    return { table, column, id, action: 'json' };
+  }
   const place = placeOf(table, column) ?? 'stays';
   const forId = place === 'id' || place === 'idRow';
   const byId = forId && look.ids.has(value.split('\n', 1)[0]!);
@@ -275,9 +279,10 @@ function sortRow(look: Look, table: Table, row: Row, tally: Tally): void {
     const value = row[`t${i}`];
     return value ? [{ column, value }] : [];
   });
+  const kept = table.name === 'audit_log' && values.some((c) => look.keep.has(c.value));
   const hits = values.flatMap(({ column, value }) => {
     const hit = hitOf(look, table.name, column, value, id);
-    return hit ? [{ ...hit, at }] : [];
+    return hit && !(kept && hit.action === 'json') ? [{ ...hit, at }] : [];
   });
   const scope = row.row_scope ?? null;
   if (scope !== null && !ownScopeTouches(null, scope)) {
@@ -358,7 +363,7 @@ export interface PersonSearchIn {
 }
 
 const neverChanges = ({ name, text }: Table): boolean =>
-  text.every((column) => placeOf(name, column) === 'stays');
+  name !== 'audit_log' && text.every((column) => placeOf(name, column) === 'stays');
 
 /** Every place of `tenantId` that names the person of `query`, and where to write each. */
 export function searchPerson(

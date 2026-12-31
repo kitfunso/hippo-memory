@@ -131,13 +131,17 @@ function applyPlan(
     refuseTexts(db, leaving, plan);
     const changed = cutNotesAndRecords(db, leaving, plan, removal);
     const removedIds = [...new Set(removal.removedIds)];
+    // The log is not recorded for an undo, so a change of a typed reason shows only in `changed`.
+    const acted = recording.changes.length > 0 || changed.audit_log !== undefined;
     // An open chat can still hold what was said about the person before now.
-    if (recording.changes.length > 0) markNames(db, tenantId, query.names.flatMap(nameForms));
+    if (acted) markNames(db, tenantId, query.names.flatMap(nameForms));
     recording.stop();
-    if (recording.changes.length > 0) {
+    if (acted) {
       const records = recordsIn(changed);
       const metadata = { notes: removedIds.length, records, keys, removedIds };
       audit(db, 'forget_person', { tenantId, actor, metadata });
+    }
+    if (recording.changes.length > 0) {
       writeUndoFile(undoPath, {
         run: path.basename(path.dirname(undoPath)),
         store: files.hippoRoot,

@@ -1,5 +1,6 @@
 // What happens to each text column of hippo.db when a person is forgotten, as data.
 import type { PlaceAction } from '../../../base/ports/store/person.js';
+import { isJsonObject, isJsonString, tryParseJson } from '../../../base/util/json.js';
 
 /** `idRow` is a row that goes for a given id; the other actions are what a hit reports. */
 export type Place = PlaceAction | 'idRow';
@@ -113,3 +114,10 @@ export const isFolderTag = (tag: string): boolean => tag.startsWith('path:');
 /** The two tables that hold the notes themselves, live and faded. */
 export const isNoteTable = (table: string): boolean =>
   table === 'memories' || table === 'dormant_memories';
+
+/** The reason typed when a note was retired, in the metadata of a log row; '' when it has none. */
+export function typedReason(json: string): string {
+  const metadata = tryParseJson(json);
+  const retired = isJsonObject(metadata) ? metadata.retired : undefined;
+  return isJsonObject(retired) && isJsonString(retired.reason) ? retired.reason : '';
+}

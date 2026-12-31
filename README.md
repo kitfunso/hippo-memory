@@ -1097,7 +1097,8 @@ you the list. Only a person at a terminal can delete.
   older copies of the store in its `backups/` folder. Hippo refuses the same text if something saves it
   again.
 - **Stays, without the name:** decisions, policies, tasks, customer notes and other records, the graph,
-  your rule page, and a memory that such a record stands on. `[removed]` stands where the name was.
+  your rule page, and a memory that such a record stands on. `[removed]` stands where the name was,
+  also in the reason that you typed with `invalidate --reason`.
 - **Is not cleaned, and the command says so:** the Git history of a shared `.hippo` folder, exports and
   support bundles, backups you made, your shell history, the log of who did what, session files and own
   notes of your agents, and names of folders and projects.
@@ -1112,7 +1113,8 @@ hippo forget --undo   # for 7 days
 
 It brings the last such delete back, and asks for the name again. The undo files stand in `undo/` in your
 global store and hold the name until you undo or the 7 days end. An undo does not bring back an older copy
-of the store, an old log or the name in your rule page, and it makes a deleted key work again.
+of the store, an old log, the name in your rule page or in a typed reason, or a removed reason, and it
+makes a deleted key work again.
 If someone forgot or rejected one of its texts after the delete, a note stays out of the undo with
 every record that belongs to it.
 

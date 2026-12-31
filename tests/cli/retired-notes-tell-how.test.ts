@@ -1,4 +1,5 @@
 // A retired note tells what replaced it, when, by whom and why, as a person reads it from the command line.
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { forgetPerson, undoForget } from '../../src/api/memories/forget-person.js';
@@ -145,6 +146,39 @@ it('a note that an undo brings back, without its reason, does not say that none 
   await undoForget(apiCtx(root), readUndoFile(undoPath));
 
   expect(whys(await hippo('inspect', old))).toEqual(['invalidate: no reason is on record']);
+});
+
+it('forget --person takes the name out of a typed reason on a note that stays, and counts it first', async () => {
+  const signs = idAfter(await hippo('decide', 'Anouk Verhaeghe signs off each release'), 'memory:');
+  const friday = note('the release branch is cut on friday');
+  const kept = note('the standup is at nine');
+  for (const id of [signs, friday, kept]) {
+    await hippo('invalidate', '--id', id, '--reason', 'Anouk Verhaeghe left in March');
+  }
+  const query = { names: ['Anouk Verhaeghe'], ids: [], keep: [kept] };
+  const look = await runCliAs(['forget', '--person', 'Anouk Verhaeghe', '--keep', kept], { cwd: base });
+  expect(look.stdout).toContain('2 reasons of retired notes');
+
+  const undoPath = join(root, 'undo', 'run', '1.json');
+  await forgetPerson(apiCtx(root), query, { undoPath, importSpool: () => Promise.resolve(0) });
+
+  for (const id of [signs, friday]) {
+    expect(whys(await hippo('inspect', id))).toEqual(['invalidate: [removed] left in March']);
+  }
+  expect(whys(await hippo('inspect', kept))).toEqual(['invalidate: Anouk Verhaeghe left in March']);
+});
+
+it('forget --person finds a name that stands in a typed reason and nowhere else', async () => {
+  const friday = note('the release branch is cut on friday');
+  await hippo('invalidate', '--id', friday, '--reason', 'Anouk Verhaeghe said mondays work better');
+  const undoPath = join(root, 'undo', 'run', '1.json');
+  const query = { names: ['Anouk Verhaeghe'], ids: [] };
+  const done = await forgetPerson(apiCtx(root), query, { undoPath, importSpool: () => Promise.resolve(0) });
+
+  expect(done.changed).toEqual({ audit_log: 1 });
+  const files = ['hippo.db', 'hippo.db-wal'].map((file) => join(root, file)).filter((file) => existsSync(file));
+  expect(files.filter((file) => readFileSync(file).includes('Verhaeghe'))).toEqual([]);
+  expect(whys(await hippo('inspect', friday))).toEqual(['invalidate: [removed] said mondays work better']);
 });
 
 it('a store from before the change says not recorded for what it never stored, and keeps the rest', async () => {

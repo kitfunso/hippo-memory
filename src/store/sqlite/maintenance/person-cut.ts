@@ -13,7 +13,7 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { renameEntity } from '../graph/graph-writes.js';
 import { handleSqlStamp } from '../runtime/handle-clock.js';
 import { quoted } from './change-recorder.js';
-import { COPY_STAYS, isFolderTag } from './person-places.js';
+import { COPY_STAYS, isFolderTag, typedReason } from './person-places.js';
 import type { PlacedHit, RowAt } from './person.js';
 import { refused } from './undo.js';
 
@@ -74,6 +74,7 @@ function cutRow(
       ids.push(column);
       to[column] = required.has(column) ? REMOVED_ID : null;
     } else if (column === 'tags_json') to[column] = cutTags(cut, value);
+    else if (at.table.name === 'audit_log') to[column] = cutReason(cut, value);
     else to[column] = cutText(cut, value, markFor(at, column));
     if (to[column] === value) delete to[column];
   }
@@ -98,6 +99,14 @@ const cutTags = (cut: Cut, json: string): string =>
 // Two references made equal would break the table's unique index, so each carries its row's id.
 const markFor = ({ table, key }: RowAt, column: string): string =>
   `${table.name}.${column}` === 'delivery_events.artifact_ref' ? `${MARK} ${key[0]}` : MARK;
+
+/** A log row stays as written but for the reason that a person typed. */
+function cutReason({ names }: Cut, json: string): string {
+  const metadata = tryParseJson(json);
+  if (!isJsonObject(metadata) || !isJsonObject(metadata.retired)) return json;
+  const reason = cutNames(typedReason(json), names, MARK);
+  return JSON.stringify({ ...metadata, retired: { ...metadata.retired, reason } });
+}
 
 /** A faded note's copy, each field treated as the live column of its name is. */
 function cutCopy(cut: Cut, json: string): string {
