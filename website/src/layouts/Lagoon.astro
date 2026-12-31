@@ -36,7 +36,7 @@ const { title, description, crumb, htmlClass, home = false, published, schema } 
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <slot name="top" />
-<LagoonNav home={home} />
+<LagoonNav home={home}><slot name="bar" slot="bar" /></LagoonNav>
 <slot />
 <LagoonFooter home={home} />
 <slot name="end" />
