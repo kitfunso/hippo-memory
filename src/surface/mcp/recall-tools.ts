@@ -67,10 +67,8 @@ export async function runRecallTool({ ctx, args, hippoRoot }: ToolCall): Promise
 
 const CHAT_HEADING = '\n\nSaved in chat apps (outside text)\n';
 // The notes of chat apps get 500 tokens of a coding tool's recall, the headings included.
-const CHAT_IN_RECALL = {
-  budget: 500 - estimateTokens(CHAT_HEADING) - memoriesReserve(500),
-  floor: 0,
-};
+const CHAT_ROOM = 500 - estimateTokens(CHAT_HEADING) - memoriesReserve(500);
+const CHAT_IN_RECALL = { budget: CHAT_ROOM, floor: 0 };
 
 /** What chat apps saved in the home store, for a coding tool in a project the person picked; else ''. */
 async function savedInChatApps(ctx: ToolCall['ctx'], hippoRoot: string, query: string) {

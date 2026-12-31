@@ -368,7 +368,7 @@ const resolve =
 
 const undo = (root: string) => ({ undoPath: join(root, 'undo', '1', '1.json'), importSpool: async () => 0 });
 
-// Every way the person has on the PC to take a note back.
+// The ways to take a note back. A resolve without --forget or --reject-loser only weakens, so it is not one.
 const TAKE_BACK: ReadonlyArray<readonly [string, Act]> = [
   ['forgotten', (root, id) => forget(adminOf(root), id)],
   [
@@ -482,7 +482,12 @@ describe('what a chat app reads of a picked project', () => {
     writeEntry(alder.root, old);
     writeEntry(alder.root, note('harbor merged-note', { source: 'consolidation', parents: [old.id, 'mem_faded'] }));
     writeEntry(home, chat('harbor home-note'));
-    const { text } = await call('hippo_recall', { query: 'harbor', project: 'birch' });
+    // Opened as the stdio host opens it: the whole context comes back, not only the two fields.
+    const { text } = await cliStdioHost().runFrame(new AbortController().signal, (contextFor) => {
+      const open = () => contextFor(alder.root, 'default');
+      const chatApp = { slug: 'claude' as const, projects: [{ ...pick('alder', alder), open }] };
+      return call('hippo_recall', { query: 'harbor', project: 'birch' }, ctxFor({ chatApp }));
+    });
     for (const shown of ['old-name-note', 'merged-note', 'home-note']) expect(text).toContain(shown);
     expect(text).not.toContain('TYPED');
     expect(text.indexOf('home-note')).toBeLessThan(text.indexOf('Project alder:'));

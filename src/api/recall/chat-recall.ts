@@ -49,7 +49,7 @@ export const CHAT_PLACE_CAP = 5000;
 const CHAT_BUDGET_TOKENS = 1500;
 /** A chain of merged rows longer than this is a ring. */
 const PARENT_DEPTH = 32;
-const HIDDEN_TAG = /^(source:.*|user-message|session-digest|compaction-memory|auto-captured)$/;
+const HIDDEN_TAG = /^(source:|(user-message|session-digest|compaction-memory|auto-captured)$)/;
 
 type Rule = (row: MemoryEntry) => boolean;
 type Rows = readonly MemoryEntry[];
@@ -159,7 +159,8 @@ export async function homePlace(ctx: ReadContext): Promise<ChatPlace> {
 async function projectPlace(home: ReadContext, project: ChatProject): Promise<ChatPlace> {
   const { name } = project;
   try {
-    const ctx = { ...home, ...(await project.open()), reach: undefined, callers: undefined };
+    const { store, config } = await project.open();
+    const ctx = { ...home, store, config, reach: undefined, callers: undefined };
     return { name, ctx, rows: await readPlace(ctx, { live: true }, projectNote(project.identity)) };
   } catch (err) {
     home.signal?.throwIfAborted();
