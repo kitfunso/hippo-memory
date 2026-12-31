@@ -260,6 +260,7 @@ function printMemoryDetail({ entry, retired }: Inspected, now: Date, rules: Stre
   if (entry.conflictsWith.length > 0) {
     console.log(`Conflicts with:   ${entry.conflictsWith.join(', ')}`);
   }
+  // A reader who gets no facts (another project, a private scope) still sees the link, as before.
   if (retired.length > 0) {
     console.log(retired.join('\n'));
   } else if (entry.supersededBy) {
