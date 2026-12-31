@@ -279,6 +279,8 @@ describe.skipIf(needsHippoDb('db'))('the check through POST /v1/context/prompt',
 
   it('a model that never answers: the turn keeps its budget and the next prompt still recalls', async () => {
     script = () => ({ kind: 'hang' });
+    // Under the 3 s the question may take, so only an end set from this budget keeps the turn inside it.
+    vi.stubEnv('HIPPO_PROMPT_RECALL_MS', '2500');
     const { postPrompt } = await hookServer(CHECK_ON);
 
     for (const session of ['s-1', 's-2']) {
