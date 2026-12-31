@@ -91,9 +91,9 @@ async function company(hook?: Hook | 'none', more: Partial<ServeOptions> = {}): 
 
 const serverKey = (root: string): string => onHandle(root, (db) => createApiKey(db, { tenantId: 'default' })).plaintext;
 
-async function selfKey(root: string, person: string): Promise<string> {
+async function selfKey(root: string, person: string, perSubject = 3): Promise<string> {
   const ctx = apiCtx(root, 'default', { subject: person, role: 'admin', viaAuthResolver: true });
-  return (await authCreateSelf(ctx, { ttlDays: 30, perSubject: 3 })).plaintext;
+  return (await authCreateSelf(ctx, { ttlDays: 30, perSubject })).plaintext;
 }
 
 async function hookKey(root: string, person: string): Promise<string> {
@@ -159,6 +159,18 @@ describe('a key ends with the person who made it', () => {
     expect((await c.read(await c.post('ann'))).body).not.toContain(OWN_NOTE);
     expect((await c.read(await selfKey(c.root, 'ann'))).body).toContain(OWN_NOTE);
   });
+});
+
+it('a key made for somebody else lists only itself, and the cap on own keys never ends it', async () => {
+  const c = await company();
+  const [first] = [await c.post('ann'), await c.post('ann')];
+  await selfKey(c.root, 'ann', 1);
+  await selfKey(c.root, 'ann', 1);
+  const res = await fetch(`${c.url}/v1/auth/keys`, { headers: { authorization: `Bearer ${first}` } });
+  const keys: { keyId: string }[] = await res.json();
+  expect(keys.map((k) => k.keyId)).toEqual([first.split('.')[0]]);
+  const all = await fetch(`${c.url}/v1/auth/keys`, { headers: { authorization: 'Bearer default/ann' } });
+  expect(await all.json()).toHaveLength(3);
 });
 
 describe('how often the company login is asked', () => {

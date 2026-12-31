@@ -2,7 +2,7 @@
 
 - **A key that a signed-in person made can now end with that person.** Set `keyMakerActive` on `serve()`: hippo asks it if the maker of a key is still in the company login, at most once a minute for each person. Within 60 seconds after the person leaves, their keys get a 401 that says why. This covers keys made over `POST /v1/auth/keys`, with `authCreate`, `authCreateHookKey` and `authCreateSelf`. A key made on the server machine stays. Without the option nothing changes, so somebody must revoke the keys by hand.
 - **`hippo auth list` shows who made each key**, in a new last column `maker`. `--json` and `GET /v1/auth/keys` have a new field `maker`; `ownerSubject` keeps its meaning. A key made over `POST /v1/auth/keys` before this version has no maker, and the list shows `-`.
-- `hippo forget --person` with `--also user:<id>` also stops the keys that this person made for somebody else.
+- `hippo forget --person` with `--also user:<id>` also stops the keys that this person made for somebody else. The list says so before you confirm.
 
 ### Known limitations
 

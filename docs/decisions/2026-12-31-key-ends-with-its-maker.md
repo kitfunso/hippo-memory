@@ -28,6 +28,8 @@ An API key never reaches the `authResolver`, so a key outlived the person who ma
 
 ## Consequences
 
+- The minute is kept in each server process, for the 10,000 people it saw last. Two servers ask twice.
+- An open MCP stream learns of a removal at its next heartbeat, so it can stay open for up to a minute more. It carries only pings: each read is a request with its own check.
 - One failed ask stops the keys of that person for up to a minute.
 - Keys that people minted for themselves before this version already carry their maker, so they come under the check as soon as a host sets the option. Keys made over `POST /v1/auth/keys` before it do not.
 - An older binary on the same store reads the new form as a plain owner, so keys one admin made for several people share one personal scope there.
