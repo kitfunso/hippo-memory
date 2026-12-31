@@ -216,6 +216,17 @@ const LEFT_OUT: readonly [string, LeftOutReason, Folder][] = [
     },
   ],
   [
+    'a worktree whose own config says no, beside a repo that saves',
+    'saving is off',
+    () => {
+      const main = repo('a');
+      store(main, '{}');
+      const wt = beside(main);
+      store(wt, OFF);
+      return wt;
+    },
+  ],
+  [
     'a worktree beside a shared repo',
     'shared store',
     () => {

@@ -117,6 +117,7 @@ describe('resolveProjectIdentity', () => {
     const wt = mkdirs('home', 'repo-wt');
     fs.writeFileSync(path.join(wt, '.git'), `gitdir: ${link}\n`);
     fs.mkdirSync(path.join(wt, '.hippo'), PRIVATE_DIR);
+    fs.writeFileSync(path.join(wt, '.hippo', 'hippo.db'), '');
     expect(resolveProjectIdentity(wt, { homeDir: home }).name).toBe('repo-wt');
   });
 

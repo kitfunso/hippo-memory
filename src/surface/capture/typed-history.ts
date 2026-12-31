@@ -16,8 +16,8 @@ import {
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { jsonlLines } from '../../host/jsonl-lines.js';
 import {
-  findHippoStoreDir,
   mainCheckoutStoreDir,
+  nearestHippoDir,
   resolveProjectIdentity,
 } from '../../host/project-identity.js';
 import { sharedId } from '../../base/scope/project-identity.js';
@@ -51,7 +51,8 @@ function placeOf(cwd: string): Place {
   if (!path.isAbsolute(cwd)) return { leftOut: 'folder is gone' };
   try {
     const project = sharedId(resolveProjectIdentity(cwd)) || null;
-    for (const store of [findHippoStoreDir(cwd), mainCheckoutStoreDir(cwd)]) {
+    // A worktree's own switch counts too, though its chats save in the main checkout's store.
+    for (const store of [nearestHippoDir(cwd), mainCheckoutStoreDir(cwd)]) {
       if (store && isSharedStore(store)) return { leftOut: 'shared store' };
       if (store && !loadConfig(store).capture.userMessages) return { leftOut: 'saving is off' };
     }

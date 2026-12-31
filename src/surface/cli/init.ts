@@ -12,7 +12,13 @@ import { isCodexPresent } from '../hooks-install/detect.js';
 import { isCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin } from '../hooks-install/opencode.js';
 import { initMemoryStore } from '../../api/store-init.js';
-import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
+import {
+  isGlobalStoreRoot,
+  isInitialized,
+  isSameFolder,
+  isTwinStore,
+  sharedCheckoutOf,
+} from '../../host/project-identity.js';
 import { memoryCountAll, memoryList } from '../../api/memories/memories.js';
 import { cliApiContext, cliInitGlobal, cliSyncOptions, cliMachine } from './api-context.js';
 import { isGitRepo } from '../../base/ports/git.js';
@@ -96,6 +102,16 @@ function scanForGitRepos(rootDir: string, maxDepth = 2): string[] {
   if (fs.existsSync(path.join(rootDir, '.git'))) repos.push(rootDir);
   walk(rootDir, 0);
   return repos;
+}
+
+/** Whether `repo` is a worktree that uses its main checkout's store, so a scan makes none in it. */
+function usesMainStore(repo: string, repos: readonly string[]): boolean {
+  if (isInitialized(path.join(repo, HIPPO_DIR))) return false;
+  const main = sharedCheckoutOf(repo);
+  if (main === null) return false;
+  return (
+    fs.existsSync(path.join(main, HIPPO_DIR)) || repos.some((other) => isSameFolder(other, main))
+  );
 }
 
 interface InitScannedRepoOptions {
@@ -244,11 +260,12 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
   const resolved = path.resolve(expandHome(scanDir, os.homedir()));
   console.log(`Scanning ${resolved} for git repositories...\n`);
 
-  const repos = scanForGitRepos(resolved);
-  if (repos.length === 0) {
+  const found = scanForGitRepos(resolved);
+  if (found.length === 0) {
     console.log('No git repositories found.');
     return;
   }
+  const repos = found.filter((repo) => !usesMainStore(repo, found));
 
   console.log(`Found ${repos.length} repositories:\n`);
 
@@ -448,6 +465,8 @@ function hintTrackedMachineFiles(hippoRoot: string): void {
 function refuseParentStore(hippoRoot: string, flags: CliFlags): void {
   const cwd = realpathOrResolve(process.cwd());
   if (hippoRoot === path.join(cwd, HIPPO_DIR) || boolFlag(flags, 'use-parent')) return;
+  // A worktree's chats use this store already, so init acts on it and makes none here.
+  if (isTwinStore(cwd, hippoRoot)) return;
   fail(
     `Found a hippo store in a parent folder: ${hippoRoot}\n` +
       `It is not in this folder (${cwd}). Nothing was changed.\n` +

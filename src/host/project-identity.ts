@@ -6,6 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   isNamedByFolder,
+  MAX_PROJECT_ALIASES,
   type ProjectIdentity,
   type ResolveProjectIdentityOptions,
 } from '../base/scope/project-identity.js';
@@ -133,10 +134,10 @@ export function walkIdentity(
   if (root !== null) {
     const at = hippoRoot === null ? gitFolderNamed(root, home) : storeFolderNamed(root);
     const names = namesAt({ root, ...at }, global);
-    return {
-      identity: { root, ...names, legacyName: at.legacyName, isHome: false },
-      rooted: true,
-    };
+    const today = { root, ...names, legacyName: at.legacyName, isHome: false };
+    const main = mainCheckoutHippoRoot(real, gitRoot, home, stops);
+    if (main === null || gitRoot === null) return { identity: today, rooted: true };
+    return { identity: joinedIdentity(main, today, gitRoot, global), rooted: true };
   }
   if (reachedHome || isUnder(real, home)) {
     return { identity: { root: home, name: '', legacyName: '', isHome: true }, rooted: false };
@@ -159,6 +160,57 @@ function mainCheckoutOf(gitRoot: string, home: string): string | null {
   const common = realpathOrResolve(dirs.commonDir);
   const repo = ['.git', '.bare'].includes(path.basename(common)) ? path.dirname(common) : common;
   return samePath(repo, home) ? null : repo; // a dotfiles repo at home must not claim its worktrees
+}
+
+/** A linked worktree's main checkout with a `.git` folder, which submodules and bare repos lack. */
+export function sharedCheckoutOf(
+  gitRoot: string,
+  home: string = realpathOrResolve(os.homedir()),
+): string | null {
+  const repo = ignoringCodes(PATH_UNREADABLE, () => mainCheckoutOf(gitRoot, home)) ?? null;
+  return repo !== null && isDirectoryAt(path.join(repo, '.git')) ? repo : null;
+}
+
+function hasDatabaseUpTo(start: string, top: string): boolean {
+  for (let dir = start; ; dir = path.dirname(dir)) {
+    if (isInitialized(path.join(dir, HIPPO_DIR))) return true;
+    if (samePath(dir, top) || samePath(path.dirname(dir), dir)) return false;
+  }
+}
+
+/** Where a linked worktree takes its `.hippo` from, so a project has one store; null if nowhere. */
+function mainCheckoutHippoRoot(
+  start: string,
+  gitRoot: string | null,
+  home: string,
+  stops: readonly string[],
+): string | null {
+  if (gitRoot === null) return null;
+  const main = sharedCheckoutOf(gitRoot, home);
+  if (main === null || hasDatabaseUpTo(start, gitRoot)) return null;
+  const twin = realpathOrResolve(path.join(main, path.relative(gitRoot, start)));
+  const found = walkProjectMarkers(twin, home, stops);
+  // A twin in another git root is a submodule's folder, whose store is not the worktree's.
+  if (found.gitRoot === null || !samePath(found.gitRoot, main)) return null;
+  return found.hippoRoot !== null && isUnder(found.hippoRoot, main) ? found.hippoRoot : null;
+}
+
+/** The main checkout's identity, plus the worktree's names so notes saved under them still show. */
+function joinedIdentity(
+  main: string,
+  today: ProjectIdentity,
+  gitRoot: string,
+  global: GlobalNaming,
+): ProjectIdentity {
+  const at = storeFolderNamed(main);
+  const names = namesAt({ root: main, ...at }, global);
+  const identity = { root: main, ...names, legacyName: at.legacyName, isHome: false };
+  // A worktree below another project's store has that project's names today, not its own.
+  if (!isUnder(today.root, gitRoot)) return identity;
+  const all = [...(names.aliases ?? []), today.name, ...(today.aliases ?? [])];
+  const aliases = [...new Set(all)].filter((n) => n !== '' && n !== names.name);
+  if (aliases.length === 0) return identity;
+  return { ...identity, aliases: aliases.slice(0, MAX_PROJECT_ALIASES) };
 }
 
 type FolderNamed = Omit<NamedRoot, 'root'>;
@@ -287,7 +339,17 @@ function walkProjectMarkers(
 }
 
 /** Nearest ancestor `.hippo` below home and the temp root (never projects; on Windows the temp root sits inside home).
- *  Everything is realpath'd so a symlinked temp root or cwd still matches its bound. */
+ *  Everything is realpath'd so a symlinked temp root or cwd still matches its bound.
+ *  A linked worktree's own `.hippo` counts here, for readers of its own settings. */
+export function nearestHippoDir(cwd?: string, opts?: ResolveProjectIdentityOptions): string | null {
+  const home = realpathOrResolve(opts?.homeDir ?? os.homedir());
+  const stops = climbStops(opts?.stopDir);
+  const start = realpathOrResolve(cwd ?? process.cwd());
+  const { hippoRoot } = walkProjectMarkers(start, home, stops, false);
+  return hippoRoot === null ? null : path.join(hippoRoot, HIPPO_DIR);
+}
+
+/** `nearestHippoDir`, but a linked worktree with no database takes its main checkout's store. */
 export function findHippoStoreDir(
   cwd?: string,
   opts?: ResolveProjectIdentityOptions,
@@ -295,8 +357,20 @@ export function findHippoStoreDir(
   const home = realpathOrResolve(opts?.homeDir ?? os.homedir());
   const stops = climbStops(opts?.stopDir);
   const start = realpathOrResolve(cwd ?? process.cwd());
-  const { hippoRoot } = walkProjectMarkers(start, home, stops, false);
-  return hippoRoot === null ? null : path.join(hippoRoot, HIPPO_DIR);
+  const { hippoRoot, gitRoot } = walkProjectMarkers(start, home, stops);
+  const root = mainCheckoutHippoRoot(start, gitRoot, home, stops) ?? hippoRoot;
+  return root === null ? null : path.join(root, HIPPO_DIR);
+}
+
+/** Whether `store` is the main checkout's `.hippo` for the very folder `cwd` of its worktree. */
+export function isTwinStore(cwd: string, store: string): boolean {
+  const home = realpathOrResolve(os.homedir());
+  const { gitRoot } = walkProjectMarkers(cwd, home, climbStops(undefined));
+  if (gitRoot === null) return false;
+  const main = sharedCheckoutOf(gitRoot, home);
+  if (main === null) return false;
+  const twin = realpathOrResolve(path.join(main, path.relative(gitRoot, cwd)));
+  return samePath(store, path.join(twin, HIPPO_DIR));
 }
 
 /** Nearest ancestor store like git; the strict join is the fallback so `hippo init` still

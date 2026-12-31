@@ -145,7 +145,10 @@ export function localProject(
 ): ProjectIdentity {
   const storeProject = projectIdentity(path.dirname(path.resolve(hippoRoot)));
   if (!ownsCwd || cwd === undefined) return storeProject;
-  return storeProject.name === '' || isGlobalRoot(hippoRoot) ? projectIdentity(cwd) : storeProject;
+  const caller = projectIdentity(cwd);
+  if (storeProject.name === '' || isGlobalRoot(hippoRoot)) return caller;
+  // A worktree of the store's project has older names, which only its own folder gives.
+  return caller.root === storeProject.root ? caller : storeProject;
 }
 
 export async function runContextTool({ args, ctx, hippoRoot, config }: ToolCall): Promise<string> {
