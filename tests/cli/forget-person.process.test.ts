@@ -130,7 +130,8 @@ describe('a person deleted while a chat is open', () => {
       await w.hippo(['pre-compact'], { input: JSON.stringify(payload) });
       const facts = Array.from({ length: 12 }, (_, i) => `The orchard row ${i + 1} needs water on day ${i + 1}`);
       const compact_summary = summaryWith([...facts, `${NAME} waters the last row`], `The user deleted ${NAME}.`);
-      await w.hippo(['post-compact'], { input: JSON.stringify({ ...payload, compact_summary }) });
+      // With a chat file the hook also starts a detached import, which holds the test folder on Windows.
+      await w.hippo(['post-compact'], { input: postCompactPayload('s1', w.folder, compact_summary) });
       expect(w.holding('needs water')).toHaveLength(10);
       const record = JSON.stringify(dump(w.root).compactions);
       expect(facts.filter((fact) => !record.includes(fact))).toEqual([]);
