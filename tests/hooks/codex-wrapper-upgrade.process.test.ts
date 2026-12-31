@@ -389,6 +389,30 @@ describe('Codex wrapper of another hippo, seen from a second home', () => {
     expect(record().sharedLauncher).toBeUndefined();
   });
 
+  // The repair that a routine command runs, from a hippo of this home.
+  it('repair takes the launcher over once the other hippo is gone from disk', () => {
+    installCodexWrapper();
+    fs.rmSync(path.join(home, 'installs', '2.0.0'), { recursive: true });
+
+    repairCodexWrapperIfInstalled(hippoInstall('3.0.0'));
+
+    for (const launcher of launchers) expectRepointed(launcher);
+    expect(record().sharedLauncher).toBeUndefined();
+  });
+
+  it('repair follows the other hippo to its new folder and writes no launcher', () => {
+    installCodexWrapper();
+    const moved = hippoInstall('2.1.0');
+    for (const launcher of launchers) repoint(launcher, moved, otherCli);
+    const wrapped = bytes();
+    fs.rmSync(path.join(home, 'installs', '2.0.0'), { recursive: true });
+
+    repairCodexWrapperIfInstalled(hippoInstall('3.0.0'));
+
+    expect(record()).toMatchObject({ hippoCliPath: moved, sharedLauncher: true });
+    expect(bytes()).toEqual(wrapped);
+  });
+
   it.each([
     ['still names the other hippo', () => otherCli],
     ['names a newer folder of that hippo', () => hippoInstall('2.1.0')],
