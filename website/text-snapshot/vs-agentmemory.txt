@@ -21,7 +21,7 @@ Requirements Node.js N+, zero runtime dependencies Node.js N+ and a runtime that
 Where memory lives .hippo/ in your repo, plus a global store in ~/.hippo/ A data folder outside your repo, such as ~/.local/share/agentmemory on Linux
 Reviewing memories Markdown mirrors you can grep, commit, review in a pull request and open in Obsidian, plus hippo dashboard, a local web page Live web viewer, plus an Obsidian export
 Claude Code N hook entries, added by hippo init A plugin with N hooks
-Codex CLI N hooks and a block in an existing AGENTS.md, with opt-in session capture A plugin with N hooks
+Codex CLI N hooks and a block in an existing AGENTS.md. The hooks save what you type; capture at session exit is opt-in A plugin with N hooks
 Cursor Cursor plugin or local MCP server, plus a block in an existing AGENTS.md MCP through agentmemory connect cursor, plus plugin hooks
 MCP tools N N (N on by default)
 When a memory is wrong or old hippo outcome --bad --id <id> marks it as wrong, which can weaken it; hippo supersede replaces it and keeps the old one on record. hippo conflicts lists contradictions, and unused, unpinned memories fade Contradiction detection, expiry times and automatic eviction
