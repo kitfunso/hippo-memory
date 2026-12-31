@@ -19,3 +19,7 @@ Every run has its own `HOME` under `/tmp`, its own npm prefix, `HIPPO_SKIP_SCHED
 2. One agent script for each framework. Models: LangChain `FakeMessagesListChatModel` (with a `bind_tools` that does nothing, which it lacks), LlamaIndex `MockFunctionCallingLLM`, AutoGen `ReplayChatCompletionClient`. CrewAI ships none, so its script has a small `BaseLLM` subclass written for this check. A pass needs both tool calls run, the note in the recall reply, and the note in the store. Control: a model that calls no tool must fail.
 3. One `claude -p --model sonnet --strict-mcp-config` process for each framework, started in an empty folder that holds only the page, with its own `HOME`. The saved transcript is checked for the repository path, and the store is checked afterwards.
 4. Change one line in an example file, then one line in a block of the page, then add a block with no file. The test must go red each time.
+
+## Change after the build, 31 December 2026
+
+AutoGen's repository is archived since 20 November 2026, and its README names Microsoft Agent Framework as the successor. The page shows that framework in its place. Parts 1, 2 and 4 of the mark were run again for it, on a GitHub machine. Part 3 was not: no Sonnet run has used the new section.

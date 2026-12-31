@@ -1,4 +1,4 @@
-# Hippo + LangChain, LlamaIndex, CrewAI and AutoGen
+# Hippo + LangChain, LlamaIndex, CrewAI and Microsoft Agent Framework
 
 Each framework has its own MCP client, and that client can start `hippo mcp` and call hippo's tools. You need no adapter. Each example below saves one note and recalls it, with no model and no API key.
 
@@ -111,40 +111,33 @@ For an agent, build `Agent(..., tools=tools)` and run it inside the `with` block
 
 ---
 
-## AutoGen
+## Microsoft Agent Framework
 
 ```bash
-pip install "autogen-agentchat==0.7.5" "autogen-ext[mcp]==0.7.5" "mcp==1.30.0"
+pip install "agent-framework-core==1.29.0" "mcp==2.4.1" "tenacity==9.2.1"
 ```
 
-Keep `mcp` under version 2. With `mcp` 2 the AutoGen import fails.
-
-[`examples/autogen_memory.py`](examples/autogen_memory.py):
+[`examples/agent_framework_memory.py`](examples/agent_framework_memory.py):
 
 ```python
 import asyncio
 
-from autogen_core import CancellationToken
-from autogen_ext.tools.mcp import StdioServerParams, mcp_server_tools
+from agent_framework import MCPStdioTool
 
 
 async def main() -> None:
-    # AutoGen gives up after 5 seconds unless told otherwise; a first call can take longer.
-    server = StdioServerParams(command="hippo", args=["mcp"], read_timeout_seconds=60)
-    tools = {tool.name: tool for tool in await mcp_server_tools(server)}
-    calls = {
-        "hippo_remember": {"text": "Rowan keeps its API docs in docs/api"},
-        "hippo_recall": {"query": "where are the Rowan API docs"},
-    }
-    for name, arguments in calls.items():
-        reply = await tools[name].run_json(arguments, CancellationToken())
-        print(reply[0].text)
+    async with MCPStdioTool(name="hippo", command="hippo", args=["mcp"]) as hippo:
+        saved = await hippo.call_tool("hippo_remember", text="Rowan keeps its API docs in docs/api")
+        found = await hippo.call_tool("hippo_recall", query="where are the Rowan API docs")
+    print(saved[0].text, found[0].text, sep="\n")
 
 
 asyncio.run(main())
 ```
 
-For an agent, pass the tools to `AssistantAgent("helper", model_client, tools=list(tools.values()), max_tool_iterations=5)`, from `autogen_agentchat.agents`. Without `max_tool_iterations` it stops after one round of tool calls.
+For an agent, build `Agent(client=client, tools=hippo)` (from `agent_framework`) inside the `async with` block and run it with `await agent.run(...)`.
+
+If you still use AutoGen: Microsoft archived it in November 2026 and names Agent Framework as [its successor](https://learn.microsoft.com/en-us/agent-framework/migration-guide/from-autogen/), but `mcp_server_tools` in `autogen-ext[mcp]==0.7.5` still works with `hippo mcp` as long as you pin `mcp==1.30.0`.
 
 ---
 
@@ -165,7 +158,7 @@ hippo init --no-hooks --no-schedule --no-learn
 
 Scripts that start in that folder, or below it, now save to its `.hippo/`, and `hippo_recall` reads only that store. If a folder above already has a `.hippo/`, `hippo init` stops and changes nothing: make an empty `.hippo` folder here first, then run it again. The flags leave out the coding-agent hooks, the daily run, and the import of git history and of your agents' notes. With a global npm install, `hippo init` also installs a local embedder so recall can match by meaning: about 480 MB, and an 87 MB model on first use. Add `--no-embeddings` to skip it.
 
-To run a script from somewhere else, set `cwd` to the project folder: in the LangChain server entry (next to `args`), in CrewAI's `StdioServerParameters`, or in AutoGen's `StdioServerParams`. LlamaIndex's `BasicMCPClient` and CrewAI's `MCPServerStdio` have no `cwd`, so start those scripts in the project folder.
+To run a script from somewhere else, set `cwd` to the project folder: in the LangChain server entry (next to `args`), in CrewAI's `StdioServerParameters`, or in Agent Framework's `MCPStdioTool`. LlamaIndex's `BasicMCPClient` and CrewAI's `MCPServerStdio` have no `cwd`, so start those scripts in the project folder.
 
 ### Move the global store
 
