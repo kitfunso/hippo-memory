@@ -2893,7 +2893,7 @@
     },
     {
       "id": "DI-1105",
-      "behaviour": "Sleep, a note deleted in another tool and a project repair could put a memory away with no line in the audit log for it.",
+      "behaviour": "Sleep and a project repair put a memory away with no audit line for it, and the line for a deleted note held no reason.",
       "sources": ["changelog.d/fix-dormant-log-line-restored-note.md"],
       "state": "written",
       "test": "tests/store/dormant-move-log-line.test.ts"
