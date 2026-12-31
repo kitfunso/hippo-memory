@@ -2890,6 +2890,13 @@
       "sources": ["changelog.d/fix-stray-words-refused.md"],
       "state": "written",
       "test": "tests/cli/cli-flag-values-sites.test.ts"
+    },
+    {
+      "id": "DI-1104",
+      "behaviour": "On a shared store a rule typed as just for me was saved for everyone in the project.",
+      "sources": ["changelog.d/fix-private-words-stay-private.md"],
+      "state": "written",
+      "test": "tests/store/private-reads.test.ts"
     }
   ]
 }

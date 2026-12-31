@@ -53,6 +53,15 @@ describe('hippo forget --help', () => {
   });
 });
 
+describe('help says how far a command reaches', () => {
+  it.each([
+    ['sleep', 'Covers every tenant in the store, merging and deduping each by itself.'],
+    ['dedup', 'Covers every tenant in the store; the same text in two tenants stays in both.'],
+  ])('hippo %s', (verb, said) => {
+    expect(hippoRun([verb, '--help']).stdout.replace(/\s+/g, ' ')).toContain(said);
+  });
+});
+
 describe('bin/hippo.js', () => {
   it('names the oldest Node that package.json allows, before any import an old Node lacks', () => {
     const root = join(import.meta.dirname, '..', '..');

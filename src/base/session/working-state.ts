@@ -1,5 +1,6 @@
 // The rules a session's working state follows once its fields are read: the scrub, the caps, the
 // fit after a mask and the merge with a saved snapshot. Its caller reads the transcript.
+import type { Rejections } from '../ports/store/rejections.js';
 import { maskEmails, redactSecretsStrict } from '../util/secret-detect.js';
 import { truncateCodePointSafe } from '../util/limits.js';
 
@@ -50,6 +51,38 @@ export function fitWorkingState(state: WorkingState): WorkingState {
         : state.summary,
     next_step: truncateCodePointSafe(state.next_step, WORKING_STATE_CAPS.next_step),
   };
+}
+
+/** The state without each list item or paragraph that names a person who was deleted after the chat
+ * began; null when no words are left. An unknown start counts as before every delete. */
+export async function withoutDeletedPeople(
+  { rejections }: { readonly rejections?: Pick<Rejections, 'forgottenAmong'> },
+  tenantId: string,
+  state: WorkingState | null,
+  chatStartedAt?: string,
+): Promise<WorkingState | null> {
+  if (state === null) return null;
+  const named = async (texts: readonly string[]): Promise<readonly boolean[]> => {
+    const checks = texts.map((content) => ({
+      row: { content },
+      projectNames: [],
+      saidAt: chatStartedAt,
+      onlyNames: true as const,
+    }));
+    return (await rejections?.forgottenAmong?.(tenantId, checks)) ?? [];
+  };
+  const without = async (text: string): Promise<string> => {
+    if (!(await named([text])).includes(true)) return text;
+    const parts = text.split(/\n(?=- |#|\n)/);
+    const held = await named(parts);
+    const left = parts.filter((_, i) => !held[i]).join('\n');
+    // A name can stand over two parts, and headings alone would replace the summary that a person saved.
+    return /^[^\s#[]/m.test(left) && !(await named([left])).includes(true) ? left : '';
+  };
+  const task = await without(state.task);
+  const summary = await without(state.summary);
+  const next_step = await without(state.next_step);
+  return task || summary || next_step ? { task, summary, next_step } : null;
 }
 
 /** Each empty field falls back to `existing`'s, since a tool-heavy tail derives no task, but

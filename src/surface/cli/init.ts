@@ -2,7 +2,6 @@
 // runner.
 
 import { envSkipAutoIntegrations } from '../../base/util/env.js';
-import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -54,7 +53,7 @@ import {
   warnClaudeSettingsUnusable,
   RAISED_LIMITS_LINE,
 } from './install-steps.js';
-import { learnFromRepo, skipLearnOnSharedStore } from './shared.js';
+import { learnFromRepo, skipLearnOnSharedStore, trackedByGit } from './shared.js';
 import { appendHookBlock, HOOK_MARKERS, HOOKS, hippoBlock } from '../hooks-install/instructions.js';
 import { expandHome, HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { SEED_DAYS_SCAN, SEED_DAYS_SINGLE } from './flag-defaults.js';
@@ -423,20 +422,6 @@ function printExistingStore(hippoRoot: string, fromFiles: number): void {
   }
 }
 
-// About a million memory files.
-const GIT_LIST_MAX_BYTES = 32 * 1024 * 1024;
-
-/** The files under the store that match `specs` and git tracks; none outside a git repository. */
-function trackedByGit(hippoRoot: string, specs: readonly string[]): string[] {
-  const listed = processGit.run(['ls-files', '--', ...specs], {
-    cwd: hippoRoot,
-    maxBuffer: GIT_LIST_MAX_BYTES,
-    timeoutMs: GIT_CALL_TIMEOUT_MS,
-    stderr: 'drop',
-  });
-  return listed.ok ? listed.stdout.split('\n').filter(Boolean) : [];
-}
-
 /** Creates the store, or reads in the memory files that git tracks; how many it read in. */
 function initStoreFrom(hippoRoot: string, tenantId: string): Promise<number> {
   const shared = trackedByGit(hippoRoot, Object.values(Layer));
@@ -661,7 +646,9 @@ function installOpencodeUserPlugin(): void {
 function installUserLevelHooks(agents: readonly string[], codexHint: boolean): void {
   for (const hook of agents) {
     if (hook === 'codex' && codexHint && !isCodexWrapperInstalled()) {
-      console.log('   Codex detected. To capture Codex sessions: hippo hook install codex');
+      console.log(
+        '   Codex detected. To capture lessons when Codex exits: hippo hook install codex',
+      );
     }
     installOrWarn('init', hook, () => {
       if (hook === 'codex' && isCodexPresent()) installCodexMemoryHooks('   ');
