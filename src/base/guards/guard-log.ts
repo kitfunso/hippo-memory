@@ -18,7 +18,8 @@ interface EventBase {
 }
 
 export type GuardEvent =
-  | (EventBase & { readonly kind: 'asked' | 'wrong' | 'kept' })
+  /** `unread`: a stop at which a guard could not see all the work; it names no guard. */
+  | (EventBase & { readonly kind: 'asked' | 'wrong' | 'kept' | 'unread' })
   | (EventBase & { readonly kind: 'request'; readonly hash: string });
 
 const sameQuestion = (a: GuardEvent, b: GuardEvent): boolean =>
@@ -30,6 +31,12 @@ export function guardCounts(events: readonly GuardEvent[], guard: string, create
   const asked = events.filter((e) => e.kind === 'asked' && e.guard === guard && e.at >= created);
   const wrong = events.filter((e) => e.kind === 'wrong' && asked.some((q) => sameQuestion(q, e)));
   return { asked: asked.length, wrong: wrong.length };
+}
+
+/** How many turns since `since` (ISO) had work that a guard could not look at. */
+export function unreadTurns(events: readonly GuardEvent[], since: string): number {
+  const unread = events.filter((e) => e.kind === 'unread' && e.at >= since);
+  return new Set(unread.map((e) => `${e.session} ${e.turn}`)).size;
 }
 
 /** The latest `asked` event of this session and turn that has no answer, or undefined. */

@@ -97,8 +97,11 @@ processes, no environment variables of yours, and no `import()`.
 - An edit made after `git add` and before the commit of the same file is not checked.
 - Before the first commit in a repository, hippo misses a file written only by the shell once you stage it.
 - In a folder that you opened through a symbolic link, a file can count two times.
-- A guard gets no full text of a file over about 10,000 characters that a file tool changed. Claude
-  Code does not record it.
+- Claude Code records no old text for a file over about 10,000 characters that a file tool edited.
+  A guard gets the new text from the disk and no old text. A guard that compares the two stays
+  silent on such a file.
+- A guard gets no text of a file over 400,000 characters, of a binary file, or of a long file saved
+  again after the turn. `hippo doctor` counts the turns where a guard could not look.
 - In a file over about 10,000 characters, a change that something other than the file tools takes
   back can still count when one of its lines stands elsewhere in the file. An edit that only removes
   lines does not count when the same lines stand elsewhere in the file. A check can miss a

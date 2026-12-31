@@ -90,7 +90,7 @@ function parseEvent(line: string): GuardEvent | null {
   if (value.kind === 'request') {
     return isJsonString(hash) ? { ...base, kind: 'request', hash } : null;
   }
-  const kind = knownOption(['asked', 'wrong', 'kept'] as const, value.kind);
+  const kind = knownOption(['asked', 'wrong', 'kept', 'unread'] as const, value.kind);
   return kind ? { ...base, kind } : null;
 }
 
