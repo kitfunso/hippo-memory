@@ -5,9 +5,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { contextGet, sleepWholeStore } from '../../src/api/index.js';
 import { newNotesAfter } from '../../src/api/sleep/new-note-finds.js';
-import { Layer, USER_RULE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { Layer, USER_MESSAGE_TAG, USER_RULE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import type { Llm } from '../../src/base/ports/llm.js';
-import type { PairLabel } from '../../src/base/ports/store/consolidation.js';
 import { apiCtx, cwdProject } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
@@ -22,11 +21,13 @@ const B = 'Always deploy the billing service from the `release` branch';
 const C = 'Always squash the commits before a merge';
 const original = process.cwd();
 let root: string;
+let home: string;
 
 beforeEach(() => {
   const made = makeStore('replaced-rule', { config: ON });
   root = made.root;
-  vi.stubEnv('HIPPO_HOME', makeRoot('replaced-rule-home'));
+  home = makeRoot('replaced-rule-home');
+  vi.stubEnv('HIPPO_HOME', home);
   vi.stubEnv('HIPPO_TENANT', 'default');
   vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
   process.chdir(made.base);
@@ -89,10 +90,19 @@ function noteAt(id: string, minute: number, content: string, over: Partial<Memor
   return { ...note, id, created: at, validFrom: at, originProject: rowsOf(A)[0]!.originProject, ...over };
 }
 
-async function sorted(older: string, newer: string, label: PairLabel = 'REPLACED'): Promise<void> {
-  const { noteSortedPairs } = apiCtx(root).store.consolidation;
+const TYPED: Partial<MemoryEntry> = {
+  pinned: true,
+  source: 'capture',
+  confidence: 'observed',
+  tags: [USER_RULE_TAG],
+};
+const setConfig = (store: string, config: object): void =>
+  writeFileSync(join(store, 'config.json'), JSON.stringify(config));
+
+async function sorted(older: string, newer: string, store = root): Promise<void> {
+  const { noteSortedPairs } = apiCtx(store).store.consolidation;
   const mark = { created: '', id: '', failures: 0 };
-  await noteSortedPairs!({ step: 'sortPairs', mark, pairs: [{ older, newer, label, at: mark.created }] });
+  await noteSortedPairs!({ step: 'sortPairs', mark, pairs: [{ older, newer, label: 'REPLACED', at: mark.created }] });
 }
 
 describe('a typed rule that a newer typed rule replaced', () => {
@@ -118,15 +128,18 @@ describe('a typed rule that a newer typed rule replaced', () => {
   it('is still recalled, and prints again with the switch off or the newer rule forgotten', async () => {
     await sayBoth();
     expect(await hippo('recall', 'deploy the billing service')).toContain(A);
-    writeFileSync(join(root, 'config.json'), JSON.stringify(OFF));
+    setConfig(root, OFF);
     expectShown(await chatStart(), [A, B]);
-    writeFileSync(join(root, 'config.json'), JSON.stringify(ON));
+    setConfig(root, ON);
     await hippo('forget', idOf(B));
     expectShown(await chatStart(), [A]);
   });
 
-  it('does not come back as a match of a prompt that names its words', async () => {
+  it('does not come back at a prompt or in a search that names its words, as a rule or as the chat message', async () => {
     await sayBoth();
+    expectShown(await hippo('context', 'main branch'), [], [A]);
+    const message = { kind: 'raw', source: USER_MESSAGE_TAG } as const;
+    writeEntry(root, noteAt('mem_message', 1, `${A}.`, { ...message, tags: [USER_MESSAGE_TAG] }));
     const input = JSON.stringify({
       session_id: 's1',
       hook_event_name: 'UserPromptSubmit',
@@ -175,8 +188,7 @@ describe('what hides nothing', () => {
   it('a newer typed rule that the chat start does not load', async () => {
     await say(C, '09:00');
     await say(A, '10:00');
-    const elsewhere = { pinned: true, source: 'capture', confidence: 'observed', originProject: 'elsewhere' } as const;
-    writeEntry(root, noteAt('mem_away', 1, B, { ...elsewhere, tags: [USER_RULE_TAG] }));
+    writeEntry(root, noteAt('mem_away', 1, B, { ...TYPED, originProject: 'elsewhere' }));
     await sorted(idOf(A), 'mem_away');
     expectShown(await chatStart(), [A, C], [B]);
   });
@@ -185,13 +197,35 @@ describe('what hides nothing', () => {
     await sayBoth();
     const reads = async (): Promise<number> => {
       const ctx = apiCtx(root);
-      const read = vi.spyOn(ctx.store.consolidation, 'sortedPairs');
+      const read = vi.spyOn(ctx.store.consolidation, 'replacedRules');
       await contextGet(ctx, { pinnedOnly: true, currentProject: cwdProject() });
       return read.mock.calls.length;
     };
-    expect(await reads()).toBeGreaterThan(0);
-    writeFileSync(join(root, 'config.json'), JSON.stringify(OFF));
+    expect(await reads()).toBe(1);
+    setConfig(root, OFF);
     expect(await reads()).toBe(0);
+  });
+
+  it('a pair in a store whose own switch is off', async () => {
+    await say(A, '10:00');
+    const [french, german] = ['French', 'German'].map((l) => `Always write the release notes in ${l}`);
+    const typed = { ...TYPED, originProject: null };
+    writeEntry(home, noteAt('mem_french', 1, french!, typed));
+    writeEntry(home, noteAt('mem_german', 2, german!, typed));
+    await sorted('mem_french', 'mem_german', home);
+    setConfig(home, OFF);
+    expectShown(await chatStart(), [french!, german!]);
+    setConfig(home, ON);
+    setConfig(root, OFF);
+    expectShown(await chatStart(), [german!], [french!]);
+  });
+
+  it('a pair read that fails, which costs no chat start', async () => {
+    await sayBoth();
+    const ctx = apiCtx(root);
+    vi.spyOn(ctx.store.consolidation, 'replacedRules').mockRejectedValue(new Error('the store is busy'));
+    const { entries } = await contextGet(ctx, { pinnedOnly: true, currentProject: cwdProject() });
+    expect(entries.map(({ entry }) => entry.content).sort()).toEqual([A, B]);
   });
 });
 

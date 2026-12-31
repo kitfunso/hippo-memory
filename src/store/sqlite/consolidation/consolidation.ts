@@ -57,7 +57,7 @@ import {
   storedParticleIds,
   storedParticlesByRecall,
 } from '../vectors/vector-index.js';
-import { jsonField, PAIR_END, PAIR_KEY } from '../runtime/rule-sql.js';
+import { jsonField, PAIR_END, PAIR_KEY, replacedRules } from '../runtime/rule-sql.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { rethrowInPortTerms } from '../runtime/port-errors.js';
@@ -293,6 +293,7 @@ type BareBodies =
   | 'noteEmptyExtractions'
   | 'smallModelMark'
   | 'sortedPairs'
+  | 'replacedRules'
   | 'noteSortedPairs'
   | 'dirtyGraphTenants';
 
@@ -310,6 +311,8 @@ const bareBodies: Bodies<Pick<Consolidation, BareBodies | 'markGraphDrained'>> =
   noteEmptyExtractions,
   smallModelMark,
   sortedPairs,
+  replacedRules: (db, tenantId) =>
+    [...replacedRules(db).values()].filter((rule) => rule.tenantId === tenantId),
   noteSortedPairs,
   dirtyGraphTenants: listPendingExtractionTenants,
   markGraphDrained: markPendingProcessedUpTo,

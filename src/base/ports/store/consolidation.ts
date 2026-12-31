@@ -93,6 +93,9 @@ export interface Consolidation {
     readonly pairs: readonly SortedPair[];
     readonly next: string | null;
   }>;
+  /** The tenant's live typed rules that a newer live typed rule of the same project replaced, by the
+   * sorted pairs. Optional: without it no rule is left out of a context. */
+  replacedRules?(tenantId: string): Promise<ReadonlyArray<Pick<MemoryEntry, 'id' | 'content'>>>;
   /** Stores the pairs and the step's mark and drops the pairs that lost a note to a removal, an
    * archive or a replacement, all in one write, also when `pairs` is empty. */
   noteSortedPairs?(note: {
@@ -182,6 +185,7 @@ export const CONSOLIDATION_EFFECTS = {
   noteEmptyExtractions: 'write',
   smallModelMark: 'read',
   sortedPairs: 'read',
+  replacedRules: 'read',
   noteSortedPairs: 'write',
   unprofiledTopicSummaries: 'read',
   settleSummary: 'write',

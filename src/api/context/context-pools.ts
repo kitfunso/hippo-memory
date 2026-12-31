@@ -1,6 +1,6 @@
 // Which rows a context call loads.
 import type { RecallSearchArgs } from '../../base/ports/store/recall-writes.js';
-import { isRecallOnly, type MemoryEntry } from '../../base/memory/entry.js';
+import { isRecallOnly, isUserMessage, type MemoryEntry } from '../../base/memory/entry.js';
 import type {
   AmbientCandidates,
   AmbientLoadResult,
@@ -20,9 +20,17 @@ import {
 } from '../../base/scope/read-admission.js';
 import type { ContextOptions } from './context-types.js';
 import type { Context } from '../types.js';
-import { NO_QUERY, globalSource, type ContextPlan, type ContextSource } from './context-plan.js';
+import {
+  NO_QUERY,
+  globalInReach,
+  globalSource,
+  type ContextPlan,
+  type ContextSource,
+} from './context-plan.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { earlyRead, type EarlyRead } from '../../base/util/early-read.js';
+import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { duplicateKey, identityText } from '../../base/util/same-text.js';
 
 /** The ambient admit rules. */
 export interface ContextAdmission {
@@ -180,10 +188,38 @@ function keptAmbient(
   return loaded.recall ? { entries, recall: loaded.recall.filter(ownTenant) } : { entries };
 }
 
+async function replacedIn(ctx: Context, { consolidation }: ContextSource['store']) {
+  try {
+    return (await consolidation?.replacedRules?.(ctx.tenantId)) ?? [];
+  } catch (err) {
+    // A block with one rule too many is better than no block.
+    log.warn(`context: replaced rules stay shown: ${errorMessage(err)}`, errorFields(err));
+    return [];
+  }
+}
+
+/** Tells a typed rule that a newer one replaced, by each store whose own config has
+ * `smallModel.sortPairs` on. */
+export async function replacedTest(
+  ctx: Context,
+  { local, config, hasLocal, hasGlobal, primaryIsGlobal }: ContextPlan,
+): Promise<(e: MemoryEntry) => boolean> {
+  const global = hasGlobal && !primaryIsGlobal ? globalInReach(ctx) : undefined;
+  const rules = [
+    ...(hasLocal && config.smallModel.sortPairs ? await replacedIn(ctx, local.store) : []),
+    ...(global?.config.smallModel.sortPairs ? await replacedIn(ctx, global.store) : []),
+  ];
+  const ids = new Set(rules.map((rule) => rule.id));
+  const texts = new Set(rules.map((rule) => duplicateKey(rule.content)));
+  // The saved chat message that only says the rule would bring it back at a prompt with its words.
+  return (e) => ids.has(e.id) || (isUserMessage(e) && texts.has(duplicateKey(identityText(e))));
+}
+
 export function ambientAdmission(
   opts: ContextOptions,
   plan: ContextPlan,
   digestHandoff: SessionHandoff | null,
+  isReplaced: (e: MemoryEntry) => boolean = () => false,
 ): ContextAdmission {
   const rule: AmbientAdmission = {
     currentProject: plan.currentProject,
@@ -199,11 +235,11 @@ export function ambientAdmission(
     // Only the hook block's pinned-only reads drop tags; a search or plain context read keeps them.
     excludeTags: plan.pinnedOnly ? plan.config.pinnedInject.excludeTags : undefined,
   };
-  const admit = (e: MemoryEntry): boolean => ambientAdmits(e, rule);
+  const admit = (e: MemoryEntry): boolean => !isReplaced(e) && ambientAdmits(e, rule);
   // The two-store search has always ranked a session's own compaction items; only the local search
   // drops them.
   const bothStoresAdmit = (e: MemoryEntry): boolean =>
-    !isSuperseded(e) && ambientEnvelopeAdmits(e, rule);
+    !isReplaced(e) && !isSuperseded(e) && ambientEnvelopeAdmits(e, rule);
   return { rule, admit, bothStoresAdmit };
 }
 
@@ -302,47 +338,7 @@ export async function loadPools(
     ?.take()
     .then((read) => withoutHandoffDigest(read, admission.rule));
   const global = await keptOrEmpty(globalTaken, ctx.tenantId, globalRead);
-  return withoutReplacedRules(ctx, plan, { local, global });
-}
-
-/** With `smallModel.sortPairs` on, the pools without the typed rules that a newer one replaced. */
-async function withoutReplacedRules(
-  ctx: Context,
-  plan: ContextPlan,
-  { local, global }: ContextPools,
-): Promise<ContextPools> {
-  if (!plan.config.smallModel.sortPairs) return { local, global };
-  const isLocalRule = (e: MemoryEntry): boolean => plan.isUserRule(e, plan.primaryIsGlobal);
-  const isGlobalRule = (e: MemoryEntry): boolean => plan.isUserRule(e, true);
-  return {
-    local: await poolWithoutReplaced(() => plan.local, local, isLocalRule),
-    // Asked for only with rules to judge: with no global store in reach its pool is empty.
-    global: await poolWithoutReplaced(() => globalSource(ctx), global, isGlobalRule),
-  };
-}
-
-/** All pairs are judged on the pool as loaded, so of a chain only the newest stays. */
-async function poolWithoutReplaced(
-  source: () => ContextSource,
-  pool: AmbientLoadResult,
-  isRule: (e: MemoryEntry) => boolean,
-): Promise<AmbientLoadResult> {
-  const rules = new Set(pool.entries.filter(isRule).map((e) => e.id));
-  if (rules.size < 2) return pool;
-  const { consolidation } = source().store;
-  const replaced = new Set<string>();
-  let after: string | undefined;
-  do {
-    const page = await consolidation?.sortedPairs?.({ limit: 1000, after });
-    for (const { older, newer, label } of page?.pairs ?? []) {
-      // The newer rule must be here too, so no rule is hidden without the one that replaced it.
-      if (label === 'REPLACED' && rules.has(older) && rules.has(newer)) replaced.add(older);
-    }
-    after = page?.next ?? undefined;
-  } while (after);
-  const stays = (e: MemoryEntry): boolean => !replaced.has(e.id);
-  const { entries, recall } = pool;
-  return { entries: entries.filter(stays), ...(recall && { recall: recall.filter(stays) }) };
+  return { local, global };
 }
 
 async function keptOrEmpty(

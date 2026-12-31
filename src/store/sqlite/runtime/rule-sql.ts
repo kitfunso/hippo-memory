@@ -228,14 +228,17 @@ const ruleColumns = (t: 'o' | 'n'): string =>
     .map((column) => `${t}.${column} AS ${t}_${column}`)
     .join(', ');
 
-// Oldest replacement first, so a Map keeps the latest one of each older rule.
-const REPLACED_SQL = `SELECT n.valid_from AS at, ${ruleColumns('o')}, ${ruleColumns('n')}
+// Oldest replacement first, so a Map keeps the latest one of each older rule. SHORTCUT: each prompt reads
+// every pair row, so the label is a plain text test; past 50,000 pairs, keep the replaced rules apart.
+const REPLACED_SQL = `SELECT COALESCE(n.valid_from, n.created) AS at, o.tenant_id AS tenant,
+       o.content AS content, ${ruleColumns('o')}, ${ruleColumns('n')}
   FROM meta p
  CROSS JOIN memories o ON o.id = ${jsonField('p.value', 'older')}
  CROSS JOIN memories n ON n.id = ${jsonField('p.value', 'newer')}
  WHERE p.key > '${PAIR_KEY}' AND p.key < '${PAIR_END}'
-   AND ${jsonField('p.value', 'label')} = 'REPLACED' AND ${liveIn('o.')} AND ${liveIn('n.')}
- ORDER BY n.valid_from`;
+   AND instr(p.value, '"label":"REPLACED"') AND ${liveIn('o.')} AND ${liveIn('n.')}
+   AND o.tenant_id = n.tenant_id AND o.origin_project IS n.origin_project
+ ORDER BY at`;
 
 type ReplacedRow = Record<string, string | number | null>;
 
@@ -253,11 +256,24 @@ function isTypedRule(row: ReplacedRow, t: 'o' | 'n'): boolean {
   });
 }
 
-/** When the person typed the rule that replaced each older typed rule, by the older one's id. It stops
- * no rule said after that, so the person can go back to the old one. */
-export function replacedRulesAt(db: DatabaseSyncLike): ReadonlyMap<string, string> {
-  // SAFETY: the SQL names `at` and the columns isTypedRule reads.
+interface ReplacedRule {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly content: string;
+  /** When the person said the newer rule. It stops no rule said after that, so they can go back. */
+  readonly at: string;
+}
+
+/** Each live typed rule that a newer typed rule replaced, by its id. */
+export function replacedRules(db: DatabaseSyncLike): ReadonlyMap<string, ReplacedRule> {
+  // SAFETY: the SQL names `at`, `tenant`, `content` and the columns isTypedRule reads.
   const rows = cachedStatement(db, REPLACED_SQL).all() as ReplacedRow[];
   const typed = rows.filter((row) => isTypedRule(row, 'o') && isTypedRule(row, 'n'));
-  return new Map(typed.map((row) => [String(row.o_id), String(row.at)]));
+  return new Map(
+    typed.map((row) => {
+      const id = String(row.o_id);
+      const [tenantId, content, at] = [String(row.tenant), String(row.content), String(row.at)];
+      return [id, { id, tenantId, content, at }];
+    }),
+  );
 }

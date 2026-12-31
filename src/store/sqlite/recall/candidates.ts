@@ -21,7 +21,7 @@ import {
   rewardFactorSql,
   scopeAdmitSql,
   scopeReadable,
-  replacedRulesAt,
+  replacedRules,
 } from '../runtime/rule-sql.js';
 import {
   DECAY_KEY_HALF_LIVES,
@@ -492,7 +492,7 @@ export function listTextsHolding(
   const holders = anyHolder ? anyRowHoldingEach : rowsHoldingTexts;
   const held = [...holders(db, { tenantId, filter }, texts)];
   // Only a pinned row can be a typed rule, so most reads skip the pair rows.
-  const replaced = held.some((row) => row.pinned === 1) ? replacedRulesAt(db) : undefined;
+  const replaced = held.some((row) => row.pinned === 1) ? replacedRules(db) : undefined;
   for (const row of held) {
     byId.set(row.id, {
       id: row.id,
@@ -503,7 +503,7 @@ export function listTextsHolding(
       pinned: row.pinned === 1,
       tags: parseJsonArray(row.tags_json),
       supersededBy: row.superseded_by,
-      supersededAt: row.superseded_at ?? replaced?.get(row.id) ?? null,
+      supersededAt: row.superseded_at ?? replaced?.get(row.id)?.at ?? null,
       confidence: row.confidence,
     });
   }
