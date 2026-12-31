@@ -7,7 +7,6 @@ import { type CliFlags, boolFlag, stringFlag, type CommandContext } from './flag
 import { resolveAuthRoot } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
-import type { ApiKeyListItem } from '../../base/ports/store/keys.js';
 
 const PROMPT_HOOK_ROUTE = 'POST /v1/context/prompt';
 
@@ -117,13 +116,23 @@ function printMintedKey(
   console.log('!! Copy it now. Hippo stores only a scrypt hash and cannot recover it. !!');
 }
 
-function formatKeyRow(item: ApiKeyListItem): string {
+function formatKeyRow(item: api.ListedApiKey): string {
   const label = item.label ?? '-';
   const created = item.createdAt;
   const expires = item.expiresAt ?? '-';
   const revoked = item.revokedAt ?? '-';
   const scopes = item.scopes.length > 0 ? item.scopes.join(',') : '-';
-  return `${item.keyId}  ${item.tenantId}  ${item.role}  ${label}  ${created}  ${expires}  ${revoked}  ${scopes}`;
+  return [
+    item.keyId,
+    item.tenantId,
+    item.role,
+    label,
+    created,
+    expires,
+    revoked,
+    scopes,
+    item.maker ?? '-',
+  ].join('  ');
 }
 
 async function listApiKeys(hippoRoot: string, tenantId: string, flags: CliFlags): Promise<void> {
@@ -147,7 +156,7 @@ async function listApiKeys(hippoRoot: string, tenantId: string, flags: CliFlags)
     return;
   }
 
-  console.log('key_id  tenant  role  label  created  expires  revoked  scopes');
+  console.log('key_id  tenant  role  label  created  expires  revoked  scopes  maker');
   for (const item of items) {
     console.log(formatKeyRow(item));
   }

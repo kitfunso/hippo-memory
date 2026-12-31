@@ -13,6 +13,7 @@ import {
   tombstoneDigest,
 } from '../../../base/records/rejection-digest.js';
 import { heldTexts, identityText } from '../../../base/util/same-text.js';
+import { madeBy } from '../../../base/scope/api-key.js';
 import { ownScopeTouches, PERSONAL_SCOPE_PREFIX } from '../../../base/scope/recall-scope.js';
 import {
   isJsonObject,
@@ -368,11 +369,12 @@ export function searchPerson(
   { noteIds, changing }: PersonSearchIn = {},
 ): PersonSearch {
   const tables = tablesOf(db);
+  const ids = query.ids.flatMap((id) => [id, id.replace(/^user:/, '')]).filter(Boolean);
   const look: Look = {
     keep: new Set(query.keep),
     named: tester(namePatterns(query.names)),
     oneWord: tester(namePatterns(loneWords(query.names))),
-    ids: new Set(query.ids.flatMap((id) => [id, id.replace(/^user:/, '')]).filter(Boolean)),
+    ids: new Set(ids.flatMap((id) => [id, madeBy(id)])),
     alone: holdsOneTenant(db, tables, tenantId),
   };
   const tally: Tally = { hits: [], personal: new Set(), personalOwn: new Set(), oneWord: 0 };

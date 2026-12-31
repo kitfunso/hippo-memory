@@ -14,6 +14,7 @@ import { rootInfra } from '../../infra/ports.js';
 import { claimPidfile, removePidfileIfOwned, writePidfile } from './server-detect.js';
 import { issueLocalKey, type LocalKey } from './local-key.js';
 import { KeyVerifier } from './api-key.js';
+import { keyMakerCheck } from './key-maker.js';
 import { hasGroup, hasGroups, type HippoStore, type StoreWith } from '../../base/ports/store.js';
 import {
   defaultServerRuntime,
@@ -431,6 +432,8 @@ function servedOptsFor(
     failedAuthLimiter,
     localKey,
     keyVerifier: new KeyVerifier(),
+    keyMakerCheck:
+      opts.keyMakerActive && keyMakerCheck(opts.keyMakerActive, opts.authResolverTimeoutMs),
     callers,
     callersFor: (storeFor) => callersOnRequest(callers, counted && storeFor(counted)),
     ledgerStore: hasGroups(store, ['ledger', 'folderFiles']) ? store : undefined,

@@ -163,6 +163,7 @@ export {
   authListRows,
   authRevoke,
   authUngrant,
+  type ListedApiKey,
 } from './auth/auth.js';
 export type {
   AuthCreateOptions,

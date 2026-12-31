@@ -126,6 +126,7 @@ type AuthOptions = Pick<
   | 'callerLimiter'
   | 'localKey'
   | 'keyVerifier'
+  | 'keyMakerCheck'
   | 'keyQuota'
   | 'keyGrants'
   | 'keyGrantsTimeoutMs'
@@ -350,6 +351,7 @@ async function resolveApiKey(
     () => chargeScryptRun(req, opts),
   );
   if (!key) throw new HttpError(401, 'invalid api key');
+  if (key.maker) await opts.keyMakerCheck?.({ tenantId: key.tenantId, maker: key.maker });
   const id: BearerIdentity = {
     tenantId: key.tenantId,
     subject: `api_key:${key.keyId}`,

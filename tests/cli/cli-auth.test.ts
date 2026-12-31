@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { runCli } from '../../src/cli.js';
-import { HOOK_AUDIENCE } from '../../src/base/scope/api-key.js';
+import { HOOK_AUDIENCE, madeBy } from '../../src/base/scope/api-key.js';
+import { createApiKey } from '../../src/store/sqlite/keys/auth.js';
+import { onHandle } from '../_helpers/test-session.js';
 import { isReservedActor } from '../../src/surface/server/auth.js';
 import { runInProcess, type InProcessResult } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -72,4 +74,35 @@ describe('hippo auth CLI', () => {
 
 it('no sign-in can use the name that stands for a removed person', () => {
   expect([isReservedActor('removed'), isReservedActor('user:anouk')]).toEqual([true, false]);
+});
+
+it('no sign-in can use the stored form of a key made for somebody else', () => {
+  expect(isReservedActor(madeBy('ann'))).toBe(true);
+});
+
+it('auth list shows who made each key, and never the stored form', async () => {
+  await hippo('init', '--global');
+  for (const [label, ownerSubject] of [
+    ['posted', madeBy('ann')],
+    ['own', 'cal'],
+    ['server', undefined],
+  ] as const) {
+    onHandle(home, (db) => createApiKey(db, { tenantId: 'default', label, ownerSubject }));
+  }
+  const table = await hippo('auth', 'list', '--global');
+  const lines = table
+    .trim()
+    .split('\n')
+    .map((line) => line.split('  '));
+  const at = (name: string) => lines[0]!.indexOf(name);
+  const makers = Object.fromEntries(lines.slice(1).map((line) => [line[at('label')], line[at('maker')]]));
+  expect(makers).toEqual({ posted: 'ann', own: 'cal', server: '-' });
+  const json = await hippo('auth', 'list', '--global', '--json');
+  const items: { label: string; maker: string | null; ownerSubject: string | null }[] = JSON.parse(json);
+  expect(Object.fromEntries(items.map((k) => [k.label, [k.maker, k.ownerSubject]]))).toEqual({
+    posted: ['ann', null],
+    own: ['cal', 'cal'],
+    server: [null, null],
+  });
+  expect(table + json).not.toContain('made-by');
 });
