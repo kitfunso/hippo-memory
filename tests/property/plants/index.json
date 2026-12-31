@@ -2277,8 +2277,8 @@
     "build": "none"
   },
   {
-    "id": "DI-0121",
-    "patch": "tests/property/plants/DI-0121.patch",
+    "id": "DI-0124",
+    "patch": "tests/property/plants/DI-0124.patch",
     "files": ["src/domain/learn/invalidation.ts"],
     "owner": "tests/cli/retired-notes-tell-how.test.ts",
     "assertion": "inspect says that an invalidation retired a note, and no store keeps the words of its reason",

@@ -2892,7 +2892,7 @@
       "test": "tests/store/private-reads.test.ts"
     },
     {
-      "id": "DI-0121",
+      "id": "DI-0124",
       "behaviour": "hippo inspect did not tell when, by whom or why a memory was retired.",
       "sources": ["changelog.d/fix-inspect-tells-how-retired.md"],
       "state": "written",
