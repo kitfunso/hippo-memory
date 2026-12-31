@@ -82,7 +82,7 @@ describe('hippo export --project', () => {
     ['an unknown name in the global store', ['--global', '--project', 'cedar'], 'projects list --global'],
     ['a name in other capitals', ['--project', 'Alder'], '"Alder" in this store'],
     ['the start of a name', ['--project', 'ald'], '"ald" in this store'],
-    ['no name', ['--project'], '--project needs a project name'],
+    ['no name', ['--project'], '--project requires a value'],
     ['an empty name', ['--project='], '--project needs a project name'],
     ['a blank name', ['--project', '  '], '--project needs a project name'],
   ])('refuses %s and writes nothing', async (_name, flags, said) => {
