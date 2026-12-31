@@ -518,6 +518,8 @@ describe('what a person asks to keep private', () => {
     'Sorry, that was just for me, by the way.',
     'pls unshare that',
     'I don\u2019t want the team to see this: RULE',
+    'RULE. Don\u2019t put that in the team memory.',
+    'RULE, but don\u2019t go telling everyone.',
     'Hide that from the others.',
     'RULE. The team doesn\u2019t need to know.',
     '**Private:** RULE',
@@ -550,6 +552,13 @@ describe('what a person asks to keep private', () => {
     'Do not export the parser. It is private.',
     'Compare latency between us and eu.',
     'Do not repeat that mistake.',
+    'Never push to main without telling the team.',
+    'Do not share credentials with anyone.',
+    'Never post API keys in the team channel.',
+    'Do not add a dependency that the team has not approved.',
+    'I do not want anyone to have to install Docker.',
+    'Leave that to me.',
+    'Only for me the test fails.',
   ])('"%s" does not', (text) => {
     expect(asksPrivate(text.replace('RULE', RULE))).toBe(false);
   });

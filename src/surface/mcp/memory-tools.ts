@@ -93,6 +93,8 @@ interface ReadersChoice {
   readonly project: ToolCall['ctx']['project'];
   /** What the answer adds for the person. */
   readonly line: string;
+  /** The chat whose later request for privacy takes the note back; none for a scope the agent named. */
+  readonly sessionId?: string | undefined;
 }
 
 /** The home store for a note of a local store that is this person's alone, else undefined. */
@@ -129,7 +131,8 @@ async function readersChoice(call: ToolCall): Promise<ReadersChoice> {
   if (home !== undefined) return home;
   const { personal, line } = await staysPersonal(apiCtx, boolArg(args, 'personal'), asked);
   const scope = await chosenScope(apiCtx, asked, personal, ctx?.project);
-  return { ctx: apiCtx, personal, scope, project: ctx?.project, line };
+  const sessionId = asked === undefined ? (await ctx.own?.())?.sessionId : undefined;
+  return { ctx: apiCtx, personal, scope, project: ctx?.project, line, sessionId };
 }
 
 export async function runRememberTool(call: ToolCall): Promise<string> {
@@ -151,6 +154,7 @@ export async function runRememberTool(call: ToolCall): Promise<string> {
     personal: choice.personal,
     scope: choice.scope,
     project: choice.project,
+    local: { sourceSessionId: choice.sessionId },
   });
 
   const tagStr = result.tags.join(', ') || 'none';

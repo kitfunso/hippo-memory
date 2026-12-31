@@ -87,6 +87,8 @@ export interface OwnNotes {
   /** Whether the person asked for privacy in this project since `sinceMs`. */
   readonly asked: (sinceMs: number) => boolean;
   readonly noteAsk: () => void;
+  /** The chat that started the server. */
+  readonly sessionId: string | undefined;
   /** The home store and this project's name there, or why there is no private place. */
   readonly place: () => { readonly ctx: ApiContext; readonly project: string } | string;
 }

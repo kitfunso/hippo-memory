@@ -64,7 +64,7 @@ async function privateChatStore(chat: EndedChat): Promise<string | null | undefi
 /** Moves the chat's notes from `store` into `home`. The home store gets them first, so a failure
  * loses none. */
 async function takeBack(
-  { tenantId, sessionId, log }: EndedChat,
+  { tenantId, sessionId, ownRoot, log }: EndedChat,
   store: string,
   home: string | null,
 ): Promise<void> {
@@ -78,7 +78,10 @@ async function takeBack(
   );
   const rows = await chatRows(ctx, sessionId);
   if (rows.length === 0) return;
-  if (home !== null) await copyRowsHome(ctx, cliApiContext(home, tenantId), rows);
+  if (home !== null) {
+    const project = ctx.infra.machine.globalOrigin(path.dirname(ownRoot));
+    await copyRowsHome(cliApiContext(home, tenantId), project, rows);
+  }
   const gone = await takeBackRows(ctx, rows);
   log(`private chat: took back ${plural(gone.length, 'note')}`);
   const files = new Set(gone.map((row) => `${row.id}.md`));

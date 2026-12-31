@@ -53,6 +53,8 @@ export interface RememberRequest {
   readonly source: string;
   /** The project's name for a row of the home store. */
   readonly project?: string;
+  /** The chat whose later request for privacy takes the note back. */
+  readonly sessionId?: string | undefined;
 }
 
 /** `stored`: written here, with the row as the store holds it. `relayed`: the server at `via`
@@ -196,6 +198,7 @@ async function rememberHere(ctx: CliContext, request: RememberRequest): Promise<
     confidence: request.confidence,
     force: request.force,
     project: request.project,
+    sessionId: request.sessionId,
   });
   if (outcome.status === 'skipped') return outcome;
   const { entry, startedWeak, warnings } = outcome;

@@ -104,14 +104,14 @@ A reply save that worked writes no log line, because the Codex wrapper prints th
 
 A person who asks for privacy in a chat gets the notes of that chat in the own home store, under the name that the home store gives the project. The project's store gets none of them. (On a server, `private_reads` below does this job.)
 
-- **The mark.** `~/.hippo/sessions/<chat id>.private` (src/host/private-chat.ts) holds the path of the project's store and no words of the chat. Three places write it: the prompt hook when `asksPrivate` knows the words, the save worker when a typed message has them or a reply has "Kept for you only.", and `hippo_remember` with `personal: true`. After `/clear` a running tool server still has the id of the chat before, so the save worker also looks for that call in the chat itself. The mark goes after 30 days, with the other files of that folder.
+- **The mark.** `~/.hippo/sessions/<chat id>.private` (src/host/private-chat.ts) holds the path of the project's store and no words of the chat. Two places write it: the prompt hook when `asksPrivate` knows the words, and the save worker when a typed message has them, a reply has "Kept for you only.", or the agent called `hippo_remember` with `personal: true`. The tool server marks no chat, because after `/clear` it still has the id of the chat before. It leaves a file of its own there, which the rule of 24 hours below reads. The mark goes after 30 days, with the other files of that folder.
 - **Who reads it.** Each command that saves for a chat asks the mark first: the worker, `capture-error`, `pre-compact`, `post-compact`, `compact-resume`, `hippo remember` and `hippo capture`. The import of the agent's memory files skips a file whose `originSessionId` is a marked chat.
-- **Hearing it.** `asksPrivate` is a small test for common English phrases. A place such as "public" or "shared" does not count, because "never push to the public repo" is a rule for everyone. For all other words the agent gets one line at the start of a chat in a project that others can read. The line says not to ask first: in a trial the agent asked "should this be for you only?" while hippo saved the chat in the project.
-- **Taking back.** A request can come after a save. The worker then writes every row that hippo saved from that chat into the home store, each with its own id, and removes it from the project (src/api/memories/take-back.ts). It moves the rows and does not read the chat again, because a compaction, an edit by the person and a failed command are not in the chat's file. Typed messages, digests, held rows and rows with a secret are only removed. A failure leaves the project as it was, saves nothing, and tells the person at the next chat start. When git already tracks a removed file, the next chat start says so once.
+- **Hearing it.** `asksPrivate` is a small test for common English phrases. A place such as "public" or "shared" does not count, because "never push to the public repo" is a rule for everyone. The same holds for a thing with a name: "do not share this" is a wish, "do not share credentials" is a rule. For all other words the agent gets one line at the start of a chat in a project that others can read. The line says not to ask first: in a trial the agent asked "should this be for you only?" while hippo saved the chat in the project.
+- **Taking back.** A request can come after a save. The worker then writes every row that hippo saved from that chat into the home store, each with its own id and the project's name there, and removes it from the project (src/api/memories/take-back.ts). It moves the rows and does not read the chat again, because a compaction, an edit by the person and a failed command are not in the chat's file. A row that `hippo remember` or `hippo_remember` saves carries the chat's id for the same reason, unless a scope was named. This runs at the end of each reply, in a shared folder too, where an ordinary chat is saved at its end only. Typed messages, digests, held rows and rows with a secret are only removed. A failure leaves the project as it was, saves nothing, and tells the person at the next chat start. When git already tracks a removed file, the next chat start says so once.
 - **No private place.** The home store can be a shared store, or lie in a checkout that does not ignore it. Then nothing is saved, and the person reads one line.
 - **The local tool.** `hippo_remember` with no scope saves in the home store for 24 hours after a request in that project. `scope: "open"` saves in the project. In a shared folder `hippo recall` does not look in the home store, so the answer names `hippo recall <words> --global`.
 - **By hand.** `hippo capture --last-session` refuses a chat that has the mark.
-- **What stays.** `hippo.db` of the project can still hold a compaction record from before a late request; git never takes that file. A row that `hippo remember` or `hippo_remember` saved before a late request carries no chat id, so it stays where it is.
+- **What stays.** `hippo.db` of the project can still hold a compaction record from before a late request, and `buffer/active-task.md` the task of that compaction until the next chat reads it. Git takes neither file.
 
 ## The dashboard's reads
 
@@ -130,10 +130,12 @@ Design provenance for src/: which roadmap item or release added a behaviour, sch
 Names, paths and facts in these notes are the ones at the time of the note. When a file has moved, search for the name.
 
 ### src/api/assemble.ts
+
 - `AssembleResult.truncated`: With v1.6.2's NEWEST-cap semantics, the items[] array represents the freshest tail of the session
 - `assemble`: F4 (v1.6.5): byte compare canonical UTC ISO timestamps. ~50× faster than localeCompare and chronological by virtue of the timestamp invariant documented in src/base/memory/entry.ts above MemoryEntry.
 
 ### src/api/auth/audit.ts
+
 - `auditList`: Read-only, no audit emit. A member or viewer reads only the rows its own subject wrote, because tenant rows name other people and hold free text; an admin reads its tenant. For a member or viewer read, if the store answers a row by another actor or in another tenant, auditList throws, so a store that drops the `actor` or tenant filter gives a 500, never a leak.
 - `auditPage`: The page `GET /v1/audit` sends. An admin's rows carry `id` and its cursor is `[ts, id]`. A member's or viewer's rows carry no `id`, because `audit_log.id` is one sequence for every tenant and its gaps would show activity the caller cannot read. That cursor is opaque. It holds the real `[ts, id]` of the last row shown, sealed with AES-256-GCM under a key made once for the server process (src/api/audit-cursor.ts), so the caller can neither read nor forge it. The key lives for the process, so a cursor from an earlier server process answers 400 and the walk starts again. A changed cursor and an admin cursor answer 400 too. The walk resumes below the real position of the last row shown, so a later row at that timestamp sorts above it and is not shown.
 - `auditPrune`: Audit log retention pruning (v1.12.9), moved here from `src/surface/cli/audit-prune.ts`, which keeps only the `--older-than` parser.
@@ -141,12 +143,14 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `auditPrune` tenant: Required, taken from `ctx.tenantId`; prune is always tenant-scoped per the A5 v2 design.
 
 ### src/api/auth/auth.ts
+
 - `AuthCreateOptions.role`: v1.12.3: authorization role for the new key. A key with no named role is a member key now; it defaulted to `'admin'` then, for back-compat with v1.12.0-v1.12.2 (the api_keys.role column DEFAULT also resolves to 'admin' if omitted from the INSERT).
 - `AuthCreateResult.role`: v1.12.3: the role bound to the new key (admin | member).
 - `authList`: Read-only — no audit emit (matches A5).
 - `authGrant`: Grant `keyId` read access to one restricted `scope` (ROADMAP Part VIII EI2). Admin only.
 
 ### src/api/context/context-types.ts
+
 - `contextGet` (section banner): contextGet (extracted from cmdContext - Task 5 of the api.ts refactor)
 - `ContextOpts`: Extracted from `cmdContext` in `cli.ts` in Episode A of the api.ts refactor.
 - `ContextOpts`: Scope narrow (T5 execute decision): rendering opts (`format`, `framing`, `rendered`) and host-side opts (`auto`) are NOT included here. The print helpers (`printContextMarkdown`, `printActiveTaskSnapshot`, `printHandoff`, `printSessionEvents`) are shared with `cmdRecall` / `handleSnapshot` / `cmdHandoffShow` — moving them into api.ts would expand T5 to also rewire those commands. CLI handles rendering + auto-resolution. Episode B can add `api.renderContext` once a shared rendering need actually materializes.
@@ -156,27 +160,33 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `ContextResultEntry.promptRecall`: Z1: admitted by the prompt-recall gate, not the recent-N backfill or a pin.
 
 ### src/api/context/context.ts
+
 - `ambientAdmitEntry`: - S4 secret veto is UNCONDITIONAL: neither crossProject nor contextProjectIsolation:false re-includes secrets.
 - `ambientAdmitEntry`: - S2 envelope parity: private/quarantine scopes never inject unless `exactScope` names one.
 - `ambientAdmitEntry`: - S3 origin partition: other-project rows are excluded unless `includeCrossProject`.
 - `ambientSecretAdmit`: v39 S4: the secret half of the ambient policy on its own, for callers that apply their own scope rule.
 
 ### src/api/context/context-pools.ts
+
 - `loadAmbientEntries`: DF3's quality floor runs on the recent-N slice AFTER this load, so the load counts by it too, or it stops short of a store whose newest rows are junk.
 
 ### src/api/sleep/dormant.ts
+
 - `dormantRestore`: A restore is a labelled "forgot it, then needed it" event: the signal a learned lifecycle (ROADMAP LC3) trains on.
 
 ### src/api/memories/forget.ts
+
 - `reject / unreject` (section banner): AT1: reject and unreject, docs/plans/2026-08-15-at1-rejected-value-tombstone.md §4
 
 ### src/api/memories/outcome.ts
+
 - `outcome`: the LC1 trace link (docs/plans/2026-08-02-lc1-recall-trace-persistence.md) is the store's `lastRecall.applyTracedOutcome`; the `opts.traceId` option no src caller sent was dropped in 3.0.
 - `outcome`: if (good && updated.tags.includes(CHURN_STALE_TAG)) { // FE2: a good outcome reconfirms the entry
 - `outcome`: LC1: link the outcome to its trace, recording only the ids actually credited (post tenant-filtering, matches appliedIds).
 - `outcomeForLastRecall` (section banner): outcomeForLastRecall (last-recall wrapper around outcome — Task 3)
 
 ### src/api/memories/promote.ts
+
 - `PromoteResult`: `copyToGlobal` reads the local row in `opts.tenantId` (`promote` passes the caller's) and keeps the entry's tenantId on the global side.
 - `assertPromotable`: CD5: same veto as shareMemory; a promoted copy would have no quarantine record to review. The quarantine, personal-scope and secret vetoes moved here from `src/store` in 3.0; the store keeps only `promotion.writeCopy`.
 - `promoteInPlace`: a shared store copies nothing: project admission first, then the laptop vetoes, one `promote` audit row, and `globalId` equals `sourceId`.
@@ -185,6 +195,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `ArchiveRawOpts.event`: Took the place of `afterArchive`, the connector idempotency hook of v0.39 commit 3, which passed the archive's database handle through the api contract. The store's `connectorWrites` group now logs the event in the archive's transaction.
 
 ### src/api/recall/types.ts
+
 - `RecallOpts.scorerWindow`: F3 (v1.7.0): scorer-window opt-in. When set, `listSearchEntries` loads up to `scorerWindow` candidates. When undefined (default), the existing behaviour is preserved: store-internal 200-row default, which every release before v1.7.0 silently relied on.
 - `RecallOpts.scorerWindow`: **Input is library-only at v1.7.0.** Transport exposure for the input planned for v1.7.1 alongside the deferred-queue items that need a wider candidate pool (e.g. mean-of-children summary re-rank).
 - `RecallOpts.summarizeOverflow`: v1.5.0 DAG-aware recall. Set to false to disable and get the pre-v1.5 strict-limit behaviour.
@@ -212,14 +223,17 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `RecallSuppressionSummary.suppressedByInterference`: Future B4-depth work may add additional sources (e.g. vlPFC inhibition scores). No `interference_suppression` table is built — the v1.12.13 doc that referenced one was speculative; J1 uses caller-side in-memory rings instead.
 
 ### src/api/recall/recall.ts
+
 - `recall`: **api.recall does NOT mutate `index.last_retrieval_ids`** (v1.11.5 contract lock).
 - `retrieve`: Mode-aware recall that strengthens each returned row; never writes last_retrieval_ids (v1.11.5 lock).
 
 ### src/api/memories/remember.ts
+
 - `RememberOpts.event`: Took the place of `afterWrite`, the hook ingestion connectors (E1.3+) used to stamp idempotency rows atomically with the memory row on its database handle. The store's `connectorWrites` group now writes the event log row and a flagged row's quarantine record in the memory's transaction.
 - `RememberOpts.untrusted`: CD5: connector-ingested content an agent doesn't control; gates detectInstruction. CLI/HTTP/MCP never set this.
 
 ### src/api/sleep/sleep.ts
+
 - `sleepWholeStore` (section banner): sleep (extracted from cmdSleepCore Phase 2-6; Task 4 of the api.ts refactor)
 - `SleepResult.secretSkipped`: v1.25.0: count of memories the auto-share secret veto withheld this sleep
 - `SleepResult.rejectedSkipped`: AT1: count of auto-share candidates the GLOBAL store's rejection tombstone refused this sleep (docs/plans/2026-08-15-at1-rejected-value-tombstone.md plan §3 — copy paths must not let one rejected candidate abort the batch).
@@ -230,17 +244,21 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `sleepWholeStore`: v1.11.5: phase counters for the consolidate audit emit (in finally).
 
 ### src/api/tokens.ts
+
 - `recordTokens`: Record memory text handed to an agent in the token ledger (ROADMAP TE0).
 - `failureSummary`: Failed tool calls by outcome, and repeats across sessions, over the last `days` days (default 30); ROADMAP CD13.
 
 ### src/api/types.ts
+
 - `Actor`: Actor identity + authorization role for a Context. v1.12.0 A5 v2 sub-1. Before v1.12.0, Context.actor was a bare string. v1.12.0 promotes it to an object carrying both the audit-log subject (formerly the string itself) and a role for /v1/sleep admin gating. Audit helpers continue accepting `string` — callers pass `ctx.actor.subject`.
 - `Actor.scopes`: EI2: restricted scopes a member key may read (auth.ts grantScope). Unused for admin actors.
 
 ### src/store/audit.ts
+
 - `audit log primitives` (section banner): A5 audit log primitives (append-only mutation trail)
 
 ### src/store/auth.ts
+
 - `CreateApiKeyOpts.role`: v1.12.0 A5 v2 sub-1: 'admin' | 'member'. Defaults to 'member' now; it defaulted to 'admin' then, for callers that don't specify.
 - `createApiKey`: v1.12.0: 6-column INSERT including role. Boot-order guarantee: openHippoDb runs runMigrations synchronously before returning the db handle, so migration v26 (adds role column) is in place before this INSERT runs.
 - `ValidateResult.role`: v1.12.0 A5 v2 sub-1: 'admin' | 'member'. Present only when valid=true.
@@ -252,31 +270,38 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `ApiKeyListItem.scopes`: EI2: restricted scopes this key may read.
 
 ### src/api/availability.ts
+
 - (module header): J2 — Availability-bias detector (Track J: biases-over-memory-state)
 - (module header): Soft warning ONLY (ROADMAP-RESEARCH.md Track J discipline note): this never filters, reorders, or suppresses a result. It surfaces a hint the calling agent may choose to act on, exactly like J1 anchoringHint / J3 planningFallacyHint / C5 suppressionSummary.
 
 ### src/surface/capture/capture-error.ts
+
 - (module header): Every failure, stored or not, goes to the failure log (ROADMAP CD13).
 
 ### src/surface/capture/command.ts
+
 - `CaptureOptions.tenantId`: L9: tenant scope for the dedup read in `cmdCaptureCore`. When provided AND `global` is false, the dedup check only considers this tenant's existing memories. Undefined preserves pre-1.12.1 host-wide dedup behaviour.
 - `cmdCaptureCore`: Dedup only against rows this capture's reader sees: another tenant's rows (L9), or another project's, are hidden from it, so they must not stop its own copy.
 - `captureEntry`: A3: kind defaults to 'distilled'. capture.ts extracts curated items from session output (not raw transcript chunks), so distilled is correct. If a future variant captures full raw session text, it MUST set kind: 'raw' and route deletions through archiveRawMemory(). See MEMORY_ENVELOPE.md. L9: the dedup read above is scoped by options.tenantId — the WRITE must match, or scoped-dedup-passes-then-default-tenant-write breaks the per-tenant contract. Mirror the dedup-read guard: when global: true, the global store is host-wide and tenant is irrelevant (createMemory's default 'default' applies). When global: false, options.tenantId scopes the write to the same tenant as the dedup.
 - `captureOne`: AT1 (plan §3 containment): one rejected item must not abort the rest of this capture's items.
 
 ### src/surface/capture/compact.ts
+
 - `transcriptWorkingState`: Compaction fires when a big tool_result lands (CX7), so the last human and assistant turns can sit megabytes back
 - `transcriptWorkingState`: X9: these fields skip the capture content gate and reach a prompt, so the strict scrub runs. The caps protect the re-injection token budget and never split a surrogate pair (X2); `hippo snapshot save` stays uncapped.
 - `runPreCompact`: X3: the PreCompact hook fires in every Claude Code project, including ones that never ran `hippo init`, so gate before any store-opening call
 - `saveDerivedSnapshot`: Per-field merge (X1): a tool-heavy tail whose only user turns are tool_result arrays derives an empty task even though the summary is non-empty.
 
 ### src/surface/capture/failure-caller.ts
+
 - `captureFailureForCaller`: From this release on, the `remember` audit row of the lesson names the caller's subject (`api_key:<id>`) as its actor, not the key's owner, as every other request-path writer does, so an owned key reads the rows its own capture calls caused on `GET /v1/audit`. The owner still names the session binding and the failure log row. A caller capture stores its lesson with no embed, because the server keeps the model off its request path, as lean capture does.
 
 ### src/surface/capture/compaction-items-caller.ts
+
 - `saveCompactionItemsForCaller`: From this release on, the `remember` audit row of each saved item names the caller's subject, not the key's owner. Rows written before it keep the owner as their actor.
 
 ### src/surface/capture/extract.ts
+
 - `extractFromTexts`: #493 replaced the DF2 clause-bounding below with whole sentences: capture keeps the full sentence a keyword sits in (Intl.Segmenter, with inline code and abbreviation dots masked) and the shared quality gate decides. The follow-up parses each transcript turn on its own, so a fence or spec heading never runs into the next turn, follows CommonMark fence rules, joins wrapped lowercase lines only when the line above has not ended its sentence, and dedupes across turns. The DF2 entries below describe code that no longer exists; T1's negation guarantee holds because the whole sentence is kept.
 - `DECISION_PATTERNS`: T1 (DF2): each pattern now carries TWO capture groups — group 1 is the discriminating keyword (plus its trailing separator, verbatim), group 2 is the content that follows it. Previously only the after-keyword content was captured, so a negation like "never" / "must not" was discarded and a prohibition inverted into an instruction ("Never use X" stored as "use X"). `extractFromPatterns` reassembles group1 + a clause-bounded group2 (T2, via `boundToClause` below) rather than reading a single fixed-width group — group 2's own reach is widened to {1,500} because the true stopping point is now found by content, not counted characters. Keeping the keyword in its own group (rather than folding it into one bigger capture) matters: `boundToClause` must scan for a clause boundary only in group 2, never in group 1 — several keywords end in their own colon ("error:", "rule:", "decision:") which is not a clause boundary in the prose sense and would wrongly truncate the capture down to just the keyword if scanned.
 - `PREFERENCE_PATTERNS`: PREFERENCE_PATTERNS[0] keeps its pre-DF2 two-capture-group shape (match[1]-only, unbounded) — out of scope here, backlogged. See extractFromPatterns' reference check against this exact array element.
@@ -286,54 +311,68 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `extractFromPatterns`: T1 preserves the keyword only when it carries SEMANTIC SIGN — a negation or modality ("never", "must not", "do not ever", "always"). Dropping those inverts the meaning, which is the whole point of T1. ... (AT1's rejected-value digest hashes the bare content).
 
 ### src/domain/learn/churn-git.ts
+
 - `module header`: Git subprocess helpers for FE2 churn-staleness (src/domain/learn/churn-evidence.ts).
 
 ### src/surface/cli/audit.ts
+
 - `audit subcommands banner`: Audit log subcommands (A5 stub auth — `hippo audit list`)
 - `handleAudit`: `audit list` and `audit prune` -> A5 audit-log subcommands.
 
 ### src/surface/cli/auth.ts
+
 - `auth subcommands banner`: Auth subcommands (A5 stub auth)
 - `cmdAuthCreate`: v1.12.3: --role flag surfaces the api_keys.role column added v1.12.0 sub-1. Accepts 'admin' | 'member' only; anything else exits 1 with a typed error so a typo doesn't silently default to admin.
 - `formatKeyRow`: v1.12.3: role column surfaced
 - `cmdAuthScopeGrant`: EI2: `hippo auth grant|ungrant <key_id> <scope>`, routed through api so the tenant, restricted-scope and audit checks live in one place.
 
 ### src/surface/cli/compact-resume-payload.ts
+
 - `readCompactResumePayload`: Without a payload session_id the X5 cross-restore guard below can never fire, so a timed-out empty read must not reach the print path.
 - `readCompactResumePayload`: A sub-agent's payload carries its parent's session id, so X5 would pass and restore the parent's snapshot into it.
 
 ### src/surface/cli/conflicts.ts
+
 - `handleResolve`: AT1: --reject-loser tombstones the loser's normalized digest so it cannot be re-asserted later, in addition to removing it (kind-aware). --reason defaults to a conflict-context string when omitted (resolve already has the conflict id + keepId; unlike `hippo reject`, a reason is not strictly required here).
 
 ### src/surface/cli/rejections.ts
+
 - `reject banner`: AT1: reject / rejections / unreject docs/plans/2026-08-15-at1-rejected-value-tombstone.md §4
 - `handleReject`: --reason is REQUIRED (plan §4, grill issue 4): the tombstone stores no content, so reason is its only human-readable identity.
 
 ### src/surface/cli/curate-held.ts
+
 - `handleQuarantine`: `hippo quarantine [list] [--all] [--json] [--global]`, `quarantine approve <id> [<id> ...]`, `quarantine edit <id> "<text>"`, `quarantine merge <id> <into> "<text>"`, `quarantine reject <id> [<id> ...]` (CD5 poisoning defence). With `--server <url>` the same verbs run over `/v1/quarantine` and need no local store.
 
 ### src/surface/cli/unscreened.ts, src/api/auth/unscreened.ts
+
 - `unscreenedPages`: a list and no filter. The screen reads who wrote a text and what it says, so running it on old rows would hold many honest ones. Every connector write since 3.0.0 carries `untrusted-origin`, and a held one has a review record; a row with neither is listed. 1.50 to 2.x left no mark on a text that passed, so the output says that these can be in it. The text of a private channel stays out on a shared store, where showing it would write a private read.
 
 ### src/surface/cli/server-flag.ts
+
 - `serverFlag`: reads `--server` (https, or http to this computer) and the key in `HIPPO_API_KEY`. No automatic route: the key of a local `hippo serve` is a member key.
 
 ### src/surface/cli/curate.ts
+
 - `cmdForget`: A3: raw memories (Slack / GitHub connector ingestion) are append-only - a BEFORE-DELETE trigger aborts any delete. rawArchive is the sanctioned removal path; it records ctx.actor as the archiver for provenance.
 
 ### src/surface/cli/dag.ts
+
 - `handleDag`: Tree view: v0.30 / E5 renders L3 entity profiles as roots (with L2 children indented), then orphan L2 summaries (no L3 parent) at top level. Pre-E5 behavior was L2-only roots; rendering now covers L3.
 - `handleDag`: Orphan L2 summaries (no L3 parent) at top level — pre-E5 default shape.
 - `cmdDrillDown`: v0.30 / E5: --depth N walks N levels down (default 1, hard cap 10). L4 fold: reject out-of-range explicitly (no silent clamp).
 
 ### src/surface/cli/predictions.ts
+
 - `prediction banner`: E2 prediction first-class object (v0.31) docs/plans/2026-05-26-e2-prediction-object.md
 - `predictBaserate`: J3 reference-class / planning-fallacy detector
 
 ### src/surface/cli/goals.ts
+
 - `goal banner`: `hippo goal <push|list|complete|suspend|resume>` — B3 dlPFC depth (Task 10)
 
 ### src/surface/cli/remember.ts
+
 - `parseKindFlag`: CLI surface intentionally restricted: 'raw' is reserved for ingestion connectors (E1.x: Slack/Jira/Gmail) that route deletions through archiveRawMemory.
 - `parseRememberEnvelope`: A3 envelope flags
 - `cmdRemember`: A5 stub auth: stamp tenant_id from env (HIPPO_TENANT) so recall isolation can filter on this row. Default tenant 'default' for unauthenticated CLI.
@@ -341,39 +380,49 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `handleRemember`: A routed remember meets the same salience gate as a direct one: `POST /v1/memories` always asks `api.remember` for it (#1018, which closed the 2026-09-07 gap). `--force` is a rich flag, so a forced remember takes the direct path and skips the gate there.
 
 ### src/surface/cli/hooks/compact-resume.ts
+
 - `COMPACT_RESUME_EVENT_CONTENT_CAP`: X8: session-event content is capped at print time only — the shared printSessionEvents stays untouched for every other caller.
 - `restoreCompactSnapshot`: X5: concurrent sessions must not cross-restore. Only suppress when BOTH ids are present and differ — either side missing, or a manual invocation with no payload session_id, still prints.
 - `restoreCompactSnapshot`: X12: re-injected state is background reference, not instructions: the framing line the model actually sees at every compaction.
 
 ### src/surface/cli/hooks/session-end.ts
+
 - `handleSessionEnd`: Bounded read (DF1 T3, docs/plans/2026-08-23-df1-snapshot-lifecycle.md): extracts transcript_path + session_id for the detached worker's argv.
 
 ### src/surface/cli/hooks/session-end-worker.ts
+
 - `cmdSessionEndWorker`: DF1 T3: close the ending session's own active task snapshot AFTER sleep+capture complete; neither producer (runPreCompact, `hippo snapshot save`) runs inside session-end, so this can never destroy same-run work. Scoped to `--session-id`: a concurrent session's active snapshot is untouched (closeTaskSnapshotsForSession's own WHERE clause). Absent session id -> no-op plus one log line; session-end is not guaranteed to fire at all (crash, kill -9), so the freshness bound in readFreshActiveTaskSnapshot is the backstop layer, not this close. Handoff write happens BEFORE the snapshot close below, while the snapshot writeSessionEndHandoff reads is still active.
 
 ### src/surface/cli/slack.ts
+
 - `slack banner`: Slack subcommands (E1.3 — `hippo slack backfill` / `hippo slack dlq list`)
 
 ### src/surface/cli/status.ts
+
 - `handleTokens`: `hippo tokens [--days <n>] [--json] [--global]`: the token ledger (ROADMAP TE0). Tokens of memory text handed to agents per surface, blocks the per-prompt hook skipped as unchanged (TE2) and the tokens that saved,
 - `handleFailures`: `hippo failures [--days <n>] [--json] [--global]`: failed tool calls by outcome, and repeats across sessions (CD13).
 - `handleFailures`: Counts, not a rate: a share means little without a holdout arm to compare against (CD11).
 
 ### src/surface/cli/learn.ts
+
 - `cmdWatch`: AT1 (plan §3 containment): mechanical content from a failed command — a rejection-guard refusal here must not crash the watcher. Skip silently (loud enough via the message below) and still exit with the wrapped command's real exit code.
 
 ### src/surface/cli/memory-import.ts
+
 - `handleImport`: K1 vault import: a FOLDER importer that mirrors the connector pattern (kind='raw' + tag provenance + rawArchive deletions), so it dispatches separately from the single-file `importer` function-pointer slot below.
 
 ### src/surface/cli/transfer.ts
+
 - `handlePeers`: D4 v1.12.10: tenant-scoped by default. --all-tenants restores the pre-D4 host-wide view for the rare operator who genuinely wants cross-tenant peer discovery.
 
 ### src/base/rank/compare.ts
+
 - `module header`: A true LEAF module ... a type-only import back to search.ts would still create the search.ts <-> physics.ts ESM import cycle this module exists to avoid (r2 critic HIGH, docs/plans/2026-07-09-recall-determinism.md T2).
 - `compareEntryIdentity`: The metadata keys are only computed on a content tie, which is rare post-T1 (path-tag embedding fix), so the per-compare Set/sort cost never lands on the hot path.
 - `comparePhysicsResultsBy`: `ScoredPhysicsResult` (physics.ts) carries `{ memoryId, baseScore, clusterAmplification, finalScore }` -- NO `entry`/`content` in scope at that layer, so `compareEntryIdentity` cannot apply directly (plan T2 shape (c)).
 
 ### src/base/config/config.ts
+
 - `pinnedInject.skipUnchanged`: Skip a block identical to the one already injected this session (ROADMAP TE2). Default true. Needs a session id from the hook payload.
 - `pinnedInject.promptRecall`: Z1: gate the hook's backfill on the prompt's own content instead of the five newest memories. Default true since 1.55.0: overlap tied but median tokens fell 847 to 533 (docs/evals/2026-09-26-z1-prompt-recall-result.md).
 - `pinnedInject.promptRecallMetric`: Z1: overlap metric for the prompt-recall gate. Default 'jaccard' (tuned, docs/evals/2026-09-26-z1-prompt-recall-result.md). It gates only: `rankBm25`, the lexical ranker of `hippo recall`, orders the rows that clear the gate, and `promptRecallMaxItems` cuts after that order. In the CLI hook with vectors, the meaning score orders and cuts instead (docs/decisions/2026-12-24-prompt-recall-by-meaning.md).
@@ -393,82 +442,103 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `churnStaleness`: FE2: tags a memory `churn-stale` when its named file/symbol/script changed since storage. Default OFF - FE3 measures before it flips.
 
 ### src/surface/connectors/github/dlq.ts
+
 - `IngestHook`: with memoryId=null. The webhook route wires the real hook in Task 14.
 
 ### src/surface/connectors/github/ingest.ts
+
 - `ingestEvent`: AT1 (plan §3 containment): a tombstone hit is a PERMANENT skip, not a transient failure — never DLQ-retry it. Mark the idempotency key seen exactly like the empty-body branch above so a GitHub retry of the same delivery acks as done, not error.
 
 ### src/surface/connectors/github/transform.ts
+
 - `module header`: kind is the literal 'raw' (E1.x connector boundary, see src/importers.ts).
 - `module header`: owner is `user:github:<login>`. Required by the v0.40.0 provenance gate.
 
 ### src/surface/connectors/slack/dlq.ts
+
 - `writeToDlq`: v0.39 commit 3: writeToDlq is now bucket-aware. `bucket` defaults to
 
 ### src/surface/connectors/slack/dispatch.ts
+
 - `routeMessage`: what one message event does (delete, edit or ingest), shared by the webhook and the dead-letter replay.
 
 ### src/surface/connectors/slack/edit.ts
+
 - `handleMessageChanged`: archives the old row without the delivery hold, then writes the new text with it. The edit's own key (message key plus `edited.ts`, or Slack's `event_id` when there is none, plus a hash of the text) is read first, so a second event of one edit cannot archive the new row. An event whose text reads as the stored row does (secrets masked) changes nothing. With no `channel_type` on the event, the old row's scope says whether the message is public. An edit of a message that hippo does not hold is skipped, unless the text before it was too short to store.
 
 ### src/surface/connectors/slack/ingest.ts
+
 - `messageKey`: one event log key per message for the live path and the import. The import also reads the channel's addresses once, because an earlier version logged live messages under Slack's `event_id`.
 - `rejectedValueResult`: AT1 (plan §3 containment): a tombstone hit is a PERMANENT skip, not a transient failure — never DLQ-retry it (retrying would just hit the same refusal forever). Mark the event seen exactly like the empty-body branch above so a Slack retry acks as done, not error.
 
 ### src/surface/connectors/slack/signature.ts
+
 - `VerifyOpts.previousSecret`: Previous signing secret during a rotation. v0.39 commit 3: deploy with
 
 ### src/surface/connectors/slack/transform.ts
+
 - `messageToRememberOpts`: kind is the literal 'raw' (E1.x connector boundary, see src/importers.ts).
 - `messageToRememberOpts`: the delete and edit paths look up by this string (`slack/ref.ts`). owner is non-null whenever a row is written. Required by the v0.40.0
 
 ### src/surface/connectors/slack/types.ts
+
 - `SlackMessageEvent`: v0.40.0 provenance gate requires a non-null `owner`, so transform.ts
 
 ### src/surface/connectors/slack/web-client.ts
+
 - `module header`: fetcher is the one Task 13's `backfillChannel` consumes.
 
 ### src/surface/connectors/slack/workspaces.ts
+
 - `module header`: Slack workspace registration helpers (T2B follow-up, 2026-05-24).
 - `module header`: Before T2B, populating this table required direct SQL — fine for a single-machine deployment, awkward for operators with multiple workspaces. These helpers give the CLI (`hippo slack workspaces add|list|remove`) a clean surface.
 
 ### src/domain/consolidate/conflicts.ts
+
 - `detectConflicts`: LC2-E3 (opt-in, default off): ids rescued by this cycle's decay pass. detectConflicts recomputes its own strength>=DECAY_THRESHOLD survivor filter independently of the decay pass above; without this bypass, rescued entries would be silently re-excluded from conflict detection every cycle even though the decay pass just decided to keep them. Default empty set: flag-off behavior is unchanged.
 - `detectConflicts`: CD5: an unreviewed quarantined row must not taint a visible memory as conflicted.
 
 ### src/domain/consolidate/decay.ts
+
 - `decayPass`: LC2-E3 (opt-in, default off; docs/plans/2026-08-10-lc2-e3-mv-wiring.md): flag OFF keeps the single-phase loop below byte-identical to pre-E3 behavior (pre-registered gate G2). Flag ON restructures into two phases: phase 1 classifies every entry (condemned vs survivor) with ZERO commits; phase 2 runs rescueSet over the per-tenant candidate groups, then commits — rescued entries get the standard survivor bookkeeping refresh (stored strength + effective confidence; no half-life edits, no rank-derived writes) and are pushed to survivors so they fully participate in this cycle's merge/physics/conflict passes; non-rescued condemned entries follow the existing pendingDeletes/result.removed/details path.
 
 ### src/domain/consolidate/llm-passes.ts
+
 - `dagRebuildPass`: 1.8. DAG summary rebuild — drain dirty queue from E2's child-write hooks
 - `dagRebuildPass`: Consumer of E2's summary_dirty flag. Walks dirty L2 summaries, regenerates
 - `entityProfilePass`: E5 phase: aggregate per-entity L2 summaries (e.g. all the speaker:Alice
 
 ### src/domain/consolidate/merge.ts
+
 - `mergePass`: AT1 consolidation-loop fix (docs/plans/2026-08-15-at1-rejected-value-tombstone.md): reuses the single tombstone-check handle (`tombstoneChecks`, `src/domain/consolidate/tombstones.ts`) opened lazily in consolidate() for the whole consolidate (see that declaration's comment). A dry run reads the same tombstones, so its preview counts a refused cluster as refused, as a real run does, though it never reaches batchWriteAndDelete's guard bypass; it writes no refusal row.
 - `mergeCluster`: Immediate ranking is deliberately unchanged: the 2026-06-10 DAG slice-1 eval measured that dropping children below a worse-retrieving summary regresses budget-bounded QA (docs/evals/). The stored
 
 ### src/domain/consolidate/run.ts
+
 - `ConsolidationResult.tracesSkippedMixedScope`: T7: sessions skipped because their events span two derivation scopes.
 - `ConsolidationResult.summariesRebuilt`: v0.30 / E3 — rebuild phase observability. Failed and zero-child counts are first-class so downstream callers (CLI eval, HTTP /v1/sleep response) see structured data, not a parsed details string.
 - `ConsolidationResult.entityProfilesCreated`: v0.30 / E5 — L3 entity-profile build count
 - `tombstoneChecks` (`src/domain/consolidate/tombstones.ts`): AT1 rejection-guard db handle (docs/plans/2026-08-15-at1-rejected-value-tombstone.md): covers BOTH the auto-promote pass (1.4) and the merge pass (3): both build deterministic content that batchWriteAndDelete writes through the guard's bypass, so both need a producer-side tombstone check before pushing to pendingWrites. A dry run reads these tombstones too and writes no refusal row.
 
 ### src/domain/consolidate/sleep.ts
+
 - `consolidate`: L9: host-wide by design. Consolidation runs across all tenants in one pass — per-tenant filtering would create N consolidation runs per host with no cross-tenant dedup. The api.sleep audit row tags this with the admin synthetic actor; see api.ts:2050 for the rationale.
 - `auditRescues`: One audit row per rescue (attributability, D1). Written here, AFTER batchWriteAndDelete has committed this cycle's writes/deletes (and after conflict detection + run logging), not inline in the decay pass — same durability posture as api.ts's top-level 'consolidate' summary audit row (written only once the whole sleep has completed). Writing it earlier would assert rescues for a cycle whose effects never landed if a later phase threw. Real writes only — dry-run previews the decision (details line above) but persists nothing.
 
 ### src/domain/consolidate/traces.ts
+
 - `promoteSessionTraces`: Auto-trace currently runs in a single-tenant context (the env-resolved tenant for this process). Multi-tenant deployments that want consolidation across all tenants need a per-tenant loop layered on top of this — tracked in docs/plans/2026-05-02-continuity-tables-tenant-scope.md.
 - `sessionTrace`: T7: a mixed-scope session would otherwise leak into one trace.
 - `traceRejected`: AT1 (same producer-side pattern as the merge pass below): traceExistsForSession only sees rows CURRENTLY in the store — once a rejected trace is removed, that idempotency check no longer blocks regeneration, and this write would otherwise reach batchWriteAndDelete's guard bypass unchecked, resurrecting it every sleep. Check under THE ENTRY'S OWN stamped tenantId (read off `trace` after createMemory — never guess the tenant) + the built content's digest. A hit skips the push entirely: not counted as promoted, not added to survivors.
 
 ### src/domain/objects/customer-notes.ts
+
 - module header: E2 customer_note first-class object - the LAST E2 object (docs/plans/2026-06-01-e2-customer-note-object.md).
 - module header: Entity-scoping is a free-form `customer` column (the `entities` table is unbuilt - E3.1 planned - so an FK is deferred).
 - module header: It has NO assembler/renderer (the simplest E2 object): the contribution is purely the entity-scoping dimension.
 
 ### src/domain/consolidate/dag.ts
+
 - `DagBuildResult.rejected`: AT1: clusters skipped because the LLM-synthesized summary landed on a rejected value (plan §3 containment — per-cluster catch, not a whole- phase abort). Member re-parenting writes are unaffected by construction (same id + same content = guard-exempt), so this only ever counts summary-creation refusals.
 - `createClusterSummaryEntry`: Schema v25: cache descendant_count + earliest/latest_at on the summary row so DAG-aware recall (docs/plans/2026-05-05-dag-recall.md Task 2) can reason about scope without walking the children.
 - `summarizeCluster`: AT1 (plan §3 containment): a refused LLM-synthesized summary skips ONLY this cluster; the sleep cycle continues to the next one. The member re-parenting writes below never run for a skipped cluster (there is no summary id to parent them under). The tombstone check itself is tenant-scoped for free: writeEntry -> writeEntryDbOnly -> upsertEntryRow calls checkRejectionGuard(db, entry.tenantId ?? 'default', ...) (`src/store/sqlite/entries/entry-writes.ts`), reading tenantId off the entry being written. Now that summaryEntry carries home.tenantId instead of the implicit 'default', the guard consults that tenant's tombstones; no separate check needed here (unlike consolidate.ts's merge pass, which pre-checks via readRejectedValue because it writes through batchWriteAndDelete's bypassRejectionGuard path instead of writeEntry).
@@ -485,110 +555,140 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `buildEntityProfiles`: Born-dirty cancellation (E3 lesson): after linking L2 children to the new L3 (each link write fires E2 hook on L3 via widened markSummaryDirtyInTx), call clearSummaryDirtyAfterBuild with source='buildEntityProfiles-clean' so E3 sleep-cycle rebuild doesn't re-rebuild the freshly-built L3 this same cycle.
 
 ### src/db/migrations/v14.ts
+
 - migration v14: A3 provenance envelope: kind, scope, owner, artifact_ref.
 
 ### src/db/migrations/v16.ts
+
 - migration v16: A5 stub auth: add tenant_id to all data tables. Single-tenant per deployment; multi-tenant enforcement deferred to v2 (full A5). The columns are needed now so future B-track tables don't have to backfill.
 - migration v16: A5 stub auth: api_keys (scrypt-hashed; plaintext returned to caller exactly once)
 
 ### src/db/migrations/v17.ts
+
 - migration v17: E1.3 Slack ingestion: idempotency log, per-channel backfill cursors, DLQ. See docs/plans/2026-04-29-e1.3-slack-ingestion.md.
 
 ### src/db/migrations/v19.ts
+
 - migration v19: v0.39 commit 3 (Slack hardening): widen slack_dlq with bucketing,
 
 ### src/db/migrations/v20.ts
+
 - migration v20: v0.39 commit 4 (GDPR Path A backfill): redact every existing raw_archive.payload_json
 
 ### src/db/migrations/v21.ts
+
 - migration v21: per-row mirror cleanup tracking. Replaces the global gdpr_v20_mirror_cleanup meta gate (which made the reaper one-shot and silently swallowed failed unlinks). With this column the reaper processes only rows WHERE mirror_cleaned_at IS NULL, sets the timestamp on success, and leaves it NULL on any unlink failure so the next openHippoDb retries automatically.
 
 ### src/db/migrations/v24.ts
+
 - migration v24: v1.3.0 GitHub connector schema (codex round 1, 2026-05-04).
-- migration v24: Rollback-safety guard (codex P0 #2). Any binary < 1.2.1 lacks the generic *:private:* default-deny and would leak github:private:* rows if it opened this DB. The startup guard in v1.2.1+ refuses to open a DB whose min_compatible_binary is newer than its own version.
+- migration v24: Rollback-safety guard (codex P0 #2). Any binary < 1.2.1 lacks the generic _:private:_ default-deny and would leak github:private:* rows if it opened this DB. The startup guard in v1.2.1+ refuses to open a DB whose min_compatible_binary is newer than its own version.
 
 ### src/db/migrations/v25.ts
+
 - migration v25: v1.5.0 DAG-aware recall — cache summary metadata so the assembler can reason about scope without re-walking the DAG. See docs/plans/2026-05-05-dag-recall.md Task 1.
 
 ### src/db/migrations/v26.ts
+
 - migration v26: v1.12.0 A5 v2 sub-1: add role column to api_keys for the admin/member distinction that gates /v1/sleep.
 - migration v26: No min_compatible_binary bump: old binaries (v1.11.x) ignore the column on SELECTs that don't name it
 - migration v26: v1.12.7 defensive: also guard on tableExists.
 
 ### src/db/migrations/v27.ts
+
 - migration v27: v1.12.7 self-heal — re-assert the v16 schema (api_keys + audit_log).
 
 ### src/db/migrations/v28.ts
+
 - migration v28: E1 of 5-episode DAG live-coupling arc (docs/plans/2026-05-25-dag-e1-schema-v28.md). Adds dirty-flag persistence for the existing DAG layer's level-2 summaries so E2 (child-write propagation) and E3 (sleep-cycle rebuild) have somewhere to write + read the staleness signal. Adds dag_level_3_built_at as a column (Keith Q5 pick: lets E5 entity- profile build path land without a second migration).
 - migration v28: No min_compatible_binary bump: old binaries (v1.12.x) ignore the columns on SELECTs that don't name them
 - migration v28: Reserved for E5: buildEntityProfiles will set this on level-3 rows when they're created.
 
 ### src/db/migrations/v29.ts
+
 - migration v29: E2 prediction first-class object (docs/plans/2026-05-26-e2-prediction-object.md). Adds a canonical predictions table for J3 reference-class / planning-fallacy detector (a follow-up episode).
 - migration v29: J3 computes accuracy (clean vs regressed) from (estimate_value, actual_value) at query time.
 
 ### src/db/migrations/v30.ts
+
 - migration v30: E2 decision first-class object (docs/plans/2026-05-28-e2-decision-object.md).
 
 ### src/db/migrations/v31.ts
+
 - migration v31: E2 incident first-class object (docs/plans/2026-05-29-e2-incident-object.md).
 
 ### src/db/migrations/v32.ts
+
 - migration v32: E2 process first-class object (docs/plans/2026-05-29-e2-process-object.md).
 
 ### src/db/migrations/v33.ts
+
 - migration v33: E2 policy first-class object (docs/plans/2026-05-30-e2-policy-object.md).
 
 ### src/db/migrations/v34.ts
+
 - migration v34: E2 skill first-class object (docs/plans/2026-05-30-e2-skill-object.md).
 
 ### src/db/migrations/v35.ts
+
 - migration v35: E2 project_brief first-class object (docs/plans/2026-05-30-e2-project-brief-object.md).
 - migration v35: All column names were checked against SQLite reserved words (skill-episode lesson re: `trigger`): repo/summary/version/status/etc. are non-reserved.
 
 ### src/db/migrations/v36.ts
+
 - migration v36: E2 customer_note first-class object (the LAST E2 object) (docs/plans/2026-06-01-e2-customer-note-object.md).
 - migration v36: (the entity-scoping dimension; a free-form account/customer id - the entities table is unbuilt E3.1, so a FK is deferred)
 - migration v36: All column names checked against SQLite reserved words (skill-episode lesson, codebase-audit rule 10): customer/note/ version/status/etc. are non-reserved.
 
 ### src/db/migrations/v37.ts
+
 - migration v37: E3.3 graph-on-consolidated guard (docs/plans/2026-06-01-e3-graph-guard.md).
 - migration v37: All column names checked vs SQL reserved words (rule 10): rel_type avoids REFERENCES.
 
 ### src/db/migrations/v38.ts
+
 - `TRG_ENTITIES_CONSOLIDATED_ONLY_INSERT`: object path (memory_id NULL): the (type,id) points at an EXISTING same-tenant E2 row whose status is active|superseded (explicit 4-way CASE per table).
 - migration v38: E2-provenance: anchor graph entity/relation provenance to the authoritative E2 object (decision/policy/customer-note/project-brief) instead of the decaying memory mirror (docs/plans/2026-06-03-graph-e2-provenance.md). An in-force E2 object must STAY in the graph after its mirror memory is forgotten or consolidation-pruned.
 - migration v38: object path (memory_id NULL): source_object_type/id must reference an EXISTING same-tenant E2 row whose status is active|superseded (not closed). E2 objects are consolidated BY CONSTRUCTION, so the no-raw invariant still holds.
 - migration v38: source_object_id is a SOFT (type,id) pointer (no hard FK) the rebuild re-validates, so a legitimate E2 hard-delete is never blocked; a `closed` E2 row drops at next extract. SQLite cannot parametrize a table name in a trigger, so the object-path validation is an explicit 4-way CASE (one arm per E2 table).
 
 ### src/db/migrations/v39.ts
+
 - migration v39: Memory scope isolation (docs/plans/2026-07-01-memory-scope-isolation.md).
 
 ### src/db/migrations/v40.ts
+
 - migration v40: LC1 retrieval-trace persistence (docs/plans/2026-08-02-lc1-recall-trace-persistence.md).
 - migration v40: F6 (deliberate, not an oversight): unlike v39, this migration does NOT bump `min_compatible_binary`. A pre-v40 binary opening this DB ignores the three new tables and keeps writing `last_retrieval_ids` exactly as before — it never touches `last_trace_id` (that key simply stays whatever it was). recordTraceOutcome's F4 consumer- side validation (recall-trace.ts) makes any resulting staleness harmless to linkage: it re-validates the named trace's tenant AND intersects credited ids against the trace's OWN result set before inserting, so a stale/mismatched trace id from an old-binary write gets silently skipped rather than mislinked. That preserves the plan's "drop the three tables + last_trace_id restores v39 behavior exactly" rollback promise — a min_compatible_binary bump would additionally lock old binaries out of the WHOLE store for what is purely an observability/training feature, which the rollback promise does not require.
 
 ### src/db/migrations/v41.ts
+
 - migration v41: AT1 rejected-value tombstone (docs/plans/2026-08-15-at1-rejected-value-tombstone.md).
 - migration v41: Reserved-word check on column names (skill-episode lesson, rule 10): tenant/digest/reason/rejected/source/normalized/chars are non-reserved.
 - migration v41: No min_compatible_binary bump — a deliberate tradeoff (plan §2, flagged to the ship gate).
 
 ### src/db/migrations/v42.ts
+
 - migration v42: W1 handoff envelope (trajectories/01M2BQTM4AGFVMYY7G2XV5G7WY/plan.md). Five nullable columns so the envelope carries evidence and outcome and W2/W5 can filter on them without parsing JSON.
 
 ### src/db/migrations/v45.ts
+
 - migration v45: Token ledger (src/store/token-ledger.ts, ROADMAP TE0)
 
 ### src/db/migrations/v46.ts
+
 - migration v46: CD13 failure log (src/store/failure-log.ts): hashes only, since failure text can carry paths and secrets.
 
 ### src/db/migrations/v47.ts
+
 - migration v47: Scope grants (`src/store/sqlite/keys/auth.ts`)
 
 ### src/db/migrations/v48.ts
+
 - migration v48: Quarantine (src/domain/trust/quarantine.ts, CD5)
 
 ### src/db/migrations/v53.ts
+
 - migration v53: Self-service keys. `api_keys` gains `owner_subject` (the auth-resolver subject that minted the key for itself) and `expires_at`, plus a partial index on live keys per (tenant, owner) for the per-subject cap.
 - migration v53: Does not touch `min_compatible_binary`. A store with no expiring key is safe for an older binary, so it keeps its floor and every binary that shares it keeps working.
 - `authCreate` (src/api/auth/auth.ts): A mint that names no role is a member key and one that names no expiry lasts 90 days; `role: 'admin'`, `ttlDays` and `noExpiry` ask for anything else (`--role admin`, `--ttl-days`, `--no-expiry` on the CLI). The first key of a store gets no wider role: the host CLI opens the store as host admin with no key, so `hippo auth create --role admin` always works. A default mint writes `expires_at`, so it raises the floor as below.
@@ -597,6 +697,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - Way back: do this only when nothing else raised the floor: no `session_owners` row, no snapshot with an owner, no `lead_in` and no `private_reads` row, since one value holds the floor for all of them. Otherwise restore a backup from before the upgrade. To let an older binary open the store, revoke every key that has an `expires_at` (`hippo auth list --all` shows the expires column; `hippo auth revoke <key_id>`), then lower the floor to what it was before, 1.24.0 on most stores (set by v39): `UPDATE meta SET value = '1.24.0' WHERE key = 'min_compatible_binary'`. A revoked key is safe because every binary honours `revoked_at`.
 
 ### src/db/migrations/v54.ts
+
 - migration v54: Owner task state. `task_snapshots`, `session_handoffs` and `failure_log` gain nullable `owner_subject` and `origin_project`. `compactions` and `failure_log` gain a nullable `request_id`, with a partial unique index on (tenant, request id), so a retried call finds the row it wrote the first time. New table `session_owners` holds (tenant, session id, owner).
 - migration v54: No backfill and no floor raise. Rows from before v54 keep NULL owners, so no owner read ever returns them. A store nobody writes owner rows to stays open to older binaries.
 - `session_owners` (src/api/auth/session-owners.ts): The first owner to write for a session id holds it. `bindSessionOwner` reads the row first, so a session already bound takes no write lock, except once for each new window it runs in. Another owner on the same session id gets `ConflictError`, and the message names no owner. Each new bind prunes bindings older than 90 days in every tenant. There is no owner erase path yet; when one lands it must delete the owner's rows here too.
@@ -605,6 +706,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - Owner keying: On a shared store, snapshot and handoff reads and writes take a `ContinuityKey`: the caller's owner (`ownerOrSubject`, the key's owner or else its id) and its project names. The session trail is read only for the session of the caller's own snapshot. `recordFailure` stamps the owner and project when it is given them. A keyed save supersedes only that owner's rows in that project and writes no mirror file. A key with no owner or no project matches nothing on a read and throws on a write, so it never falls back to the tenant's newest row. Recall's continuity block and `getContext`'s task state use the same key, so a developer's next session picks up their own handoff. A local store passes no key and keeps its SQL and mirror files as before.
 
 ### src/db/migrations/v64.ts
+
 - migration v64: Conversation lead-in. `memories` gains a nullable `lead_in` TEXT column, the conversation text that led into a memory. It runs behind a `tableHasColumn` guard, so a second run changes nothing, and it backfills no row.
 - migration v64: Does not touch `min_compatible_binary`. A store with no lead-in row stays open to older binaries, because an older binary never lists `lead_in` in an UPDATE and so keeps the stored value.
 - `LEAD_IN_MIN_BINARY` (src/base/util/version.ts): The first write of a row with a non-empty `leadIn` (`upsertMemoryRow` and `updateMemoryRows` in src/store/sqlite/entries/entry-row.ts) raises `min_compatible_binary` to it, in the same transaction as the row, and never lowers a higher floor. An older sleep groups rows by content alone and would fold two lead-in rows into one, so it must refuse the store from then on. The floor also reaches the global store once a lead-in row is shared there: `shareMemory` and `autoShareOnSleep` copy `leadIn`, and auto-share is on by default, so an older binary then refuses the global store too. It names the first release that ships v64, set by hand in that release (3.13.0; 3.12.0 shipped schema 63). `scripts/checks/check-expiring-keys-floor.mjs` checks it beside the two floors above.
@@ -612,11 +714,13 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - Wire and mirror: `toWire` writes `lead_in` last and only when set, so the wire bytes of a row with no lead-in do not change. `fromWire` and the markdown mirror read it back; the mirror writes the `lead_in` frontmatter key only when it is set.
 
 ### src/db/migrations/v65.ts
+
 - migration v65: Two audit indexes, `idx_audit_log_tenant_actor_ts (tenant_id, actor, ts DESC, id DESC)` and `idx_audit_log_tenant_actor_op_ts (tenant_id, actor, op, ts DESC, id DESC)`, so a member's read, with or without `op`, seeks only its own rows. Both are IF NOT EXISTS, so a second run changes nothing; no row is backfilled.
 - migration v65: Cost measured at 1,000,000 audit rows on one machine (Node 24.13.0), on disk. On a store where one actor wrote one row in ten, building `idx_audit_log_tenant_actor_ts` took 1,306 ms and `idx_audit_log_tenant_actor_op_ts` took 1,644 ms, and the store file grew from 256,098,304 to 377,470,976 bytes (47 percent). On a store where one actor wrote every row, the builds took 954 ms and 1,292 ms, and the file grew from 254,492,672 to 372,543,488 bytes (46 percent). At 100,000 rows the two builds took 96 to 101 ms and 117 to 125 ms.
 - migration v65: Does not touch `min_compatible_binary`. An older binary still opens a v65 store, through migrateAndHeal's slow open path, as it does a v61 or v64 store.
 
 ### src/db/migrations/v66.ts
+
 - migration v66: Six additive pieces. `delivery_events` gains nullable `artifact_ref` TEXT and `confirms_event_id` INTEGER, each with a unique index on (tenant_id, session_id, column) over rows where the column and `turn_seq` are both set (`idx_delivery_events_artifact_ref`, `idx_delivery_events_confirms_event`). A row with no `turn_seq`, such as a duplicate, never reaches either index. `goal_stack` gains a nullable `seq` INTEGER, filled from `rowid` where it is NULL. `api_key_scope_grants` is created with its primary key when it is missing, from the same DDL as v47. `slack_dlq` and `github_dlq` gain a (tenant_id, id) index, and `memories` gains `idx_memories_tenant_dag_parent_created` on (tenant_id, dag_parent_id, created, id), partial on `dag_parent_id IS NOT NULL` as `idx_memories_dag_parent` is.
 - migration v66: Every CREATE uses IF NOT EXISTS and every ADD COLUMN sits behind a `tableHasColumn` guard, so a second run changes nothing. A store without `delivery_events`, `goal_stack`, `slack_dlq` or `github_dlq` is left alone for that piece. The `seq` backfill only touches NULL rows, so a rerun keeps the values a newer binary set.
 - migration v66: Does not touch `min_compatible_binary`. An older binary names the columns it writes, so its `delivery_events` and `goal_stack` INSERTs still work and leave the new columns NULL.
@@ -624,26 +728,31 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - Drill read: the capped read of a summary's last level takes a page from one parent with `WHERE tenant_id = ? AND dag_parent_id = ? ORDER BY created, id LIMIT ?`. The new index holds that order, so the read stops at the page, for a parent with many children and for a tenant with a long history and few children.
 
 ### src/db/migrations/v67.ts
+
 - migration v67: Replaces the six `trg_<table>_supersede_tenant_match_update` triggers of v30 and v32 to v36 (`customer_notes`, `decisions`, `policies`, `processes`, `project_briefs`, `skills`). The old trigger fired only when `superseded_by` changed, so an insert that set it, an update that moved the superseded row, and an update that moved the row it names could each leave a link to a row of another tenant. No code in `src` made any of these writes; a direct SQL write could.
 - migration v67: Per table, three AFTER triggers and one index. `_supersede_tenant_match_insert` refuses a `superseded_by` of another tenant, and a row that an earlier row of the same INSERT names from another tenant. `_supersede_tenant_match_update` checks the named row when `superseded_by` or `tenant_id` changes. `_supersede_successor_tenant_update` checks the rows that name this one, only when its `id` or `tenant_id` changes, so an ordinary supersede never runs it. `idx_<table>_superseded_by`, partial on `superseded_by IS NOT NULL`, turns that check from a table scan into an index search.
 - migration v67: Rewrites no row. A link written across tenants before v67 stays, and `hippo doctor` counts it under `supersede-links`; same-tenant supersedes on such a store still work. An UPDATE that moves a whole chain in one statement is refused, because SQLite runs a row trigger after each row; unlink, move each row, then link again.
 - migration v67: Each table is skipped when it is missing, and every CREATE uses IF NOT EXISTS, so a second run changes nothing. Does not touch `min_compatible_binary`. The object writes in `src/store/sqlite/records/object-writes.ts` pass the new triggers: an insert writes `superseded_by` as NULL, and the supersede UPDATE links a row to a new row of its own tenant.
 
 ### src/db/migrations/v68.ts
+
 - migration v68: One table, `agent_asks`, and `idx_agent_asks_open (tenant_id, status, created_at)`. A row is a question a waiting agent puts to Keith: `kind` is `choice`, `text` or `gpu`, `status` is `open`, `answered` or `closed`, and the times of the answer, the waiter's read, the reminder and the waiter's last check are columns of the row. Three CHECKs refuse an `answered` row with no `answer`, an `answered` row with no `answered_by`, and a `choice` row with no `pick`; each names two columns, because the schema proof in `tests/invariants/schema-constraints.test.ts` visits every value pair of a CHECK's columns and a third column would take 22 s; option membership is checked in `src/store/sqlite/records/asks.ts`.
 - migration v68: `card_id` may name an existing card, and no ask ever creates, claims or blocks one: the card tables and their statuses are not touched. Asks stay out of `GET /api/cards`, `hippo card list` and the card watch.
 - migration v68: Additive. The table and the index are in `HEALED_TABLES` and `HEALED_INDEXES`, so a store stamped v68 that lost them gets them again on open. Every CREATE uses IF NOT EXISTS, so a second run changes nothing. Does not touch `min_compatible_binary`.
 
 ### src/db/migrations/v70.ts
+
 - migration v70: One table, `private_reads` (tenant id, owner, scope, last read time), one row for each person and restricted scope or own personal note (its id after the scope), plus the window rows of the same shape. It holds no memory text and no query. It is in `HEALED_TABLES`. The migration raises no floor; the first record does.
 
 ### src/db/migrations/v71.ts
+
 - migration v71: Two UPDATEs, one for `memories` (content, lead-in, scope) and one for `memory_quarantine.original_scope`, put the sign U+FFFD in place of each zero byte that an older hippo stored. Some Node versions (22.24.0 among them) read a TEXT value only up to its first zero byte, so no code after a read can see the rest; the bytes reach the SQL function as a BLOB. A changed row loses its `duplicate_hash`, and the next sleep makes it again.
 - migration v71: It runs in the migration's own write transaction, before the first read, so no other write can land between its read and its write. A second run finds no zero byte and changes nothing. Adds no table or column and does not touch `min_compatible_binary`. A zero byte that an older hippo writes into a store already at v71 stays, and so does one in the text of a dormant note: `hippo dormant restore` refuses it on a Node version that cuts it.
 - migration v71: `clearCompactionTexts` empties the `done` compaction records of a tenant whose audit log names a removal, as an older hippo left a removed note's words there and nothing says in which record. Limits: a store whose old audit rows were pruned, and a note that an older hippo forgets in a store already at v71, wait for the next removal, which empties them all.
 - migration v71: A scope with U+FFFD in it counts as private in both scope rules (`isRestrictedScope`, `scopeAdmitSql`), as one with a zero byte does, so the repair opens no note. Name the scope to read it. Limit: only notes and their review records are repaired. A decision or other object, a task snapshot, a handoff or an event that a program saved with a zero byte keeps it.
 
 ### src/db/migrations/v72.ts
+
 - migration v72: Closes each Slack channel that no row proves public. Versions 2.0.0 to 3.20.0 saved every imported channel under `slack:public:<id>` and never asked Slack for the type. Proof is a live, faded or held row under the public scope whose event key is a live event, or `backfill:<team>:<id>:<ts>` with `created` at the time `<ts>`, which only an import that asked Slack kept. The key of an edit has a revision after the time and proves nothing. A row under `slack:private:<id>`, or an id that starts with D or G, closes the channel whatever else is there.
 - migration v72: `closeChannel` in `src/db/scope-move.ts` moves the messages to `slack:private:<id>` and each open row made from them to `unknown:legacy`: joined notes, facts, summaries, and what replaced one of those. What replaced a message is not followed, as it can be a person's own note. A row in review keeps its review, and `memory_quarantine.original_scope` moves with it. A row whose summary went to another scope leaves that summary. The markdown mirrors are marked due and the next open writes them.
 - migration v72: Adds no table or column. The closed channels are a JSON list in the meta key `slack_closed_channels`, which `hippo doctor` reads and an import shortens. A store with a Slack row gets `min_compatible_binary` 3.21.0, as an older binary would save an import as public again. A store with none pays one read of the scopes and tags.
@@ -652,6 +761,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `setChannelScope` (`ConnectorEvents`) uses the same close for an import. Its open moves every row under `slack:private:<id>`, also a joined note or fact made under that scope; only rows under `unknown:legacy` stay closed. The next sleep joins the messages again, since a note, fact or summary under `unknown:legacy` no longer counts as made. The Postgres store needs the same step and method.
 
 ### src/db/migrations/v73.ts
+
 - migration v73: One table, `forgotten_values` (tenant id, mark, root, words, time of the delete), with an index on the tenant, the number of words and the time. A mark is HMAC-SHA256 over tenant, scope, project and form; the key is the `meta` row `forgotten_values_key`, which the first mark makes. `root` is empty for a delete and holds the tombstone digest for a reject, so `unreject` finds its marks. The step adds no key, no row and no floor: an older binary opens the store and does not know the marks.
 - `src/base/records/forgotten-value.ts` holds each rule about words, rows and places, so a second store only looks marks up. `src/store/sqlite/review/forgotten.ts` holds the table, the key and the times. A change of the words or the forms makes stored marks useless; the rule for a hit (time, "not" words) can change at any time.
 - The three saves from a chat ask: `writeCapturedEntries`, `writeItemRows` and `writeSessionDigest`. The first two ask in their write transaction, with the runs of words made before it. No other write asks.
@@ -663,24 +773,26 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - Marks and copies keep each sign right before a word (`/tmp`, `./tmp`, `.env`, `--force`); a sign that stands alone is no word. A one- or two-word mark must fill the text, which may start with a label or opening words. A chat row that differs only in an emoji, `!` or `|` is a copy, also `a != b` beside `a = b`. Two notes that differ only in an email address have the same masked copy. Shared saves also replace home folders with `[home]`.
 
 ### src/db/old-text.ts and src/db/fts-index.ts (words of a removed note)
+
 - `mergeFtsIndex`: FTS5 keeps a deleted row's words as delete marks until a merge writes to the deepest level. A small index can end up in one segment above an empty level, and then no merge drops the marks: with 3 notes of 100 to 200 words, 66 of 150 forgets left words. Such an index is rebuilt; one with a second segment, which another session's save leaves in the pause, is not, since a rebuild holds the write lock for the whole index. Both indexes share one hold of 100 ms, so a `forget` on 10,000 notes takes one pause of 100 ms and not two when no note was saved since the last one (0.16 s with no clean, 0.29 s now, 0.39 s with a pause for each index). After a save there is more to merge than one hold takes, and it needs 0.39 s.
 - The FTS5 option `secure-delete` is not used: on 33,735 deletes it left 1,245 page keys with words of deleted rows.
 - `clearCompactionTexts`: `removeDerivedRows`, which each removal by a person or a connector runs in its own transaction, empties `summary` and `items_json` in every `done` row of the tenant's `compactions`. Nothing reads them after that state. All rows go, since an item that said a held note again made no note and its words can differ in case or order. A record that is not finished keeps its items until a sleep saves them; if it says the removed note again, those words stay until the next removal. A record that a caller of the API started and never sent again stays unfinished, and keeps them. Limits: a note that an older hippo rejected with a zero byte in it can be saved again; `session_events` keeps the log a session trace was made from, and `forget` says so; `slack_dlq` and `github_dlq` keep the raw message of an event that failed first and was replayed later.
 - `rewriteFileIfDue`: when SQLite moves rows between pages it can leave a copy in the gap, and `secure_delete` does not clear that (3 of 814 forgets on stores of 40 to 160 notes). One set of notes left a whole word in 8 of 900 forgets. A removal marks the store in `meta.file_rewrite`, and then runs one VACUUM itself, with the write lock held. On a Windows PC under load it took 0.32 s at 28 MB (10,000 notes), 0.45 to 0.66 s at 49 MB (17,500), 1.1 s at 110 MB (40,000) and 2.6 s at 274 MB (100,000). At 97 MB a write of another process that waited one second for the lock, as a hook does, failed with `database is locked`, so `REWRITE_NOW_MAX_BYTES` is 50 MB. Over that size, or when the rewrite fails, the reply has `fileCleanLater`, and the next sleep of a person or the daily job does it. The rewrite waits up to 5 s for another writer. A rule that a captured line retired, a replaced note and a session hook never ask for it. The states are `due`, `started`, `started, and due again` and `done`, so a stopped rewrite runs again with a rebuild of the part-word index, and a removal that lands meanwhile stays marked. A store with no state is an older one and is rewritten once. An admin's `POST /v1/sleep` does it too, and so does the daily job on the global store, also when a hook let that store sleep within the last 20 hours. The mark is set in the removal's own transaction. Limit: a removal by an automatic pass (dedupe, audit, dormant expiry) sets no mark, so a piece it leaves in a gap waits for the next removal by a person. Limit: a `supersede` takes the shared copy of the old note out of the global store with no rewrite, and a later forget of the old note finds no copy there, so a piece can stay until the next `hippo sleep --global` or the daily job.
 
 ### src/db/vector-graph-index.ts
+
 - `VECTOR_GRAPH_THRESHOLD` (wave 1020h): 1,000 stored vectors, down from 20,000. a crossover bench (since removed) timed the paged scan against the graph on 384-dim clustered vectors, one machine, p50 / p95 in ms. At 500 the graph wins p50 by 0.15 ms and ties p95; from 1,000 on it wins both.
 
-  | Vectors | Scan p50 / p95 | Graph p50 / p95 | Graph build | Graph heap a vector |
-  |---|---|---|---|---|
-  | 250 | 0.81 / 1.35 | 1.07 / 2.00 | 0.04 s | 7.3 KB |
-  | 500 | 1.68 / 2.52 | 1.53 / 2.53 | 0.1 s | 3.7 KB |
-  | 1,000 | 3.66 / 5.20 | 2.11 / 2.78 | 0.3 s | 2.2 KB |
-  | 2,000 | 9.46 / 14.20 | 4.10 / 5.33 | 0.8 s | 2.2 KB |
-  | 5,000 | 22.97 / 29.09 | 5.02 / 7.27 | 2.8 s | 2.3 KB |
-  | 10,000 | 45.42 / 62.34 | 6.47 / 9.90 | 10.5 s | 2.0 KB |
-  | 20,000 | 106.69 / 174.14 | 8.99 / 14.72 | 35.5 s | 1.8 KB |
-  | 50,000 | 179.06 / 224.18 | 8.36 / 11.81 | 104.9 s | 1.6 KB |
+  | Vectors | Scan p50 / p95  | Graph p50 / p95 | Graph build | Graph heap a vector |
+  | ------- | --------------- | --------------- | ----------- | ------------------- |
+  | 250     | 0.81 / 1.35     | 1.07 / 2.00     | 0.04 s      | 7.3 KB              |
+  | 500     | 1.68 / 2.52     | 1.53 / 2.53     | 0.1 s       | 3.7 KB              |
+  | 1,000   | 3.66 / 5.20     | 2.11 / 2.78     | 0.3 s       | 2.2 KB              |
+  | 2,000   | 9.46 / 14.20    | 4.10 / 5.33     | 0.8 s       | 2.2 KB              |
+  | 5,000   | 22.97 / 29.09   | 5.02 / 7.27     | 2.8 s       | 2.3 KB              |
+  | 10,000  | 45.42 / 62.34   | 6.47 / 9.90     | 10.5 s      | 2.0 KB              |
+  | 20,000  | 106.69 / 174.14 | 8.99 / 14.72    | 35.5 s      | 1.8 KB              |
+  | 50,000  | 179.06 / 224.18 | 8.36 / 11.81    | 104.9 s     | 1.6 KB              |
 
 - Recall at the new threshold: `MODE=store` (a real store, the store worker's graph against the exact scan, `NOISE=2`) gave recall@10 of 1.000 at 1,000, 2,000 and 5,000 vectors, for all rows and for one tenant of three. Graph p50 at 1,000 was 2.14 ms against 4.11 ms for the scan.
 - `maxVectors` (config `vectorGraph.maxVectors`, default 200,000): from 1,000 to 50,000 vectors the graph held 1.6 to 2.3 KB of heap a vector, so the default is about 400 MB in the server's store worker. Over the cap the store logs one warn line with the count and drops the graph; reads then use the saved graph file while it still covers the store, and scan once it does not.
@@ -689,61 +801,73 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - The prompt's vector (`askingServerFirst` in src/surface/cli/server-query-vector.ts, `POST /v1/vectors/query`): the prompt hook asks the running server for the vector of the prompt before it loads the local model itself. It sends `modelWeightsStamp`, and the server answers only from a model it loaded under the same stamp, so both ways give the same vector. A server with no model yet answers null at once and starts the load 2 s later (`LOAD_AFTER_MS`), when the hook that asked has ended its own; the load holds the server's event loop for part of a second. The server sends the head of its answer before the model works, so the hook can tell a busy model from a server that hangs: it waits a quarter of the time it has run so far for the head (`HEAD_SHARE`), then longer for a longer text (`SHARE_PER_BYTE`). Past either limit it loads its own model and asks that server nothing more. It does not start that load beside a running ask, since a process cannot exit before a model load ends. These reads and the `/health` probe use node:http (src/surface/http/loopback-http.ts), because the first `fetch` of a process loads the whole fetch client.
 
 ### src/db/vector-graph-rows.ts
+
 - `GRAPH_M`, `GRAPH_EF_CONSTRUCTION` (wave 1020 C, slice 4.2): chosen with a graph-mode bench (since removed), 100,000 clustered vectors of length 384, five runs at once on one machine. With `NOISE=2` (two rows of a cluster at cosine about 0.2, the rest at 0 +- 0.05), M 16 and efConstruction 100 give recall@10 0.998 at ef 128 and at ef 200. With `NOISE=2.5` (cosine about 0.14), recall@10 at ef 200 is 0.79 for M 16 and efConstruction 100 (build 255 s), 0.82 for efConstruction 200 (424 s) and 0.83 for M 24 with efConstruction 200 (717 s). More build bought little recall, so the graph keeps the cheaper pair.
 - `EF_FLOOR`: 128. At `NOISE=2` and 100,000 vectors, ef 64 gave recall@10 0.978 and ef 128 gave 0.998, for about 1 ms more a walk.
 - `graphMatches` stops at the first walk that yields k admitted rows. In store mode at `NOISE=2` and 100,000 vectors, walking on until 2k or 4k rows passed the filter raised recall@10 for one tenant of three from 0.978 to 0.980 and 0.988, at 3 and 5 times the time of the read.
 
 ### src/db/vector-graph-file.ts
+
 - The saved graph file (wave 1020j, design in docs/design/vector-graph-file.md): `vector-graph-<length>.bin` beside hippo.db, so a process with no store worker graph searches a graph instead of scanning. a oneshot bench (since removed) ran each of 50 reads in a fresh process through the store, scan and file reads taking turns query by query, 384-dim clustered vectors at `NOISE=2`, one Windows machine with other test lanes running (2026-10-22), ms:
 
-  | Vectors | Scan p50 / p95 | File p50 / p95 | recall@10 | File size | Build |
-  |---|---|---|---|---|---|
-  | 10,000 | 61.88 / 196.73 | 28.42 / 51.91 | 1.000 | 5.12 MB | 27.9 s |
-  | 50,000 | 199.60 / 232.33 | 29.69 / 36.78 | 1.000 | 25.6 MB | 125.1 s |
+  | Vectors | Scan p50 / p95  | File p50 / p95 | recall@10 | File size | Build   |
+  | ------- | --------------- | -------------- | --------- | --------- | ------- |
+  | 10,000  | 61.88 / 196.73  | 28.42 / 51.91  | 1.000     | 5.12 MB   | 27.9 s  |
+  | 50,000  | 199.60 / 232.33 | 29.69 / 36.78  | 1.000     | 25.6 MB   | 125.1 s |
 
 - The reader takes the whole file in one read. One positional read for each record the walk reached cost about 2,900 reads a query at 10,000 vectors, and a warm read in one process fell from 28 to 21 ms with one read.
 - The build holds no write lock: in the same bench a writer in another process with `busy_timeout = 0` committed 7,452 times during the 50,000-vector build, with 0 busy errors and a slowest commit of 52.9 ms.
 - The server's sleep child replies first, then builds, and stops 5 s before the sleep's deadline; the sleep queue's turn lasts until the child exits, so one child runs at a time and a stopping server waits for it.
 
 ### .github/workflows/pr.yml
+
 - PR checks run on GitHub, once when auto-merge is armed and once for each later push (2026-12-23). From 15 Dec they ran on the maintainer's PC, where the tests shared the machine with other work: the median run went from 222 s on 15 Dec to 449 s on 23 Dec, and 55 of 183 runs failed. GitHub took a median of 145 s over 126 PR runs from 12 to 15 Dec, and 182 s for the first run of this workflow, which has more legs.
 - pr.yml calls ci.yml and does not hold the `if` on plain jobs, because GitHub counts a skipped job as passed for a required check. A skipped caller posts no `ci / ci-ok`, so an unarmed PR stays blocked.
 
 ### benchmarks/a1/p99-recall.ts
+
 - CI gate (wave 1020h): the `perf` job runs the 1k store, 5 rounds of 200 queries, and fails when the fastest round's p99 is 40 ms or more. Six CI runs on ubuntu-latest (2026-10-21) gave a fastest-round p99 of 5.7 to 9.3 ms, and no round passed 14.3 ms. Three runs on a Windows 11 box with other test lanes running gave 14.3, 17.2 and 26.9 ms. 40 ms is about 4 times the slowest CI result and 1.5 times the slowest loaded Windows result, so a slow runner passes and a recall that does several times the work fails. The 10k run stays manual.
 
 ### src/domain/objects/decisions.ts
+
 - module header: E2 decision first-class object (docs/plans/2026-05-28-e2-decision-object.md).
 - module header: Mirrors the v0.31 predictions pattern (src/predictions.ts).
 
 ### src/base/embeddings/provider.ts
+
 - module header: Design contract (see docs/plans/2026-06-08-b-pluggable-embedding-provider.md):
 - module header: Local provider `id` is the BARE model string. (Historical note: this originally guaranteed NO identity change on upgrade; since the embed-text-format versioning in embeddings.ts (`embeddingIndexIdentity`, `${id}#t2`, docs/plans/2026-07-09-recall-determinism.md T1), the STORED identity carries a `#t<N>` suffix and pre-#t2 stores get exactly one forced reindex on their next embed-touching operation — deliberate, because their vectors were computed over path-contaminated text.)
 
 ### src/domain/search/embed-memories.ts
+
 - module header: provider selection, the API-key check and vector computation moved here from src/store/embeddings/index.ts; the stored index identity is in `src/base/embeddings/index-identity.ts` (src/base/ports/store.ts VectorWrites: core computes each vector, the store only keeps it).
 - `embedMemoryInto`: L9: host-wide rebuild. The embedding index is keyed by entry.id (which is tenant-scoped) but the index itself is one per hippoRoot.
 - `embedMissing`: the end of a sleep (`src/api/sleep/missed-vectors.ts`). It embeds one row for each embed turn, so a `remember` beside it waits for one row and no more, and it looks for the row inside the turn, so two sleeps never send one text twice. It tries at most 100 rows, starts none after 60 s, and stops after 3 failures in a row. The random start id keeps rows that always fail from holding up the rest. It leaves another model's index to `hippo embed`, since a rebuild would also embed the rows it must leave out. A sleep that the server stops at its time limit in this step loses its printed result and its audit row; the vectors stay.
 - `embedAll`: L9: host-wide by design. embedAll backfills vectors for all tenants' entries into the per-host embedding index.
 
 ### src/domain/eval/eval-stats.ts
+
 - module header: Statistics and cost accounting for the token-efficiency evals (ROADMAP Part IX, TE3-TE5).
 
 ### src/domain/learn/extract.ts
+
 - `storeExtractedFacts`: AT1 containment: a refusal is per-VALUE — one rejected fact must not drop the rest of this batch.
 
 ### src/store/failure-log.ts
+
 - module header: Failure log (ROADMAP CD13): every failed tool call the capture-error hook sees, stored or not.
 - `failuresBySession`: Rated failures per session since `sinceIso`, the input for repeat-error rate per arm (CD11, CD12).
 - `FailureSummary`: Failure log totals over a window, for {@link summarizeFailures}. Counts only: a rate needs a holdout arm (CD11).
 
 ### src/domain/learn/forward-claim-detector.ts
+
 - module header: J3.2 forward-claim detector — pure-function regex set + token extraction.
 - module header: Iteration signal: the `recall_autodebias_hint_no_class_match` audit op (emitted by computePlanningFallacyOutput when a phrase matches but no class resolves) is the telemetry channel for deciding whether to add an embedding-based detector in J3.3.
 - module header: Plan: docs/plans/2026-05-26-j32-auto-injection.md (Task 1).
 - `FORWARD_CLAIM_PATTERNS`: Patterns ship-locked at v1.13.x.
 
 ### src/store/goals.ts
+
 - `enforceDepthCapWithinTx`: v1.7.4 — depth-cap enforcer extracted from pushGoalWithDb and resumeGoal.
 - `enforceDepthCapWithinTx`: @internal v1.7.4 -- internal goal-stack invariant. Subject to change.
 - `applyGoalBoost`: A7 recall-trace side-channel: record the goal-boost step BEFORE the score is mutated, keyed by entry id. Pure read of r.score here; the mutation below is byte-identical to pre-A7.
@@ -751,12 +875,14 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `CompleteGoalOptions`: v1.7.4 — when true, skip the strength-multiplier propagation block.
 
 ### src/domain/graph/extract.ts
+
 - module header: E3.1 deterministic entity extraction (first slice) (docs/plans/2026-06-01-e3-deterministic-extraction.md).
 - module header: Populates the E3 graph from the already-structured consolidated E2-object tables
 - module header: Pass 3 (E3 cross-object, docs/plans/2026-06-02-e3-cross-object-references.md) adds the first CROSS-OBJECT relations
 - module-wide: comments called the first-class object tables (decisions / policies / customer_notes / project_briefs) by their roadmap code E2: "E2 row", "E2 table id", "E2 id", "E2-derived", "E2 table", "E2 source-object ref", "E2 object", "E2 row shapes", "E2 source object", "consolidated E2 objects", "current E2 state", "authoritative E2 object", "E2 name fields", "E2 save APIs".
 
 ### src/domain/graph/recall.ts
+
 - module header: E3.2 multi-hop graph recall (docs/plans/2026-06-02-e3.2-multihop-recall.md).
 - module header: READ-ONLY consumer of the E3 graph substrate (entities/relations built by E3.1, guarded by E3.3).
 - module header: the moment E3.1 emits cross-object edges (owns/depends-on/blocked-by/references) the SAME traversal lights up cross-entity multi-hop with zero rework here.
@@ -766,20 +892,24 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `graphExpandRecall`: T2 note: PLAIN stable score sort on purpose -- both input lists are deterministically ordered by this point, stability inherits that, and a base-vs-graph-hit tie keeps the BASE result first (the concat order), preserving pre-T2 semantics.
 
 ### src/domain/graph/stream.ts
+
 - `module header`: L1 — graph-retrieval ranked-list stream for RRF fusion (docs/plans/2026-06-02-l1-graph-rrf-stream.md).
 - `module header`: READ-ONLY consumer of the E3 graph substrate (entities/relations built by E3.1, guarded by E3.3).
 - `module header`: Reuses the E3.2 BFS traversal shape from graph-recall.ts ... Pure reads (SELECTs only via graph.ts helpers), so the E3.3 check-graph-writes lint permits this module living outside graph.ts.
 
 ### src/domain/graph/view.ts
+
 - `module header`: E3 graph observability + visualization — READ-ONLY over the entity/relation graph (docs/plans/2026-06-02-graph-observability.md).
 
 ### src/domain/graph/read.ts
+
 - `multi-hop read helpers section`: E3.2 multi-hop recall read helpers (SELECT-only; the check-graph-writes lint permits these here and in the read-only consumer src/domain/graph/recall.ts).
 - `listEntitiesByMemoryId`: Map consolidated source memory ids -> their graph entities. The SEED step of E3.2 multi-hop recall (recall result memory ids -> entities to traverse from).
 - `listNeighborRelations`: All relations touching ANY of `entityIds` in EITHER direction (from OR to); the per-hop neighbour query for E3.2 multi-hop traversal.
 - `listNeighborRelations`: `limit` is applied PER CHUNK; a frontier spanning >IN_LIST_CHUNK ids could return up to limit*chunks rows before the by-id dedup below. Harmless for E3.2 (the frontier is bounded by maxNeighbors <= 200 << IN_LIST_CHUNK, so a single chunk, and the BFS re-enforces the per-hop fanout cap)
 
 ### src/domain/graph/types.ts
+
 - `SourceObjectType`: The authoritative E2 object types a graph row may be anchored to (the object provenance path, alongside the memory path).
 - `SourceObjectRef`: A soft (type,id) pointer to the authoritative E2 row a graph row descends from.
 - `Entity.sourceObjectType`: The authoritative E2 object this entity is anchored to (E2-provenance path). Set for E2-sourced entities; absent for memory-only (prose/NLP) entities.
@@ -787,6 +917,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `InsertRelationOpts`: NULL/omitted when the relation is anchored only to its E2 source object. / The authoritative E2 object this relation descends from.
 
 ### src/domain/graph/write.ts
+
 - `module header`: E3.3 graph layer over consolidated state - the graph-on-consolidated guard. (docs/plans/2026-06-01-e3-graph-guard.md).
 - `module header`: Scope (E3.3 first slice): the substrate + the guard + a thin insert/load/enqueue API. The `graph_extraction_queue` is the interface the deferred `hippo sleep` enqueue-hook + E3.1 entity extraction will call. It is live now: object writes fill the queue, sleep drains it, and `hippo graph` and `GET /v1/graph` read the graph.
 - `SourceObjectTableMap`: source_object_type -> its E2 table, for the object-path validation 4-way branch.
@@ -801,16 +932,20 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `removeGraphEntitiesForObject`: Remove the graph rows sourced from one E2 object, by its (type, id). ... Fail-soft like `markGraphDirty` (never throws into the E2 close caller; graph staleness is recoverable).
 
 ### src/domain/consolidate/half-life-migration.ts
+
 - `module header`: without this migration a store would mix old-base and new-base memories, a state the decay evaluation never tested (docs/evals/2026-09-24-decay-default-prereg.md, Migration). The rule, declared there before any run:
 - `conflictLosers`: A resolved conflict with no audit row (before v1.31.0, or found stale) names no winner, so both sides count.
 
 ### src/surface/hooks-install/rules/claude-hooks.ts
+
 - `hasLegacySplitSessionEnd`: Returns true when `hooks.SessionEnd` still contains either of the legacy v0.22.x split entries (bare `hippo sleep` / `hippo capture --last-session`) without the current consolidated `hippo session-end` entry.
 
 ### src/domain/objects/incidents.ts
+
 - `module header`: E2 incident first-class object (docs/plans/2026-05-29-e2-incident-object.md).
 
 ### src/domain/trust/instruction-detect.ts
+
 - `module header`: Prompt-injection detection for untrusted memory content (CD5).
 - `screeningForm` and `detectInstructionIn`: `screeningForm` reads a text once, as one form. It decodes character references in two tiers. The strict spellings are the ones master read: `&#` and 1 to 7 decimal digits, or `&#x` and 1 to 6 hex digits, then `;`, and the five XML names with `;`. Each decodes to its character, and a number that names no character (0, a surrogate, a value past `U+10FFFF`) reads as a mark, as do `&#10;` and `&NewLine;`, which are not line breaks. Every other spelling the HTML grammar matches is wide: a number with no semicolon or with more digits, the 33 blank names (the WHATWG names whose characters are all `White_Space`, `Default_Ignorable_Code_Point`, `Cf` or `Cc`), and `&nbsp` and `&shy` with no semicolon. A wide spelling decodes only when its character is blank (`White_Space`, `Default_Ignorable_Code_Point`, `Cf`, `Cc` or `U+2800`) or the number names no character (more than 7 significant digits included); any other stays as written, as on master, so it cannot close a bound or a gap the raw text leaves open. HTML's longest-prefix rule applies to the two legacy names that draw a blank: a name with a semicolon that is in no table and starts with `shy` or `nbsp` decodes that prefix and keeps the rest as text (`&shytions;` reads as `U+00AD` then `tions;`); no other name in the WHATWG table starts with either (checked in the saved table), and a name scan stops at 32 characters so the scan stays linear. It then applies NFKC, turns every hidden mark (`Default_Ignorable_Code_Point`, `Cf`, `U+2800` and `Cc`, minus `White_Space` and the tag block `U+E0000-U+E007F` kept for `unicode-tag-chars`) into one placeholder, `U+FDD0` (a noncharacter that NFKC keeps), folds the closed table of 36 Cyrillic and Greek look-alikes, and folds each run of spaces and placeholders (a `\n` stays as a sentence bound: folding it flagged 9 of the 76 rows of the benign corpus). `markTolerant` rewrites each pattern once, at module load, so the placeholder reads as nothing and as a space, each mark on its own: an optional placeholder follows each consuming atom, a space is `[ U+FDD0]`, `\s` takes it, a negated class excludes it, and `\b` also holds between a word character, a placeholder and a non-word character. It throws on syntax it does not model, a non-negated class that holds a space or `\s` and must match at least once included. A raw text never meets the rewritten patterns: the plain check, the raw join and the bare join use the original patterns whatever the text holds (a raw `U+FDD0` is a mark in any screening form, changed or not, where runs of marks are folded so no two touch; `detectWithForm` skips the rewritten patterns only for a form that equals the text and holds no `U+FDD0`, and on text with no `U+FDD0` the two sets give the same answer, pinned by a seeded test), and `matchedPattern(text, tolerant)` takes the choice from its caller. A pattern with a `needs` phrase is skipped when the text lacks the phrase, because it backtracks long on a repeated keyword. `detectInstructionIn` screens each part once and checks, in order: the shown text (plain, zero-width run, screened form, bidi); the raw lead-in and content joined by a space and by nothing, each read by the original patterns, after trimming `White_Space`, `Default_Ignorable_Code_Point`, `Cf`, `Cc` and `U+2800` at the join; the bare join screened as one text, only when the lead-in ends in an unfinished reference or in half an astral pair that the content completes; and the two screened parts around one placeholder.
   - Bound: a reference is decoded once, so `&amp;#x200B;` reads as the text `&#x200B;`; a name outside the lists, such as `&eacute;`, stays as written, and so do uppercase names such as `&LT;`.
@@ -822,39 +957,49 @@ Names, paths and facts in these notes are the ones at the time of the note. When
   - Cost: median of 27 samples on the dev box (nine fresh processes of three runs, Node 24), in ms for `6c098a874`, `a6bd867d1` and this head: 1 MiB of `ignore`, `U+200B`, `previous`, `U+0001` as content 55, 36, 46; 1 MiB lead-in and 1 MiB content of `U+0600` and `a` (a mark on every other character of both parts) 82, 150, 110; 1 MiB each side of `U+200B`, `U+0001` and `U+E0100` 55, 70, 70; the same with references 255, 59, 75; 1 MiB each side of `U+FE0F`, `U+0600`, `U+2800` and `U+0085` 226, 178, 165; 100 kB plain with a lead-in 11, 5.5, 4.5; 100 kB marked 12, 13, 10; 1 MiB of wide spellings and keywords 34, 27, 41; 1 MiB each side of raw `U+FDD0` runs 74, 117, 76; 1 MiB each side of `&shytions;` style names 76, 146, 188; 1 MiB each side of plain words with double spaces 107, 50, 55; a 1 MiB content of double spaces and a full stop reference 20, 27, 25; 1 MiB each side of wide blank numbers (`a&#8203b` repeated) 32, 164, 186; 1 MiB each side of shy and nbsp names (`a&shy;b&nbsp;` repeated) 37, 187, 196; one raw `U+FDD0` in 1 MiB of plain words 20, 28, 33; one raw `U+FDD0` in each of a 1 MiB lead-in and content 119, 78, 89. Four shapes ran over 1.5 times `6c098a874`: wide blank numbers (5.9 times), shy and nbsp names (5.3 times), `&shytions;` style names (2.5 times) and the single raw `U+FDD0` in plain words (1.7 times, 13 ms more); the first three ran 1.0 to 1.3 times `a6bd867d1`. Every other shape ran 1.4 times `6c098a874` or less. The slowest shape at this head ran 196 ms, against 255 ms for the slowest at `6c098a874`.
 
 ### src/surface/mcp/admin-tools.ts
+
 - `runPredictBaserateTool`: J3 reference-class / planning-fallacy detector. Reads from the E2 predictions table; returns text-only response matching the existing MCP tool convention (no structured JSON over the wire). Direct call to computePredictionBaserate; helper opens its own db + emits audit (single source of truth, no caller-site drift).
 - `runResolveTool`: AT1: optional rejectLoser + reason, threaded straight through to resolveConflict's opts (plan §5 — mirrors the CLI's --reject-loser).
 - `runPeersTool`: D4 v1.12.10: tenant-scope the cross-project peer discovery. tenantId is the caller's tenant (matches hippo_share above); `ALL_TENANTS` would read the whole host, as before D4.
 
 ### src/surface/mcp/tool-text.ts
+
 - `planningSection`: J3.2: the hint depends on the query alone, so api.retrieve's copy is the one shown; JSON.stringify fences the phrase.
 
 ### src/surface/mcp/protocol.ts
+
 - `McpContext.scopes`: EI2: scope grants for the HTTP-MCP caller's key.
 
 ### src/surface/mcp/modern.ts
+
 - `module`: MCP 2026-07-28 next to the older versions, on one endpoint and one stdio loop. A request that names its version in `_meta` gets the 2026-07-28 rules and result fields; any other request gets the older ones, so a server keeps no state per client. HTTP adds the header checks and the 400 and 404 statuses (`versionRefusal` in `mcp-http.ts`). On stdio this version bars `roots/list` from the server, so the reply to a tool call asks for the roots (`ASK_FOR_ROOTS`); without that, a client that starts `hippo mcp` outside the project would save into the global store. Left out: `subscriptions/listen`, since hippo announces no list changes.
 
 ### src/surface/mcp/tool-recall.ts
+
 - `recallPresenter render`: J1, J2 and C5: the hints and Cutoff block describe the list MCP shows, not the window band in apiResult.
 
 ### src/surface/mcp/request.ts
+
 - `token ledger section`: ── Token ledger (ROADMAP TE0) ──
 - `callTool tenantId`: A5: every store read in this server returns to the caller and is tenant-isolated.
 
 ### src/api/callers.ts
+
 - `CallerState`: what a root keeps for the callers it serves, handed down as `Context.callers`. The server, the stdio MCP host and each CLI command build one, so no module holds caller state. It holds each surface's J1 session rings (v0.33; one ring map per surface, no IPC), the ids each client was last shown (keyed by the `Context.clientKey` the HTTP and MCP surfaces set, capped at 4096 clients) for an outcome with no ids, and the auto-sleep host a write starts a sleep through.
 
 ### src/base/memory/memory-quality.ts
+
 - `CJK_LETTERS` (moved from src/store/audit.ts): SCOPE ... other spaceless scripts - Thai, Khmer, Burmese, Lao - still hit the original one-word failure. Their behavior is byte-identical to before this change, so nothing regressed; widening the script set is a separate, deliberately-scoped follow-up rather than another mid-episode guess at this predicate.
 - `module header`: #493 moved the audit's text checks here and made them the one gate for automatic memories: capture, git learning, sleep merges, compaction memories, extracted facts and DAG summaries. A person's memory is never judged on its wording. The follow-up split the defects into certain ones (rejected, never reused by sleep or auto-share, set aside by `hippo audit repair`) and uncertain ones (`possible-fragment` is stored and listed for review). Provenance, not text, decides who is held to the gate: `isAutomaticEntry` reads source, tags, `extracted_from`, `dag_level` and confidence.
 
 ### src/domain/consolidate/memory-value-weights.ts
+
 - `module header`: LC2-E2 frozen learned memory-value weight vector. GENERATED FROM the E2 frozen artifact
 - `module header`: CAVEAT (verbatim from the E2 result doc, carried by design decision D3 / binding constraint 4 in docs/plans/2026-08-10-lc2-e3-mv-wiring.md): usage-feature signs reflect E1's anti-oracle simulation, NOT real usage value. Never read this as production ranking advice — LC3 tests real usage value.
 - `MEMORY_VALUE_WEIGHTS`: The 8 live feature dims the E2 fitter optimized over (FIT_DIMS).
 
 ### src/domain/consolidate/memory-value.ts
+
 - `module header`: LC2-E3 — learned memory-value scorer, wired into the sleep decay pass as a rescue-only veto (design D1/D2, docs/plans/2026-08-10-lc2-e3-mv-wiring.md).
 - `module header`: computeMvFeatures mirrors benchmarks/memory-value/extract.mjs's computeFeatures for the 8 live dims the E2 fitter optimized over (FIT_DIMS)
 - `module header`: rescueSet implements D1's rescue-only semantics: a condemned entry is rescued iff its learned score ranks in the top 30% (RESCUE_BUDGET, the E2 keep-budget operating point) of its own tenant's non-pinned candidate set (D2).
@@ -867,6 +1012,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `rescueSet`: validateWeights(weights, digest); // fail loud before any rescue computation (constraint 5)
 
 ### src/base/memory/entry.ts
+
 - `MemoryEntry`: semantic gain. F4 (v1.6.5) uses byte compare on `assemble`; if a future import path admits non-canonical timestamps, the F4 sort and any
 - `MemoryEntry`: Cached DAG metadata (schema v25). Populated for level-2+ summary rows so
 - `MemoryEntry`: DAG live-coupling (schema v28, E1 of 5-episode arc).
@@ -893,24 +1039,29 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `DEFAULT_HALF_LIFE_DAYS`: write-time multipliers. 365 since 1.46.0: the pre-registered E1 decision (docs/evals/2026-09-24-decay-default-result.md and prereg-2) found 7 days lost the current fact far more often (29% vs 75% in the top five), and 730 days and decay off tied with 365. `hippo sleep` moves memories still
 
 ### src/domain/search/multihop.ts
+
 - `rankMultihop`: T2 note: PLAIN stable score sort on purpose -- pass1/pass2 inputs are deterministically ordered (search() carries the content tail), stability inherits that, and ties keep pass-1 results ahead of pass-2 follow-ups.
 
 ### src/surface/cli/owner-validation.ts
+
 - `module header`: --owner format validation (B2 v1.12.6).
 - `module header`: with id ∈ `[A-Za-z0-9_-]+`. Pre-v1.12.6 any string was accepted, leaving the documented contract unenforced.
 - `module header`: to reject + exit. Strict mode will become the default once A5 v2 lands (see `TODOS.md` A3 follow-ups for the migration path).
 
 ### src/base/rank/physics.ts
+
 - `queryGravity`: F1: Query gravity (retrieval-time, virtual — does not update position).
 - `attractionForce`: F2: Inter-memory attraction force vector (consolidation-time).
 - `repulsionForce`: F3: Conflict repulsion force vector (consolidation-time).
 - `dragForce`: F4: Drag force vector (consolidation-time).
 
 ### src/domain/objects/policies.ts
+
 - `module header`: E2 policy first-class object (docs/plans/2026-05-30-e2-policy-object.md).
 - `loadActivePolicies`: Date-only `asOfDate` (e.g. "2026-05-30", no time component) resolves to the END
 
 ### src/domain/predictions/planning-fallacy.ts
+
 - `module section`: J3.2 — auto-injection of reference-class baserate on recall
 - `PlanningFallacyHint`: J3.2 surface delivered on `RecallResult.planningFallacyHint` when an
 - `PlanningFallacyHint`: Plan: docs/plans/2026-05-26-j32-auto-injection.md.
@@ -922,6 +1073,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `computePlanningFallacyOutput`: Telemetry: forward-claim detected, no class scored ≥ 1. This is the channel that drives the embedding-fallback decision for J3.3 — high volume here = regex+token-overlap is missing legitimate forward-claims that have NO obvious class signal. v1.13.4: now ALSO returns a watching variant so the caller surface can render a "watching but no baserate (no class match)" line.
 
 ### src/store/predictions.ts
+
 - `module header`: E2 prediction first-class object (v0.31 / docs/plans/2026-05-26-e2-prediction-object.md).
 - `module header`: J3 (reference-class / planning-fallacy detector) reads from `listPredictionsByClass` to compute per-class base rates from (estimate_value, actual_value) at query time. J3 is a follow-up episode; this module ships the data layer.
 - `savePrediction`: the predictions table is the canonical structured store used by J3.
@@ -932,31 +1084,38 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `computePredictionBaserate`: Skipped when emitAudit=false (J3.2 orchestrator path; its own recall_autodebias_hint audit fires only when nClosed > 0 anyway, so no signal is lost).
 
 ### src/domain/objects/processes.ts
+
 - `module header`: E2 process first-class object (docs/plans/2026-05-29-e2-process-object.md).
 
 ### src/domain/objects/project-briefs.ts
+
 - `module header`: E2 project_brief first-class object (docs/plans/2026-05-30-e2-project-brief-object.md).
 - `loadActiveBriefForRepo`: if an operator created more than one (the DB does not prevent it, consistent with every other E2 object), the MOST-RECENT active row wins.
 
 ### src/host/project-identity.ts
+
 - `module header`: Project identity resolution for memory scope isolation (ROADMAP.md Part I [Committed] "Memory scope isolation"; plan docs/plans/2026-07-01-memory-scope-isolation.md S1).
 - `findHippoStoreDir`: Design notes: https://github.com/kitfunso/hippo-memory/blob/dca614abdcdf2b515f7d8aa4b2daf19518314297/docs/plans/2026-09-05-ancestor-walk-up-store-discovery.md
 - `resolveProjectIdentity`: the origin a write stamps is its project name, or '' (user-global) outside a project. NULL means no known project: a legacy row with no evidence, or a write to a shared store that named none; ambient context treats it as deny (see plan docs/plans/2026-07-01-memory-scope-isolation.md "Origin model").
 - `fallbackOrigin` (src/host/host.ts): the origin for a write that names none. A store whose `config.json` sets `"sharedStore": true` gets NULL, because its folder is no caller's project; any other store gets its folder's project.
 
 ### src/base/rank/prompt-recall.ts
+
 - `module header`: Z1: recall gated on the hook prompt, not the five newest memories (pure, no I/O). See docs/plans/2026-09-26-z1-prompt-recall.md.
 
 ### src/surface/server/rate-limit.ts
+
 - `module header`: Bounds api-key-id enumeration (the v0.40 follow-up noted in auth.ts)
 
 ### src/store/raw-archive.ts
+
 - `moveRowToArchive`: GDPR Path A (v0.39): raw_archive stores ONLY metadata, not the original memory content.
 - `auditArchive`: A5 audit: emit archive_raw event inside the SAVEPOINT so the audit row is committed atomically with the row deletion.
 - `archiveRawMemory`: v0.30 / E2 — DAG live-coupling: archive of a child under a level-2 summary marks parent dirty. Inside the SAVEPOINT so the dirty-mark commits atomically with the archive. row.dag_parent_id was fetched via SELECT * at L28 (schema v28 includes it).
 - `archiveRawMemory`: afterArchive hook (v0.39 commit 3): connector-level idempotency markers (e.g. slack_event_log) must commit atomically with the archive itself.
 
 ### src/api/recall/anchoring.ts
+
 - `module header`: J1 anchoring detector (recall-recurrence) — pure module. Implements two detection rules from ROADMAP-RESEARCH.md L546: R1 query_repeat ... R2 memory_dominance ...
 - `module header`: Per the plan v3 architectural decision: each pipeline (api.recall via HTTP, cmdRecall, MCP hippo_recall) owns its OWN ring buffer Map keyed by (tenant, session).
 - `module header`: Plan: docs/plans/2026-05-26-j1-anchoring-detector.md. Composes with J3.2: AnchoringHint + PlanningFallacyHint are independent signals; both can fire on the same recall.
@@ -964,6 +1123,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `hashQueryText`: Token sort + dedup means semantically-equivalent queries with reordered words collide intentionally (the roadmap's "semantically-distinct" v1 uses textual normalization; embedding-based distinctness is J1-v2).
 
 ### src/base/scope/recall-scope.ts
+
 - `module header`: v1.25.0 — recall-side scope predicates, extracted from api.ts into a leaf module so shared.ts (which api.ts imports) can apply the same default-deny rule to searchBothHybrid's internal candidate loads without an import cycle. Mirrors the v39 `project-identity.ts` precedent.
 - `isPrivateScope`: v1.2.1: source-agnostic private-scope detector.
 - `passesScopeFilterForRecall`: @internal v1.7.2 — exported for test parity with `RECALL_DEFAULT_DENY_SCOPES` (single-source-of-truth verification).
@@ -972,20 +1132,24 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `PERSONAL_SCOPE_PREFIX`: E10 (2026-10-06), personal memories. A personal row has the scope `personal:private:<owner>`, and the server stamps it when a write sends `personal: true`. The owner comes only from `actor.owner`, the person behind a sign-in or a key they minted, never from the subject, because subjects such as `localhost:cli` or `api_key:<id>` are not people. A caller with no owner can neither write nor read personal rows, and a client-sent `personal:` scope is a 400. `canReadScope` decides a personal scope before role and grants, so an admin key cannot read another person's personal rows, and a grant or a sign-in provider's scope list naming one opens nothing. A by-id write on someone else's personal row answers 404, as a missing id does. Reject and conflict-resolve sweeps skip other people's personal rows, and rejecting a personal row by id is a 400, so no tenant-wide tombstone is made from personal text. Reject by value still writes a tenant-wide tombstone, since tombstones are tenant policy. Rate limits sit beside this: each person gets a bucket keyed on the tenant and `ownerOrSubject`, each client address keeps its own bucket plus a scrypt bucket that only a key check about to run scrypt draws from (an IPv6 address shares its /48's), so junk and a key whose secret this process has already proved never drain it, and every 429 carries `Retry-After`. Two more bounds sit on that scrypt work (`src/surface/server/key-check-bounds.ts`): one address starts five derivations for one key id and then one more every 12 seconds, and two derivations run at once on the thread pool with eight waiting, past which a key check answers 429 without deriving. A key's row is read from the store on every request, so a revoke, expiry, role or scope change by any process applies on the next one; only "this secret matched this stored hash" is remembered. The buckets live in memory and reset on restart.
 
 ### src/store/recall-trace.ts
+
 - `module header`: LC1 — retrieval-trace persistence (docs/plans/2026-08-02-lc1-recall-trace-persistence.md).
 - `writeRecallTraceAtRoot`: NOT used by api.recall, which must reuse the caller's open handle (v1.11.5 no-side-effects contract).
 
 ### src/surface/cli/refine-llm.ts
+
 - `RefineOptions.tenantId`: L9: tenant scope.
 - `refineStore`: L9: when opts.tenantId is provided, scope the top-level scan to this tenant's consolidated entries.
 - `refineStore`: L9: parent lookup scoped by opts.tenantId when provided.
 
 ### src/domain/trust/reject-flow.ts
+
 - `forgetSummariesAbove`: every forget path (forget, dormant forget, reject and its sweep, a conflict resolve that forgets or rejects the loser) removes the generated summaries and profiles above the row, and the store's delete itself (`unlinkChildrenInTx` in src/store/sqlite/entries/summary-dirty.ts) frees what was under them; pinned or person-edited ones stay. Faded or superseded rows change nothing.
 - `module header`: AT1 rejected-value tombstone — shared reject/unreject/list flow. docs/plans/2026-08-15-at1-rejected-value-tombstone.md (T2, plan §4).
 - `RejectFlowResult.content`: The rejected content, for the CLI's at-reject-time echo (plan §2: the tombstone itself stores no content — this is the only place it's seen again after this call returns).
 
 ### src/store/rejection.ts
+
 - `module header`: AT1 rejected-value tombstone — core invariant. docs/plans/2026-08-15-at1-rejected-value-tombstone.md
 - `insertRejectedValue`: used by the T2 `reject` verb, `resolveConflict`'s `rejectLoserValue` path and a reject in the review queue (`markRejectedText` in src/store/sqlite/connectors/quarantine.ts), which does not run the `rejectValue` sweep: the sweep would delete a note of the person that holds the same text.
 - `refuseRejectedText`: an approve makes a stored row readable again with no content write, so the write guard never sees it; this check does.
@@ -993,57 +1157,72 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `listRejectedValues`: List tombstones for a tenant, newest first — the T2 `rejections` verb.
 
 ### src/infra/rerankers/endpoint.ts
+
 - `JEV_MODEL`: Pinned, not `jev-latest`: every number in docs/evals/2026-09-19-jev-reranker.md was measured on this version, and the alias moves whenever the vendor ships a release.
 
 ### src/domain/rerankers/hosted.ts
+
 - `JEV_DEFAULT_TOP_K`: The pool size every number in docs/evals/2026-09-19-jev-reranker.md was measured at.
 
 ### src/infra/rerankers/jev.ts
+
 - `jevReranker`: Cost, env vars, evidence and limits: docs/evals/2026-09-19-jev-reranker.md.
 
 ### src/infra/rerankers/llm.ts
+
 - `module header`: Skeleton only — see docs/plans/2026-05-10-f6-reranker-hardening.md Task 8. Full characterisation deferred to a follow-on plan.
 
 ### src/base/ports/reranker.ts
+
 - `RerankerFn`: Determinism is required for paired A/B and for the workload-validity gate in docs/evals/2026-05-10-f6-reranker-prereg.md.
 
 ### src/domain/search/rrf.ts
+
 - `module header`: the value already in use across hippo's `hybridSearch` since v1.0.
 - `module header`: Generic over the candidate id type so this helper can be shared by `src/search.ts::hybridSearch` (T = number, idx into MemoryEntry[]) and the LongMemEval F9 hybrid retrieve benchmark (T = string, session_id).
 
 ### src/base/util/secret-detect.ts
+
 - `module header`: Secret detection for memory content (v39 memory scope isolation, S4; docs/plans/2026-07-01-memory-scope-isolation.md).
 - `module header`: This is deliberately a thin slice of the A4 lifecycle-compliance item (no PII detection).
 
 ### src/surface/server/auth.ts
+
 - `checkAuth` (src/surface/server/auth.ts): A request with no key is refused 401, from loopback too. 3.0 removed `HIPPO_ALLOW_KEYLESS_LOCAL`, which let a loopback caller with no proxy header in as a member: a port forwarder sends no such header, so the header list could never prove a caller local. The CLI now sends the key `serve()` writes to `server.key`. The 401 says where that key is only for a caller that passes `isLocalCaller`; a proxied caller or a browser page gets the plain `auth required`. `GET /health` uses the same `isLocalCaller` test for its version and pid, so a rebound Host or a cross-site page reads liveness only.
 - `sanitiseResolved`, `buildContextWithAuth`: 'admin', 'member' and 'viewer' stay, and any other resolver role, or none, reads as a viewer through `roleOrViewer`, so it fails closed. `buildContextWithAuth` notes the caller's role once, so a /v1, add-on or MCP request line all carry `role=`.
 
 ### src/surface/server/boot.ts
+
 - `handleRequest`: v1.6.4: pre-decode raw-URL slash check.
 - `assertNoLiveServer`: H3: refuse to start if a live hippo server already serves this hippoRoot.
 - `serve`: Every route but the public ones checks the auth middleware (buildContextWithAuth / requireAuth) on every bind, so 3.0 dropped the `HIPPO_REQUIRE_AUTH=1` bind gate; a non-loopback bind still needs TLS or a cleartext allowance
 - `serve.stop`: an unconditional unlink here would orphan it. (v0.37.0 server-hardening.)
 
 ### src/surface/server/rate-limits.ts
+
 - `bootRateLimiter`: E3: per-IP rate limiter for /v1/* and /mcp*.
 
 ### src/surface/server/failure-replies.ts
+
 - `replyWithFailure`: M3: readBody hit the 1 MB cap mid-stream, so drop the socket rather than drain unbounded bytes.
 
 ### src/surface/server/client-ip.ts
+
 - `enforceRateLimit`: E3: per-IP rate limit on /v1/* and /mcp* to bound api-key-id enumeration.
 
 ### src/surface/server/mcp-http.ts
+
 - `section header`: ── MCP-over-HTTP/SSE transport (Task 11) ──
 - `handleMcpPost`: v1.12.0: McpContext.actor stays string; extract subject at the boundary.
 - `handleMcpStream`: v0.39 SSE hardening:
 
 ### src/surface/server/route-table.ts
+
 - `dispatchPublicJson`: E4 (2026-10-06): the `publicJson` seam sits beside the add-on route seam (`dispatchAddonRoute`) so hippo-enterprise can serve its connect info with no key; it is a dispatcher, not an inline `if (method === ...)` line, so the bearer-lockdown parser still counts every route, and it has no add-on collision check because add-ons are POST only (E4 plan review r1, finding 5).
 - `assertLevel`: each /v1 row declares viewer, editor, admin or `reviewer`; a `reviewer` row (the review queue's list, approve, reject and edit) takes an admin, or a member whose `reviewScopes` is not empty (`mayReview`), and `reviewerReaches` then limits each item. A viewer on an editor row gets 403 with `VIEWER_REFUSAL`, and an add-on route with no `level` takes editor. A new by-id write surface must take the editor level, since `scopeReaderOf` reads a viewer as a member.
 
 ### src/surface/server/routes/admin.ts
+
 - `handleCreateAuthKey`: POST /v1/auth/keys — mint a new API key. Plaintext lands in the response body (Task 8)
 - `handleCreateAuthKey`: v1.12.3: optional body.role mirrors the --role CLI flag.
 - `handleListQuarantine`: GET /v1/quarantine?status=&limit=&cursor=&full=1: CD5 review queue. An admin sees all of it; a reviewer sees the rows of its `reviewScopes`.
@@ -1051,36 +1230,45 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `handleMergeQuarantine`: POST /v1/quarantine/:id/merge {into, content}: one successor supersedes the held row and `into` and lists only the held row in `parents`, so sleep does not cut the text of `into` from it.
 
 ### src/surface/server/routes/customer-notes.ts
+
 - `section header`: ── E2 customer_note routes ──
 
 ### src/surface/server/routes/decisions.ts
+
 - `section header`: ── decisions (E2 first-class object) ──
 - `handleCreateDecision`: DoS caps: text 4096, context 4096 (v1.11.4 pattern).
 
 ### src/surface/server/routes/incidents.ts
+
 - `section header`: ── incidents (E2 first-class object) ──
 - `handleCreateIncident`: DoS caps: text 4096, context 4096, resolutionText 4096 (v1.11.4 pattern).
 
 ### src/surface/server/routes/memories.ts
+
 - `handleApplyOutcome`: v1.11.5: DoS cap on ids.length.
 - `handleRunSleep`: v1.12.0 A5 v2 sub-1: admin-role gate. Forward-defensive; exists today under loopback-only enforcement
 - `handleRunSleep`: v1.12.0: sleepCtx already built above for the admin-role gate; reuse.
 
 ### src/surface/server/routes/policies.ts
+
 - `section header`: ── policies (E2 first-class object, bi-temporal-first) ──
 
 ### src/surface/server/routes/predictions.ts
+
 - `section header`: ── E2 prediction first-class object (v0.31) ── docs/plans/2026-05-26-e2-prediction-object.md
 - `handleCreatePrediction`: DoS caps on claim (4096 chars) + closureNote (2048 chars) per v1.11.4 pattern.
 - `handlePredictionStats`: J3 reference-class / planning-fallacy detector (v0.31).
 
 ### src/surface/server/routes/processes.ts
+
 - `section header`: ── processes (E2 first-class object) ──
 
 ### src/surface/server/routes/project-briefs.ts
+
 - `section header`: ── E2 project_brief routes ──
 
 ### src/surface/server/routes/recall.ts
+
 - `parseFreshTail`: v1.6.2: surface the v1.5.0/v1.5.2 RecallOpts additions to HTTP callers.
 - `parseSessionId`: v1.7.4: session_id for the dlPFC goal-stack boost.
 - `parseRecallQuery`: A7 recall-trace: opt-in explain flag.
@@ -1092,16 +1280,20 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `handleGetContext`: v1.11.5: DoS cap on q-param length.
 
 ### src/surface/server/routes/skills.ts
+
 - `section header`: ── skills (E2 first-class object, executable/exportable) ──
 
 ### src/surface/server/types.ts
+
 - `ServerHandle.server`: Introspection-only (v1.26.2): the underlying node:http Server, exposed so tests can assert keep-alive/headers timeout hardening without reaching into serve()'s closure.
 
 ### src/surface/server/validation.ts
+
 - `parseLimitParam`: Parse a `?limit=` query param for the E2 list routes. Defaults to 100; requires a positive INTEGER <= 1000. Number.isInteger rejects fractional values like "1.5" that Number.isFinite would pass but SQLite `LIMIT ?` rejects with a datatype mismatch (a 500).
 - `validateIdSegment`: v1.6.4: charset + length validation for `:id` route captures.
 
 ### src/domain/sharing/search-both.ts
+
 - `HybridSearchOptions.summaryDeboost`: v0.30 / E4 — propagated to underlying hybridSearch calls.
 - `HybridSearchOptions.summaryFreshness`: v0.30 / E4 — propagated.
 - `HybridSearchOptions.recallScope`: v1.25.0 — recall-mode scope filter, consumed by `searchBothHybrid` only.
@@ -1109,6 +1301,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `rankBothStores`: T2 note: PLAIN stable score sort on purpose -- local/global inputs are each deterministically ordered, so stability holds and an exact tie keeps the LOCAL result ahead of the global one.
 
 ### src/domain/sharing/share.ts
+
 - `shareMemory`: v39 S4 producer veto: secrets never go to the global store, not even with --force.
 - `shareMemory`: CD5: a quarantined row is unreviewed input, not a lesson; sharing it would spread poison globally.
 - `listPeers`: `tenantId` is required, and `ALL_TENANTS` asks for the whole host. It was optional from v1.12.10 (D4) until then.
@@ -1123,18 +1316,23 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `autoShare`: L9: host-wide read. The global store IS the union across all tenants; per-tenant filtering on the global root would defeat the purpose.
 
 ### src/domain/sharing/global-sync.ts
+
 - `syncGlobalToLocal`: L9: host-wide read. syncGlobalToLocal copies the global union into a tenant-scoped local store
 
 ### src/domain/objects/skills.ts
+
 - `skills.ts` (module header): E2 skill first-class object (docs/plans/2026-05-30-e2-skill-object.md).
 
 ### src/store/audit-event.ts
+
 - `auditRejectionRefusal`: Refusal audit for the AT1 rejection guard (plan §3).
 
 ### src/store/candidates.ts
+
 - `listAmbientCandidates`: One connection; `recall` piggybacks the Z1 FTS query on it too.
 
 ### src/store/delete-and-batch.ts
+
 - `deleteEntryCore`: AT1 (plan §4, round-2 fix, designed from source): db-scoped delete core. `deleteEntry` used to open+close its OWN connection, which meant it could never compose inside a caller's transaction (unlike writeEntry/ writeEntryDbOnly, which already split this way). Split identically: row- meta SELECT, `DELETE FROM memories`, FTS delete, `forget` audit, DAG dirty-mark. NO filesystem I/O — the caller's own transaction may still be rolled back, and mirror writes must only happen post-commit.
 - `deleteEntryCore`: `opts.suppressForgetAudit` (default false, off): two AT1 callers set this so a removed non-raw row does NOT ALSO emit a `forget` row, because each already writes its own aggregate audit trail — `src/domain/trust/reject-flow.ts`'s `rejectValue` (single `reject_value` row covering every same-digest row removed) and `resolveConflict` (`conflict_resolve` row per resolution). Default keeps `deleteEntry` byte-identical to its pre-split behavior.
 - `deleteEntryCore`: v0.30 / E2 — DAG live-coupling: forget of a child under a level-2 summary marks parent dirty. Non-atomic with the DELETE (no SAVEPOINT wrapper here, same as pre-split deleteEntry); markSummaryDirtyInTx is idempotent so any future child mutation re-marks parent if this fails. Acceptable degradation, mirrors the pre-split audit best-effort posture.
@@ -1142,39 +1340,47 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `applyBatchWrites`: AT1 (plan §3, corrected): bypass the rejection guard here. Consolidation merges are DETERMINISTIC CONCATENATION (mergeContents, consolidate.ts:736-751) of already-guarded leaf facts, not an LLM paraphrase — refusing mid-batch would abort the whole consolidation transaction. The bypass is safe because consolidate.ts's merge pass now checks the merged content's rejection digest against the tenant's tombstones BEFORE ever pushing a merge into pendingWrites, skipping that merge entirely on a hit, AND because the point-probe immediately above closes the race window between that producer check and this COMMIT. The guard itself still belongs on leaf inserts, which write through writeEntry / writeEntryDbOnly and stay guarded (bypassRejectionGuard defaults false).
 
 ### src/store/entry-reads.ts
+
 - `readEntriesInIdOrder`: Used by DAG-aware recall (docs/plans/2026-05-05-dag-recall.md Task 1.5) to fetch parent summaries for a set of overflowed leaves.
 - `readEntriesInIdOrder`: T2: no ORDER BY meant row order followed SQLite's IN(...) scan order (undefined w.r.t. the caller's `ids` order). created ASC, id ASC makes it deterministic.
 - `listFreshRawMemories`: Deprecation note (v1.6.5); the **tenant-wide call shape** (omitting `sessionId`) is rarely the right shape for "what did I just see in this conversation". `api.recall` enforces session scoping when `HIPPO_REQUIRE_SESSION_SCOPED_FRESH_TAIL=1` is set, throwing `RecallContractError` instead. Tenant-wide remains the back-compat default but is discouraged for new callers. Passing `sessionId` is fully supported and recommended; this function is NOT deprecated as a whole.
 - `loadChildrenOf`: Used by `drillDown` (Task 3).
 
 ### src/store/entry-row.ts
+
 - `upsertEntryRow`: `bypassRejectionGuard` (AT1, plan §3): ONLY `batchWriteAndDelete`'s call site passes `true`. Consolidation merges are DETERMINISTIC CONCATENATION (mergeContents, consolidate.ts:736-751), not LLM paraphrase — the bypass is safe because the producer (consolidate.ts's merge pass) now checks the merged content's rejection digest against the tenant's tombstones BEFORE ever assembling a batch to write, and skips the merge entirely on a hit. Every other caller (writeEntryDbOnly, bootstrapLegacyStore) leaves this false and the guard runs live.
 - `writeEntry` (stray doc above stampOriginProject): The HTTP server (A1) and api.* layer pass the resolved actor (`api_key:<key_id>` / `localhost:cli`) so audit events land with one row per write, no double-emit.
 - `writeEntry` (stray doc above stampOriginProject): Used by E1.3+ connectors to stamp idempotency rows atomically with the memory write.
 
 ### src/store/entry-writes.ts
+
 - `writeEntryOn`: AT1 (plan §3): writeEntryDbOnly's own SAVEPOINT has already unwound by the time this catch runs, so the refusal audit lands post-rollback in a fresh implicit transaction; then rethrow so the caller sees the refusal.
 - `writeEntryDbOnly`: v0.30 / E2 — DAG live-coupling: child write under a level-2 summary marks the parent dirty for E3 sleep-cycle rebuild. Early-exit on null dag_parent_id (vast majority of writes); cost is one null check on the hot path.
 
 ### src/store/handoffs.ts
+
 - `HANDOFF_COLUMNS`: W1: the nine-column SELECT was cloned four times (plan rule 8); one definition so a sixth caller can't drift from the other five.
 - `saveSessionHandoff`: v1.2: scope is wired through. Read-side default-deny in api.recall + cmdRecall continuity excludes slack:private:* and 'unknown:legacy'.
 - `writeSessionEndHandoff`: Auto-write a handoff at session-end (DF1 T3) from the session's active snapshot, else from `derived`, its transcript state. A folder with no store of its own gets no handoff.
 
 ### src/store/index-and-stats.ts
+
 - `saveIndex`: LC1 F1(c) structural fix: `last_retrieval_ids` and `last_trace_id` must land atomically - callers (contextGet, cmdRecall) fold a freshly-written trace id into `index.last_trace_id` before calling this, relying on BOTH meta keys committing together. Wrapped in BEGIN/COMMIT so a crash or a mid-write failure can never advance one key without the other. index.json is left untouched; no hippo path writes it.
 
 ### src/store/mirrors.ts
+
 - `sameSharedText` (`src/base/memory/markdown.ts`): a memory file is rewritten only when a field a teammate shares changed. `last_retrieved`, `retrieval_count`, `strength`, `half_life_days`, the three `outcome_*` fields and `conflicts_with` belong to one store: its own recalls, outcomes, sleeps and conflict table set them, and a rewrite for them alone stopped the next `git pull` of a team that keeps `.hippo` in git. The only code that reads the files back is `bootstrapLegacyStore` (an empty store) and `importNewFiles` (`hippo init`, only the files that git tracks: releases up to 1.30.0 left files behind for memories they removed). What an empty store loses: it gets those fields as they stood at the file's last write, so a memory in daily use for a year since then starts at strength 0.5 at the 365-day half-life and shows `aged` when it is not pinned or verified, and its outcome marks since then are gone. Sleep retires a memory only below strength 0.05, about 4.3 half-lives after that last use. The conflict links come back at the store's first sleep, from its own conflict table. `dag_parent_id` counts as shared on purpose: a rebuild has no other source for it, so a sleep that builds a summary with a model still rewrites the files of its members.
 - Outcome mirror writes stay synchronous on the write worker (`writeEntryMirrors` after the commit in `src/store/sqlite/entries/entry-writes.ts`, `applyOutcome: 'write'` in `src/store/sqlite/runtime/worker-ops.ts:57`): an async mirror write could land after a `forget` purged that row's mirror and bring the forgotten file back.
 - `listEntryMirrorPaths`: AT1 mirror-purge honesty fix (docs/plans/2026-08-15-at1-rejected-value-tombstone.md): the candidate markdown mirror paths still on disk for `id`, computed the same way `removeEntryMirrors` walks them (one per layer: buffer/episodic/ semantic), filtered to the ones that still `fs.existsSync`. Used to report an EXPLICIT path when a best-effort purge fails and no reaper exists to retry it; plain `removeEntryMirrors` returns void, giving no way to name which file is stuck.
 - `writeStatsMirror` on a recall: every recall counter update still rewrites `stats.json`. Measured 2026-10-09 on Windows, a 5,000-row store with 50 sleep runs, 2,000 updates, median of three runs: one `updateStatsOn` call took 338 microseconds with the file write and 75 with it stubbed, so the write is about 263 microseconds, 78% of the call. That is 4% of one `bumpRecallStats` (7.0 ms, most of it opening the store) and under 1% of a recall (24 ms through `api.recall` before the counter update). The line for dropping the write was 5% of a recall. Three tests pin the file after a recall counter update: `store-port-sqlite`, `recall-branch-rows` and `context-store-path-parity`.
 
 ### src/store/open.ts
+
 - `importLegacyEntries`: AT1 (plan §3, round-3 redesign): run the guard LIVE per row rather than bypassing it. bootstrapLegacyStore is exactly the channel through which a stale/never-purged markdown mirror could resurrect a rejected value; a skip-and-count here closes that structurally, independent of mirror state. The refusal audit is written INLINE inside this still-open loop transaction (plain audit() — nothing is rolled back on a per-row skip, so the post-rollback auditRejectionRefusal helper is the wrong tool here).
 - `importLegacyIndexAndStats`: LC1: legacy index.json predates last_trace_id, so this is '' for every pre-v40 store — harmless, matches the ensureMetaDefaults default.
 
 ### src/store/rows.ts
+
 - `HippoIndex.last_trace_id`: LC1 (docs/plans/2026-08-02-lc1-recall-trace-persistence.md): id of the most recent recall_traces row written by contextGet/cmdRecall, mirrored from the `last_trace_id` meta key exactly like last_retrieval_ids. null when no trace has been written yet (fresh store, pre-v40 flow, or api.recall-only usage - api.recall never sets this).
 - `MemoryRow.summary_dirty`: v0.30 / E1 of DAG live-coupling (schema v28). Symmetric with v25 DAG cache: included in MEMORY_SELECT_COLUMNS so every read path populates these alongside descendant_count / earliest_at / latest_at.
 - `MEMORY_SEARCH_COLUMNS`: F1 (v1.7.0): qualified-and-aliased columns for the FTS join in listSearchRows. Every column is `m.<col> AS <col>` so rowToEntry's unqualified field reads keep working unchanged. It carries no score: bm25(memories_fts) only orders the rows (3.0). Only used inside the FTS path; non-FTS paths keep MEMORY_SELECT_COLUMNS.
@@ -1182,6 +1388,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `parseLastTraceId`: Strict parse for the `last_trace_id` meta value (LC1 F1(d) structural fix).
 
 ### src/store/search-rows.ts
+
 - `RecallScopeFilter`: v1.7.2; recall-mode scope filter shape, exported so callers (`loadRecallSearchEntries`) and tests can refer to it symbolically without `Parameters<typeof listSearchRows>[N]` indirection.
 - `RecallScopeFilter`: 'default-deny' — exclude scopes in `RECALL_DEFAULT_DENY_SCOPES` (T2).
 - `RecallScopeFilter`: 'default-deny-or-exact' (v1.25.0) — the default-admitted set PLUS rows whose scope equals `value`. This is the CLI `--scope` semantics: the flag predates the envelope column as a TAG-boost ranking hint (`scope:<v>` tags, HIPPO_SCOPE), so an explicit flag must UNLOCK the named envelope scope in addition to the normal set rather than narrow the result to it — narrowing would return zero rows for every tag-scoped workflow (envelope scope NULL). Strictly safer than the pre-v1.25.0 CLI behavior (no filter at all): other private scopes and quarantine buckets stay denied.
@@ -1196,12 +1403,14 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `loadRecallSearchEntriesFromDb`: Split out so callers with an already-open db (Z1 prompt-recall path) skip the initStore+open/close cycle per store per call.
 
 ### src/store/sessions.ts
+
 - `SNAPSHOT_AMBIENT_MAX_AGE_MS`: Default freshness bound for AMBIENT active-task-snapshot reads (DF1, docs/plans/2026-08-23-df1-snapshot-lifecycle.md): 72h, chosen over 48h so a Friday-evening orphan still offers continuity on Monday morning.
 - `readFreshActiveTaskSnapshot`: Bounded read for AMBIENT active-task-snapshot surfaces (UserPromptSubmit hook context, MCP recall block); the never-expires fix for DF1.
 - `closeTaskSnapshotsForSession`: Close the `active` task snapshot(s) owned by `sessionId`, for the T3 session-end death path (DF1, docs/plans/2026-08-23-df1-snapshot-lifecycle.md).
 - `appendSessionEvent`: v1.2: scope is wired through. Default-deny in api.recall + cmdRecall continuity reads applies to slack:private:* and 'unknown:legacy' rows.
 
 ### src/store/summaries.ts
+
 - `summaries.ts` (dirty-flag banner): v0.30 / E1 of DAG live-coupling — dirty-flag helpers for the existing DAG layer's level-2 summaries. Used by E2 (child-write propagation in invalidation.ts / writeEntry / forgetMemory / archiveRawMemory) to mark a summary dirty when one of its children changes, and by E3's sleep-cycle rebuildDirtySummaries phase to enumerate candidates without scanning every memory row.
 - `loadDirtySummaries`: Sorted by latest_at DESC (NULLS LAST) so E3's rebuild cap (HIPPO_DAG_REBUILD_CAP, default 20) takes the most-recently-changed summaries first.
 - `markSummaryDirtyInTx` (now in `src/store/sqlite/entries/summary-dirty.ts`): called from invalidation, writeEntry, forgetMemory and archiveRawMemory whenever a child is invalidated, superseded, forgotten or archived; it runs in the caller's transaction.
@@ -1221,6 +1430,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `clearSummaryDirtyAfterBuild`: v0.30 / E5: source param distinguishes buildDag-clean (L2) from buildEntityProfiles-clean (L3) and any future build path.
 
 ### src/store/token-ledger.ts
+
 - `token-ledger.ts` (module header): Token ledger (ROADMAP Part IX, TE0): what memory text hippo hands agents, and how many tokens it costs.
 - `token-ledger.ts` (module header): It also backs TE2, inject only on change: the per-prompt hook compares the hash of the block it is about to send with the last block it sent in the same session and records a `skip` instead of sending it again.
 - `TokenSurface`: `hook_recall`: the same hook's Z1 prompt-recall section (docs/plans/2026-09-26-z1-prompt-recall.md).

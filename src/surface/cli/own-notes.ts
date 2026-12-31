@@ -19,8 +19,11 @@ export function ownNotes(call: LocalCall): OwnNotes {
   return {
     asked: (sinceMs) => !isGlobalStoreRoot(hippoRoot) && askedPrivateIn(hippoRoot, sinceMs),
     noteAsk: () => {
-      markPrivateChat(hostSessionId(), hippoRoot);
+      // Not the chat: after `/clear` a server still has the id of the chat before. The save worker finds the
+      // call in the chat itself.
+      markPrivateChat(`tool-${process.pid}`, hippoRoot);
     },
+    sessionId: hostSessionId(),
     place() {
       const home = privateStoreRoot(hippoRoot);
       if (home === null) return NO_PLACE_LINE;

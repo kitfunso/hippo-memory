@@ -6,10 +6,9 @@ import { isQuarantineScope, scopeReaderOf } from '../../base/scope/recall-scope.
 import { isSessionDigestRow } from '../../base/session/session-digest-row.js';
 import { READ_PAGE_ROWS, readAll } from '../../base/util/pages.js';
 import { detectSecret } from '../../base/util/secret-detect.js';
-import { sharedOrigin } from '../../domain/sharing/share.js';
 import { removeRow } from '../../domain/trust/reject-flow.js';
 import { indexWritten } from '../detached.js';
-import type { Context, ContextWith } from '../types.js';
+import type { Context } from '../types.js';
 import { reportRemoval } from './removal.js';
 
 const REASON = 'the person asked for privacy in this chat';
@@ -29,17 +28,17 @@ function belongsHome(row: MemoryEntry): boolean {
   return !detectSecret(row).flagged;
 }
 
-/** Writes `rows` into the person's `home` store under the project's name there. Each keeps its id,
- * so a second try after a failure adds nothing. */
+/** Writes `rows` of one chat into the person's `home` store as notes of `project`, the name of the
+ * chat's folder there. Each keeps its id, so a second try after a failure adds nothing. */
 export async function copyRowsHome(
-  ctx: ContextWith<'folderFiles'>,
   home: Context,
+  project: string,
   rows: readonly MemoryEntry[],
 ): Promise<void> {
-  const project = await ctx.store.folderFiles.home();
   for (const row of rows.filter(belongsHome)) {
-    const entry = { ...row, originProject: sharedOrigin(project, row) };
-    await home.store.entryWrites.writeEntry({ entry, actor: ctx.actor.subject });
+    // A shared store can hold a row with no project name, and the home store gives such a row to nobody.
+    const entry = { ...row, originProject: project };
+    await home.store.entryWrites.writeEntry({ entry, actor: home.actor.subject });
     await indexWritten(home, entry);
   }
 }

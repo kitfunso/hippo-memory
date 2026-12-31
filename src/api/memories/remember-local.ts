@@ -41,6 +41,8 @@ export interface LocalRememberInput {
   readonly force?: boolean;
   /** The project's name for a row of the home store; without it the row is every project's. */
   readonly project?: string;
+  /** The chat that saves it. */
+  readonly sessionId?: string;
 }
 
 /** The gate's start-weak verdict as the stored row carries it. */
@@ -100,6 +102,7 @@ export async function rememberLocally(
       pinned: input.pinned,
       source: input.source,
       confidence: input.confidence,
+      sourceSessionId: input.sessionId,
       schemaFit,
       embeds: true,
     },

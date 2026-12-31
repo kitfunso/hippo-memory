@@ -115,16 +115,19 @@ function parseRememberEnvelope(flags: CliFlags): RememberEnvelope {
 
 function rememberRequest(content: string, flags: CliFlags, useGlobal: boolean): RememberRequest {
   const tags = rememberTags(flags, process.cwd());
+  const envelope = parseRememberEnvelope(flags);
   return {
     content,
     tags: tags.all,
     fitTags: tags.requested,
-    ...parseRememberEnvelope(flags),
+    ...envelope,
     pinned: boolFlag(flags, 'pin'),
     confidence: rememberConfidence(flags),
     force: boolFlag(flags, 'force'),
     extract: boolFlag(flags, 'extract'),
     source: useGlobal ? 'cli-global' : 'cli',
+    // A named scope says who reads the note, so the chat's privacy does not move it.
+    sessionId: envelope.scope === undefined ? hostSessionId() : undefined,
   };
 }
 
@@ -277,7 +280,7 @@ async function rememberPrivately(
   request: RememberRequest,
   { hippoRoot, tenantId }: Pick<CommandContext, 'hippoRoot' | 'tenantId'>,
 ): Promise<boolean> {
-  if (!isPrivateChat(hostSessionId())) return false;
+  if (!isPrivateChat(request.sessionId)) return false;
   const home = (await import('./private-store.js')).privateNotesPlace(hippoRoot);
   const project = projectId(home.project);
   await printRemembered(

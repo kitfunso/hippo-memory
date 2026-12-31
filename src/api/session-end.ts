@@ -385,13 +385,14 @@ async function replySave<Turn, Scan extends { readonly turns: readonly Turn[] }>
   w: SessionEndWork<Turn, Scan>,
 ): Promise<void> {
   const into = endStore(ctx);
-  // A shared store takes one person's chat at its end only, by the rules of that save.
-  if (into === null || into.config.sharedStore || !into.config.capture.userMessages) return;
+  if (into === null || !into.config.capture.userMessages) return;
   const scan = w.readScan((line, opts) => {
     if (opts?.fields !== undefined) w.log(line, opts);
   });
   const store = await chatStore({ into, own: hasOwnStore(ctx) }, scan, w);
-  if (store !== null) await captureStep(store, scan, { ...w, log: () => undefined });
+  // A shared store takes one person's chat at its end only, by the rules of that save.
+  if (store === null || store.into.config.sharedStore) return;
+  await captureStep(store, scan, { ...w, log: () => undefined });
 }
 
 async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Turn[] }>(

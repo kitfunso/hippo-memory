@@ -21,11 +21,13 @@ const homeRoot = (w: ChatWorld): string => path.join(w.home, '.hippo');
 const homeRows = (w: ChatWorld) => loadAllEntries(homeRoot(w), 'default');
 const inHome = (w: ChatWorld, words = FACT) => homeRows(w).filter((row) => row.content.includes(words));
 
-/** Every byte of the project's store that another person can get: Git never takes the database of a store. */
+/** Every byte of the project's store that another person can get: Git never takes the database of a store,
+ * nor the task snapshot in `buffer`. */
 function othersGet(w: ChatWorld, options: ChatWorldOptions): string {
+  const inGit = (f: fs.Dirent) => !f.name.startsWith('hippo.db') && path.basename(f.parentPath) !== 'buffer';
   const files = fs
     .readdirSync(w.root, { recursive: true, withFileTypes: true })
-    .filter((f) => f.isFile() && (options.git === false || !f.name.startsWith('hippo.db')));
+    .filter((f) => f.isFile() && (options.git === false || inGit(f)));
   return files.map((f) => fs.readFileSync(path.join(f.parentPath, f.name), 'latin1')).join('\n');
 }
 
@@ -41,12 +43,15 @@ async function prompt(w: ChatWorld, text: string, session = 's1'): Promise<strin
   return (await w.hippo(args, { input })).stdout;
 }
 
-/** What the agent reads after a save through the local tool server. */
+/** What the agent reads after a save through the local tool server; the chat's file holds the call. */
 async function saveTool(
   w: ChatWorld,
   args: Readonly<Record<string, string | boolean>>,
   { serverChat = 's1', cwd = w.folder } = {},
 ): Promise<string> {
+  const call = { type: 'tool_use', id: 't1', name: 'mcp__hippo__hippo_remember', input: args };
+  const line = { type: 'assistant', message: { role: 'assistant', content: [call] } };
+  fs.appendFileSync(path.join(w.home, 'chat.jsonl'), `${JSON.stringify(line)}\n`);
   const clientInfo = { name: 'test', version: '1' };
   const frames = [
     { id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo } },
@@ -137,7 +142,7 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     for (const words of [FACT, 'port 6100', 'lemur', 'gecko']) {
       expect(inHome(w, words).map((row) => row.originProject)).toContainEqual(OF_BIRCH);
     }
-    expect(inHome(w, 'zebra')).toHaveLength(1);
+    expect(inHome(w, 'zebra').map((row) => row.originProject)).toEqual([OF_BIRCH]);
     expect(inHome(w, 'port 6000').filter((row) => row.supersededBy === null)).toEqual([]);
   });
 
@@ -163,6 +168,29 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     expect(inHome(w)).toHaveLength(1);
   });
 
+  it('takes the notes that the agent saved itself home at the end of the reply that names the wish', async () => {
+    const w = chatWorld(options);
+    const env = { CLAUDE_CODE_SESSION_ID: 's1' };
+    w.say('user', 'solo preference: remember my ports');
+    await w.hippo(['remember', 'my own database is on port 5432'], { env });
+    await saveTool(w, { text: 'my own queue is on port 5672' });
+    expect(w.holding('my own')).toHaveLength(2);
+    w.say('assistant', 'Done. Kept for you only.');
+    await w.end('--close', 'notes');
+    expect(w.rows()).toEqual([]);
+    await w.hippo(['remember', 'my own cache is on port 6379'], { env });
+    await w.hippo(['remember', 'the lemur service needs port 7000', '--scope', 'open'], { env });
+    await saveTool(w, { text: 'deploys go out on Tuesday', scope: 'open' });
+    await w.end();
+    expect(
+      w
+        .rows()
+        .map((row) => row.content)
+        .sort(),
+    ).toEqual(['deploys go out on Tuesday', 'the lemur service needs port 7000']);
+    expect(inHome(w, 'my own').map((row) => row.originProject)).toEqual([OF_BIRCH, OF_BIRCH, OF_BIRCH]);
+  });
+
   it('gives the writer the own rule at the next chat start in that project', async () => {
     const w = chatWorld(options);
     await prompt(w, `${RULE} ${ASK}`);
@@ -179,19 +207,19 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     expect(homeRows(w)).toEqual([]);
   });
 
-  it('hears a private save of the tool whose server still has the id of the chat before', async () => {
+  it('hears a private save of the tool after /clear, and leaves the chat before it alone', async () => {
     const w = chatWorld(options);
+    const before = path.join(w.home, 's0.jsonl');
+    const endBefore = () => w.end('--transcript', before, '--session-id', 's0');
+    w.say('user', 'No: always run the linter before a push. Please fix it.');
+    fs.renameSync(path.join(w.home, 'chat.jsonl'), before);
+    await endBefore();
     w.say('user', RULE);
-    const save = {
-      type: 'tool_use',
-      id: 't1',
-      name: 'mcp__hippo__hippo_remember',
-      input: { personal: true, text: 'x' },
-    };
-    const line = { type: 'assistant', message: { role: 'assistant', content: [save] } };
-    fs.appendFileSync(path.join(w.home, 'chat.jsonl'), `${JSON.stringify(line)}\n`);
+    await saveTool(w, { text: 'the zebra service is mine', personal: true }, { serverChat: 's0' });
     await w.end();
-    expect(w.rows()).toEqual([]);
+    await endBefore();
+    expect(w.holding(FACT)).toEqual([]);
+    expect(w.holding('linter')).not.toEqual([]);
     expect(inHome(w)).toHaveLength(1);
   });
 
