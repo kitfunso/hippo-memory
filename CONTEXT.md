@@ -513,5 +513,5 @@ The one line a session worker writes to the session log when it stops after five
 _Avoid_: timeout line, abandon message
 
 **Chat app**:
-Claude chat or Grok Bot, connected to this PC's memory over MCP. It sees only its own four tools and the notes chat apps saved.
+Claude chat, Grok Bot, Muse or any other app that takes an address and a key, connected to this PC's memory with `hippo connect`. It sees only the tools for chat apps, the notes chat apps saved, and the open notes of the projects that the person picked.
 _Avoid_: external client, connector (a connector brings Slack or GitHub in)

@@ -235,7 +235,7 @@ You, your team and your platform lead read the same store.
 | Antigravity | the hippo MCP server in `~/.gemini/config/mcp_config.json`, written by `hippo init` |
 | Grok Build | the hippo MCP server in `$GROK_HOME/config.toml` (else `~/.grok/config.toml`), written by `hippo init` |
 | Muse Code | the hippo MCP server in `~/.config/muse/settings.json`, written by `hippo init` |
-| Grok Bot, Muse app | a key and an HTTPS tunnel: [integrations/grok-bot-and-muse.md](integrations/grok-bot-and-muse.md) |
+| Claude chat, Grok Bot, Muse app, other chat apps | `hippo connect <name>`: [integrations/grok-bot-and-muse.md](integrations/grok-bot-and-muse.md) |
 | Any MCP client | `hippo mcp`, 13 tools |
 
 `hippo dashboard` opens a local page with each project's memory
@@ -1348,6 +1348,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo dashboard --tailscale-host <name.ts.net> --tailscale-login <login>` | Tailscale mode: that login opens the board through `tailscale serve`, with no ticket (see "One memory, three readers") |
 | `hippo mcp` | Start MCP server (stdio transport) |
 | `hippo serve` | Start the HTTP API server for this store on `127.0.0.1:6789` (`--port <n>` or `HIPPO_PORT`; `--host <host>`, which off loopback needs TLS or `--allow-cleartext`). Every request needs an API key, from this machine too (`hippo auth create`, then `Authorization: Bearer <key>`). Each start writes a fresh member key to `.hippo/server.key`, readable by you alone, and the hippo CLI and hooks send it when `HIPPO_API_KEY` is unset (sleep and the quarantine routes need an admin key, and a viewer signed in through an auth resolver can read but not write; a missing role, or one outside admin, member and viewer, reads as viewer and logs one warning without the value, and a team-admin IdP group maps to editor, never admin, until team admin ships, since admin covers the whole tenant; a key minted while editor keeps its role until it is revoked or expires, and a viewer can revoke the keys it minted). Each caller gets 20 requests a second, burst 40 (`HIPPO_CALLER_RPS`; `0` turns it off). See [Security defaults](docs/UPGRADING-2.0.md#security-defaults) |
+| `hippo connect <name>` | Let a chat app that takes an address and a key (`claude`, `grok-bot`, `muse` or any name) use the memory on this PC, and print what to paste into it. `--project <folder>` lets it read that project's open notes too (repeatable), `--url <address>` uses your own https address in place of Tailscale Funnel, `--off` ends it. See [the page for chat apps](integrations/grok-bot-and-muse.md) |
 | `hippo serve --tls-cert <file> --tls-key <file>` | Serve HTTPS with that PEM certificate and key (or set `HIPPO_TLS_CERT` and `HIPPO_TLS_KEY`). Without them a network bind refuses to start, since API keys and memory text would travel in cleartext; behind a TLS-terminating proxy, pass `--allow-cleartext` (or set `HIPPO_ALLOW_CLEARTEXT=1`) |
 
 On `heartbeat`, `block`, `review` and `complete`, a given `--run` is checked against the card's live run and the command is refused, unchanged, if the two do not match.
