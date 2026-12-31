@@ -1,5 +1,5 @@
 /** `hippo export --project <name>` through the CLI entry: which rows come out, and the names it refuses. */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runCli } from '../../src/cli.js';
@@ -93,10 +93,17 @@ describe('hippo export --project', () => {
     expect(stderr).toContain(said);
   });
 
+  it('makes no global store when there is none', async () => {
+    const { status, stderr } = await hippo('export', '--global');
+    expect([status, readdirSync(shared)]).toEqual([1, []]);
+    expect(stderr).toContain('No global hippo store');
+  });
+
   it('without the option writes every note of the store it names', async () => {
     seed(local);
+    writeEntry(shared, { ...createMemory('alder-app note'), originProject: 'alder-app' });
     const all = { alder: EACH, birch: EACH, 'alder-app': 1, everywhere: 1, nameless: 1 };
     expect(notesIn((await hippo('export')).stdout)).toEqual(all);
-    expect((await hippo('export', '--global')).stdout).not.toContain('alder note');
+    expect(notesIn((await hippo('export', '--global')).stdout)).toEqual({ 'alder-app': 1 });
   });
 });

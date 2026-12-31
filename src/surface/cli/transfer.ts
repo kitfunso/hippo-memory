@@ -14,7 +14,7 @@ import { callerProjectOf, pickWrites, type Promoted } from './memory-writes.js';
 import { postPromote, reached } from './client.js';
 import type { ServerTarget } from './server-flag.js';
 import { cliApiContext, cliInfra } from './api-context.js';
-import { oneIdArg, requireInit, resolveAuthRoot, workingFolder } from './shared.js';
+import { oneIdArg, requireInit, workingFolder } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fmt } from './print.js';
 import {
@@ -215,7 +215,8 @@ export async function handleExport({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const root = resolveAuthRoot(hippoRoot, flags);
+  const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
+  requireInit(root);
   const outputPath = args[0] || null;
   const named = /\.(md|markdown)$/i.test(outputPath ?? '') ? 'markdown' : 'json';
   const format = (stringFlagOrExit(flags, 'format') || named).toLowerCase();
