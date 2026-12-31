@@ -2277,8 +2277,8 @@
     "build": "none"
   },
   {
-    "id": "DI-1104",
-    "patch": "tests/property/plants/DI-1104.patch",
+    "id": "DI-1105",
+    "patch": "tests/property/plants/DI-1105.patch",
     "files": ["src/surface/capture/codex-session.ts"],
     "owner": "tests/capture/codex-worker-reads.process.test.ts",
     "assertion": "is only the start of the chats of other folders, whatever their size",
@@ -2286,8 +2286,8 @@
     "build": "dist"
   },
   {
-    "id": "DI-1105",
-    "patch": "tests/property/plants/DI-1105.patch",
+    "id": "DI-1106",
+    "patch": "tests/property/plants/DI-1106.patch",
     "files": ["src/surface/capture/command.ts"],
     "owner": "tests/capture/codex-worker-reads.process.test.ts",
     "assertion": "is its own chat once, apart from the first line",
@@ -2295,8 +2295,8 @@
     "build": "dist"
   },
   {
-    "id": "DI-1106",
-    "patch": "tests/property/plants/DI-1106.patch",
+    "id": "DI-1107",
+    "patch": "tests/property/plants/DI-1107.patch",
     "files": ["src/surface/cli/hooks/codex-session-end-worker.ts"],
     "owner": "tests/capture/codex-worker-reads.process.test.ts",
     "assertion": "is the store through a few openings, not one for each step of the save",
@@ -2304,8 +2304,8 @@
     "build": "dist"
   },
   {
-    "id": "DI-1107",
-    "patch": "tests/property/plants/DI-1107.patch",
+    "id": "DI-1108",
+    "patch": "tests/property/plants/DI-1108.patch",
     "files": ["src/surface/capture/codex-session.ts"],
     "owner": "tests/capture/codex-worker-reads.process.test.ts",
     "assertion": "is the next chat when one is locked or gone, and only a locked one is named in the log",

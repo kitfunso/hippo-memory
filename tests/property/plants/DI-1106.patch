@@ -1,22 +1,13 @@
-diff --git a/src/surface/cli/hooks/codex-session-end-worker.ts b/src/surface/cli/hooks/codex-session-end-worker.ts
-index 8ce12fb..156a56f 100644
---- a/src/surface/cli/hooks/codex-session-end-worker.ts
-+++ b/src/surface/cli/hooks/codex-session-end-worker.ts
-@@ -9,7 +9,7 @@ import { runCapture, sessionFromName, type CaptureOptions } from '../../capture/
- import type { SessionTurn } from '../../capture/transcript.js';
- import type { LineLog } from '../../../base/util/log.js';
- import { isInitialized, resolveProjectIdentity } from '../../../host/project-identity.js';
--import { cliApiContext, cliConfig, cliRequest, cliStore } from '../api-context.js';
-+import { cliApiContext, cliConfig, cliStore } from '../api-context.js';
- import { type CliFlags, type CommandContext, parseCountFlag, stringFlag } from '../flag-values.js';
- import {
-   appendSessionEndCloseLog,
-@@ -21,7 +21,7 @@ import {
- 
- export function handleCodexSessionEndWorker(ctx: CommandContext): Promise<void> {
-   // One store handle for the sleep and the save; without it each of their reads opens the store.
--  return cliRequest(() => sleepThenCapture(ctx));
-+  return sleepThenCapture(ctx);
- }
- 
- async function sleepThenCapture({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
+diff --git a/src/surface/capture/command.ts b/src/surface/capture/command.ts
+index cec272f..2b6da87 100644
+--- a/src/surface/capture/command.ts
++++ b/src/surface/capture/command.ts
+@@ -336,7 +336,7 @@ async function captureFromCli(
+     sessionId: options.sessionId,
+     lean: false,
+     dedup,
+-    chatStartedAt: options.chatStartedAt ?? chatStart(options.transcriptPath),
++    chatStartedAt: chatStart(options.transcriptPath),
+     now: evalClock()(),
+   };
+   if (options.dryRun) {

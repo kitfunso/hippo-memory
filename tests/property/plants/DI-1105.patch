@@ -1,13 +1,21 @@
-diff --git a/src/surface/capture/command.ts b/src/surface/capture/command.ts
-index cec272f..2b6da87 100644
---- a/src/surface/capture/command.ts
-+++ b/src/surface/capture/command.ts
-@@ -336,7 +336,7 @@ async function captureFromCli(
-     sessionId: options.sessionId,
-     lean: false,
-     dedup,
--    chatStartedAt: options.chatStartedAt ?? chatStart(options.transcriptPath),
-+    chatStartedAt: chatStart(options.transcriptPath),
-     now: evalClock()(),
-   };
-   if (options.dryRun) {
+diff --git a/src/surface/capture/codex-session.ts b/src/surface/capture/codex-session.ts
+index 54fba99..819885a 100644
+--- a/src/surface/capture/codex-session.ts
++++ b/src/surface/capture/codex-session.ts
+@@ -10,7 +10,6 @@ import {
+ } from '../../base/util/json.js';
+ import { errorCode, errorMessage, log, errorFields, type LineLog } from '../../base/util/log.js';
+ import { isSameFolder } from '../../host/project-identity.js';
+-import { firstLine } from './codex-rollout.js';
+ 
+ export interface CodexSessionTranscriptOptions {
+   codexHome: string;
+@@ -100,7 +99,7 @@ function readCodexSessionIdsFromHistoryDelta(
+ 
+ /** Whether the rollout's first line, its session_meta, says the session started in `cwd`. */
+ function startedIn(rollout: string, cwd: string, skipped: LineLog): boolean {
+-  const meta = tryParseJson(orSkip(rollout, skipped, () => firstLine(rollout)) ?? '');
++  const meta = tryParseJson(orSkip(rollout, skipped, () => fs.readFileSync(rollout, 'utf8').split('\n', 1)[0]) ?? '');
+   if (!isJsonObjectLiteral(meta) || meta.type !== 'session_meta') return false;
+   const own = isJsonObjectLiteral(meta.payload) ? meta.payload.cwd : undefined;
+   return isJsonString(own) && isSameFolder(own, cwd);
