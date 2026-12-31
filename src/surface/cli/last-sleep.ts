@@ -24,7 +24,7 @@ export function sleepProblems(logText: string, bad: number): string | null {
   const errors = lines.filter((line) => line.includes(SPOOL_PROBLEM)).length;
   const parts = [
     ...lostSessions(logText).map(
-      (loss) => `the last session was not saved (${truncateCodePointSafe(loss, FAILURE_CHARS)})`,
+      (loss) => `a session was not saved (${truncateCodePointSafe(loss, FAILURE_CHARS)})`,
     ),
     ...sleepFailures(logText).map(
       (failure) => `the last sleep failed (${truncateCodePointSafe(failure, FAILURE_CHARS)})`,

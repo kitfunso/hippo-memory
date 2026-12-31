@@ -2881,7 +2881,7 @@
       "id": "DI-0052",
       "behaviour": "A session whose save failed at its end was lost, and the next start said nothing or only that the last sleep failed.",
       "sources": [
-        "changelog.d/fix-lost-session-told.md: Claude Code now tells you when the last session was not saved."
+        "changelog.d/fix-lost-session-told.md: Claude Code now tells you when a session was not saved."
       ],
       "state": "proved",
       "test": "tests/capture/session-not-saved.process.test.ts",

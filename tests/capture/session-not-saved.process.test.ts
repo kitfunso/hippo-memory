@@ -70,7 +70,7 @@ const breakStore = (root: string): void => {
   for (const name of fs.readdirSync(root)) if (name.startsWith('hippo.db')) fs.rmSync(path.join(root, name));
   fs.writeFileSync(path.join(root, 'hippo.db'), 'not a database '.repeat(400));
 };
-const lost = (store: string, reason: string): string => `the last session was not saved (${store}: ${reason})`;
+const lost = (store: string, reason: string): string => `a session was not saved (${store}: ${reason})`;
 const line = (...parts: string[]): string => `Hippo: ${parts.join('; ')}. Run hippo doctor for details.`;
 
 interface HookCommand {
@@ -87,7 +87,7 @@ function runHook(hookFile: string, event: string, verb: string, payload: Record<
   return spawnSync(hook.command, args, { ...opts, encoding: 'utf8' }).stdout;
 }
 
-describe('the next start tells that the last session was not saved', () => {
+describe('the next start tells that a session was not saved', () => {
   it.each([
     ['settings hooks', () => path.join(home, '.claude', 'settings.json'), 'claude-code-sleep.log'],
     ['plugin', () => path.join(PLUGIN, 'hooks', 'hooks.json'), 'last-sleep.log'],
