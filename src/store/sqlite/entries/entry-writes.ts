@@ -1,7 +1,13 @@
 // hippo.db's EntryWrites group: the writes remember, outcome, supersede, archive and forget run,
 // and the shared entry write path.
 import { deleteMemoryOnlyGraphRows } from '../graph/graph-writes.js';
-import { DAG_LEVEL, type MemoryEntry, markRetrieved } from '../../../base/memory/entry.js';
+import {
+  DAG_LEVEL,
+  isUnhomedUserRule,
+  markRetrieved,
+  type MemoryEntry,
+  USER_RULE_TAG,
+} from '../../../base/memory/entry.js';
 import { entryAfterOutcome } from '../../../base/memory/keep-rules.js';
 import {
   closeHippoDb,
@@ -741,7 +747,13 @@ function commitPinned(db: DatabaseSyncLike, pin: PinWrite): MemoryEntry {
       assertMayChange(db, pin, id);
       const entry = readEntriesByIds(db, [id], tenantId).get(id);
       if (!entry) throw notFound(id);
-      const updated = { ...entry, pinned };
+      // A rule from before the tag is known only by its pin, so the tag goes on as the pin comes off.
+      const untagged = !pinned && isUnhomedUserRule(entry) && !entry.tags.includes(USER_RULE_TAG);
+      const updated = {
+        ...entry,
+        pinned,
+        tags: untagged ? [...entry.tags, USER_RULE_TAG] : entry.tags,
+      };
       writeEntryDbOnly(db, updated, { actor });
       appendAuditEvents(db, [{ tenantId, actor, op: 'pin', targetId: id, metadata: { pinned } }]);
       return updated;

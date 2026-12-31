@@ -3,7 +3,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { memoryPin } from '../../src/api/memories/pin.js';
 import { USER_RULE_TAG } from '../../src/base/memory/entry.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
@@ -107,6 +109,14 @@ describe('a rule an old release pinned with no project', () => {
     expect(oldRows()).toHaveLength(COUNT);
     expect(loadAllEntries(store, 'default').find((row) => row.content === HAND_PIN)?.pinned).toBe(true);
     expect(printed(await hookRead(project))).toBe(0);
+    expect(printed(await hippo(project, 'context', '--auto'))).toBe(0);
+  });
+
+  it('stays out of a project after the dashboard takes the pin off one from before the tag', async () => {
+    const untagged = oldRows().find((row) => row.content === rule(1));
+
+    await memoryPin(apiCtx(store), untagged?.id ?? '', false);
+
     expect(printed(await hippo(project, 'context', '--auto'))).toBe(0);
   });
 

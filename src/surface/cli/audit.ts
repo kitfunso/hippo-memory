@@ -4,7 +4,7 @@ import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import { MAX_AUDIT_LIMIT } from '../../base/util/limits.js';
 import type { AuditResult } from '../../base/memory/memory-audit.js';
 import * as api from '../../api/index.js';
-import { pinnedUnhomedRules, unpinUnhomedRule } from '../../api/memories/pin.js';
+import { memoryPin, pinnedUnhomedRules } from '../../api/memories/pin.js';
 import type { Context } from '../../api/types.js';
 import { parseOlderThanFlag } from './audit-prune.js';
 import { cliApiContext } from './api-context.js';
@@ -160,7 +160,7 @@ async function printAuditLog(
 /** `audit repair --pins`: lists the pinned rules saved with no project; `--apply` unpins them. */
 async function repairUnhomedPins(ctx: Context, apply: boolean, flags: CliFlags): Promise<void> {
   const rules = await pinnedUnhomedRules(ctx.store, ctx.tenantId);
-  if (apply) for (const rule of rules) await unpinUnhomedRule(ctx, rule);
+  if (apply) for (const rule of rules) await memoryPin(ctx, rule.id, false);
   if (boolFlag(flags, 'json')) {
     const listed = rules.map(({ id, content }) => ({ id, content }));
     console.log(JSON.stringify({ applied: apply, rules: listed }));
