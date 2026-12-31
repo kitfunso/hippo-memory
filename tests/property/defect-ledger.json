@@ -2890,6 +2890,13 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-1105",
+      "behaviour": "With the search model on, a question in other words missed its note: notes that shared only filler words ranked first.",
+      "sources": ["changelog.d/build-a358e2a29a3d.md"],
+      "state": "written",
+      "test": "tests/search/reworded-question-ranking.test.ts"
     }
   ]
 }

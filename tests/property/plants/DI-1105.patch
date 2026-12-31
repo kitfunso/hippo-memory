@@ -1,0 +1,13 @@
+diff --git a/src/domain/search/hybrid.ts b/src/domain/search/hybrid.ts
+index bc9dfe01f..b40c187ce 100644
+--- a/src/domain/search/hybrid.ts
++++ b/src/domain/search/hybrid.ts
+@@ -251,7 +251,7 @@ function armFusions(
+       bm25Weight,
+       wordWeights: docs.map((doc) =>
+         hadVec[doc]
+-          ? bm25Weight * Math.min(1, cover(doc) / FULL_WEIGHT_COVER)
++          ? bm25Weight
+           : bm25Weight + (standIn * held(doc)) / queryTerms.length,
+       ),
+       embeddingWeight,

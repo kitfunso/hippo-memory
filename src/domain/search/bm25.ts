@@ -1,5 +1,6 @@
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { searchTags } from '../../base/util/trust-tags.js';
+import { CONFLICT_STOPWORDS } from '../../base/util/stopwords.js';
 import { findableText } from '../../base/memory/lead-in.js';
 import { foldLatinAccents, indexTokenize, queryTokenize } from '../../base/util/tokenize.js';
 
@@ -50,6 +51,29 @@ export function buildCorpus(texts: string[]): BM25Corpus {
   return { docs, avgLen, df, N };
 }
 
+/** How rare `term` is in the corpus: BM25's idf, above 0 also for a word that every document holds. */
+function rarityOf(corpus: BM25Corpus, term: string): number {
+  const df = corpus.df.get(term) ?? 0;
+  return Math.log((corpus.N - df + 0.5) / (df + 0.5) + 1);
+}
+
+/** Per document, the share of the question's real words it holds, by rarity (0 to 1); filler words only give 1. */
+export function rareWordCover(
+  corpus: BM25Corpus,
+  queryTerms: string[],
+): (docIdx: number) => number {
+  const real = queryTerms.filter((term) => !CONFLICT_STOPWORDS.has(term));
+  const words = real.map((term) => ({ term, rarity: rarityOf(corpus, term) }));
+  const all = words.reduce((sum, word) => sum + word.rarity, 0);
+  return (docIdx) => {
+    if (words.length === 0) return 1;
+    const doc = corpus.docs[docIdx];
+    return (
+      words.reduce((sum, word) => (doc.includes(word.term) ? sum + word.rarity : sum), 0) / all
+    );
+  };
+}
+
 export function bm25Score(corpus: BM25Corpus, docIdx: number, queryTerms: string[]): number {
   const doc = corpus.docs[docIdx];
   const docLen = doc.length;
@@ -62,8 +86,7 @@ export function bm25Score(corpus: BM25Corpus, docIdx: number, queryTerms: string
     const f = tf.get(term) ?? 0;
     if (f === 0) continue;
 
-    const df = corpus.df.get(term) ?? 0;
-    const idf = Math.log((corpus.N - df + 0.5) / (df + 0.5) + 1);
+    const idf = rarityOf(corpus, term);
     const numerator = f * (BM25_K1 + 1);
     const denominator = f + BM25_K1 * (1 - BM25_B + BM25_B * (docLen / corpus.avgLen));
     score += idf * (numerator / denominator);

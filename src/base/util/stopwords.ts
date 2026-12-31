@@ -77,6 +77,7 @@ export const MEMORY_QUALITY_STOPWORDS: ReadonlySet<string> = new Set([
 /**
  * The widest set: drops wh-words, prepositions and quantifiers so overlap comes from domain tokens.
  * It keeps "not" and "no", which polarity detection needs.
+ * An edit also moves the recall order of a store with vectors, which skips these words.
  */
 export const CONFLICT_STOPWORDS: ReadonlySet<string> = new Set([
   'the',

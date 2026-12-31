@@ -9,8 +9,9 @@ export { DEFAULT_RERANK_TOP_K };
 const MMR_CANDIDATE_CAP = 100;
 
 /** MMR: repeatedly picks the candidate maximising lambda * relevance - (1 - lambda) * max(cos(cand,
- * picked)). Input must be sorted by relevance; strict `>` keeps ties first-wins, so a deterministic
- * input stays deterministic.
+ * picked)). A candidate with less than (2 * lambda - 1) / lambda of the best relevance left cannot
+ * be picked. Input must be sorted by relevance; strict `>` keeps ties first-wins, so a
+ * deterministic input stays deterministic.
  */
 export function mmrRerank(
   scored: SearchResult[],
@@ -24,13 +25,20 @@ export function mmrRerank(
   const normScore = scored.map((r) => r.score / maxScore);
   const vectors = scored.map((r) => embeddingIndex[r.entry.id] ?? null);
 
+  // The share of the top score that variety can lift a note over, held at each place in the list.
+  const leastShare = Math.max(0, 1 - (1 - lambda) / lambda);
+
   const picked: SearchResult[] = [];
   const remaining = new Set<number>(scored.map((_, i) => i));
 
   while (remaining.size > 0) {
     let bestIdx = -1;
     let bestMmr = -Infinity;
+    let floor: number | undefined;
     for (const i of remaining) {
+      // The set keeps the sorted order, so the first one left has the best score.
+      floor ??= leastShare * normScore[i];
+      if (normScore[i] < floor) break;
       const maxSim = maxSimilarityToPicked(vectors[i], picked, embeddingIndex);
       const mmr = lambda * normScore[i] - (1 - lambda) * maxSim;
       if (mmr > bestMmr) {

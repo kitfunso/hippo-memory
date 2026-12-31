@@ -7,7 +7,7 @@ import { pathTagsOf } from './path-context.js';
 import { compareScoredResults } from '../../base/rank/compare.js';
 import { DEFAULT_EMBEDDING_WEIGHT } from '../../base/rank/recall-defaults.js';
 import type { RerankerFn, RerankerOptions } from '../../base/ports/reranker.js';
-import { bm25Score, buildCorpus, entryText, type BM25Corpus } from './bm25.js';
+import { bm25Score, buildCorpus, entryText, rareWordCover, type BM25Corpus } from './bm25.js';
 import { currentEntries } from './as-of.js';
 import { rankAblationOf, rankStrength, summaryScoring, type BoostContext } from './boosts.js';
 import { temporalContext } from './temporal.js';
@@ -155,7 +155,8 @@ export type HybridRankOptions = HybridRanking & {
 
 /**
  * BM25 blended with cosine similarity when `source` holds vectors and a provider is available, BM25
- * * strength * recency otherwise.
+ * * strength * recency otherwise. In the blend, the BM25 of a memory with a vector counts by how
+ * rare the words are that it shares with the query.
  */
 export async function hybridSearch(
   query: string,
@@ -215,6 +216,9 @@ export async function rankStores(
   );
 }
 
+// A note with half of the question's rarity is a clear word match, so it keeps the whole weight.
+const FULL_WEIGHT_COVER = 0.5;
+
 type ArmFusion = Omit<FusionInput, 'graph' | 'graphStream'> & { readonly wordWeights: number[] };
 
 /** Each store's word and meaning scores, from one word count: how rare a word is in one store says
@@ -232,6 +236,8 @@ function armFusions(
   const dense = arms.map(denseScores);
   const bestCosine = dense.flatMap((d) => d.cosine).reduce((a, b) => Math.max(a, b), 0);
   const bm25Weight = 1 - embeddingWeight;
+  const cover = rareWordCover(corpus, queryTerms);
+  const hadVec = dense.flatMap((d) => d.hadVec);
   let next = 0;
   return arms.map((arm, i) => {
     const docs = arm.entries.map(() => next++);
@@ -244,7 +250,9 @@ function armFusions(
       dense: dense[i],
       bm25Weight,
       wordWeights: docs.map((doc) =>
-        standIn === 0 ? bm25Weight : bm25Weight + (standIn * held(doc)) / queryTerms.length,
+        hadVec[doc]
+          ? bm25Weight * Math.min(1, cover(doc) / FULL_WEIGHT_COVER)
+          : bm25Weight + (standIn * held(doc)) / queryTerms.length,
       ),
       embeddingWeight,
     };

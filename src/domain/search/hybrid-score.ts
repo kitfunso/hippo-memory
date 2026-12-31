@@ -22,7 +22,9 @@ export interface HybridScoreInput {
   dense: DenseScores;
   useEmbeddings: boolean;
   rrfScores: Map<number, number> | null;
-  /** The weight of each entry's word score. */
+  /** The weight of the word score in rank fusion. */
+  bm25Weight: number;
+  /** The weight of each entry's word score in the blend. */
   wordWeights: number[];
   embeddingWeight: number;
   explain: boolean;
@@ -91,10 +93,12 @@ function hybridBreakdown(
 ): ScoreBreakdown {
   const entry = input.entries[i];
   const b = s.boosts;
+  // Rank fusion ranks with the plain weight, so that is the one to report.
+  const wordWeight = input.rrfScores ? input.bm25Weight : input.wordWeights[i];
   const breakdown: ScoreBreakdown = {
     mode: s.mode,
     normBm25: s.normBm25,
-    bm25Weight: input.useEmbeddings ? input.wordWeights[i] : 1,
+    bm25Weight: input.useEmbeddings ? wordWeight : 1,
     embeddingWeight: input.useEmbeddings ? input.embeddingWeight : 0,
     cosine: input.dense.cosine[i],
     base: s.base,
