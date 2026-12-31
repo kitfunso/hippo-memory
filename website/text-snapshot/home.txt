@@ -34,7 +34,7 @@ Your rules load before your first prompt.
 NEvery agent reads it
 All your agents read one store, so switching loses nothing.
 NEach prompt gets what's relevant
-Your pinned rules, plus up to N memories that fit it, by shared words or by meaning.
+Your pinned rules come with your first prompt. Each prompt gets up to N memories that fit it, by shared words or by meaning.
 NA wrong memory gets weaker
 After a bad answer, hippo outcome --bad weakens the memories behind it.
 NA new fact replaces the old
@@ -120,7 +120,7 @@ Dashboard See what your agents learned this week, then pin or forget it.
 Answer on your phone Run the dashboard over Tailscale, tell agents to ask through hippo, then tap answers.
 Work cards An agent takes a card, and others leave it alone while it checks in.
 Travels with the code Commit the text copies, and a teammate's first hippo init loads them.
-Team server Run a team server, and lessons reach everyone, each person with their own key.
+Team server Run a team server, and each agent can look up what the others saved, each person with their own key.
 Slack and GitHub Connect Slack or GitHub, and the answers your team wrote can become memories.
 What it stands on
 One file, your computer Each project's memories live in one small file, with no cloud account needed.
@@ -488,7 +488,7 @@ Say a rule with never, always or from now on, and every session starts with it.
 pull request, .hippo/ mirror + the test suite must hit a real database, + a mocked one hid a bug - the vN billing API is current + the vN billing API is deprecated N reviewers approved The team
 Commit the markdown copy and review a rule in a pull request.
 hippo team server tenants yes API keys scrypt-hashed roles admin, editor, viewer scope grants per key audit log memories, keys, grants The platform lead
-One team server gives everyone the same store and their own key.
+One team server holds the team's memory, and each person has their own key.
 Works with your team's agents
 Claude CodeCLAUDE.md + N hooks
 CodexAGENTS.md + N hooks

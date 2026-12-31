@@ -240,6 +240,32 @@ describe.skipIf(WINDOWS || process.getuid?.() === 0)('writeFileAtomic over a rea
   });
 });
 
+describe.runIf(WINDOWS)('writeFileAtomic on Windows', () => {
+  it('lands over a writable file that another writer is replacing, where a look for write access throws', () => {
+    vi.spyOn(fs, 'accessSync').mockImplementation(() => {
+      throw Object.assign(new Error('EPERM: operation not permitted, access'), { code: 'EPERM' });
+    });
+    syncBuiltinESMExports();
+
+    writeFileAtomic(file, NEW_TEXT, { inPlace: false });
+
+    expect(fs.readFileSync(file, 'utf8')).toBe(NEW_TEXT);
+  });
+
+  it('still refuses a read-only file and leaves it as it was', () => {
+    fs.chmodSync(file, 0o444);
+    try {
+      expect(() => writeFileAtomic(file, NEW_TEXT)).toThrow(
+        expect.objectContaining({ code: 'EPERM', syscall: 'access' }),
+      );
+      expect(fs.readFileSync(file, 'utf8')).toBe('old');
+      expect(fs.readdirSync(dir)).toEqual(['settings.json']);
+    } finally {
+      fs.chmodSync(file, 0o666);
+    }
+  });
+});
+
 describe('writeFileAtomic with bytes, a create mode and no write in place', () => {
   it.skipIf(WINDOWS)('creates a new file from bytes with the mode it is given', () => {
     const created = path.join(dir, 'graph.bin');

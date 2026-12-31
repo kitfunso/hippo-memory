@@ -48,7 +48,7 @@ const needs = [
   'Node.js 22.16 or later on each laptop',
 ];
 const views = [
-  ['stored', "What's stored", "Tom corrects his agent once, and the team's other agents recall the correction."],
+  ['stored', "What's stored", "Tom corrects his agent once, his agent saves it, and the team's other agents can look it up."],
   ['people', 'People', 'People sign in with your company account. With Entra ID or Okta, your directory groups set their roles.'],
   ['audit', 'Audit log', 'Every change shows who did it and when, and a recall keeps the length of its query and leaves out the text.'],
   ['results', 'Results', 'Compare sessions with hippo and without it, on your own code.'],
@@ -356,6 +356,7 @@ const ticks = Array.from({ length: 10 }, (_, k) => ({ label: `09:${10 + k * 5}`,
     <section class="c-qa" id="questions" aria-labelledby="h-q">
       <h2 id="h-q">Questions</h2>
       <details name="q" open><summary>Where do our memories live?</summary><p>Your memories and your results stay on your servers. We do not receive them. We keep your work email address, your company name, the number of developers and the dates of your pilot. We use them to send your keys and at most two short reminders, and to give each company one pilot. We delete them 90 days after the pilot ends. Our <a href="/privacy/">privacy page</a> says more.</p></details>
+      <details name="q"><summary>What can a colleague read?</summary><p>Your team's notes, except private ones and any held for review. A personal note opens only for the person who saved it. Any other private note needs a grant or the admin role.</p></details>
       <details name="q"><summary>What do we need?</summary><p>Claude Code on a Linux VM with Docker, and a DNS name with its TLS certificate and key. For Google Workspace, an admin who can create an OAuth client. For Entra ID, an admin who can register apps and grant admin consent. For Okta, an API token from a super admin. Each laptop needs Node.js 22.16 or later.</p></details>
       <details name="q"><summary>What happens after 7 days?</summary><p>One click in our email adds 14 days. After the pilot ends, the team features run for 7 more days. The MIT core keeps working. To keep the team edition, buy it at <a href={enterprise.buyUrl}>buy.hippo-memory.com/buy</a>.</p></details>
       <details name="q"><summary>Can my agent fill in the form?</summary><p>Yes. Give it this link with each value percent-encoded: <code class="link-fmt"><span>hippo-memory.com/teams/</span><wbr /><span>#email=…</span><wbr /><span>&amp;company=…</span><wbr /><span>&amp;seats=…</span></code>. You tick the terms and send it.</p></details>
