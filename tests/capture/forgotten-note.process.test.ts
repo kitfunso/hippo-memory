@@ -18,7 +18,8 @@ const FULL_DISK =
 const TEN = 'red blue green pink grey teal gold plum lime navy'
   .split(' ')
   .map((colour) => `Decision: the ${colour} team owns the ${colour} page`);
-const EMPTIED = { status: 'done', summary: null, items_json: null };
+/** A finished record after a delete: these items, and no summary. */
+const recordOf = (items: string[]) => ({ status: 'done', summary: null, items_json: JSON.stringify(items) });
 
 /** A note saved by hand and deleted, as the person asks for in a chat. */
 async function savedAndForgotten(w: ChatWorld, text: string): Promise<string> {
@@ -226,7 +227,7 @@ describe('each save from a chat asks about the deleted note', () => {
     await w.hippo(['post-compact'], { input });
     expect(w.holding('Alder')).toEqual([]);
     expect(w.holding('UTC')).toHaveLength(1);
-    expect(compactionRows(w.root)).toMatchObject([EMPTIED]);
+    expect(compactionRows(w.root)).toMatchObject([recordOf([items[1]])]);
   });
 
   // A record holds what becomes no note: an item after the tenth, one too long, the text around the list.
@@ -241,7 +242,7 @@ describe('each save from a chat asks about the deleted note', () => {
     for (const [i, summary] of summaries.entries()) {
       await w.hippo(['post-compact'], { input: postCompactPayload(`s${i}`, w.folder, summary) });
     }
-    expect(compactionRows(w.root)).toMatchObject([EMPTIED, EMPTIED, EMPTIED]);
+    expect(compactionRows(w.root)).toMatchObject([recordOf(TEN), recordOf([]), recordOf(TEN)]);
     expect(w.holding('Alder')).toEqual([]);
     expect(w.holding('team owns')).toHaveLength(TEN.length);
   });

@@ -249,20 +249,20 @@ export function compactionProgress(
   ).get(tenantId, id) as Progress | undefined;
 }
 
-/** Takes the summary and the list out of one record whose notes are saved. */
-export function emptyRecord(db: DatabaseSyncLike, tenantId: string, id: string): void {
-  cachedStatement(
-    db,
-    "UPDATE compactions SET summary = NULL, items_json = NULL WHERE tenant_id = ? AND id = ? AND status = 'summarised'",
-  ).run(tenantId, id);
-}
-
 export function markCompactionDone(
   db: DatabaseSyncLike,
   tenantId: string,
   id: string,
   itemsWritten: number,
+  kept?: readonly string[],
 ): void {
+  // The summary can say a refused item again outside the list.
+  if (kept) {
+    cachedStatement(
+      db,
+      "UPDATE compactions SET summary = NULL, items_json = ? WHERE tenant_id = ? AND id = ? AND status = 'summarised'",
+    ).run(JSON.stringify(kept), tenantId, id);
+  }
   moveOneStatus(db, 'compactionDone', {
     tenantId,
     id,

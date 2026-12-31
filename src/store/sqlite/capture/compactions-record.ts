@@ -34,7 +34,6 @@ import {
   compactionProgress,
   compactionRowsByRequest,
   heldMemoryRows,
-  emptyRecord,
   insertStartedCompaction,
   insertSummarizedCompaction,
   latestStartedRows,
@@ -558,6 +557,19 @@ export interface SaveItemsOptions {
   readonly onPersonal?: (written: number) => void;
 }
 
+/** Marks the record done with the items that no delete holds back. After a delete its summary goes
+ * whole: it can say the words again, and it is too long to ask the marks about. */
+function finishRecord(
+  db: DatabaseSyncLike,
+  { tenantId, recordId, chatStartedAt }: ItemContext,
+  kept: readonly string[],
+  itemsWritten: number,
+): void {
+  if (recordId === null) return;
+  const left = deletedSince(db, tenantId, chatStartedAt) ? kept : undefined;
+  markCompactionDone(db, tenantId, recordId, itemsWritten, left);
+}
+
 /** Items that become rows, then the record `done`, in one transaction so two sessions cannot
  * both insert one text. Mirrors after commit. */
 export function saveItems(
@@ -567,7 +579,7 @@ export function saveItems(
   const rows = writableItemRows(ctx.items, log);
 
   let finishedItems = 0;
-  const question = { tenantId: ctx.tenantId, checks: () => itemChecks(files, ctx, rows) };
+  const question = { tenantId: ctx.tenantId, checks: () => itemChecks(files, ctx, ctx.items) };
   const save = (
     isForgotten: (check: number) => boolean,
     rollback: <V>(value: V) => RolledBack<V>,
@@ -580,7 +592,7 @@ export function saveItems(
         return rollback(null);
       }
     }
-    const forgotten = new Set(rows.filter((_, i) => isForgotten(i)));
+    const forgotten = new Set(ctx.items.filter((_, i) => isForgotten(i)));
     const written = writeScopedRows(db, {
       files,
       ctx,
@@ -595,14 +607,8 @@ export function saveItems(
       recallBoostAblated: !files.strength.recallStrengthens,
     };
     strengthenRetrievedOn(db, written.restated, strengthen, files);
-    if (ctx.recordId !== null) {
-      // A delete empties each finished record, so one that finishes after it for the same chat keeps
-      // no text either.
-      if (deletedSince(db, ctx.tenantId, ctx.chatStartedAt)) {
-        emptyRecord(db, ctx.tenantId, ctx.recordId);
-      }
-      markCompactionDone(db, ctx.tenantId, ctx.recordId, written.written.length);
-    }
+    const kept = ctx.items.filter((item) => !forgotten.has(item));
+    finishRecord(db, ctx, kept, written.written.length);
     return written;
   };
   const writes = askInWrite<ItemWrites, null>(db, 'save_items', question, save);

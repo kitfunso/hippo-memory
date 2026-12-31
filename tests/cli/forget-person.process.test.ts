@@ -133,6 +133,8 @@ describe('a person deleted while a chat is open', () => {
       // With a chat file the hook also starts a detached import, which holds the test folder on Windows.
       await w.hippo(['post-compact'], { input: postCompactPayload('s1', w.folder, compact_summary) });
       expect(w.holding('needs water')).toHaveLength(10);
+      const record = JSON.stringify(dump(w.root).compactions);
+      expect(facts.filter((fact) => !record.includes(fact))).toEqual([]);
     } else {
       await w.end(...(event === 'a reply' ? ['--close', 'turn'] : []));
     }
