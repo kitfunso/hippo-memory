@@ -1,6 +1,10 @@
 // Plain JS so both the Astro build (readme.ts) and the Node drift guard in CI parse the README the same way.
 export const REPO = 'https://github.com/kitfunso/hippo-memory';
 
+// /llms-full.txt serves the README of this commit: the newest one that names no command still waiting for a release.
+// Each release moves it (docs/release-policy.md), and check-readme-sync.mjs refuses a commit that is too new.
+export const LLMS_README = 'de4a52a74f525fd7aff73694397e68164d760e5f';
+
 const MD_ESCAPE = /\\([\\`*_{}[\]()#+\-.!|])/g;
 
 /** @param {string} s */

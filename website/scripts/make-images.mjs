@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Draws public/favicon.svg, favicon-48.png and apple-touch-icon.png from public/logo.svg, and a 1200x630 Open Graph
+// Draws public/logo.svg and logo-dark.svg from src/assets/mark.svg, and a 1200x630 Open Graph
 // card per built page: home is a screenshot of the built home page, the rest show their <title> beside its hero art. Run after
 // `astro build`, then build again; needs Chrome (or CHROME=<path>). `--social <file.png>` also draws the GitHub preview.
 import { execFile, execFileSync } from 'node:child_process';
@@ -14,27 +14,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
 const pub = join(root, 'public');
 const BG = '#0b1014', CARD = '#131b21', LINE = '#36444f', FG = '#eef6f9', SOFT = '#cbd8de', MINT = '#5eead4'; // home.css :root
-const TILE = '#111417'; // the home page header
 const CHROME = process.env.CHROME
   || { win32: 'C:/Program Files/Google/Chrome/Application/chrome.exe', darwin: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }[process.platform]
   || 'google-chrome';
 
-// public/logo.svg is the one source of the mark, so a new icon is that file swapped and this script rerun.
-function readLogo(file) {
-  const m = /<svg\b([^>]*)>([\s\S]*)<\/svg>/.exec(readFileSync(file, 'utf8'));
-  const box = m && /\bviewBox="([^"]+)"/.exec(m[1]);
-  if (!box) throw new Error(`${file}: needs a root <svg> with a viewBox`);
-  const [x, y, w, h] = box[1].trim().split(/[\s,]+/).map(Number);
-  // Root attributes such as shape-rendering stay; size and the default namespace belong to the tile.
-  const attrs = m[1].replace(/\s(?:xmlns|viewBox|width|height)="[^"]*"/g, '').trim();
-  return { x, y, w, h, attrs, body: m[2] };
-}
-const logo = readLogo(join(pub, 'logo.svg'));
-const side = Math.max(logo.w, logo.h) * 1.25;
-const mark = (size, tile = TILE) =>
-  `<svg xmlns="http://www.w3.org/2000/svg"${size ? ` width="${size}" height="${size}"` : ''} viewBox="0 0 ${side} ${side}"${logo.attrs ? ` ${logo.attrs}` : ''}>`
-  + `<rect width="${side}" height="${side}" fill="${tile}"/>`
-  + `<g transform="translate(${(side - logo.w) / 2 - logo.x} ${(side - logo.h) / 2 - logo.y})">${logo.body}</g></svg>`;
+// The one source of the mark. The favicon files and the touch icon stay the pixel hippo, so nothing here draws them.
+const MARK = readFileSync(join(root, 'src', 'assets', 'mark.svg'), 'utf8');
+const mark = (width) => MARK.replace('<svg', `<svg style="flex:none;width:${width}px"`);
 
 const font = (pkg, file) => readFileSync(join(root, 'node_modules', '@fontsource', pkg, 'files', file)).toString('base64');
 const faces = [['Newsreader', 'newsreader', 'newsreader-latin-400-normal.woff2', 400], ['Geist Mono', 'geist-mono', 'geist-mono-latin-400-normal.woff2', 400]]
@@ -91,7 +77,7 @@ const card = (title, path, width, height, art) => {
   const size = text.length > 48 ? 54 : 62;
   return `<div style="position:relative;display:flex;flex-direction:column;justify-content:space-between;height:${height}px;padding:64px 72px;color:${FG}">`
     + `<img src="${art}" style="position:absolute;left:${Math.round(width * 0.27)}px;top:0;width:${width}px;-webkit-mask-image:linear-gradient(90deg,transparent 12%,#000 40%)">`
-    + `<div style="display:flex;align-items:center;gap:18px;font:400 40px Newsreader">${mark(52, BG)}<span>hippo</span></div>`
+    + `<div style="display:flex;align-items:center;gap:18px;height:52px;font:400 40px Newsreader">${mark(46)}<span>hippo</span></div>`
     + `<h1 style="position:relative;text-wrap:balance;font:400 ${size}px/1.08 Newsreader;max-width:${Math.round(width * 0.47)}px">${text}</h1>`
     + `<div style="position:relative;display:flex;gap:28px;align-items:center;font:400 24px 'Geist Mono';color:${SOFT}">`
     + `<span style="border:1px solid ${LINE};border-radius:12px;padding:14px 20px;background:${CARD};color:${FG}"><span style="color:${MINT};margin-right:12px">$</span>npm install -g hippo-memory</span>`
@@ -113,9 +99,8 @@ function pages(dir) {
 try {
   const built = pages(dist);
   if (!built.length) throw new Error('no pages in dist/: run astro build first');
-  writeFileSync(join(pub, 'favicon.svg'), `${mark()}\n`);
-  shoot(mark(48), 48, 48, join(pub, 'favicon-48.png'));
-  shoot(mark(180), 180, 180, join(pub, 'apple-touch-icon.png'));
+  writeFileSync(join(pub, 'logo-dark.svg'), MARK);
+  writeFileSync(join(pub, 'logo.svg'), MARK.replaceAll(MINT, '#1888a6').replaceAll('#22a6c9', BG)); // for a light page
   rmSync(join(pub, 'og'), { recursive: true, force: true });
   mkdirSync(join(pub, 'og'));
   const drawn = {};
@@ -137,7 +122,7 @@ try {
   }
   // check-build.mjs compares these with each page's title, so a card cannot keep an old caption.
   writeFileSync(join(root, 'scripts', 'og-titles.json'), `${JSON.stringify(drawn, null, 2)}\n`);
-  console.log(`wrote favicon.svg, favicon-48.png, apple-touch-icon.png and ${built.length} cards in public/og/`);
+  console.log(`wrote logo.svg, logo-dark.svg and ${built.length} cards in public/og/`);
 } finally {
   rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
 }
