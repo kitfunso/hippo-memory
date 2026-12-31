@@ -17,6 +17,7 @@ import {
   cliLedgerReach,
   cliSyncOptions,
   cliMachine,
+  cliStore,
 } from './api-context.js';
 import { detachedEmbedder } from '../../api/embeddings.js';
 import type { CaptureTarget } from '../capture/command.js';
@@ -192,6 +193,24 @@ export async function resetHookInjection(
     },
     cliLedgerReach(hippoRoot),
   );
+}
+
+/** A prompt says the session goes on, so it leaves the list of sessions stopped at a limit. */
+export async function clearStoppedOnPrompt(
+  storeRoot: string,
+  tenantId: string,
+  stdinText: string | undefined,
+): Promise<void> {
+  if (hookPayloadString(stdinText, 'hook_event_name') !== 'UserPromptSubmit') return;
+  const sessionId = hookPayloadSessionId(stdinText);
+  if (sessionId === null || isSubagentPayload(stdinText)) return;
+  if (envReadOnly() || !isInitialized(storeRoot)) return;
+  try {
+    await cliStore(storeRoot).sessions.clearStopped?.(tenantId, sessionId);
+  } catch (err) {
+    // The prompt still gets its memories; the next prompt or the session end clears the mark.
+    log.warn(`the stopped mark stays: ${errorMessage(err)}`, errorFields(err));
+  }
 }
 
 /**

@@ -221,7 +221,7 @@ You, your team and your platform lead read the same store.
 
 | Agent | What hippo adds |
 |---|---|
-| Claude Code | `CLAUDE.md` + 10 hooks |
+| Claude Code | `CLAUDE.md` + 11 hooks |
 | Codex | `AGENTS.md` + 5 hooks |
 | Cursor | plugin: rule + MCP (`extensions/cursor-plugin`), or reads `AGENTS.md`; 3 hooks with `hippo hook install cursor` |
 | Pi | reads `AGENTS.md` |
@@ -408,7 +408,7 @@ The write-ups for these results are in the repo, under `docs/evals`.
 
 ## Setup in detail
 
-**Many repos at once.** Read what it changes first. `hippo init --scan <folder>` looks for git repos in the folder and up to three levels below it, skipping dot-folders and `node_modules`. Each repo gets a `.hippo/` store, seeded with lessons from the last 365 days of its commits and with its [agent memories](#agent-memories), and is added to the daily run's list. For the agents it finds, it installs the same user-level hooks as `hippo init`: 10 Claude Code hook entries in `~/.claude/settings.json`, Codex's 5 hooks and the OpenCode plugin. It also writes the Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes files under [What hippo init changes](#what-hippo-init-changes). On a global npm install it adds the local embedder, about 480 MB. It also sets up the daily 6:15am run, a crontab line on Linux and macOS or a scheduled task on Windows. It adds no block to any repo's `CLAUDE.md` or `AGENTS.md`. `--no-hooks` leaves out the hooks, `--no-schedule` the daily run and `--no-embeddings` the embedder. `--no-learn` leaves out the import of git history and agent memories.
+**Many repos at once.** Read what it changes first. `hippo init --scan <folder>` looks for git repos in the folder and up to three levels below it, skipping dot-folders and `node_modules`. Each repo gets a `.hippo/` store, seeded with lessons from the last 365 days of its commits and with its [agent memories](#agent-memories), and is added to the daily run's list. For the agents it finds, it installs the same user-level hooks as `hippo init`: 11 Claude Code hook entries in `~/.claude/settings.json`, Codex's 5 hooks and the OpenCode plugin. It also writes the Copilot, Junie, Antigravity, Grok Build, Muse Code and Hermes files under [What hippo init changes](#what-hippo-init-changes). On a global npm install it adds the local embedder, about 480 MB. It also sets up the daily 6:15am run, a crontab line on Linux and macOS or a scheduled task on Windows. It adds no block to any repo's `CLAUDE.md` or `AGENTS.md`. `--no-hooks` leaves out the hooks, `--no-schedule` the daily run and `--no-embeddings` the embedder. `--no-learn` leaves out the import of git history and agent memories.
 
 ```bash
 hippo init --scan ~
@@ -458,7 +458,7 @@ Run `hippo init` inside one project. This is everything it writes, in the projec
 
 - **The project's store.** A `.hippo/` folder: SQLite plus markdown mirrors. On the first run in a git repo it learns lessons from the last 30 days of commits.
 - **Instruction files.** A block between `<!-- hippo:start -->` and `<!-- hippo:end -->` in the project's `CLAUDE.md` or `AGENTS.md`, only if that file already exists. Codex, Cursor, OpenClaw, OpenCode and Pi read `AGENTS.md`.
-- **Claude Code,** when the project has `CLAUDE.md` or `.claude/settings.json`: 10 hook entries in `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set), one each on Stop, SessionEnd, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure and PostToolUse and three on SessionStart. [Framework Integrations](#framework-integrations) says what each one runs.
+- **Claude Code,** when the project has `CLAUDE.md` or `.claude/settings.json`: 11 hook entries in `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set), one each on Stop, StopFailure, SessionEnd, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure and PostToolUse and three on SessionStart. [Framework Integrations](#framework-integrations) says what each one runs.
 - **OpenCode,** when the project has `.opencode/` or `opencode.json`: a plugin at `~/.config/opencode/plugins/hippo.ts`.
 - **Codex,** when the project has `AGENTS.md` or `.codex` and Codex is installed (`$CODEX_HOME`, else `~/.codex`, exists): 5 hook entries in Codex's `hooks.json`. One on UserPromptSubmit sends your pinned memories plus up to 5 that match the prompt with every prompt. One on SessionStart runs after a compaction, one each on PreCompact and PostCompact saves the chat around it, and one on Stop saves what you typed when a reply ends. **Codex runs each only after you trust it in `/hooks`.** Init also prints `hippo hook install codex`, the opt-in that wraps the Codex launcher to capture sessions; `hippo hook uninstall codex` removes hippo's hooks and the wrapper.
 - **GitHub Copilot,** when `$COPILOT_HOME` (else `~/.copilot`) or a VS Code User folder exists, whatever the project holds. It writes the same files as `hippo hook install copilot`: hippo's `hooks/hippo.json`, a `hippo` server in `mcp-config.json` and a block in `copilot-instructions.md`, and for each VS Code User folder the server in `mcp.json` and `prompts/hippo.instructions.md`. So on a machine with VS Code, init creates `~/.copilot`, also when nobody uses Copilot there. Init names each file it wrote; `hippo hook uninstall copilot` removes what hippo wrote. [integrations/copilot.md](integrations/copilot.md) lists each file.
@@ -1271,7 +1271,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo decide "<decision>" --context "<why>"` | Include reasoning |
 | `hippo decide "<decision>" --supersedes <id>` | Supersede a previous decision |
 | `hippo hook list` | Show available framework hooks |
-| `hippo hook install <target>` | Install hook (claude-code also adds its 10 settings.json hook entries: session start and end, each prompt, compaction, failed tool calls, memory notes) |
+| `hippo hook install <target>` | Install hook (claude-code also adds its 11 settings.json hook entries: session start and end, each prompt, compaction, failed tool calls, memory notes, stops at a limit) |
 | `hippo hook uninstall <target>` | Remove hook |
 | `hippo handoff create --summary "..."` | Create a session handoff |
 | `hippo handoff latest` | Show the most recent handoff |
@@ -1279,6 +1279,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo session latest` | Show latest task snapshot + events |
 | `hippo session resume` | Re-inject latest handoff as context |
 | `hippo session complete --session <id> --outcome <success\|failure\|partial>` | End a session with its outcome |
+| `hippo session stopped [--json] [--global]` | List the sessions that stand stopped at a limit: id, since when and folder. Claude Code only |
 | `hippo current show` | Compact current state (task + session events) |
 | `hippo card create --title "..."` | Create a work-queue card (`--repo`, `--contract`, `--budget`, repeatable `--depends-on <id>`) |
 | `hippo card show <id>` | Show a card, its deps, runs, comments and latest handoff |
@@ -1295,6 +1296,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo ask wait <id>` | Block until the question is answered, then print the answer (`--timeout <seconds>`, default 24 hours) |
 | `hippo ask list` | List the open questions, and the answers that no agent has read |
 | `hippo ask close <id>` | Close a question that you answered in the agent's window |
+| `hippo ask close <id> --any-window` | Close the question of another window on purpose; the audit log says so ([docs/ask.md](docs/ask.md#who-can-close-a-question)) |
 | `hippo ask <sub> --global` | Any ask subcommand on the global store, so all projects share one board; run `hippo init --global` once first |
 | `hippo wm push --scope <s> --content "..."` | Push to working memory |
 | `hippo wm read --scope <s>` | Read working memory entries |
@@ -1322,7 +1324,7 @@ On `heartbeat`, `block`, `review` and `complete`, a given `--run` is checked aga
 
 | Framework | Detected by | Patches |
 |-----------|------------|---------|
-| Claude Code | `CLAUDE.md` or `.claude/settings.json` | `CLAUDE.md` + 10 hook entries in `~/.claude/settings.json` (listed below) |
+| Claude Code | `CLAUDE.md` or `.claude/settings.json` | `CLAUDE.md` + 11 hook entries in `~/.claude/settings.json` (listed below) |
 | Codex | `AGENTS.md` or `.codex` | `AGENTS.md` + `UserPromptSubmit`/`SessionStart(compact)`/`PreCompact`/`PostCompact`/`Stop` hooks in Codex's `hooks.json` when Codex is installed (trust each in `/hooks`); session capture is opt-in with `hippo hook install codex`, which wraps the Codex launcher |
 | Cursor | `AGENTS.md` | `AGENTS.md`, which Cursor reads from the project root; `hippo setup` and `hippo hook install cursor` also add three hooks to `~/.cursor/hooks.json` |
 | OpenClaw | `AGENTS.md` | `AGENTS.md`; the native plugin is a separate install: `openclaw plugins install hippo-memory` |
@@ -1344,7 +1346,7 @@ Setup guides on the website: [Claude Code](https://hippo-memory.com/claude-code/
 If you prefer explicit control:
 
 ```bash
-hippo hook install claude-code   # patches CLAUDE.md + adds the 10 settings.json hook entries listed below
+hippo hook install claude-code   # patches CLAUDE.md + adds the 11 settings.json hook entries listed below
 hippo hook install codex         # patches AGENTS.md + adds hooks to Codex's hooks.json + wraps the detected Codex launcher
 hippo hook install cursor        # patches AGENTS.md + adds hooks to ~/.cursor/hooks.json
 hippo hook install openclaw      # patches AGENTS.md
@@ -1360,7 +1362,7 @@ This adds a `<!-- hippo:start -->` ... `<!-- hippo:end -->` block that tells the
 
 The block asks for nothing a hook already does, because each extra tool call re-reads the whole context. Re-running `hippo init` swaps a block an older hippo wrote for the current one, as long as nobody edited it. It leaves an edited block alone and says so, and never touches text outside the markers.
 
-For Claude Code, it also adds 10 hook entries to `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set):
+For Claude Code, it also adds 11 hook entries to `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set):
 - a `Stop` hook that runs `hippo session-end --turn --runtime claude-code` when a reply ends. A detached worker saves what you typed since the last save, and nothing else. The hook is `async`, so Claude Code does not wait for it.
 - a `SessionEnd` hook that runs `hippo sleep` and then `hippo capture` when the session exits. Capture matches every user message that no reply save has read and the last 10 assistant messages of the transcript against word patterns for decisions, rules, errors and preferences. It uses no model unless you turn on `capture.followUpRules` (see Conversation Capture). The patterns do not read earlier assistant messages. Capture also saves each message you typed whole, so recall still finds it (see What you type). A session that a program drives (`claude -p`, the Agent SDKs, the GitHub action, `codex exec`) gives capture no user messages, because a program wrote them, not you. A test harness that plays the user through such a session sets `HIPPO_CAPTURE_SCRIPTED=1`.
 - a `SessionStart` hook that prints the previous session's consolidation log on stderr, where `claude --debug` shows it. When the last sleep failed or a compaction summary was set aside, it shows you one line that points to `hippo doctor`.
@@ -1371,6 +1373,7 @@ For Claude Code, it also adds 10 hook entries to `~/.claude/settings.json` (`$CL
 - a `PostCompact` hook that runs `hippo post-compact`. It keeps the summary in the store with secrets scrubbed, and saves each item of that list as a memory: at most 10 per compaction, skipping an item an earlier compaction already saved and any item that looks like a secret. These memories fade like any other; a `Rule:` item is pinned. An item over 500 characters stays in the compaction's record only. It then prints one line, such as "Hippo saved 3 memories from this compaction and restored your task snapshot." If the store is busy, the summary waits in the store's `compactions-spool/` folder and `hippo sleep` finishes the save; `hippo doctor` names any compaction left unfinished for over 10 minutes. It also counts spool files that are waiting, stale (left by a replay that stopped) or set aside as `.bad`. The session that compacted does not have those memories injected back into its own prompts, since it just read them in the summary; `hippo recall` still finds them. The hook prints nothing when there is no store to save to. When you forget any memory, hippo empties the records of finished compactions, as they can say its words again. `hippo reject` does so too, also when no memory matched.
 - a `PostToolUseFailure` hook that runs `hippo capture-error`, which stores a failed tool call as an error memory. It skips interrupts, declined permissions and searches that found nothing, and stores a repeated failure once. It also logs every failure, stored or not, for `hippo failures`: the session, the tool and hashes of the error, never its text. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days.
 - a `PostToolUse` hook that runs `hippo note-written` when Claude Code writes a memory note (a `.md` file in `projects/<name>/memory/`). A detached worker imports the notes within seconds and logs to `~/.hippo/logs/note-written.log`. An `if` filter keeps Claude Code from starting hippo for any other write.
+- a `StopFailure` hook (matcher `rate_limit`) that runs `hippo stop-failure` when a turn ends at a limit. It marks the session as stopped at a limit, and `hippo session stopped` lists it until the next prompt or the session end. It keeps the session id, the time and the folder, never the words of the message. Claude Code only; 2.1.78 or later.
 
 **Time limits.** See [how long Claude Code waits for each hook](integrations/claude-code.md#time-limits) and [how to update existing Codex hooks](integrations/codex.md).
 

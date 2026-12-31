@@ -1,7 +1,7 @@
 // hippo.db's Asks group: the questions agents put to Keith, kept apart from the card tables.
 
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
-import { NotFoundError, BadRequestError } from '../../../base/errors/api-errors.js';
+import { NotFoundError, BadRequestError, ForbiddenError } from '../../../base/errors/api-errors.js';
 import {
   checkedAsk,
   checkedReason,
@@ -10,7 +10,9 @@ import {
   type AskCreate,
   type AskKind,
   type AskStatus,
+  type CheckedAsk,
 } from '../../../base/records/ask.js';
+import type { BoardCaller } from '../../../base/records/board-caller.js';
 import type {
   AskAnswer,
   AskAnswerInput,
@@ -26,7 +28,7 @@ import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { handleNow, handleStamp } from '../runtime/handle-clock.js';
 import { appendAuditEvents } from '../audit/audit.js';
-import { readCardRow, unknownCard } from './card-rows.js';
+import { auditBoardWrite, readCardRow, unknownCard } from './card-rows.js';
 
 // SAFETY: every read cast to this row selects ASK_COLUMNS; scripts/checks/check-row-casts.mjs proves it.
 // The kind and status columns only ever hold the values of their CHECKs.
@@ -95,33 +97,93 @@ function readAsk(db: DatabaseSyncLike, tenantId: string, id: number): Ask | null
 
 const unknownAsk = (id: number): Error => new NotFoundError(`unknown ask id: ${id}`);
 
+// A window id of an agent host; free text of this shape is not expected.
+const HOST_WINDOW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Whether an audit row of the tenant's board names `window` as the window that wrote it. */
+function windowOnBoard(db: DatabaseSyncLike, tenantId: string, window: string): boolean {
+  // CASE, not AND: one damaged row must not make json_extract throw.
+  const row = cachedStatement(
+    db,
+    `SELECT 1 FROM audit_log WHERE tenant_id = ?
+       AND op IN ('card_ask_create', 'card_ask_close', 'card_create', 'card_claim')
+       AND CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json, '$.window') END = ?
+     LIMIT 1`,
+  ).get(tenantId, window);
+  return row !== undefined;
+}
+
+/** A question from before the create row existed still tells whose its id is. */
+function askedBeforeTheLog(db: DatabaseSyncLike, tenantId: string, window: string): boolean {
+  if (!HOST_WINDOW_ID.test(window)) return false;
+  const row = cachedStatement(
+    db,
+    `SELECT 1 FROM agent_asks a WHERE a.tenant_id = ? AND a.session_id = ?
+       AND NOT EXISTS (SELECT 1 FROM audit_log l WHERE l.tenant_id = a.tenant_id
+         AND l.op = 'card_ask_create' AND l.target_id = CAST(a.id AS TEXT))
+     LIMIT 1`,
+  ).get(tenantId, window);
+  return row !== undefined;
+}
+
+/** Throws when a window asks under the id of another window of the tenant. */
+function refuseForeignWindow(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  sessionId: string,
+  windows: readonly string[],
+): void {
+  const [own] = windows;
+  if (own === undefined || windows.includes(sessionId)) return;
+  const known =
+    windowOnBoard(db, tenantId, sessionId) || askedBeforeTheLog(db, tenantId, sessionId);
+  if (!known) return;
+  throw new ForbiddenError(
+    `The session id ${sessionId} belongs to another window on this board. ` +
+      `Use the id of this window: --session ${own}`,
+  );
+}
+
+function insertAsk(db: DatabaseSyncLike, tenantId: string, ask: CheckedAsk): number {
+  const result = cachedStatement(
+    db,
+    `INSERT INTO agent_asks (tenant_id, session_id, session_name, card_id, kind, question, context,
+       options, pick, yes_line, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+  ).run(
+    tenantId,
+    ask.sessionId,
+    ask.sessionName,
+    ask.cardId,
+    ask.kind,
+    ask.question,
+    ask.context,
+    JSON.stringify(ask.options),
+    ask.pick,
+    ask.yesLine,
+    handleStamp(db),
+  );
+  return Number(result.lastInsertRowid);
+}
+
 /** Opens an ask; an existing `cardId` only links it, and no card row changes. */
-function createAsk(db: DatabaseSyncLike, tenantId: string, input: AskCreate): Ask {
+function createAsk(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  input: AskCreate,
+  caller?: BoardCaller,
+): Ask {
   assertTenantId('createAsk', tenantId);
   const ask = checkedAsk(input);
   return withWriteScope(db, 'create_ask', () => {
     if (ask.cardId !== null && readCardRow(db, tenantId, ask.cardId) === null) {
       throw unknownCard(ask.cardId);
     }
-    const result = cachedStatement(
-      db,
-      `INSERT INTO agent_asks (tenant_id, session_id, session_name, card_id, kind, question, context,
-         options, pick, yes_line, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
-    ).run(
-      tenantId,
-      ask.sessionId,
-      ask.sessionName,
-      ask.cardId,
-      ask.kind,
-      ask.question,
-      ask.context,
-      JSON.stringify(ask.options),
-      ask.pick,
-      ask.yesLine,
-      handleStamp(db),
-    );
-    return readAsk(db, tenantId, Number(result.lastInsertRowid))!;
+    refuseForeignWindow(db, tenantId, ask.sessionId, caller?.windows ?? []);
+    const id = insertAsk(db, tenantId, ask);
+    const row = { op: 'card_ask_create', targetId: String(id), kind: ask.kind } as const;
+    auditBoardWrite(db, tenantId, caller, row);
+    return readAsk(db, tenantId, id)!;
   });
 }
 
@@ -205,25 +267,63 @@ function waiterCheckAsk(db: DatabaseSyncLike, tenantId: string, id: number): Ask
   });
 }
 
+/** The ids that own an ask: the one it was asked under, and the window the create row names. */
+function askOwners(db: DatabaseSyncLike, tenantId: string, id: number): string[] {
+  // SAFETY: the two columns are the names selected.
+  const row = cachedStatement(
+    db,
+    `SELECT a.session_id AS session, (
+         SELECT CASE WHEN json_valid(l.metadata_json) THEN json_extract(l.metadata_json, '$.window') END
+         FROM audit_log l WHERE l.tenant_id = a.tenant_id AND l.op = 'card_ask_create'
+           AND l.target_id = CAST(a.id AS TEXT) LIMIT 1
+       ) AS asker
+     FROM agent_asks a WHERE a.id = ? AND a.tenant_id = ?`,
+  ).get(id, tenantId) as { session: string; asker: string | null };
+  return row.asker === null ? [row.session] : [row.session, row.asker];
+}
+
+/** Throws when a known window that did not ask the question closes it without `anyWindow`. */
+function refuseOtherWindow(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  ask: Ask,
+  { windows = [], anyWindow }: Parameters<Asks['close']>[2],
+): void {
+  if (windows.length === 0 || anyWindow === true) return;
+  const owners = askOwners(db, tenantId, ask.id);
+  if (windows.some((window) => owners.includes(window))) return;
+  throw new ForbiddenError(
+    `Question ${ask.id} belongs to the window "${ask.sessionName}" (session ${owners[0]}), ` +
+      'so it stays open.',
+  );
+}
+
 /** Closes an open ask and audits it; an ask that is no longer open is returned as it is. */
 function closeAsk(
   db: DatabaseSyncLike,
   tenantId: string,
   id: number,
-  { reason, actor }: Parameters<Asks['close']>[2],
+  input: Parameters<Asks['close']>[2],
 ): Ask {
   assertTenantId('closeAsk', tenantId);
+  const { reason, actor, windows, anyWindow } = input;
   const why = reason === undefined ? undefined : checkedReason(reason);
   return withWriteScope(db, 'close_ask', () => {
     const ask = readAsk(db, tenantId, id);
     if (ask === null) throw unknownAsk(id);
-    const result = cachedStatement(
+    if (ask.status !== 'open') return ask;
+    refuseOtherWindow(db, tenantId, ask, input);
+    cachedStatement(
       db,
       `UPDATE agent_asks SET status = 'closed' WHERE id = ? AND tenant_id = ? AND status = 'open'`,
     ).run(id, tenantId);
-    if (Number(result.changes ?? 0) === 0) return ask;
-    // JSON.stringify leaves a missing reason out of the row.
-    const metadata = { kind: ask.kind, reason: why };
+    // JSON.stringify leaves an undefined field out of the row.
+    const metadata = {
+      kind: ask.kind,
+      reason: why,
+      window: windows?.[0],
+      anyWindow: anyWindow === true ? true : undefined,
+    };
     appendAuditEvents(db, [
       { tenantId, actor, op: 'card_ask_close', targetId: String(id), metadata },
     ]);

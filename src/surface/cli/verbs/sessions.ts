@@ -35,7 +35,7 @@ export const SESSION_VERBS = {
   session: verb(() => import('../session.js'), 'handleSession', {
     needs: ['sessions'],
     flags: {
-      switches: ['json'],
+      switches: ['global', 'json'],
       values: ['content', 'id', 'outcome', 'session', 'source', 'summary', 'task', 'type'],
       numbers: ['limit'],
     },
@@ -61,7 +61,10 @@ export const SESSION_VERBS = {
       --outcome <o>        success | failure | partial (required)
       --summary <text>     Optional summary
     session resume         Re-inject latest handoff as context output
-      --id <session-id>   Filter by session`,
+      --id <session-id>   Filter by session
+    session stopped        List the sessions that stand stopped at a limit (Claude Code only)
+      --global             Read the global store
+      --json               Output as JSON`,
     ],
   }),
   handoff: verb(() => import('../handoff.js'), 'handleHandoff', {
@@ -157,7 +160,7 @@ export const SESSION_VERBS = {
   ask: verb(() => import('../ask.js'), 'handleAsk', {
     needs: ['asks'],
     flags: {
-      switches: ['all', 'global', 'json'],
+      switches: ['all', 'any-window', 'global', 'json'],
       values: [
         'card',
         'context',
@@ -198,7 +201,8 @@ export const SESSION_VERBS = {
       --timeout <seconds>    Give up after this long (default 86400)
       --remind-after <s>     Exit 10 once if the ask is still open and this old; an ask is reminded once, ever
     ask close <id>           Close your own ask, as when the user answered in your window; its waiter exits 4
-      --reason <text>        Why, 200 characters at most; kept in the audit row`,
+      --reason <text>        Why, 200 characters at most; kept in the audit row
+      --any-window           Close the ask of another window on purpose; the audit row says so`,
     ],
   }),
   current: verb(() => import('../continuity.js'), 'handleCurrent', {
@@ -398,7 +402,7 @@ export const SESSION_VERBS = {
     usage: [
       `
   setup                    One-shot: detect installed AI tools and install their hooks:
-                           claude-code gets 10 hooks in $CLAUDE_CONFIG_DIR/settings.json
+                           claude-code gets 11 hooks in $CLAUDE_CONFIG_DIR/settings.json
                            (~/.claude by default), opencode a plugin, hermes the memory
                            provider plugin in its active profile, codex 5 hooks in its
                            hooks.json plus a launcher wrapper, copilot 6 hooks, the MCP
@@ -536,6 +540,15 @@ export const SESSION_VERBS = {
     --log-file <p>         Where the worker logs (default: ~/.hippo/logs/note-written.log)`,
     ],
   }),
+  'stop-failure': verb(() => import('../hooks/stop-failure.js'), 'handleStopFailure', {
+    readOnly: 'skip',
+    flags: {},
+    usage: [
+      `
+  stop-failure             StopFailure hook (Claude Code only): mark a session that stopped at a
+                           limit, for \`hippo session stopped\``,
+    ],
+  }),
   '__note-import-worker': verb(
     () => import('../hooks/note-import-worker.js'),
     'handleNoteImportWorker',
@@ -567,7 +580,7 @@ export const SESSION_VERBS = {
     hook list              Show available hooks
     hook install <target>  Install hook (claude-code|codex|copilot|cursor|hermes|openclaw|
                            opencode|pi|junie|antigravity|grok-build|muse-code)
-                           claude-code adds 10 hooks to $CLAUDE_CONFIG_DIR/settings.json
+                           claude-code adds 11 hooks to $CLAUDE_CONFIG_DIR/settings.json
                            (~/.claude by default); opencode installs a plugin; hermes copies
                            the memory provider plugin into the active Hermes profile; codex
                            adds 5 hooks to $CODEX_HOME/hooks.json (trust each in /hooks) and

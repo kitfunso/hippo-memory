@@ -21,6 +21,7 @@ import {
   type Sessions,
   type SessionSaveArgs,
   type SnapshotCloseStatus,
+  type StoppedSession,
   type WorkingMemoryItem,
   type WorkingMemoryFilter,
   type WorkingMemoryPush,
@@ -51,7 +52,8 @@ import {
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { writeBestEffort } from '../../../db/held-writes.js';
 import { RECENT_MIRROR_EVENTS, TRACE_EVENT_ROWS } from '../../rules/windows.js';
-import { SESSION_EVENT_LIMIT, WM_MAX_ENTRIES } from '../../../base/util/limits.js';
+import { MAX_LIST_LIMIT, SESSION_EVENT_LIMIT, WM_MAX_ENTRIES } from '../../../base/util/limits.js';
+import { BadRequestError } from '../../../base/errors/api-errors.js';
 import { handleNow, handleStamp } from '../runtime/handle-clock.js';
 import { badStatusTarget, moveOneStatus } from '../runtime/status-transitions.js';
 
@@ -397,9 +399,69 @@ function rowToItem(row: WorkingMemoryRow): WorkingMemoryItem {
   };
 }
 
+// The marks of sessions stopped at a limit share this table; no working-memory call reaches them.
+const STOPPED_SCOPE = 'session-stopped';
+// An older mark is of a window that closed with no session end.
+const STOPPED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+
+const stoppedSince = (db: DatabaseSyncLike): string =>
+  new Date(handleNow(db).getTime() - STOPPED_KEEP_MS).toISOString();
+
+/** Moves the session's mark to now, or makes it; marks past their time go in the same write. */
+function markStopped(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  sessionId: string,
+  folder: string,
+): void {
+  assertTenantId('markStopped', tenantId);
+  withWriteScope(db, 'mark_stopped', () => {
+    const now = handleStamp(db);
+    cachedStatement(
+      db,
+      'DELETE FROM working_memory WHERE tenant_id = ? AND scope = ? AND updated_at < ?',
+    ).run(tenantId, STOPPED_SCOPE, stoppedSince(db));
+    const moved = cachedStatement(
+      db,
+      `UPDATE working_memory SET content = ?, updated_at = ?
+       WHERE tenant_id = ? AND scope = ? AND session_id = ?`,
+    ).run(folder, now, tenantId, STOPPED_SCOPE, sessionId);
+    if (Number(moved.changes ?? 0) > 0) return;
+    cachedStatement(
+      db,
+      `INSERT INTO working_memory(scope, session_id, content, created_at, updated_at, tenant_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(STOPPED_SCOPE, sessionId, folder, now, now, tenantId);
+  });
+}
+
+/** Reads first, so a prompt of a session with no mark takes no write lock. */
+function clearStopped(db: DatabaseSyncLike, tenantId: string, sessionId: string): void {
+  assertTenantId('clearStopped', tenantId);
+  const where = 'WHERE tenant_id = ? AND scope = ? AND session_id = ?';
+  const args = [tenantId, STOPPED_SCOPE, sessionId];
+  const marked = cachedStatement(db, `SELECT 1 FROM working_memory ${where}`).get(...args);
+  if (marked === undefined) return;
+  cachedStatement(db, `DELETE FROM working_memory ${where}`).run(...args);
+}
+
+function listStopped(db: DatabaseSyncLike, tenantId: string): StoppedSession[] {
+  assertTenantId('listStopped', tenantId);
+  // SAFETY: the aliases are the fields of StoppedSession, and a mark always has a session.
+  const rows = cachedStatement(
+    db,
+    `SELECT session_id AS sessionId, updated_at AS stoppedAt, content AS folder FROM working_memory
+     WHERE tenant_id = ? AND scope = ? AND updated_at >= ? ORDER BY updated_at, id LIMIT ?`,
+  ).all(tenantId, STOPPED_SCOPE, stoppedSince(db), MAX_LIST_LIMIT) as StoppedSession[];
+  return rows.map(({ sessionId, stoppedAt, folder }) => ({ sessionId, stoppedAt, folder }));
+}
+
 /** Push a new entry into working memory; past WM_MAX_ENTRIES the scope's lowest-importance entry
  * is evicted (ties: the oldest, by created_at then id). Returns the new row ID. */
 function wmPush(db: DatabaseSyncLike, tenantId: string, item: WorkingMemoryPush): number {
+  if (item.scope === STOPPED_SCOPE) {
+    throw new BadRequestError(`the scope ${STOPPED_SCOPE} is reserved`);
+  }
   const now = handleStamp(db);
   return withWriteScope(db, 'wm_push', () => {
     const result = cachedStatement(
@@ -459,8 +521,8 @@ function evictOverCapacity(db: DatabaseSyncLike, scope: string, tenantId: string
 /** The WHERE clause and arguments that narrow working memory to one tenant and, when set, a
  * scope and a session. */
 function wmWhere(tenantId: string, filter: WorkingMemoryFilter) {
-  const clauses = ['tenant_id = ?'];
-  const params = [tenantId];
+  const clauses = ['tenant_id = ?', 'scope <> ?'];
+  const params = [tenantId, STOPPED_SCOPE];
   if (filter.scope) {
     clauses.push('scope = ?');
     params.push(filter.scope);
@@ -547,7 +609,13 @@ function clearAny(
   return closeTaskSnapshotsForSession(db, closing, key);
 }
 
-type BareMethod = 'bindSessionOwner' | 'markPrivateReads' | 'privateReadsOf';
+type BareMethod =
+  | 'bindSessionOwner'
+  | 'markPrivateReads'
+  | 'privateReadsOf'
+  | 'markStopped'
+  | 'clearStopped'
+  | 'listStopped';
 
 // Each kind writes or reads the session's mirror files beside hippo.db as well as its rows.
 function sessionBodies(files: StoreFiles): Bodies<Omit<SessionCalls, BareMethod>> {
@@ -573,6 +641,9 @@ export function sqliteSessions({ on, files }: Handles): Sessions {
       bindSessionOwner: sessionOwnerOrBind,
       markPrivateReads,
       privateReadsOf,
+      markStopped,
+      clearStopped,
+      listStopped,
     }),
   };
   // SAFETY: each body picks its statement from the kind and the payload's shape, the pairs the

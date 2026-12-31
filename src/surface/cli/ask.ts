@@ -4,6 +4,9 @@
 import { cliStore } from './api-context.js';
 import { isAskKind, oneLine, type Ask } from '../../base/records/ask.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
+import type { BoardCaller } from '../../base/records/board-caller.js';
+import { ForbiddenError } from '../../base/errors/api-errors.js';
+import { hostWindowIds } from '../../base/util/env.js';
 import { MAX_LIST_LIMIT } from '../../base/util/limits.js';
 import { errorMessage } from '../../base/util/log.js';
 import { isStoreBusy } from '../../base/util/store-blocked.js';
@@ -25,7 +28,9 @@ const ASK_USAGE =
   '[--context "..."] [--option <label>... --pick <label>] [--yes-line "..."] [--card <id>] [--json]';
 const LIST_USAGE = 'hippo ask list [--session <id>] [--all] [--json]';
 const WAIT_USAGE = 'hippo ask wait <id> [--timeout <seconds>] [--remind-after <seconds>]';
-const CLOSE_USAGE = 'hippo ask close <id> [--reason <text>]';
+const CLOSE_USAGE = 'hippo ask close <id> [--reason <text>] [--any-window]';
+
+const caller = (): BoardCaller => ({ actor: CLI_ACTOR, windows: hostWindowIds() });
 
 async function askCreate(hippoRoot: string, tenantId: string, { flags }: CommandContext) {
   const kind = stringFlagOrExit(flags, 'kind') ?? '';
@@ -34,18 +39,19 @@ async function askCreate(hippoRoot: string, tenantId: string, { flags }: Command
   const sessionName = stringFlagOrExit(flags, 'session-name') ?? '';
   if (!isAskKind(kind) || !question || !sessionId || !sessionName) fail(`Usage: ${ASK_USAGE}`);
   let ask: Ask;
+  const input = {
+    kind,
+    question,
+    sessionId,
+    sessionName,
+    context: stringFlagOrExit(flags, 'context'),
+    options: repeatedFlag(flags, 'option'),
+    pick: stringFlagOrExit(flags, 'pick'),
+    yesLine: stringFlagOrExit(flags, 'yes-line'),
+    cardId: stringFlagOrExit(flags, 'card'),
+  };
   try {
-    ask = await cliStore(hippoRoot).asks.create(tenantId, {
-      kind,
-      question,
-      sessionId,
-      sessionName,
-      context: stringFlagOrExit(flags, 'context'),
-      options: repeatedFlag(flags, 'option'),
-      pick: stringFlagOrExit(flags, 'pick'),
-      yesLine: stringFlagOrExit(flags, 'yes-line'),
-      cardId: stringFlagOrExit(flags, 'card'),
-    });
+    ask = await cliStore(hippoRoot).asks.create(tenantId, input, caller());
   } catch (error) {
     fail(errorMessage(error));
   }
@@ -155,6 +161,15 @@ async function askWait(hippoRoot: string, tenantId: string, { args, flags }: Com
   }
 }
 
+/** What a window that does not own the question can do about it. */
+function closeHelp(id: number, flags: CliFlags): string {
+  const global = boolFlag(flags, 'global') ? ' --global' : '';
+  return (
+    'Ask that window to close it. If the question is yours from before /clear, or its window is ' +
+    `gone, run: hippo ask close ${id}${global} --any-window`
+  );
+}
+
 /** Closes the agent's own ask, as when Keith answered in its window; a waiter on it exits 4. */
 async function askClose(hippoRoot: string, tenantId: string, { args, flags }: CommandContext) {
   const id = parsePositiveId(args[1], 'ask');
@@ -162,10 +177,12 @@ async function askClose(hippoRoot: string, tenantId: string, { args, flags }: Co
   try {
     ask = await cliStore(hippoRoot).asks.close(tenantId, id, {
       reason: stringFlagOrExit(flags, 'reason'),
-      actor: CLI_ACTOR,
+      anyWindow: boolFlag(flags, 'any-window'),
+      ...caller(),
     });
   } catch (error) {
-    fail(errorMessage(error));
+    const help = error instanceof ForbiddenError ? ` ${closeHelp(id, flags)}` : '';
+    fail(`${errorMessage(error)}${help}`);
   }
   console.log(
     ask.status === 'closed'

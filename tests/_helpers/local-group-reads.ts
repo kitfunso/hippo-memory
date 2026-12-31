@@ -94,12 +94,15 @@ export async function seedLocalGroups(root: string): Promise<void> {
     { from: 'stale-project', into: PROJECT, dryRun: false },
   );
   await s.projectTags.markRepairedOnce();
+  await s.sessions.markStopped!(TENANT, 'stopped-session', '/work/stopped-folder');
   await s.close();
 }
 
 const CUTOFFS = { since: EVER, stuckBefore: NEVER, transcriptFloor: EVER };
 
 export const LOCAL_GROUP_READS: readonly Read[] = [
+  // Here for the same reason as readQuarantined below: that test file is at its line cap.
+  read('sessions.listStopped', (s) => s.sessions.listStopped!(TENANT), '/work/stopped-folder'),
   // A rejected text leaves marks too, so a chat save is told to leave it out.
   read(
     'rejections.forgottenAmong',

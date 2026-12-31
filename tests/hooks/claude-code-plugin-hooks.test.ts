@@ -53,6 +53,10 @@ describe('Claude Code plugin hook manifest', () => {
     expect(manifest.hooks.Stop?.[0]?.hooks[0]).toMatchObject({ async: true, timeout: 30 });
   });
 
+  it('marks a session only when a turn ends at a limit', () => {
+    expect(commands('StopFailure', 'rate_limit')).toEqual(['hippo stop-failure']);
+  });
+
   it('imports a memory note on a Write and on an Edit, each with its own if rule', () => {
     const group = (manifest.hooks.PostToolUse ?? []).find((g) => g.matcher === 'Edit|Write|MultiEdit');
     expect(group?.hooks.map((h) => hippoLine(h).startsWith('hippo note-written'))).toEqual([true, true]);

@@ -95,12 +95,29 @@ hippo init
 
 Hippo auto-detects Claude Code and:
 1. Patches `CLAUDE.md` with hippo's own block, which is shorter than the snippet above
-2. Adds 10 hooks to `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set); the `Stop` one saves what you typed when a reply ends, and the `SessionEnd` one runs `hippo sleep` on session exit
+2. Adds 11 hooks to `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR/settings.json` when that is set); the `Stop` one saves what you typed when a reply ends, the `SessionEnd` one runs `hippo sleep` on session exit, and the `StopFailure` one marks a session that stopped at a limit
 3. Schedules a daily run at 6:15am that stores lessons from the day's commits
 
 To skip the hooks: `hippo init --no-hooks`. To skip the daily run: `hippo init --no-schedule`.
 
 The [Claude Code plugin](../extensions/claude-code-plugin) is the alternative to these hooks. Use one, not both.
+
+### Sessions stopped at a limit
+
+Claude Code only, 2.1.78 or later. When a turn ends at a usage limit, Claude Code runs `StopFailure` in place of `Stop`.
+
+| Hook | Matcher | Command | What it does |
+|---|---|---|---|
+| `StopFailure` | `rate_limit` | `hippo stop-failure` | Marks the session as stopped at a limit |
+
+`hippo session stopped [--json] [--global]` lists these sessions: the session id, the time and the folder. A session leaves the list at its next prompt or when it ends. A window that you close by force sends no end, so its mark stays for up to 30 days.
+
+- `rate_limit` also covers a short 429, so read it as "stopped at a limit".
+- The list is for one store: the project's own when it has one, else the global one. `--global` reads the global store.
+- A prompt hook that calls `POST /v1/context/prompt` on a running server does not clear the mark. The session end does.
+- A sub-agent's stop makes no mark. The words of the limit message are never kept.
+
+With an older Claude Code, hippo leaves this hook out and says so, because that version can ignore the whole settings file.
 
 ### Time limits
 

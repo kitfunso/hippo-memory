@@ -1,5 +1,6 @@
 // The Asks group: the questions that waiting agents put to Keith, apart from cards.
 import type { Ask, AskCreate, AskReply } from '../../records/ask.js';
+import type { BoardCaller } from '../../records/board-caller.js';
 import type { MethodEffects } from './effects.js';
 
 export interface AskListQuery {
@@ -27,8 +28,10 @@ export interface AskAnswer {
 }
 
 export interface Asks {
-  /** Rejects with NotFoundError for a `cardId` that is no card of the tenant. */
-  create(tenantId: string, input: AskCreate): Promise<Ask>;
+  /** Rejects with NotFoundError for a `cardId` that is no card of the tenant. With a `caller`, its
+   * audit row joins the write, and a window is refused with ForbiddenError when `sessionId` belongs
+   * to another window of the tenant. */
+  create(tenantId: string, input: AskCreate, caller?: BoardCaller): Promise<Ask>;
   /** The lane's asks, oldest first: open, or answered and not yet read by the waiter; `all` lifts that filter. */
   listOpen(tenantId: string, query: AskListQuery): Promise<Ask[]>;
   /** The first answer wins, in one write with its audit row; rejects with NotFoundError for an
@@ -39,11 +42,12 @@ export interface Asks {
   waiterCheck(tenantId: string, id: number): Promise<Ask>;
   /** The agent closes its own ask, as when Keith answered in its window. Only an open ask closes,
    * with an audit row that holds `reason`; any other ask comes back unchanged, so a close is safe to
-   * repeat. Rejects with NotFoundError for an unknown ask. */
+   * repeat. Rejects with NotFoundError for an unknown ask, and with ForbiddenError for an open ask
+   * when `windows` are known, none of them asked it and `anyWindow` is not true. */
   close(
     tenantId: string,
     id: number,
-    input: { readonly reason?: string; readonly actor: string },
+    input: BoardCaller & { readonly reason?: string; readonly anyWindow?: boolean },
   ): Promise<Ask>;
   /** Stamps `remindedAt` on an ask that is still open, has no reminder yet and is `afterMs` old; true
    * for the one call that stamped it, so an ask is reminded once, ever. */

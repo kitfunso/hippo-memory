@@ -43,6 +43,7 @@ import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.j
 import {
   installCodexMemoryHooks,
   printLeftOutHooks,
+  printStopFailureHook,
   setupDailySchedule,
   skipsUnderNpx,
   warnClaudeSettingsUnusable,
@@ -610,6 +611,7 @@ function installClaudeCodeSettingsHooks(hook: 'claude-code'): void {
   if (result.installedNoteWritten) {
     console.log(`   Auto-installed hippo note-written PostToolUse hook in ${hook} settings`);
   }
+  printStopFailureHook(result, '   Auto-installed', '   ');
   if (result.migratedFromStop) console.log('   Moved the old sleep hook from Stop to SessionEnd');
   if (result.migratedSplitSessionEnd) {
     console.log(

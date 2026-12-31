@@ -392,11 +392,22 @@ async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Tur
   }
 }
 
+/** A session that ends no longer stands stopped at a limit. */
+async function clearStoppedAtEnd(ctx: ContextWith<'sessions'>, sessionId: string): Promise<void> {
+  try {
+    await endStore(ctx)?.store.sessions.clearStopped?.(ctx.tenantId, sessionId);
+  } catch (err) {
+    log.warn(`session-end: the stopped mark stays: ${errorMessage(err)}`, errorFields(err));
+  }
+}
+
 export async function sessionEndWork<Turn, Scan extends { readonly turns: readonly Turn[] }>(
   ctx: ContextWith<'sessions' | 'reports'>,
   w: SessionEndWork<Turn, Scan>,
 ): Promise<void> {
   if (w.mode === 'notes') return replySave(ctx, w);
+  // Not on a reply's end: its late worker could remove the mark of a newer stop.
+  if (w.mode === 'full' && w.sessionId) await clearStoppedAtEnd(ctx, w.sessionId);
   const rereadLog = await bookSessionRereads(ctx, w.transcriptPath, w.sessionId).catch((err) => {
     log.warn(`session-end: re-read count failed: ${errorMessage(err)}`, errorFields(err));
     return [`re-read count failed: ${errorMessage(err)}`];

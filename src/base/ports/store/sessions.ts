@@ -4,6 +4,14 @@ import type { HandoffEvidence, HandoffOutcome, SessionHandoff } from '../../sess
 import type { ContinuityKey } from './types.js';
 import type { MethodEffects } from './effects.js';
 
+/** A session that stopped at a limit and has not gone on or ended since. */
+export interface StoppedSession {
+  readonly sessionId: string;
+  readonly stoppedAt: string;
+  /** The folder its host named; empty when it named none. */
+  readonly folder: string;
+}
+
 /** The statuses a task snapshot takes when it leaves `active` without a successor. */
 export const SNAPSHOT_CLOSE_STATUSES = ['cleared', 'done', 'session-ended'] as const;
 
@@ -246,6 +254,13 @@ export interface Sessions {
       | { readonly sessionId: string; readonly window?: string }
       | { readonly since: string; readonly window?: string },
   ): Promise<string[]>;
+  /** Marks the session as stopped at a limit now; a session has one mark, so a later stop only
+   * moves its time. Marks older than 30 days go. */
+  markStopped?(tenantId: string, sessionId: string, folder: string): Promise<void>;
+  /** Removes the session's mark, if it has one. */
+  clearStopped?(tenantId: string, sessionId: string): Promise<void>;
+  /** The marks of the last 30 days, oldest first. */
+  listStopped?(tenantId: string): Promise<StoppedSession[]>;
 }
 
 /** What each Sessions method does to the store; every adapter honours it. */
@@ -257,6 +272,9 @@ export const SESSIONS_EFFECTS = {
   bindSessionOwner: 'write',
   markPrivateReads: 'write',
   privateReadsOf: 'read',
+  markStopped: 'write',
+  clearStopped: 'write',
+  listStopped: 'read',
 } as const satisfies MethodEffects<Sessions>;
 
 /** Each method's overloads as one argument list, so an adapter writes one body per method. */
@@ -301,4 +319,7 @@ export interface SessionCalls {
   bindSessionOwner: Sessions['bindSessionOwner'];
   markPrivateReads?: Sessions['markPrivateReads'];
   privateReadsOf?: Sessions['privateReadsOf'];
+  markStopped?: Sessions['markStopped'];
+  clearStopped?: Sessions['clearStopped'];
+  listStopped?: Sessions['listStopped'];
 }

@@ -78,6 +78,33 @@ When you need a decision from me and cannot continue without it:
   the agent cannot run a command in the background, use a short wait and repeat
   it: `hippo ask wait <id> --global --timeout 300`.
 
+## Who can close a question
+
+A window closes only its own question. Hippo knows the window from
+`HIPPO_SESSION_ID` or `CLAUDE_CODE_SESSION_ID`.
+
+- `hippo ask close <id>` from another window is refused. The message names the
+  window that owns the question.
+- After `/clear` a window has a new id, so its earlier question looks like the
+  question of another window. Add `--any-window` to close it. Do the same when
+  the owner window is gone. The audit log records that you used it.
+- A terminal with no window id closes every question, as before. An agent that
+  sets no window id counts as such a terminal.
+- A window cannot file a question under the id of another window that is known
+  on the board. Any other text works as `--session`, and the window that used it
+  can close its own question.
+- A question that a window filed under free text before this feature has no
+  record of that window, so its window also needs `--any-window`.
+
+`hippo audit list` has a line for each question that is opened, answered or
+closed, and for each card that is made or claimed: `card_ask_create`,
+`card_ask_answer`, `card_ask_close`, `card_create` and `card_claim`. A line
+says when, and which window or which login. It never holds the words of a
+question or an answer. A `--reason` is kept as you typed it.
+
+This guards against a mistake, not against an attacker. All windows run as one
+user, and each one can set its own id.
+
 ## Three kinds of question
 
 | `--kind` | What you see | What you do |
