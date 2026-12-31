@@ -75,6 +75,7 @@ const bookCheck = objectOf({
   nextLine: num,
   readTo: orNull(date),
   rebuild: (value) => value === undefined || value === true,
+  readBefore: (value) => value === undefined || date(value),
   droppedBefore: (value) => value === undefined || droppedLines(value),
 });
 

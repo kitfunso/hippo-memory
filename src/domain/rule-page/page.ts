@@ -8,6 +8,7 @@ import {
   isJsonString,
   type JsonValue,
 } from '../../base/util/json.js';
+import { maskHomePaths } from '../../base/util/home-path.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { sanitizeLogMessage } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
@@ -86,7 +87,7 @@ const DELETED = ' (deleted folder)';
 /** The project of a folder that is deleted. No live project has this name, so its rules stay out
  * of other projects. Two parts of the path, since `old/api` and `new/api` are two folders. */
 export const deletedFolder = (cwd: string): string =>
-  `${cwd.split(/[\\/]/).filter(Boolean).slice(-2).join('/')}${DELETED}`;
+  `${maskHomePaths(cwd).split(/[\\/]/).filter(Boolean).slice(-2).join('/')}${DELETED}`;
 
 const ofDeleted = ({ project }: { readonly project: string | null }): boolean =>
   project?.endsWith(DELETED) ?? false;

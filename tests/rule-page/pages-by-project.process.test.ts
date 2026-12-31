@@ -5,6 +5,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RulePage } from '../../src/domain/rule-page/page.js';
+import { cleanPersonFiles } from '../../src/infra/files/person-files.js';
+import { personFileStore } from '../../src/surface/open-store.js';
 import { fakeClaudeAnswers, fakeClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
@@ -41,6 +43,7 @@ const named = (at: string, id: string): void =>
   fs.writeFileSync(path.join(at, '.hippo-project.json'), JSON.stringify({ id }));
 
 beforeEach(() => {
+  minute = 0;
   dir = fs.realpathSync(makeRoot('pages', { init: false }));
   home = folder('home');
   global = makeRoot('pages-global');
@@ -192,12 +195,15 @@ describe('the rule page of one project', () => {
     const page = { builtAt: at, joinedTo: at, lines };
     oldPage({ readTo: at, nextId: 5, notes, page, dropped: [] });
     const shown = async (cwd: string): Promise<string[]> => (await atStart(cwd)).match(/^- .+$/gm) ?? [];
+    const told = async (cwd: string) => (await hookJson(cwd, ['session-rules'])).systemMessage;
 
     expect(await shown(inA)).toEqual(['- Walrus one.']);
     expect(await shown(inB)).toEqual(['- Heron one.']);
     expect(await shown(home)).toEqual([]);
+    for (const cwd of [inA, inB]) expect.soft(await told(cwd), cwd).toBe(`hippo: ${REBUILD}`);
 
     await hippo(inA, ['rules', 'build']);
+    for (const cwd of [inA, inB]) expect.soft(await told(cwd), cwd).toBeUndefined();
     expect(await shown(inA)).toEqual(['- Walrus one.', '- Walrus two.']);
     expect(await shown(inB)).toEqual(['- Heron one.', '- Heron two.']);
     expect(await shown(home)).toEqual([]);
@@ -269,6 +275,27 @@ describe('the rule page of one project', () => {
     expect.soft(await atStart(home)).not.toContain('walrus');
     expect.soft((await hookJson(inA, ['session-rules'])).systemMessage).toBeUndefined();
     expect.soft(await hippo(inA, ['rules'])).not.toContain(REBUILD);
+  });
+
+  it.each([
+    ['names the person', `${WALRUS} with Anouk`],
+    ['does not name the person', WALRUS],
+  ])('after a person delete, no build reads an old message again: the older page %s', async (_name, rule) => {
+    chat(home, `${rule}.`, 'Anouk broke the build.');
+    const at = '2026-12-02T10:00:00.000Z';
+    const notes = [{ id: 1, rule, applies: 'always', at, project: null, quote: rule }];
+    const lines = [{ n: 1, text: rule, project: null, from: [1] }];
+    oldPage({ readTo: at, nextId: 2, notes, page: { builtAt: at, joinedTo: at, lines }, dropped: [] });
+    const store = await personFileStore(global, 'default');
+    expect(cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Anouk'], store }).left).toEqual([]);
+    expect((await hookJson(home, ['session-rules'])).systemMessage).toBe(`hippo: ${REBUILD}`);
+
+    minute = 24 * 60;
+    chat(home, `${OTTER}.`);
+    await hippo(home, ['rules', 'build']);
+    expect(prompts().join('\n')).toContain('otter');
+    expect(prompts().filter((prompt) => prompt.includes('Anouk'))).toEqual([]);
+    expect(fs.readFileSync(path.join(global, 'rule-page.json'), 'utf8')).not.toContain('Anouk');
   });
 
   it.each([

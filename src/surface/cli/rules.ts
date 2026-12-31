@@ -313,7 +313,7 @@ async function buildPages(pages: Pages, each: EachBuild): Promise<RuleBook> {
   // A page first made from deleted folders takes the date of the last build: no live message was read.
   const built = latest(Object.values(book.pages).map((p) => p.page?.builtAt));
   for (const [index, [key, messages]] of due.entries()) {
-    if (due.length > 1) say(`\n${pageName(key)}`);
+    if (due.length > 1) say(`\n${pageName(key)} (${index + 1} of ${due.length})`);
     const result = await buildRulePage({
       ...each,
       page: pageAt(book, key) ?? null,
@@ -369,7 +369,7 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
   if (!deletedFolders) {
     // Each project is read now, so the newest page says how far the book is read.
     const readTo = latest([book.readTo, ...Object.values(book.pages).map((p) => p.readTo)]);
-    book = { ...book, readTo, rebuild: undefined };
+    book = { ...book, readTo, rebuild: undefined, readBefore: undefined };
     writeRuleBook(globalRoot, book);
   }
   sayBuilt(

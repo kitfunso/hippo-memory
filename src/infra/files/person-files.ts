@@ -13,6 +13,7 @@ import {
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { removeFile } from '../../host/atomic-write.js';
+import { readOnce, type RuleBook } from '../../domain/rule-page/book.js';
 import { readRuleBook, rulePagePath, takeRulePageLock, writeRuleBook } from '../rule-page-file.js';
 import { SPOOL_DIR } from '../spool-files.js';
 
@@ -157,8 +158,18 @@ export function findPersonFiles({
   return found;
 }
 
+/** The rule page without the names and with no old message to read again; null when that is what the
+ * file holds. */
+function cleanBook(folder: string, names: readonly string[]): RuleBook | null {
+  const read = readRuleBook(folder);
+  if (read.kind !== 'book') return null;
+  const clean = mapPage(readOnce(read.book), (text) => cutNames(text, names, MARK));
+  return JSON.stringify(clean) === JSON.stringify(read.book) ? null : clean;
+}
+
 /** The rule page has no row behind it, so the name is cut from the page itself, under its lock. */
 function cleanRulePage(folder: string, names: readonly string[]): void {
+  if (cleanBook(folder, names) === null) return;
   const lock = takeRulePageLock(folder).take;
   if (lock.kind !== 'taken') {
     const page = rulePagePath(folder);
@@ -166,12 +177,8 @@ function cleanRulePage(folder: string, names: readonly string[]): void {
     return;
   }
   try {
-    const read = readRuleBook(folder);
-    if (read.kind !== 'book') return;
-    writeRuleBook(
-      folder,
-      mapPage(read.book, (text) => cutNames(text, names, MARK)),
-    );
+    const clean = cleanBook(folder, names);
+    if (clean !== null) writeRuleBook(folder, clean);
   } finally {
     lock.lock.release();
   }
@@ -192,10 +199,8 @@ export function cleanPersonFiles(query: PersonFilesQuery): PersonFilesCleaned {
   const { folder, names, store } = query;
   const before = findPersonFiles(query);
   attempt(names, `the mirrors of ${folder}`, () => store.rewrite());
+  attempt(names, RULE_PAGE, () => cleanRulePage(folder, names));
   for (const { file, fate } of before) {
-    if (file === RULE_PAGE && fate === 'rewrite') {
-      attempt(names, file, () => cleanRulePage(folder, names));
-    }
     if (fate === 'delete') attempt(names, file, () => removeFile(path.join(folder, file)));
   }
   const left = findPersonFiles(query);

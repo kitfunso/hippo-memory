@@ -562,6 +562,13 @@ describe('the check of the build', () => {
 const NORTHWIND = 'northwind (deleted folder)';
 const CONTOSO = 'contoso (deleted folder)';
 
+it.each(['C:\\Users\\anouk\\api', '/home/anouk/api'])(
+  'the name of a deleted folder holds no account name: %s',
+  (cwd) => {
+    expect(deletedFolder(cwd)).toBe('[home]/api (deleted folder)');
+  },
+);
+
 describe('the owner of a line from a deleted folder', () => {
   it('is named by the last two parts of the path, on either kind of path', () => {
     for (const cwd of ['/work/northwind', 'C:\\work\\northwind', '/work/northwind/']) {

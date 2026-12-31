@@ -12,8 +12,10 @@ export interface RuleBook {
   readonly nextLine: number;
   /** Typed builds read each project up to here; null before the first finished one. */
   readonly readTo: string | null;
-  /** Set from an older page with a note of no project, until a typed build ends. */
+  /** Set from an older page with a line that showed in every project, until a typed build ends. */
   readonly rebuild?: true;
+  /** The read mark of an older page with a note of no project: up to here, messages are read again. */
+  readonly readBefore?: string;
   /** The dropped lines of an older hippo. They name no project, so no prompt holds them. */
   readonly droppedBefore?: RulePage['dropped'];
 }
@@ -63,8 +65,9 @@ function partOf(
 export function bookOf(old: RulePage): RuleBook {
   const named = old.notes.filter((note) => note.project !== null);
   // The file cannot say where a note with no project was typed, so the messages are read again.
-  const rebuild = named.length < old.notes.length;
-  const readTo = rebuild ? null : old.readTo;
+  const again = named.length < old.notes.length;
+  const readTo = again ? null : old.readTo;
+  const rebuild = again || old.page?.lines.some((line) => line.project === null);
   const keys = new Map(named.map((note) => [note.id, pageKey(note.project)]));
   const pages = Object.fromEntries(
     [...new Set(keys.values())].map((key) => [key, partOf(old, key, keys, readTo)]),
@@ -77,8 +80,19 @@ export function bookOf(old: RulePage): RuleBook {
     nextLine: Math.max(old.dropped.length, ...numbers) + 1,
     readTo,
     ...(rebuild && { rebuild }),
+    ...(again && old.readTo !== null && { readBefore: old.readTo }),
     ...(old.dropped.length > 0 && { droppedBefore: old.dropped }),
   };
+}
+
+/** `book` with no message to read again: after a delete, an old message could bring a name back. */
+export function readOnce({ readBefore, ...book }: RuleBook): RuleBook {
+  if (readBefore === undefined) return book;
+  const mark = (readTo: string | null) => latest([readTo, readBefore]);
+  const pages = Object.fromEntries(
+    Object.entries(book.pages).map(([key, page]) => [key, { ...page, readTo: mark(page.readTo) }]),
+  );
+  return { ...book, pages, readTo: mark(book.readTo) };
 }
 
 /** `book` with the page of one project, less the lines that `droppedBefore` holds off. A line with the
