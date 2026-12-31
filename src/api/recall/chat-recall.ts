@@ -8,6 +8,7 @@ import type { EntryNarrowing } from '../../base/ports/store/reports.js';
 import type { EntryPage } from '../../base/ports/store/types.js';
 import type { SearchResult } from '../../base/rank/search-types.js';
 import type { ProjectIdentity } from '../../base/scope/project-identity.js';
+import type { ChatAppSlug } from '../../host/chat-connections.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 import { detectSecret } from '../../base/util/secret-detect.js';
 import { UNTRUSTED_ORIGIN_TAG } from '../../base/util/trust-tags.js';
@@ -35,7 +36,7 @@ export interface ChatProject {
 
 /** The chat app on the other end of an MCP call, and what the person picked for it. */
 export interface ChatApp {
-  readonly slug: 'claude' | 'grok-bot';
+  readonly slug: ChatAppSlug;
   readonly projects: readonly ChatProject[];
 }
 
