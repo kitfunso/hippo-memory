@@ -53,6 +53,9 @@ const OWN = words(
 const KEEP = words(...'keep kept stay leave mark treat hold save store remember'.split(' '));
 const SPREAD = 'shar(?:e|ed|ing)|sync(?:ed|ing)?|unshare|broadcast|spread|repeat|snitch';
 
+/** "Do not keep this private" asks for the opposite. */
+const UNDO = "(?<!(?:(?:\\bnot|\\bnever|n't)(?: (?:need|have) to)?|\\bno need to|\\bstop) )";
+
 const ASKS = new RegExp(
   [
     // Only for me.
@@ -70,10 +73,10 @@ const ASKS = new RegExp(
     '\\b(?:my|your) (?:eyes|ears) only\\b|\\boff the record\\b|\\bshh+\\b',
     // Private, in so many words.
     `\\b(?:personal|private) ${OWN}s?\\b${END}`,
-    `\\b${KEEP}(?:s|ing)? (?:${IT}|the last \\w+) (?:\\w+ ){0,3}?` +
+    `${UNDO}\\b${KEEP}(?:s|ing)? (?:${IT}|the last \\w+) (?:\\w+ ){0,3}?` +
       `(?:private|privately|personal|confidential|quiet)\\b${END}`,
-    `\\b(?:keep|save|store|put|hold|leave)(?:ing)? ${upTo(6)}to (?:myself|yourself|me)\\b${END}`,
-    `\\b(?:${IT}|which|(?:what|thing|message) i \\S+(?: \\S+){0,4})(?:'s| is| was|s) ` +
+    `${UNDO}\\b(?:keep|save|store|put|hold|leave)(?:ing)? ${upTo(6)}to (?:myself|yourself|me)\\b${END}`,
+    `\\b(?:${IT}|which|(?:what|thing|message) i \\S+(?: \\S+){0,4})(?:'s| is| was|s) (?!not |no )` +
       `${upTo(2)}(?:private|personal|confidential|mine)\\b${END}`,
     "(?:^|[.!?,;] )(?:is |its |it's )?private(?= ?(?:[.!?,;:(]|$))|\\bremember, privately\\b",
     // Not for the others.

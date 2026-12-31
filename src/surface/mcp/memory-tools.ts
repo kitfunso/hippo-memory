@@ -50,7 +50,9 @@ async function chosenScope(
   const where = scopes.length > 0 ? ` in ${scopes.join(', ')}` : '';
   const why =
     scope === undefined
-      ? `You may have seen restricted notes${where} in the last 24 hours.`
+      ? personalScopeOf(ctx.actor) === null
+        ? `In the last 24 hours the person asked for privacy, or you saw restricted notes${where}. Ask them first.`
+        : `You may have seen restricted notes${where} in the last 24 hours.`
       : `"${scope}" is not a restricted scope${home === null ? ', so everyone could read the note' : ''}.`;
   const open =
     home === null ? 'everyone who uses this store' : `the team of this project (${home})`;
@@ -108,7 +110,7 @@ export async function runRememberTool({ args, ctx }: ToolCall): Promise<string> 
   const warnings = (result.warnings ?? []).map((w) => `\nWarning: ${w}`).join('');
   if (result.quarantined) {
     const reason = result.quarantined.reason;
-    return `Quarantined [${result.id}] for admin review (reason: ${reason}, tags: ${tagStr})${line}${warnings}`;
+    return `Quarantined [${result.id}] for admin review (reason: ${reason}, tags: ${tagStr})${warnings}`;
   }
   const where = result.scope === undefined ? '' : `, scope: ${result.scope}`;
   const everywhere =

@@ -536,6 +536,9 @@ describe('what a person asks to keep private', () => {
     'Send the test mail to me only.',
     'Never show the stack trace to a user.',
     'You do not have to keep this private key.',
+    'Do not keep this private, share it with the whole team: RULE',
+    'No need to keep it private.',
+    'This is no longer private.',
     'Tell the team that the deploy is on Monday.',
     'class Ledger { private: int row; }; RULE',
   ])('"%s" does not', (text) => {
@@ -594,7 +597,7 @@ describe('what a person asks to keep private', () => {
     const { on, saved } = await server();
     await says(on('w1', NO_PERSON), `Just for me, keep this private: ${RULE}`);
     await automatic(on('w1', NO_PERSON), 's1-ci');
-    expect(await saves(on('w1', NO_PERSON), {})).toContain('Not saved.');
+    expect(await saves(on('w1', NO_PERSON), {})).toContain('the person asked for privacy');
     expect(saved()).toEqual([]);
   });
 
