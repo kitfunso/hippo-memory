@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { codexChatSkip } from '../../src/surface/capture/codex-rollout.js';
 import { resolveCodexSessionTranscript } from '../../src/surface/capture/codex-session.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
@@ -90,5 +91,30 @@ describe('the Codex session of the window that closed', () => {
     const later = new Date(Date.now() + 60_000);
     fs.utimesSync(theirs, later, later);
     expect(resolve(project, [])).toBe(own);
+  });
+});
+
+describe('the first line of a rollout', () => {
+  const meta = (padding: number): string =>
+    JSON.stringify({ type: 'session_meta', payload: { cwd: project, source: 'cli', text: 'x'.repeat(padding) } });
+  const MB = 1024 * 1024;
+
+  // The worker's search and the Codex hooks read it alike.
+  it.each([
+    ['longer than one read', () => `${meta(200_000)}\nmore`, true],
+    ['with no end inside 1 MB', () => `${meta(MB)}\nmore`, false],
+    ['with no line end, in a whole file', () => meta(0), true],
+    ['cut off', () => meta(9000).slice(0, 5000), false],
+    ['of an empty file', () => '', false],
+  ])('%s, and the search takes the next chat after no match', (_name, text, isChat) => {
+    const next = rollout('next', project);
+    const file = path.join(codexHome, 'sessions', 'rollout-2026-01-01T00-00-00-own.jsonl');
+    fs.writeFileSync(file, text());
+    const later = new Date(Date.now() + 60_000);
+    fs.utimesSync(file, later, later);
+    expect(resolve(project, ['own'])).toBe(isChat ? file : next);
+    const hook = { runtime: 'codex', event: 'pre-compact', trigger: 'auto', manual: false, cwd: project } as const;
+    const skipped = codexChatSkip({ ...hook, sessionId: 'own', transcriptPath: file }, false);
+    expect(skipped === null).toBe(isChat);
   });
 });

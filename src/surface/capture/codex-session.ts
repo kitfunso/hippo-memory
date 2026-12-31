@@ -10,6 +10,7 @@ import {
 } from '../../base/util/json.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { isSameFolder } from '../../host/project-identity.js';
+import { firstLine } from './codex-rollout.js';
 
 export interface CodexSessionTranscriptOptions {
   codexHome: string;
@@ -20,9 +21,15 @@ export interface CodexSessionTranscriptOptions {
   cwd: string;
 }
 
-function collectFiles(dir: string): string[] {
+interface SessionFile {
+  readonly path: string;
+  readonly mtimeMs: number;
+}
+
+/** Every chat file under `dir`, the last changed first. */
+function sessionFiles(dir: string): SessionFile[] {
   if (!fs.existsSync(dir)) return [];
-  const out: string[] = [];
+  const out: SessionFile[] = [];
   const stack = [dir];
   while (stack.length > 0) {
     const current = stack.pop();
@@ -31,12 +38,12 @@ function collectFiles(dir: string): string[] {
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) {
         stack.push(full);
-      } else if (entry.isFile()) {
-        out.push(full);
+      } else if (entry.isFile() && full.endsWith('.jsonl')) {
+        out.push({ path: full, mtimeMs: fs.statSync(full).mtimeMs });
       }
     }
   }
-  return out;
+  return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
 /** Each session id in the history lines `delta` holds once, in the order of its last line; `historyPath`
@@ -73,49 +80,34 @@ function readCodexSessionIdsFromHistoryDelta(
   return codexSessionIds(raw.subarray(startOffsetBytes).toString('utf8'), historyPath);
 }
 
-function findCodexTranscriptBySessionId(sessionsDir: string, sessionId: string): string | null {
-  const matches = collectFiles(sessionsDir).filter(
-    (filePath) => filePath.endsWith('.jsonl') && filePath.includes(sessionId),
-  );
-  if (matches.length === 0) return null;
-  matches.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-  return matches[0];
-}
-
 /** Whether the rollout's first line, its session_meta, says the session started in `cwd`. */
 function startedIn(rollout: string, cwd: string): boolean {
-  const meta = tryParseJson(fs.readFileSync(rollout, 'utf8').split('\n', 1)[0]);
+  const meta = tryParseJson(firstLine(rollout) ?? '');
   if (!isJsonObjectLiteral(meta) || meta.type !== 'session_meta') return false;
   const own = isJsonObjectLiteral(meta.payload) ? meta.payload.cwd : undefined;
   return isJsonString(own) && isSameFolder(own, cwd);
-}
-
-function findNewestCodexTranscriptSince(
-  sessionsDir: string,
-  startedAtMs: number,
-  cwd: string,
-): string | null {
-  const matches = collectFiles(sessionsDir)
-    .filter((filePath) => filePath.endsWith('.jsonl'))
-    .map((filePath) => ({ filePath, mtimeMs: fs.statSync(filePath).mtimeMs }))
-    .filter((entry) => entry.mtimeMs >= startedAtMs)
-    .sort((a, b) => b.mtimeMs - a.mtimeMs);
-
-  return matches.find((entry) => startedIn(entry.filePath, cwd))?.filePath ?? null;
 }
 
 export function resolveCodexSessionTranscript(
   options: CodexSessionTranscriptOptions,
 ): string | null {
   const { codexHome, historyPath, startOffsetBytes, startedAtMs, cwd } = options;
-  const sessionsDir = path.join(codexHome, 'sessions');
+  const files = sessionFiles(path.join(codexHome, 'sessions'));
+  // Kept, so the search by time does not read a chat that the history named a second time.
+  const refused = new Set<SessionFile>();
+  const isOwn = (file: SessionFile): boolean => {
+    if (refused.has(file)) return false;
+    if (startedIn(file.path, cwd)) return true;
+    refused.add(file);
+    return false;
+  };
   // Every Codex window writes to one history and sessions folder, so keep this folder's only.
   for (const sessionId of readCodexSessionIdsFromHistoryDelta(
     historyPath,
     startOffsetBytes,
   ).reverse()) {
-    const transcript = findCodexTranscriptBySessionId(sessionsDir, sessionId);
-    if (transcript && startedIn(transcript, cwd)) return transcript;
+    const named = files.find((file) => file.path.includes(sessionId));
+    if (named && isOwn(named)) return named.path;
   }
-  return findNewestCodexTranscriptSince(sessionsDir, startedAtMs, cwd);
+  return files.find((file) => file.mtimeMs >= startedAtMs && isOwn(file))?.path ?? null;
 }
