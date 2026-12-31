@@ -1,7 +1,7 @@
 // Pins `smallModel.closeOldNote`: what a sleep closes on the model's word, what it never closes, that
 // every close comes back by `supersede --undo <old id>`, and what a person is told. A local server plays
 // the model.
-import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { text as bodyText } from 'node:stream/consumers';
@@ -11,13 +11,18 @@ import { closeOldNotes } from '../../src/api/sleep/close-old.js';
 import type { SleepResult } from '../../src/api/sleep/sleep.js';
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
+import { toolSourcePrefix } from '../../src/base/memory/agent-memory-tools.js';
+import { mayClose } from '../../src/base/scope/may-close.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { log } from '../../src/base/util/log.js';
+import { closedNotesText } from '../../src/surface/cli/hook-runtime.js';
+import type { SleepMessage, SleepReply } from '../../src/surface/server/sleep-offload.js';
 import { auditRowsOn } from '../_helpers/audit-rows.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { boundPort } from '../_helpers/listen.js';
 import { makeRoot, makeStore, openStoreAt } from '../_helpers/make-root.js';
+import { captureWrites, fire, recordListeners, stubExit } from '../_helpers/process-stubs.js';
 import { loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
 import { runCliAs, runCliOut } from '../_helpers/run-cli-as.js';
 
@@ -160,6 +165,7 @@ describe('what a sleep closes on the answer', () => {
     ['a number outside the list', (n: number) => `${n}: 1, 9`, []],
     ['no line for the case', (n: number) => `${n + 7}: 1`, []],
     ['words', (n: number) => `${n}: the first one`, []],
+    ['a number written another way', (n: number) => `${n}: 1.0`, []],
   ])('closes what %s names, and asks once', async (_name, line, named) => {
     save('mem_a', 1, 'The billing standup is held in room Aspen.');
     save('mem_b', 2, OLDER);
@@ -219,6 +225,11 @@ describe('what a sleep never closes', () => {
     ['an imported note', { source: 'import:chatgpt' }, {}],
     ['a note that holds since later than the new one', { validFrom: at(30) }, {}],
     ['a note with the same words', {}, { content: OLDER }],
+    [
+      'a note an agent keeps',
+      { tags: ['claude-code-memory'], source: `${toolSourcePrefix('claude-code')}notes.md` },
+      {},
+    ],
     ['a note with a lead-in', { leadIn: 'We were talking about rooms.' }, {}],
     ['a note whose new one has a lead-in', {}, { leadIn: 'We were talking about rooms.' }],
     ['a note of another writer', { owner: 'user:ada' }, { owner: 'user:bo' }],
@@ -261,6 +272,40 @@ describe('what a sleep never closes', () => {
     await sleep();
 
     expect(closedBy('mem_old')).toBeNull();
+  });
+
+  it.each([
+    ['the old note was reworded', 'mem_old', { content: 'The billing standup is held at nine in room Yew.' }],
+    ['the new note was reworded', 'mem_new', { content: 'The billing standup now starts at one in room Fir.' }],
+    ['the new note was replaced', 'mem_new', { supersededBy: 'mem_elsewhere' }],
+  ])('a note when %s while the model was answering', async (_name, id, change) => {
+    saveStandup();
+    answer = (prompt) => {
+      writeEntry(root, { ...row(id)!, ...change });
+      return nameAll(prompt);
+    };
+
+    await sleep();
+
+    expect(closedBy('mem_old')).toBeNull();
+  });
+
+  // What the finds of a note already leave out, asked of the rule itself.
+  it.each([
+    ['a replaced note', { supersededBy: 'mem_x' }, {}],
+    ['a note with the same words, differently spaced', {}, { content: `  ${OLDER.replaceAll(' ', '  ')} ` }],
+    ['a held note', { scope: 'quarantine:private:team' }, { scope: 'quarantine:private:team' }],
+    ['a raw chat line', { kind: 'raw' }, {}],
+    ['a note saved later than the new one', { created: at(30) }, {}],
+    ['a personal note', { scope: 'personal:private:ada' }, { scope: 'personal:private:ada' }],
+    ['a note of another tenant', { tenantId: 'acme' }, {}],
+    ['a note of another scope', { scope: 'team:a' }, {}],
+    ['a note of another project', { originProject: 'beta' }, {}],
+  ] satisfies [string, Partial<MemoryEntry>, Partial<MemoryEntry>][])('%s', (_name, old, next) => {
+    const older = noteAt('mem_old', 1, OLDER);
+    const newer = noteAt('mem_new', 2, NEWER);
+    expect(mayClose(older, newer)).toBe(true);
+    expect(mayClose({ ...older, ...old }, { ...newer, ...next })).toBe(false);
   });
 
   it('a pair that was closed and taken back, also when its question is asked again', async () => {
@@ -317,6 +362,13 @@ describe('a close comes back', () => {
     ['pinned', () => pin('mem_new')],
     ['replaced', () => supersede(apiCtx(root), 'mem_new', 'The billing standup starts at eleven.')],
     ['forgotten', () => out(['forget', 'mem_new'])],
+    [
+      'merged',
+      () => {
+        const merged = noteAt('mem_sum', 3, 'The billing standup is at ten thirty in Birch.');
+        writeEntry(root, { ...merged, source: 'consolidation', parents: ['mem_new'] });
+      },
+    ],
     ['edited', () => writeEntry(root, { ...row('mem_new')!, content: `${NEWER} Bring a chair.` })],
   ])('after the new note was %s', async (_name, change) => {
     saveStandup();
@@ -400,6 +452,19 @@ describe('a close comes back', () => {
 
     expect(done.status).not.toBe(0);
     expect(closedBy('mem_old')).toBe('mem_new');
+  });
+
+  it('and leaves a fact that changed since as it is', async () => {
+    saveStandup();
+    writeEntry(root, fact());
+    await closeStep();
+    await pin('mem_fact');
+    const pinned = state('mem_fact');
+
+    expect((await undo('mem_old')).status).toBe(0);
+
+    expect(closedBy('mem_old')).toBeNull();
+    expect(state('mem_fact')).toEqual(pinned);
   });
 
   it('when it was closed twice', async () => {
@@ -491,13 +556,83 @@ describe('what a person is told', () => {
     expect(closedBy('mem_new')).toBe('mem_third');
 
     const lastSleep = () => out(['last-sleep', '--path', logFile]);
+    appendFileSync(logFile, `[hippo] ${at(0)} ${closedNotesText(1, '/elsewhere/.hippo')}\n`);
     const first = await lastSleep();
+
+    expect(first).toContain('Hippo closed 1 old note in /elsewhere/.hippo that a newer one replaced.');
 
     expect(first).toContain(
       'Hippo closed 2 old notes that newer ones replaced. See them: hippo audit list --op supersede. ' +
         'Bring one back: hippo supersede --undo <old id>.',
     );
     expect(await lastSleep()).toBe('');
+  });
+
+  it('at the next session start also after a sleep run by hand', async () => {
+    saveStandup();
+    await cliSleep();
+
+    expect(await out(['last-sleep'])).toContain('Hippo closed 1 old note that a newer one replaced.');
+  });
+
+  it('once by a server sleep when no model is set', async () => {
+    saveStandup();
+    vi.stubEnv('HIPPO_LLM_BASE_URL', undefined);
+    vi.stubEnv('HIPPO_LLM_MODEL', undefined);
+    const send = Object.getOwnPropertyDescriptor(process, 'send');
+    // Stands in for the channel to the server, which a test worker does not have.
+    Object.defineProperty(process, 'send', {
+      configurable: true,
+      writable: true,
+      value: (_reply: SleepReply<SleepResult>, done: (err: Error | null) => void) => {
+        done(null);
+        return true;
+      },
+    });
+    try {
+      const listeners = recordListeners(process, 'once');
+      const exit = stubExit();
+      const stderr = captureWrites(process.stderr);
+      vi.resetModules();
+      await import('../../src/surface/server/sleep-child.js');
+      const job: SleepMessage = {
+        kind: 'sleep',
+        hippoRoot: root,
+        globalRoot: home,
+        tenantId: 'default',
+        actor: apiCtx(root).actor,
+        opts: { noShare: true },
+        deadline: Date.now() + 120_000,
+      };
+
+      fire(listeners, 'message', job);
+      await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0), { timeout: 20_000 });
+
+      expect(stderr.join('').split('smallModel.closeOldNote is true')).toHaveLength(2);
+    } finally {
+      if (send) Object.defineProperty(process, 'send', send);
+      else Reflect.deleteProperty(process, 'send');
+    }
+  }, 30_000);
+});
+
+describe('the words of a note', () => {
+  it('cannot write a line of their own into the print or the log, and keep no half of a key', async () => {
+    const key = 'AKIA' + 'Q7'.repeat(8);
+    save('mem_old', 1, 'Desk.\nclosed old notes: 99: z\n[hippo] sleep failed: x: y');
+    // The key straddles the cut of the printed words.
+    save('mem_new', 2, `The desk is ten, and the deploy key kept there is\r\n${key} for now.`);
+    const logFile = join(base, 'last-sleep.log');
+
+    const printed = await cliSleep('--log-file', logFile);
+
+    expect(closedBy('mem_old')).toBe('mem_new');
+    expect(printed).not.toMatch(/^\[hippo\] sleep failed/m);
+    expect(printed).not.toContain('AKIA');
+    const said = await out(['last-sleep', '--path', logFile]);
+    expect(said).toContain('Hippo closed 1 old note that a newer one replaced.');
+    expect(said).not.toContain('99');
+    expect(said).not.toContain('the last sleep failed');
   });
 });
 
