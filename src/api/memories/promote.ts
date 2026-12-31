@@ -11,6 +11,7 @@ import { assertCallerProject, classifyOriginProject } from '../../base/scope/pro
 import {
   createSuccessor,
   generateId,
+  isUnhomedUserRule,
   withoutCaptureTags,
   type Layer,
   type MemoryEntry,
@@ -129,7 +130,9 @@ function globalCopyOf(local: StoreHome, entry: MemoryEntry): MemoryEntry {
 /** The `held` copy with the pin and the tags of the note promoted now, or `held` itself when it has them. */
 function promotedAgain(held: MemoryEntry, fresh: MemoryEntry): MemoryEntry {
   // A forget takes a shared copy and leaves a promoted one, so the copy sleep made changes its label.
-  const source = held.source.startsWith('shared:') ? fresh.source : held.source;
+  // So does a rule with no project, which no project reads until a person promotes it.
+  const relabel = held.source.startsWith('shared:') || isUnhomedUserRule(held);
+  const source = relabel ? fresh.source : held.source;
   const pinned = held.pinned || fresh.pinned;
   // Capture's own tags would keep a copy that a person typed out of ambient context.
   const tags = [...new Set([...held.tags, ...withoutCaptureTags([...searchTags(fresh.tags)])])];

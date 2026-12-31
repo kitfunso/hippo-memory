@@ -18,7 +18,6 @@ const ROW_KINDS = [
   { source: 'shared:home:2026-01-01T00:00:00.000Z', tags: TAGS },
 ];
 const HAND_PIN = 'Run the quokka check by hand before a release.';
-const PROMOTED = 'Run the numbat check before a release';
 const rule = (i: number): string => `Always run the zorble-${String(i).padStart(2, '0')} check before you ship`;
 
 let store: string;
@@ -69,16 +68,26 @@ describe('a rule an old release pinned with no project', () => {
     expect(printed(await hippo(project, ...args))).toBe(0);
   });
 
-  it('leaves a hand pin and a rule promoted by hand printing in the project', async () => {
-    const promoted = createMemory(PROMOTED, { source: 'promoted:/h', tags: TAGS, pinned: true });
-    writeEntry(store, { ...promoted, originProject: '' });
+  it('leaves a hand pin printing in the project', async () => {
     await hippo(project, 'remember', HAND_PIN, '--global', '--pin');
 
     const text = await hookRead(project);
 
     expect(text).toContain(HAND_PIN);
-    expect(text).toContain(PROMOTED);
     expect(printed(text)).toBe(0);
+  });
+
+  it('prints in a project once the person runs hippo promote on it', async () => {
+    await hippo(project, 'init', '--no-hooks', '--no-schedule', '--no-learn');
+    await hippo(project, 'sync');
+    const synced = loadAllEntries(join(project, '.hippo'), 'default');
+
+    // One rule tagged as the person's, and one pinned before that tag existed.
+    for (const text of [rule(3), rule(1)]) {
+      await hippo(project, 'promote', synced.find((row) => row.content === text)?.id ?? '');
+    }
+
+    expect(printed(await hookRead(project))).toBe(2);
   });
 
   it('is listed by the repair, which takes the pin off only with --apply and keeps every note', async () => {
