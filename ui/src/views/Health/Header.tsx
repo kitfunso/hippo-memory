@@ -1,3 +1,4 @@
+import { HippoMark } from "../../components/HippoMark";
 import { ViewSwitch, type View } from "../../components/ViewSwitch";
 import { RefreshIcon } from "../../components/icons";
 import { useIsPhone } from "../../hooks/useMediaQuery";
@@ -72,12 +73,7 @@ export function Header({ view, onViewChange }: HeaderProps) {
   return (
     <header className="top">
       <div className="brand">
-        <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-          <rect x="1" y="1" width="9" height="12" rx="1.5" fill="#2f6fed" />
-          <rect x="12" y="1" width="9" height="7" rx="1.5" fill="#9db8f3" />
-          <rect x="12" y="10" width="9" height="11" rx="1.5" fill="#2f6fed" opacity=".55" />
-          <rect x="1" y="15" width="9" height="6" rx="1.5" fill="#e8590c" />
-        </svg>
+        <HippoMark />
         <span>hippo</span>
         <small>Memory</small>
       </div>
