@@ -448,6 +448,19 @@ describe('a chat start after a pull', () => {
     expect(traced()).toContain('ls-files');
   });
 
+  it('writes nothing to the index of the repository', async () => {
+    const { ana, ben } = await team();
+    ruleFile(ana, GOOD);
+    pullFromAna(ana, ben);
+    const [held] = ben.git('ls-files', '.hippo/episodic').split('\n');
+    fs.utimesSync(path.join(ben.repo, held!), 1, 1);
+    const index = () => fs.readFileSync(path.join(ben.repo, '.git', 'index'));
+    const before = index();
+
+    await chatStart(ben);
+    expect(index().equals(before)).toBe(true);
+  });
+
   const NOT_NOW: ReadonlyArray<{ name: string; off: (ben: Person) => NodeJS.ProcessEnv; on?: (ben: Person) => void }> =
     [
       { name: 'a read-only store', off: () => ({ HIPPO_READ_ONLY: '1' }) },

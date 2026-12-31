@@ -62,8 +62,10 @@ export function mergedInGit(hippoRoot: string): string[] {
   const layers = Object.values(Layer);
   const names = (args: readonly string[]): string[] | null =>
     gitInStore(hippoRoot, args, CHAT_START_GIT_MS)?.split('\0').filter(Boolean) ?? null;
+  // Else git writes the user's index, and a call stopped at its time limit leaves `index.lock` behind.
+  const noWrite = ['-c', 'diff.autoRefreshIndex=false'];
   const diff = ['diff', '-z', '--name-only', '--relative', 'refs/remotes/origin/HEAD', '--'];
-  const differ = names([...diff, ...layers]);
+  const differ = names([...noWrite, ...diff, ...layers]);
   // No answer is not "no difference": with no main branch to compare, nothing counts as merged.
   if (differ === null) return [];
   const changed = new Set(differ);

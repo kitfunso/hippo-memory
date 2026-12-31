@@ -83,7 +83,8 @@ the note again.
   Sleep, a merge, a restore, an import and a connector set none.
 - **Who asks.** The automatic saves from a chat, `hippo capture --file` and `--stdin`, the
   items of a chat summary and the session digest. `hippo remember`, an edit, an import and a
-  sync never ask.
+  sync never ask. The import of a Claude Code chat start asks: a pulled file counts as said
+  before the delete.
 - **Failure.** If the marks cannot be written, the memory stays. If they cannot be read, the
   chat save stores nothing.
 - **Older binaries.** Schema v73 does not raise `min_compatible_binary`. Hippo 3.45 and older
