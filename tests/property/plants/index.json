@@ -2265,7 +2265,7 @@
     "owner": "tests/store/file-without-company.process.test.ts",
     "assertion": "are named once, in a store of two companies, and files that name one are not",
     "failure": "what init says of a file that names no company",
-    "build": "none"
+    "build": "dist"
   },
   {
     "id": "DI-1103",
