@@ -1,8 +1,8 @@
 // Takes a person out of hippo.db in one write, whose undo file is on disk before the commit.
 import * as path from 'node:path';
 import { ConflictError } from '../../../base/errors/api-errors.js';
-import type { PersonQuery, PersonRemoved } from '../../../base/ports/store/person.js';
-import { joinNames } from '../../../base/records/person-name.js';
+import type { PersonHit, PersonQuery, PersonRemoved } from '../../../base/ports/store/person.js';
+import { nameForms } from '../../../base/records/person-name.js';
 import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import { normalizeValueForRejection } from '../../../base/records/rejection-digest.js';
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
@@ -18,7 +18,7 @@ import { replaceFtsRows } from '../entries/entry-row.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import { unlinkDormantChildrenInTx } from '../entries/summary-dirty.js';
 import { revokeApiKey } from '../keys/auth.js';
-import { EVERYWHERE, markForgotten } from '../review/forgotten.js';
+import { EVERYWHERE, markForgotten, markNames } from '../review/forgotten.js';
 import { insertRejectedValue } from '../review/rejection.js';
 import { purgeRemovedMirrors, removeRows, type Removal } from '../review/rejections.js';
 import { handleStamp } from '../runtime/handle-clock.js';
@@ -117,11 +117,10 @@ function applyPlan(
   plan: Plan,
 ): Done {
   const { tenantId, query, undoPath, actor } = leaving;
-  const { listed } = query;
-  const more = listed ? plan.rows.goes.filter((id) => !listed.includes(id)).length : 0;
-  if (more > 0) {
-    const notes = more === 1 ? 'note' : 'notes';
-    throw new ConflictError(`${more} ${notes} about this person came in after the list was shown.`);
+  if (query.listed && isMore(plan, query.listed)) {
+    throw new ConflictError(
+      'More about this person came in after the list was shown. Run the command again to see it.',
+    );
   }
   const deletedAt = handleStamp(db);
   const recording = recordChanges(db);
@@ -131,6 +130,8 @@ function applyPlan(
     refuseTexts(db, leaving, plan);
     const changed = cutNotesAndRecords(db, leaving, plan, removal);
     const removedIds = [...new Set(removal.removedIds)];
+    // An open chat can still hold what was said about the person before now.
+    if (recording.changes.length > 0) markNames(db, tenantId, query.names.flatMap(nameForms));
     recording.stop();
     if (recording.changes.length > 0) {
       const records = recordsIn(changed);
@@ -151,6 +152,13 @@ function applyPlan(
   } finally {
     recording.stop();
   }
+}
+
+/** Whether the delete would take or change more than the person saw. */
+function isMore(plan: Plan, { goes, hits }: NonNullable<PersonQuery['listed']>): boolean {
+  const keyOf = ({ table, column, id }: PersonHit) => JSON.stringify([table, column, id]);
+  const shown = new Set([...goes, ...hits.map(keyOf)]);
+  return [...plan.rows.goes, ...hitsThatStay(plan).map(keyOf)].some((key) => !shown.has(key));
 }
 
 const recordsIn = (changed: Readonly<Record<string, number>>): number =>
@@ -204,12 +212,9 @@ function refuseTexts(
   { rows, search: { named } }: Plan,
 ): void {
   for (const [digest, { id, text }] of refusedDigests(db, tenantId, rows, query)) {
-    markForgotten(db, {
-      tenantId,
-      row: { content: joinNames(text, query.names), named },
-      root: digest,
-      places: [EVERYWHERE],
-    });
+    if (!named(text)) {
+      markForgotten(db, { tenantId, row: { content: text }, root: digest, places: [EVERYWHERE] });
+    }
     insertRejectedValue(db, {
       tenantId,
       digest,

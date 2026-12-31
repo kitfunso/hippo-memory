@@ -22,11 +22,7 @@ const LEAD_CUTS = 4;
 const UNSCOPED = quarantineScopeFor(null);
 
 type Said = Pick<MemoryEntry, 'content'> & Partial<Pick<MemoryEntry, 'leadIn'>>;
-type Named = Said &
-  Partial<Pick<MemoryEntry, 'source' | 'tags'>> & {
-    /** A person delete must leave unrelated sentences in the same message free. */
-    readonly named?: (sentence: string) => boolean;
-  };
+type Named = Said & Partial<Pick<MemoryEntry, 'source' | 'tags'>>;
 type Placed = Partial<Pick<MemoryEntry, 'scope' | 'originProject'>>;
 
 /** Where a mark counts: '' for a shared or public note, and '' for a note of every project. */
@@ -111,18 +107,7 @@ function wordsOf(text: string): Word[] {
 }
 
 const joined = (words: readonly Word[]): string => words.map(({ w }) => w).join(' ');
-
-/** The words that a mark holds: the first ones, or in a long text the first run with the name. */
-function form(text: string, named?: Named['named']): string {
-  const words = wordsOf(text);
-  const run = (at: number): string => joined(words.slice(at, at + MAX_FORM_WORDS));
-  if (!named || words.length <= MAX_FORM_WORDS) return run(0);
-  // Half a run at a time, so each name of up to 20 words stands whole in one of them.
-  for (let at = 0; at < words.length; at += MAX_FORM_WORDS / 2) {
-    if (named(run(at))) return run(at);
-  }
-  return '';
-}
+const form = (text: string): string => joined(wordsOf(text).slice(0, MAX_FORM_WORDS));
 
 function withoutLead(text: string): string {
   let s = text.trim();
@@ -137,8 +122,13 @@ const size = (f: string): number =>
 // The mark between a text and its lead-in is no space, so it would join two words.
 const saidText = (row: Said): string => identityText(row).replaceAll(LEAD_IN_MARK, '\n');
 
+/** The whole text, also without its opening words. */
+function wholeForms(text: string): string[] {
+  return [form(text), form(withoutLead(text.replace(/\s+/g, ' ')))];
+}
+
 /** Adds the forms of each sentence and line, also without a label before it or a source after it. */
-function addSentences(out: Set<string>, text: string, named?: Named['named']): void {
+function addSentences(out: Set<string>, text: string): void {
   const parts = clean(text)
     .split(SENTENCE)
     .flatMap((part) => [part, ...part.split('\n')])
@@ -147,11 +137,7 @@ function addSentences(out: Set<string>, text: string, named?: Named['named']): v
     if (out.size >= MAX_FORMS) return;
     const said = withoutLead(part);
     const bare = withoutLead(said.replace(LABEL, '').replace(SOURCE, ''));
-    for (const sentence of [said, bare]) {
-      if (named && !named(sentence)) continue;
-      const f = form(sentence, named);
-      if (f && size(f) >= MIN_SENTENCE_WORDS) out.add(f);
-    }
+    for (const f of [form(said), form(bare)]) if (f && size(f) >= MIN_SENTENCE_WORDS) out.add(f);
   }
 }
 
@@ -170,11 +156,8 @@ export function deletedForms(row: Named): string[] {
   const out = new Set<string>();
   for (const said of spellings(text)) {
     const bare = plain(said);
-    for (const part of [bare, withoutLead(bare.replace(/\s+/g, ' '))]) {
-      const f = form(part, row.named);
-      if (f) out.add(f);
-    }
-    if (!wholeOnly) addSentences(out, bare, row.named);
+    for (const f of wholeForms(bare)) if (f) out.add(f);
+    if (!wholeOnly) addSentences(out, bare);
   }
   return [...out].slice(0, MAX_FORMS);
 }
@@ -292,3 +275,60 @@ export function markOf(
 
 /** How many words a form has: the length a later question tries. */
 export const wordCount = (f: string): number => f.split(' ').length;
+
+// Han, Kana, Hangul and Thai put no space between words, so any part of a text can hold a name.
+export const UNSPACED = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\p{scx=Thai}]/u;
+// One character with the marks on it, or one Hangul syllable spelled out: folded as one.
+const CLUSTER = /[\u1100-\u115f]+[\u1160-\u11a7]*[\u11a8-\u11ff]*|[\s\S][\p{M}\uff9e\uff9f]*/gu;
+const BEYOND_ASCII = /[\u0080-\uffff]/;
+export const WORD_CHAR = '[\\p{L}\\p{N}\\p{M}]';
+
+const foldCluster = (cluster: string): string =>
+  cluster
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
+    // Unicode splits no mark off these letters, and an address writes them plain.
+    .replace(/[łøđħı]/g, (letter) => 'lodhi'['łøđħı'.indexOf(letter)]!)
+    .replace(/ς/g, 'σ')
+    .replace(/[‘’ʼ]/g, "'")
+    .normalize('NFC');
+
+/** The form names are compared in (compatibility forms, lower case, accents off), with the start
+ * and end in `text` of each of its code units. */
+export function placed(text: string) {
+  let low = '';
+  const from: number[] = [];
+  const to: number[] = [];
+  for (const m of text.matchAll(CLUSTER)) {
+    const part = foldCluster(m[0]);
+    for (let i = 0; i < part.length; i += 1) {
+      from.push(m.index);
+      to.push(m.index + m[0].length);
+    }
+    low += part;
+  }
+  return { low, from, to };
+}
+
+// Hangul letters typed one by one compose across clusters, so only they are folded one at a time.
+const SPELLED_HANGUL = /[\u3130-\u318f\u3200-\u32ff\uffa0-\uffdf]/;
+
+// `placed(text).low` without the places: the look reads every text of a store, so it must be fast.
+export const folded = (text: string): string => {
+  if (!BEYOND_ASCII.test(text)) return text.toLowerCase();
+  return SPELLED_HANGUL.test(text) ? placed(text).low : foldCluster(text);
+};
+
+// Whatever stands between two words counts as nothing, so these runs find each name that a search
+// for it finds: "Dr. J. Doe", "Doe, Jane", "jane_doe" and "Jane Doe's".
+const NAME_WORD = new RegExp(`${UNSPACED.source}|(?:(?!${UNSPACED.source})${WORD_CHAR})+`, 'gu');
+export const nameWords = (text: string): string[] => folded(text).match(NAME_WORD) ?? [];
+
+/** Every run of words of `text` that can be a name, for these lengths. */
+export function nameRuns(text: string, lengths: readonly number[]): string[][] {
+  const words = lengths.length > 0 ? nameWords(text) : [];
+  return lengths.flatMap((n) =>
+    words.slice(0, Math.max(0, words.length - n + 1)).map((_, at) => words.slice(at, at + n)),
+  );
+}

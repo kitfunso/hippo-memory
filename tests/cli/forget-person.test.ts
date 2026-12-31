@@ -484,13 +484,14 @@ describe('a delete that cannot do all of its work', () => {
     return file;
   };
 
-  it('a chat summary that waits is saved first, so its note goes too and an undo brings it back', async () => {
+  it('a chat summary that waits is saved first; the next run lists its note, and an undo brings it back', async () => {
     const file = waiting();
 
-    const { status, stdout } = await forget();
+    const { stdout } = await forget();
 
-    expect(stdout).toContain('This name is in 2 places.');
-    expect([status, existsSync(file), texts(world.shop)]).toEqual([0, false, []]);
+    expect(stdout).toContain('1 chat summary that waits to be saved');
+    expect([existsSync(file), texts(world.shop)]).toEqual([false, [NAMED]]);
+    expect([(await forget()).status, texts(world.shop)]).toEqual([0, []]);
     await undo();
     expect(texts(world.shop).join()).toContain(NAME);
   });

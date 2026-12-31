@@ -22,22 +22,17 @@ import {
 } from '../../../base/util/json.js';
 import { heldTexts } from '../../../base/util/same-text.js';
 import { markGraphDirty } from '../graph/graph-queue.js';
-import { forgottenAmong } from '../review/forgotten.js';
+import { forgottenAmong, saidAfter } from '../review/forgotten.js';
 import { rejectedValues } from '../review/rejection.js';
 import { liveColumns, quoted } from './change-recorder.js';
 import { isNoteTable, placeOf } from './person-places.js';
 
-// Normal use writes a note's other columns each day, so only these say it is still as made.
-const NOTE_COLUMNS =
-  'id content lead_in kind source scope owner tags_json pinned artifact_ref superseded_by'.split(
-    ' ',
-  );
 // Daily work rewrites these and they hold nothing a person wrote: a newer value there is no loss.
 const DAILY_COLUMNS = new Set(
   [
     'updated_at strength half_life_days last_retrieved retrieval_count confidence schema_fit',
     'dag_parent_id dag_level',
-    'outcome_score outcome_positive outcome_negative conflicts_with_json duplicate_hash',
+    'outcome_score outcome_positive conflicts_with_json duplicate_hash',
     'summary_dirty descendant_count earliest_at latest_at last_rebuilt_at rebuild_count',
   ]
     .join(' ')
@@ -67,8 +62,10 @@ function tableOf(db: DatabaseSyncLike, name: string): Table {
   const keys = columns.filter((c) => c.pk > 0).map((c) => c.name);
   const text = columns.filter((c) => c.pk > 0 || /CHAR|CLOB|TEXT/i.test(c.type)).map((c) => c.name);
   // The command stamps the archive row's clean-up time itself after the commit.
-  const guard = name === 'memories' ? NOTE_COLUMNS : name === 'raw_archive' ? keys : text;
-  return { name, columns: columns.map((c) => c.name), keys, guard };
+  const names = columns.map((c) => c.name);
+  const lasting = names.filter((n) => !DAILY_COLUMNS.has(n));
+  const guard = name === 'memories' ? lasting : name === 'raw_archive' ? keys : text;
+  return { name, columns: names, keys, guard };
 }
 
 const pick = (row: Row, names: readonly string[]): Row =>
@@ -215,14 +212,9 @@ function placement({ scope, origin_project }: Row | JsonObject) {
   };
 }
 
-/** The columns of a note; a faded one keeps them in its JSON copy. */
-function noteCells(row: Row): JsonObject | Row {
-  const copy = isStringValue(row.entry_json) ? tryParseJson(row.entry_json) : undefined;
-  return isJsonObject(copy) ? { ...copy, tags_json: JSON.stringify(copy.tags ?? []) } : row;
-}
-
 function noteText(row: Row) {
-  const note = noteCells(row);
+  const copy = isStringValue(row.entry_json) ? tryParseJson(row.entry_json) : undefined;
+  const note = isJsonObject(copy) ? copy : row;
   const { content, lead_in, source } = note;
   if (!isStringValue(content)) return undefined;
   return {
@@ -233,43 +225,33 @@ function noteText(row: Row) {
   };
 }
 
-/** The texts of `before` that `after` does not hold, from the columns that `counts` lets through. */
-function textsBack(
-  before: JsonObject | Row,
-  after: JsonObject | Row,
-  counts: (column: string) => boolean = () => true,
-): string[] {
-  const texts = Object.entries(before).flatMap(([column, value]) => {
-    const now = after[column];
-    if (!isStringValue(value) || value === now || !counts(column)) return [];
-    const stands = new Set(isStringValue(now) ? textsIn(now) : []);
-    return textsIn(value).filter((text) => !stands.has(text));
-  });
-  return [...new Set(texts)];
-}
-
-// The kind or the folder of a note is no text that a person can have rejected.
-const canName = (column: string): boolean =>
-  ['name', 'json'].includes(placeOf('memories', column) ?? '');
-
 function textsToRestore(change: Change): ForgottenCheck['row'][] {
   if (isRefusal(change) || ('made' in change && !change.replaces)) return [];
   const before = rowBefore(change);
-  const after = 'after' in change ? change.after : {};
   if (!isNoteTable(change.table)) {
-    return textsBack(before, after).map((content) => ({ content, ...placement(before) }));
+    const place = placement(before);
+    return Object.entries(before).flatMap(([column, value]) => {
+      const after = 'after' in change ? change.after[column] : undefined;
+      if (!isStringValue(value) || value === after) return [];
+      const cells = new Set(textsIn(value));
+      if (isStringValue(after)) {
+        for (const text of textsIn(after)) cells.delete(text);
+      }
+      return [...cells].map((content) => ({ content, ...place }));
+    });
   }
-  const note = noteText(before);
-  if (!note) return [];
-  const now = noteText(after);
-  const same =
-    before.id === after.id && note.content === now?.content && note.leadIn === now.leadIn;
-  const whole = same ? [] : now ? [note, now] : [note];
-  const parts = [
-    ...textsBack(noteCells(before), noteCells(after), canName),
-    ...(same ? [] : heldTexts(note)),
-  ];
-  return [...whole, ...parts.map((content) => ({ ...note, content, leadIn: null }))];
+  const row = noteText(before);
+  if (!row) return [];
+  const texts = [row];
+  if ('after' in change) {
+    const after = noteText(change.after);
+    const same = row.content === after?.content && row.leadIn === after.leadIn;
+    if (same && before.id === change.after.id) return [];
+    if (after) texts.push(after);
+  }
+  const parts = heldTexts(row);
+  if (row.leadIn) parts.push(row.content);
+  return [...texts, ...parts.map((content) => ({ ...row, content, leadIn: null }))];
 }
 
 interface DeleteContext {
@@ -305,7 +287,9 @@ function barredChanges(run: Run, changes: readonly Change[], deletion: DeleteCon
   const rejected = rejectedValues(run.db, run.tenantId, digests);
   const blocked = new Set<string | Change>();
   checks.forEach(({ key }, i) => {
-    if (forgotten[i] || rejected.has(digests[i]!)) blocked.add(key);
+    const rejectedAt = rejected.get(digests[i]!)?.rejectedAt;
+    const isRejected = rejectedAt !== undefined && !saidAfter(saidAt, rejectedAt);
+    if (forgotten[i] || isRejected) blocked.add(key);
   });
   const barredRecords: Record<string, number> = {};
   const allowed = changes.filter((change) => {

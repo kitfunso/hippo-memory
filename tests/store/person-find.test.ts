@@ -5,7 +5,8 @@ import { DatabaseSync } from '../../src/db/sqlite.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { writeEntry } from '../_helpers/root-forms.js';
 import { requireGroup } from '../../src/base/ports/store.js';
-import { cutNames, matches } from '../../src/base/records/person-name.js';
+import { nameRuns } from '../../src/base/records/forgotten-value.js';
+import { cutNames, matches, nameForms } from '../../src/base/records/person-name.js';
 import { placeOf } from '../../src/store/sqlite/maintenance/person-places.js';
 import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
@@ -408,6 +409,11 @@ describe('names', () => {
     ['S\u00f8ren Alder', 'Soren Alder', true],
   ])('"%s" against "%s" is %s', (name, text, expected) => {
     expect(matches(text, [name])).toBe(expected);
+    // An open chat may bring back no text in which the search finds the name.
+    const forms = nameForms(name).map(String);
+    const lengths = nameForms(name).map((form) => form.length);
+    const isMarked = nameRuns(text, lengths).some((run) => forms.includes(String(run)));
+    if (expected) expect(isMarked).toBe(true);
   });
 
   it.each([

@@ -335,6 +335,7 @@ it.each([
   ['a tag', `tags_json = '["billing"]'`],
   ['a link', "artifact_ref = 'docs/deploy.md'"],
   ['a newer note in its place', "superseded_by = 'mem_newer'"],
+  ['a bad mark', 'outcome_negative = 1'],
 ])('an undo keeps the note that the delete wrote after somebody gave it %s', async (_, set) => {
   const root = makeRoot('person-touched');
   const note = joined(
@@ -354,22 +355,28 @@ it.each([
 });
 
 describe('which texts an undo checks', () => {
-  it.each<[string, string, Fields]>([
-    ['live', 'lead-in', { leadIn: NAME }],
-    ['live', 'tag', { tags: [NAME] }],
-    ['live', 'link', { artifactRef: NAME }],
-    ['faded', 'lead-in', { leadIn: NAME }],
-    ['faded', 'tag', { tags: [NAME] }],
-    ['faded', 'link', { artifactRef: NAME }],
-  ])('leaves a %s note out when its %s was rejected later', async (state, _, fields) => {
-    const root = makeRoot('person-part');
-    const note = add(root, CLEAN, fields);
-    if (state === 'faded') fade(root, note);
+  it('brings a tagged note back after its tag was rejected, as a reject leaves such a note', async () => {
+    const root = makeRoot('person-tag');
+    const note = add(root, NAMED, { tags: ['billing'] });
+    const other = add(root, CLEAN, { tags: ['billing'] });
     const undo = await deletePerson(root);
-    await reject(apiCtx(root), { value: NAME, reason: 'wrong' });
+    await reject(apiCtx(root), { value: 'billing', reason: 'wrong' });
+    expect(readEntry(root, other.id)).not.toBeNull();
 
-    expect((await undo()).barred).toEqual([note.id]);
-    expect(await goes(root)).toEqual([]);
+    expect((await undo()).barred).toEqual([]);
+    expect(readEntry(root, note.id)?.content).toBe(NAMED);
+  });
+
+  it('brings a record back when its text was rejected before the delete', async () => {
+    const root = makeRoot('person-old-reject');
+    const note = add(root, CLEAN);
+    await reject(apiCtx(root), { value: NAME, reason: 'old' });
+    onHandle(root, (db) => plantRow(db, 'customer_notes', { customer: NAME, memory_id: note.id }));
+    const undo = await deletePerson(root);
+
+    expect((await undo()).barredRecords).toEqual({});
+    const customer = onHandle(root, (db) => db.prepare('SELECT customer FROM customer_notes').get()?.customer);
+    expect(customer).toBe(NAME);
   });
 
   it('restores the named process step when only the unchanged step was forgotten later', async () => {

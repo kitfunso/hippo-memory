@@ -1,50 +1,8 @@
-// Whether a text names a person: the form names are compared in, the patterns and the cut.
+// Whether a text names a person: the patterns and the cut.
 import { BadRequestError } from '../errors/api-errors.js';
+import { folded, nameWords, placed, UNSPACED, WORD_CHAR } from './forgotten-value.js';
 
-// Han, Kana, Hangul and Thai put no space between words, so any part of a text can hold a name.
-const UNSPACED = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}\p{scx=Thai}]/u;
-// One character with the marks on it, or one Hangul syllable spelled out: folded as one.
-const CLUSTER = /[\u1100-\u115f]+[\u1160-\u11a7]*[\u11a8-\u11ff]*|[\s\S][\p{M}\uff9e\uff9f]*/gu;
-const BEYOND_ASCII = /[\u0080-\uffff]/;
 const BETWEEN = '[\\s._\\p{Pd}]';
-const WORD_CHAR = '[\\p{L}\\p{N}\\p{M}]';
-
-const foldCluster = (cluster: string): string =>
-  cluster
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[\u0300-\u036f]/g, '')
-    // Unicode splits no mark off these letters, and an address writes them plain.
-    .replace(/[łøđħı]/g, (letter) => 'lodhi'['łøđħı'.indexOf(letter)]!)
-    .replace(/ς/g, 'σ')
-    .replace(/[‘’ʼ]/g, "'")
-    .normalize('NFC');
-
-/** The form names are compared in (compatibility forms, lower case, accents off), with the start
- * and end in `text` of each of its code units. */
-function placed(text: string) {
-  let low = '';
-  const from: number[] = [];
-  const to: number[] = [];
-  for (const m of text.matchAll(CLUSTER)) {
-    const part = foldCluster(m[0]);
-    for (let i = 0; i < part.length; i += 1) {
-      from.push(m.index);
-      to.push(m.index + m[0].length);
-    }
-    low += part;
-  }
-  return { low, from, to };
-}
-
-// Hangul letters typed one by one compose across clusters, so only they are folded one at a time.
-const SPELLED_HANGUL = /[\u3130-\u318f\u3200-\u32ff\uffa0-\uffdf]/;
-
-// `placed(text).low` without the places: the look reads every text of a store, so it must be fast.
-const folded = (text: string): string => {
-  if (!BEYOND_ASCII.test(text)) return text.toLowerCase();
-  return SPELLED_HANGUL.test(text) ? placed(text).low : foldCluster(text);
-};
 
 // Composed first, so an accent is no letter of its own and a vowel written as a mark is one.
 const canBeSearched = (name: string): boolean =>
@@ -123,8 +81,8 @@ export function tester(patterns: readonly string[]): (text: string) => boolean {
   return (text) => any.test(folded(text));
 }
 
-/** `text` with each of `names` it holds put through `swap`, and nothing else changed. */
-function eachName(text: string, names: readonly string[], swap: (name: string) => string): string {
+/** `text` with each of `names` it holds replaced by `mark`. */
+export function cutNames(text: string, names: readonly string[], mark: string): string {
   const { low, from, to } = placed(text);
   const spans = namePatterns(names)
     .flatMap((pattern) =>
@@ -137,19 +95,17 @@ function eachName(text: string, names: readonly string[], swap: (name: string) =
   let out = '';
   let done = 0;
   for (const { start, end } of spans) {
-    if (start >= done) out += text.slice(done, start) + swap(text.slice(start, end));
+    if (start >= done) out += text.slice(done, start) + mark;
     done = Math.max(done, end);
   }
   return out + text.slice(done);
 }
 
-/** `text` with each of `names` it holds replaced by `mark`. */
-export const cutNames = (text: string, names: readonly string[], mark: string): string =>
-  eachName(text, names, () => mark);
-
-/** `text` with no sentence end inside a name: "Dr. J. Zindle" becomes "Dr J Zindle". */
-export const joinNames = (text: string, names: readonly string[]): string =>
-  eachName(text, names, (name) => name.replace(/\.(?=\s)/g, ''));
+/** The words of a name in each order a text can give them: "jane doe" and "doe jane". */
+export function nameForms(name: string): string[][] {
+  const typed = typedWords(name);
+  return typed.map((_, k) => [...typed.slice(k), ...typed.slice(0, k)].flatMap(nameWords));
+}
 
 /** Takes `names` out of a line for a log or an error text. */
 export const without =

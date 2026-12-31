@@ -1,9 +1,10 @@
 ### Added
 
-- **`hippo forget --person "<name>"` deletes the notes about a person in one command.** It looks in each project and in the home store, shows what goes, and asks you to type the name. A note that names the person goes, with the facts, summaries and shared copies made from it. A decision, a task or another record stays and loses only the name. Add an e-mail address, a second spelling or a user id (`user:<id>`) with `--also`, and keep a note with `--keep <id>`. An agent can look, but only a person can delete. If one more note about the person comes in after the list, the delete stops and changes nothing in that store.
+- **`hippo forget --person "<name>"` deletes the notes about a person in one command.** It looks in each project and in the home store, shows what goes, and asks you to type the name. A note that names the person goes, with the facts, summaries and shared copies made from it. A decision, a task or another record stays and loses only the name. Add an e-mail address, a second spelling or a user id (`user:<id>`) with `--also`, and keep a note with `--keep <id>`. An agent can look, but only a person can delete. If more about the person comes in after the list, the delete stops and changes nothing in that store.
+  A chat that is still open brings nothing back: no text that it said before the delete and that names the person is saved again.
 - **`hippo forget --undo` brings the last of these deletes back, for 7 days.** It asks for the name again.
   It writes over nothing that changed since, and the reply names what did not come back.
-  A note that the delete shortened stays beside its old form if you changed it, for example with a pin or a tag.
+  A note that the delete shortened stays beside its old form if you changed it, for example with a pin, a tag or a bad mark.
   If someone forgot or rejected one of its texts after the delete, a note stays out of the undo with every record that belongs to it.
 
 ### Fixed
@@ -21,10 +22,12 @@
 - It names, and does not clean: Git history of a shared `.hippo` folder, exports, support bundles, backups that you made, shell history, the log of who did what, and the session files and own notes of your agents.
 - Folder names and project names keep the name, because a change breaks the link to the project.
 - It does not guess a nickname, a wrong spelling, a Slack id or a GitHub name. Add each one with `--also`.
-- Words about the person that somebody saves later are a new note. Hippo refuses only the same text.
+- Words about the person that somebody says or saves after the delete are a new note.
 - A sleep or `hippo share` between the delete and the undo can leave an extra copy with `[removed]` in the global store.
-- A message in an open chat that hippo has not saved yet can still be saved when that chat ends,
-  if hippo never held its words.
+- In a project where hippo held nothing about the person, a chat that is still open can save the name.
+- If an open chat gives its messages no time, words about the person count as said before the delete.
+- If the name is also a common word, such as Will, an open chat saves no text from before the delete that has this word in it.
+- An undo brings a note back though one of its tags was rejected after the delete. A reject also leaves such a note.
 - An undo also makes a deleted key work again. It does not bring back an old copy of the store, an old log, or the name in your rule page.
 - If the note of a decision was gone before the delete and you reject the decision's text after it,
   an undo can bring the name back in the graph.

@@ -9,8 +9,8 @@ export interface PersonQuery {
   readonly keep?: readonly string[];
   /** Notes that go though nothing in them names the person: the shared copies. */
   readonly alsoGo?: readonly string[];
-  /** The notes a person agreed to delete; a delete that would take one more changes nothing. */
-  readonly listed?: readonly string[];
+  /** What a person saw before the yes; a delete that would take or change more does nothing. */
+  readonly listed?: Pick<PersonFound, 'goes' | 'hits'>;
 }
 
 /** What happens to a hit: the name is cut, JSON strings are masked, a given id is replaced, the

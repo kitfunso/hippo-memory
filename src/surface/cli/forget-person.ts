@@ -174,12 +174,10 @@ function whyOf<E>(err: E, names: readonly string[], what: string): string {
 
 /** The shared copies lead from each project to the global store, and the ids that go there lead
  * back to each project that pulled one. A project that cannot be searched is named in `unread`. */
-async function lookAt({ global, projects }: Folders, query: PersonQuery, isPerson: boolean) {
+async function lookAt({ global, projects }: Folders, query: PersonQuery) {
   const found: FolderLook<Folder>[] = [];
   const unread: UnreadFolder[] = [];
   const look = async (folder: Folder, alsoGo: readonly string[]): Promise<FolderLook<Folder>> => {
-    // The delete saves what a compaction left waiting, so the list has to show it.
-    if (isPerson && folder.ctx) await importSpool(folder.root, folder.ctx);
     return {
       folder,
       alsoGo,
@@ -260,7 +258,7 @@ async function forget(command: CommandContext, terminal: PersonTerminal): Promis
   const open = openRunFor(command.tenantId, asked);
   const query = { ...asked, alsoGo: open ? goneIn(open) : [] };
   const folders = await foldersOf(command, query.names);
-  const { looks, unread } = await lookAt(folders, query, terminal.isPerson());
+  const { looks, unread } = await lookAt(folders, query);
   await refuseUnknownKeeps({ looks, unread }, query.keep ?? []);
   const others = { gone: folders.gone, kept: query.keep?.length ?? 0 };
   const all = boolFlag(command.flags, 'all');
@@ -357,8 +355,7 @@ async function deleteOne(
   try {
     if (ctx) {
       const hooks = { undoPath, importSpool: () => importSpool(folder.root, ctx) };
-      const listed = look.found.goes;
-      removed = await forgetPerson(ctx, { ...query, alsoGo, listed }, hooks);
+      removed = await forgetPerson(ctx, { ...query, alsoGo, listed: look.found }, hooks);
     }
   } catch (err) {
     const why = whyOf(err, query.names, `nothing is changed in ${folder.name}`);

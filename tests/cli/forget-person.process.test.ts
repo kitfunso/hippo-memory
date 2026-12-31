@@ -8,6 +8,7 @@ import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { mergedHeader, mergedText } from '../../src/base/util/same-text.js';
 import { runCli } from '../../src/cli.js';
 import { DatabaseSync } from '../../src/db/sqlite.js';
+import { saveDecision } from '../../src/entry/testing.js';
 import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import { insertEntityRow } from '../../src/store/sqlite/graph/graph-writes.js';
 import { forgetPersonCommand } from '../../src/surface/cli/forget-person.js';
@@ -16,6 +17,7 @@ import { postCompactPayload, summaryWith } from '../_helpers/compaction-hooks.js
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { objectsAt } from '../_helpers/objects-at.js';
 import { dump } from '../_helpers/person-store.js';
 import {
   batchWriteAndDeleteInFolder,
@@ -64,40 +66,55 @@ async function hippoForget(flags: Record<string, string | boolean>, hippoRoot = 
 
 const RULE = `Always ask ${NAME} before deploying the Cedar service`;
 
-it('deletes nothing when a note about the person came in after the list', async () => {
+it.each([
+  ['note', async () => add(shop, `${NAMED} too`)],
+  ['decision', () => saveDecision(objectsAt(shop), 30, 'default', { decisionText: RULE })],
+])('changes nothing when a %s about the person came in after the list', async (_, save) => {
   add(shop, NAMED);
-  const late = () => {
-    add(shop, `${NAMED} too`);
-    return Promise.resolve(NAME);
-  };
+  const late = () => save().then(() => NAME);
   const command = { hippoRoot: shop, tenantId: 'default', args: [], flags: { person: NAME } };
 
   const first = await runInProcess(() => forgetPersonCommand(command, { isPerson: () => true, ask: late }));
 
-  expect([first.status, texts(shop).length]).toEqual([1, 2]);
-  expect(first.stdout).toContain('1 note about this person came in after the list was shown.');
+  expect([first.status, texts(shop).filter((text) => text.includes(NAME)).length]).toEqual([1, 2]);
+  expect(first.stdout).toContain('More about this person came in after the list was shown.');
   expect((await hippoForget({ person: NAME })).status).toBe(0);
-  expect(texts(shop)).toEqual([]);
+  expect(texts(shop).join()).not.toContain(NAME);
 });
 
 describe('a person deleted while a chat is open', () => {
   const ask = 'Please ask @ before deploying the Cedar service.';
+  const long = `Before you deploy ${'the Cedar service and '.repeat(12)}the site, ask @.`;
+  const not = `I checked ${'the Cedar service and '.repeat(4)}told them not ${'to wait for the site and '.repeat(5)}@.`;
   it.each([
-    ['J. Zindle', ask],
-    ['J. K. Zindle', ask],
-    ['Dr. J. Zindle', ask],
-    ['Zindle', `Before you deploy ${'the Cedar service and '.repeat(12)}the site, ask @.`],
-  ])('keeps the sentence naming %s out when the open chat ends: %s', async (person, form) => {
+    ['J. Zindle', 'J. Zindle', ask],
+    ['Dr. J. Zindle', 'Dr. J. Zindle', ask],
+    ['Zindle', 'Zindle', long],
+    ['Jane Zindle', 'Zindle, Jane', long],
+    ['Jane Zindle', 'Jane Zindle', not],
+    ['Jane Zindle', 'Jane Zindle Smith', ask],
+    ['Jane Zindle', "Jane Zindle's team", ask],
+  ])('after a delete of %s, "%s" stays out when the open chat ends: %s', async (person, as, form) => {
     const w = chatWorld();
-    const sentence = form.replace('@', person);
+    const sentence = form.replace('@', as);
     w.say('user', sentence, -5);
     add(w.root, `${sentence} The orchard gates open at dawn.`);
-    expect((await hippoForget({ person }, w.root)).status).toBe(0);
-    expect(w.holding(person)).toEqual([]);
+    expect((await hippoForget({ person, also: 'Jane Zindle Smith' }, w.root)).status).toBe(0);
+    expect(w.holding('Zindle')).toEqual([]);
     w.say('user', 'The orchard gates open at dawn.', -1);
     await w.end();
     expect(w.holding('orchard')).toContain('user-message: The orchard gates open at dawn.');
-    expect(w.holding(person)).toEqual([]);
+    expect(w.holding('Zindle')).toEqual([]);
+  });
+
+  it('keeps out what hippo never held, and saves what is said after the delete', async () => {
+    const w = chatWorld();
+    w.say('user', `${NAME} moved to the Alder office.`, -5);
+    add(w.root, NAMED);
+    expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+    w.say('user', `${NAME} is back and leads the orchard team.`, 5);
+    await w.end();
+    expect(w.holding(NAME)).toEqual([`user-message: ${NAME} is back and leads the orchard team.`]);
   });
 
   it('keeps the first forty words free when the name comes later in the same sentence', async () => {
