@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { serializeEntry } from '../../src/base/memory/markdown.js';
 import { checkout, folder, machine, moveFolder, type Machine } from '../_helpers/client-folders.js';
 import {
   addWorktree,
@@ -18,6 +19,7 @@ import {
   worktreeLayout,
   type Setup,
 } from '../_helpers/linked-worktrees.js';
+import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { initTestStore } from '../_helpers/store-template.js';
 
 const WORDS = 'Please send the Friday pack';
@@ -138,6 +140,29 @@ describe('a chat in a linked worktree', () => {
     const message = text === MAIN_RULE ? `From now on, ${text}` : text;
     expect(await rowsOfOneMessage(message, words, true, true)).toEqual(want);
     expect(await rowsOfOneMessage(message, words, inTree, off)).toEqual([1, 0]);
+  });
+
+  it('`hippo init` in a worktree reads in the note that only its branch has in Git', async () => {
+    const m = machine();
+    const { root, store, tree } = worktreeLayout(m, { copies: true });
+    const note = createMemory(TREE_RULE);
+    const file = path.join('.hippo', note.layer, `${note.id}.md`);
+    fs.mkdirSync(path.dirname(path.join(tree, file)), { recursive: true });
+    fs.writeFileSync(path.join(tree, file), serializeEntry(note));
+    git(tree, 'add', '.hippo');
+    git(tree, 'commit', '-qm', 'a note of a teammate');
+    const init = ['init', '--no-hooks', '--no-schedule', '--no-learn', '--no-embeddings'];
+
+    expect(await m.hippo(tree, init)).toContain('Read in 1 new memory file.');
+
+    for (const cwd of [tree, root]) expect(await m.hippo(cwd, ['recall', TREE_RULE])).toContain(TREE_RULE);
+    expect(await m.hippo(root, ['outcome', '--good'])).toContain('Applied positive outcome');
+    await m.hippo(root, ['sleep', '--no-share']);
+    expect(fs.existsSync(path.join(root, file))).toBe(false);
+    // A copy of the file in the main checkout would stop this merge.
+    git(root, 'merge', '-q', path.basename(tree));
+    expect(await m.hippo(root, init)).not.toContain('Read in');
+    expect(held(store, TREE_RULE)).toBe(1);
   });
 
   it('`hippo init` and `--scan` make no store in a worktree of a project that has one', async () => {

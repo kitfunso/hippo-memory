@@ -427,10 +427,16 @@ function printExistingStore(hippoRoot: string, fromFiles: number): void {
   }
 }
 
-/** Creates the store, or reads in the memory files that git tracks; how many it read in. */
-function initStoreFrom(hippoRoot: string, tenantId: string): Promise<number> {
-  const shared = trackedByGit(hippoRoot, Object.values(Layer));
-  return initMemoryStore(cliApiContext(hippoRoot, tenantId), shared);
+/** Creates the store, or reads in the memory files that git tracks; how many it read in. The branch
+ * of a worktree that uses this store can hold files that the main checkout does not have. */
+async function initStoreFrom(hippoRoot: string, tenantId: string): Promise<number> {
+  const tree = worktreeFolderFor(process.cwd(), hippoRoot);
+  let read = 0;
+  for (const from of [hippoRoot, ...(tree === null ? [] : [path.join(tree, HIPPO_DIR)])]) {
+    const shared = trackedByGit(from, Object.values(Layer));
+    read += await initMemoryStore(cliApiContext(hippoRoot, tenantId), shared, from);
+  }
+  return read;
 }
 
 /** An ignore line does not untrack a file git already has, and only the user may change what git

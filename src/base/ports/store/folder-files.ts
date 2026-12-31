@@ -8,8 +8,8 @@ export interface FolderFiles {
    * capture needs. */
   ensure(): Promise<void>;
   /** Reads in those of the memory files `names` (`<layer>/<id>.md`) that the store has never had,
-   * as a git pull brings them; how many landed. */
-  importNew?(names: readonly string[]): Promise<number>;
+   * as a git pull brings them; how many landed. They lie in the store's folder, or in `from`. */
+  importNew?(names: readonly string[], from?: string): Promise<number>;
   /** Where the store sits, read without creating it. */
   home(): Promise<StoreHome>;
 }

@@ -16,7 +16,8 @@ A project has its own `.hippo` store. A chat in a linked worktree beside the pro
 - The `hippo_recall` and `hippo_conflicts` tools read the folder's store alone, in a worktree as in the main checkout.
 - The store and the project name come from the same step, so they always agree.
 - The names that the folder had before stay as aliases of the project, so older notes in the home store stay in view. Plain folder names stay out of the home store's reads.
-- `hippo init` in such a folder acts on the main checkout's store and makes none in the worktree. `hippo init --scan` leaves such a worktree out.
+- `hippo init` in such a folder acts on the main checkout's store and makes none in the worktree. It also reads in the notes that the worktree's branch has in Git, and writes no copy of their files into the main checkout, because such a copy stops a later merge of that branch. `hippo init --scan` leaves such a worktree out.
+- A known limit: a note that a chat saves in a worktree has its text file in the main checkout, so `git add .hippo` in the worktree does not find it.
 - A known limit: in a sub-folder of a worktree, `hippo init` still refuses, and the `.hippo` folder that its message asks for does not help.
 - A submodule, a worktree of a submodule and a bare repository have no main checkout with a `.git` folder for this step, so nothing changes for them.
 - A worktree that has its own database keeps it. Hippo moves and deletes nothing.
@@ -25,7 +26,7 @@ A project has its own `.hippo` store. A chat in a linked worktree beside the pro
 
 [The rule page record](2026-12-25-rule-page.md) says: "A linked worktree beside its repo, with no settings of its own, shows the page by the global `pinnedInject` switch, as each hippo hook does there." This is no longer true. Such a worktree now uses the project's store, so the project's own `pinnedInject` switch counts too.
 
-To build the page, hippo reads the switches of the worktree's own `.hippo/config.json` and of the main checkout. "Do not save" in one of them still leaves the folder out. For all other work, the settings of the store that hippo uses count.
+To build the page, hippo reads the switches of the worktree's own `.hippo/config.json`, or else of the one in the nearest folder above it, and of the main checkout. "Do not save" in one of them still leaves the folder out. For all other work, the settings of the store that hippo uses count.
 
 ## Alternatives considered
 

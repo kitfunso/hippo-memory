@@ -151,18 +151,19 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, ho
   return entries.length > 0;
 }
 
-/** Reads in those of `names` that have no row here, but for those this store removed; how many
- * landed. A file whose row exists is left alone, so an edit never lands. Any other file stays out:
- * an older release left the files of memories it removed. */
+/** Reads in those of `names` in the folder `from` that have no row here, but for those this store
+ * removed; how many landed. A file whose row exists is left alone, so an edit never lands. Any
+ * other file stays out: an older release left the files of memories it removed. */
 export function importNewFiles(
   db: DatabaseSyncLike,
   { hippoRoot, host }: StoreFiles,
   names: readonly string[],
+  from: string = hippoRoot,
 ): number {
   const held = idsKnownHere(db);
   const shared = new Set(names);
   const isNew = (id: string, name: string): boolean => shared.has(name) && !held.has(id);
-  const found = readLegacyMarkdownEntries(hippoRoot, handleNow(db), isNew);
+  const found = readLegacyMarkdownEntries(from, handleNow(db), isNew);
   if (found.length === 0) return 0;
   return withWriteScope(db, 'import_new_files', () => {
     // Another command can have written one since, and a copied file carries the first one's id.
