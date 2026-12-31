@@ -1,7 +1,7 @@
 // One rule page for each project: which pages a reader gets, how the one page of an older hippo comes
 // apart, and the line numbers that stay with their rules. Pure.
-import { projectId, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
-import { joinMark, type Line, type RulePage } from './page.js';
+import { projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
+import type { Line, RulePage } from './page.js';
 
 export interface RuleBook {
   /** An older hippo does not know this number, so it neither reads the file nor writes over it. */
@@ -22,10 +22,18 @@ export const pageAt = (book: RuleBook, key: string): RulePage | undefined =>
   Object.hasOwn(book.pages, key) ? book.pages[key] : undefined;
 
 /** The pages of this project: its id, and the ids it had before. In no project, the page of home. */
-export function pagesFor(book: RuleBook, current: ProjectRef): RulePage[] {
-  const ids = projectId(current) === '' ? [''] : projectNames(current);
-  return [...new Set(ids.map(pageKey))].flatMap((id) => pageAt(book, id) ?? []);
-}
+export const pagesFor = (book: RuleBook, current: ProjectRef): RulePage[] =>
+  [...new Set(projectNames(current).map(pageKey))].flatMap((id) => pageAt(book, id) ?? []);
+
+export const linesOf = (pages: readonly (RulePage | undefined)[]): Line[] =>
+  pages.flatMap((p) => p?.page?.lines ?? []);
+
+/** The newest of these times, by the clock; null when there is none. */
+export const latest = (times: readonly (string | null | undefined)[]): string | null =>
+  times
+    .flatMap((at) => at ?? [])
+    .sort((a, b) => Date.parse(a) - Date.parse(b))
+    .at(-1) ?? null;
 
 /** The part of the one page that the notes of one project made. */
 function partOf(old: RulePage, key: string, keys: ReadonlyMap<number, string>): RulePage {
@@ -35,8 +43,8 @@ function partOf(old: RulePage, key: string, keys: ReadonlyMap<number, string>): 
   const touched = old.page.lines.filter((line) => line.from.some((id) => keys.get(id) === key));
   const lines = touched.filter((line) => line.from.every((id) => keys.get(id) === key));
   // A part that lost a line is due for a join, which makes that rule again from its notes.
-  const whole = old.page.joinedTo === joinMark(old) && lines.length === touched.length;
-  return { ...part, page: { ...old.page, lines, joinedTo: whole ? joinMark(part) : null } };
+  const joinedTo = lines.length === touched.length ? old.page.joinedTo : null;
+  return { ...part, page: { ...old.page, lines, joinedTo } };
 }
 
 /** The one page of an older hippo, taken apart by the project of its notes. A line stays when all its
@@ -51,13 +59,15 @@ export function bookOf(old: RulePage): RuleBook {
   return { version: 2, pages, nextLine: Math.max(0, ...numbers) + 1, readTo: old.readTo };
 }
 
-/** `lines` with numbers that stay: a line that shares a note with a line of `old` keeps its number,
- * and each other line gets one from `next` on, which was never used. */
-export function withNumbers(lines: readonly Line[], old: readonly Line[], next: number): Line[] {
-  const free = [...old];
-  let fresh = next;
-  return lines.map((line) => {
+/** `book` with the page of one project. A line that shares a note with an old line keeps its number,
+ * and each other line gets one that was never used. */
+export function withPage(book: RuleBook, key: string, page: RulePage): RuleBook {
+  const free = linesOf([pageAt(book, key)]);
+  let { nextLine } = book;
+  const lines = (page.page?.lines ?? []).map((line) => {
     const at = free.findIndex((was) => was.from.some((id) => line.from.includes(id)));
-    return { ...line, n: at < 0 ? fresh++ : free.splice(at, 1)[0].n };
+    return { ...line, n: at < 0 ? nextLine++ : free.splice(at, 1)[0].n };
   });
+  const numbered = page.page === null ? page : { ...page, page: { ...page.page, lines } };
+  return { ...book, nextLine, pages: { ...book.pages, [key]: numbered } };
 }

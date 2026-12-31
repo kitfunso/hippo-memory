@@ -91,13 +91,13 @@ function choose(
   return gone === deletedFolders ? { project, folder } : null;
 }
 
-/** What one page has read of deleted folders. */
-type DeletedMarks = Pick<RulePage, 'deletedRead' | 'deletedReadTo'>;
+/** What the page of one project has read. */
+type Marks = Partial<Pick<RulePage, 'readTo' | 'deletedRead' | 'deletedReadTo'>>;
 
 interface ScanOptions {
   readonly deletedFolders?: boolean;
-  /** The marks of the page of each project; without it, `since` is the mark of all folders. */
-  readonly marks?: (project: string | null) => DeletedMarks | undefined;
+  /** A message up to the mark of its project's page is read and left out. */
+  readonly marks?: (project: string | null) => Marks | undefined;
   readonly onProgress?: (done: number, of: number) => void;
 }
 
@@ -180,28 +180,6 @@ function tally(reasons: Iterable<LeftOutReason>): Map<LeftOutReason, number> {
   return counts;
 }
 
-// Older versions saved a mark as the session file wrote it.
-const comparable = ({ deletedRead, deletedReadTo }: DeletedMarks): DeletedMarks => ({
-  deletedRead:
-    deletedRead &&
-    Object.fromEntries(Object.entries(deletedRead).map(([to, at]) => [to, inOneForm(at)])),
-  deletedReadTo: deletedReadTo && inOneForm(deletedReadTo),
-});
-
-/** The marks of earlier builds, by project, each made once. */
-function marksOf(
-  saved: ScanOptions['marks'],
-  after: string | null,
-): (project: string | null) => DeletedMarks {
-  if (saved === undefined) return () => ({ deletedReadTo: after ?? undefined });
-  const made = new Map<string | null, DeletedMarks>();
-  return (project) => {
-    const marks = made.get(project) ?? comparable(saved(project) ?? {});
-    made.set(project, marks);
-    return marks;
-  };
-}
-
 /** Every message typed after `since` and before this scan began, in live folders or, with
  * `deletedFolders`, in deleted ones; `onProgress` is told after each session file. */
 export async function typedHistory(
@@ -213,7 +191,6 @@ export async function typedHistory(
   const sinceMs = after === null || deletedFolders ? -Infinity : Date.parse(after);
   // A later line in one file would move `since` past a line typed in a file read before it.
   const want = { since: after, began: new Date().toISOString(), deletedFolders };
-  const marksFor = marksOf(marks, after);
   const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
   const placeFor = placesOnce();
   const folders = new Set<string>();
@@ -234,10 +211,11 @@ export async function typedHistory(
           refused.set(choice.cwd, choice.leftOut);
           continue;
         }
-        if (deletedFolders) {
-          folders.add(choice.folder);
-          if (typed.at <= (folderMark(marksFor(choice.project), choice.folder) ?? '')) continue;
-        }
+        if (deletedFolders) folders.add(choice.folder);
+        const page = marks?.(choice.project) ?? {};
+        const mark = deletedFolders ? folderMark(page, choice.folder) : page.readTo;
+        // By the clock: older versions saved a mark as the session file wrote it.
+        if (mark && Date.parse(typed.at) <= Date.parse(mark)) continue;
         const text = ownWords(typed.text);
         if (!text) continue;
         const session = typed.session ?? path.basename(file.path, '.jsonl');

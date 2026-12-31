@@ -5,7 +5,7 @@ import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import { pagesFor } from '../../domain/rule-page/book.js';
+import { latest, linesOf, pagesFor } from '../../domain/rule-page/book.js';
 import { linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
@@ -64,14 +64,11 @@ function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): Ses
     });
   }
   if (file.kind !== 'book') return NO_PAGE;
-  const built = Object.values(file.book.pages).flatMap((p) => p.page?.builtAt ?? []);
-  if (built.length === 0) return NO_PAGE;
-  const mine = pagesFor(file.book, inGlobalStore(current)).flatMap((p) => p.page?.lines ?? []);
-  const text = pageText(mine, PAGE_TOKENS);
+  const built = latest(Object.values(file.book.pages).map((p) => p.page?.builtAt));
+  if (built === null) return NO_PAGE;
+  const text = pageText(linesOf(pagesFor(file.book, inGlobalStore(current))), PAGE_TOKENS);
   const lines = linesIn(text);
-  const now = ctx.infra.clock().getTime();
-  // A finished build dates each page, so the oldest date is that of the last one.
-  const days = Math.floor(Math.max(...built.map((at) => daysBetween(at, now))));
+  const days = Math.floor(daysBetween(built, ctx.infra.clock().getTime()));
   const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
   // `rules build` is refused with either switch off, so nothing asks for one.
   if (days < REMIND_DAYS || !capture.userMessages || !pinnedInject.enabled) {

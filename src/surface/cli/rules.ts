@@ -6,10 +6,12 @@ import { envAnthropicApiKey, envReadOnly } from '../../base/util/env.js';
 import { errorMessage } from '../../base/util/log.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import {
+  latest,
+  linesOf,
   pageAt,
   pageKey,
   pagesFor,
-  withNumbers,
+  withPage,
   type RuleBook,
 } from '../../domain/rule-page/book.js';
 import { buildRulePage, type BuildInput } from '../../domain/rule-page/build.js';
@@ -57,8 +59,8 @@ const NO_BOOK: RuleBook = { version: 2, pages: {}, nextLine: 1, readTo: null };
 const say = (line: string): void => console.log(line);
 const count = (n: number, one: string, many = `${one}s`): string =>
   `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-const shortDay = (at: string | number): string =>
-  new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const shortDay = (iso: string): string =>
+  new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 const LEFT_OUT = {
   'saving is off': ['its settings say so', 'their settings say so'],
@@ -103,7 +105,8 @@ function refuseNoPage(tenantId: string): void {
   if (reason !== null) fail(reason);
 }
 
-function sayLines(lines: readonly Line[]): void {
+function sayLines(lines: readonly Line[], detail: string): void {
+  say(`Your rules    ${count(lines.length, 'line')}, ${detail}`);
   for (const line of lines) say(`${String(line.n).padStart(3)}  ${line.text}`);
   const cut = lines.length - linesIn(pageText(lines, PAGE_TOKENS));
   if (cut > 0) {
@@ -111,23 +114,17 @@ function sayLines(lines: readonly Line[]): void {
   }
 }
 
-const linesOf = (pages: readonly (RulePage | undefined)[]): Line[] =>
-  pages.flatMap((p) => p?.page?.lines ?? []);
 const pageName = (key: string): string => (key === '' ? 'Home and folders with no project' : key);
 const isUnjoined = (page: RulePage): boolean =>
   page.page === null || page.page.joinedTo !== joinMark(page);
 
 /** The pages of one project: its own, and those under the ids it had before. */
 function showPages(pages: readonly RulePage[]): void {
-  const made = pages.flatMap((p) => p.page?.builtAt ?? []);
-  if (made.length === 0) return say(UNFINISHED);
+  const made = latest(pages.map((p) => p.page?.builtAt));
+  if (made === null) return say(UNFINISHED);
   const lines = linesOf(pages);
   if (lines.length === 0) say('No lasting rules found.');
-  else {
-    const newest = Math.max(...made.map((at) => Date.parse(at)));
-    say(`Your rules    ${count(lines.length, 'line')}, made ${shortDay(newest)}`);
-    sayLines(lines);
-  }
+  else sayLines(lines, `made ${shortDay(made)}`);
   if (pages.some(isUnjoined)) say('The last build did not finish.');
 }
 
@@ -184,9 +181,9 @@ async function forget(globalRoot: string): Promise<void> {
 
 async function scan(book: RuleBook, deletedFolders: boolean): Promise<TypedHistory> {
   // For deleted folders this date only bounds what counts as left out: each page has its own marks.
-  const marked = Object.values(book.pages).flatMap((p) => p.deletedReadTo ?? []);
-  const newest = marked.sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? null;
-  const since = deletedFolders ? newest : book.readTo;
+  const since = deletedFolders
+    ? latest(Object.values(book.pages).map((p) => p.deletedReadTo))
+    : book.readTo;
   say('Looking through your Claude Code sessions.');
   let last = performance.now();
   const onProgress = (done: number, of: number): void => {
@@ -255,21 +252,18 @@ async function stoppable<T>(work: (signal: AbortSignal) => Promise<T>): Promise<
 /** What a build made: the pages it read that have lines, else each page that has. */
 function sayBuilt(book: RuleBook, read: readonly string[], hookIsOn: boolean): void {
   const withLines = (keys: readonly string[]) =>
-    keys.flatMap((key) => {
-      const lines = linesOf([pageAt(book, key)]);
-      return lines.length > 0 ? [{ key, lines }] : [];
-    });
+    keys.filter((key) => linesOf([pageAt(book, key)]).length > 0);
   const fresh = withLines(read);
   const shown = fresh.length > 0 ? fresh : withLines(Object.keys(book.pages));
-  const last = shown.at(-1)?.lines.at(-1);
+  const last = linesOf(shown.map((key) => pageAt(book, key))).at(-1);
   if (last === undefined) return say('No lasting rules found.');
   // With pages of several projects, a page without its name could be taken for this project's.
   const many = Object.keys(book.pages).length > 1;
-  for (const { key, lines } of shown) {
+  for (const key of shown) {
     if (many) say(`\n${pageName(key)}`);
+    const lines = linesOf([pageAt(book, key)]);
     const tokens = estimateTokens(pageText(lines, Number.MAX_SAFE_INTEGER));
-    say(`Your rules    ${count(lines.length, 'line')}, ${count(tokens, 'token')}`);
-    sayLines(lines);
+    sayLines(lines, count(tokens, 'token'));
   }
   if (hookIsOn) {
     say(`New sessions start with ${many ? 'the page of their project' : 'this page'}.`);
@@ -285,47 +279,21 @@ interface BuildFlags {
 /** A project to build, with its new messages; none for a join that did not finish. */
 type Due = readonly [key: string, messages: readonly Message[]];
 
-/** A stopped build leaves the read time of the book behind the pages that it finished. */
-function notYetRead(book: RuleBook, messages: readonly Message[]): Message[] {
-  return messages.filter((m) => {
-    const to = pageAt(book, pageKey(m.project))?.readTo;
-    return !to || Date.parse(m.at) > Date.parse(to);
-  });
-}
-
 /** The projects with new messages, then each page with a join that did not finish. A build of deleted
  * folders also gives a page with one mark for all of them a mark for each. */
 function dueProjects(book: RuleBook, { messages, folders }: TypedHistory): Due[] {
-  const due = new Map<string, Message[]>();
-  for (const message of messages) {
-    const key = pageKey(message.project);
-    const mine = due.get(key);
-    if (mine === undefined) due.set(key, [message]);
-    else mine.push(message);
-  }
+  const keys = new Set(messages.map((m) => pageKey(m.project)));
+  const due = [...keys].map((key): Due => [
+    key,
+    messages.filter((m) => pageKey(m.project) === key),
+  ]);
   for (const [key, page] of Object.entries(book.pages)) {
     const oneMark = page.deletedReadTo !== undefined && page.deletedRead === undefined;
-    if (!due.has(key) && (isUnjoined(page) || (oneMark && folders.length > 0))) due.set(key, []);
+    if (!keys.has(key) && (isUnjoined(page) || (oneMark && folders.length > 0))) {
+      due.push([key, []]);
+    }
   }
-  return [...due];
-}
-
-/** `book` with the page of one project, each new line of it under a number that was never used. */
-function withPage(book: RuleBook, key: string, page: RulePage): RuleBook {
-  const old = linesOf([pageAt(book, key)]);
-  const lines = withNumbers(page.page?.lines ?? [], old, book.nextLine);
-  const nextLine = Math.max(book.nextLine, ...lines.map((l) => l.n + 1));
-  const numbered = page.page === null ? page : { ...page, page: { ...page.page, lines } };
-  return { ...book, nextLine, pages: { ...book.pages, [key]: numbered } };
-}
-
-/** After each project is read: the read time moves, and each page gets the date of this build. */
-function finished(book: RuleBook, messages: readonly Message[], now: string): RuleBook {
-  const pages = Object.entries(book.pages).map(([key, p]) => {
-    const dated = p.page === null ? p : { ...p, page: { ...p.page, builtAt: now } };
-    return [key, dated] as const;
-  });
-  return { ...book, pages: Object.fromEntries(pages), readTo: messages.at(-1)?.at ?? book.readTo };
+  return due;
 }
 
 type EachBuild = Omit<BuildInput, 'page' | 'messages' | 'save' | 'payer'>;
@@ -341,6 +309,8 @@ interface Pages {
 async function buildPages(pages: Pages, each: EachBuild): Promise<RuleBook> {
   const { globalRoot, due, command } = pages;
   let { book } = pages;
+  // A page first made from deleted folders takes the date of the last build: no live message was read.
+  const built = latest(Object.values(book.pages).map((p) => p.page?.builtAt));
   for (const [index, [key, messages]] of due.entries()) {
     if (due.length > 1) say(`\n${pageName(key)}`);
     const result = await buildRulePage({
@@ -352,6 +322,7 @@ async function buildPages(pages: Pages, each: EachBuild): Promise<RuleBook> {
         writeRuleBook(globalRoot, book);
       },
       ...(index === 0 && { payer: payer(command) }),
+      ...(each.mark === 'deletedReadTo' && !pageAt(book, key)?.page && { now: built ?? each.now }),
     });
     if (result.kind === 'stopped') {
       fail(
@@ -371,17 +342,16 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
       'No session-start hook is set, so no session gets the page yet: run hippo hook install claude-code',
     );
   }
-  const scanned = await scan(stored, deletedFolders);
-  const messages = deletedFolders ? scanned.messages : notYetRead(stored, scanned.messages);
-  const history = { ...scanned, messages };
+  const history = await scan(stored, deletedFolders);
   sayHistory(history, deletedFolders);
   const due = dueProjects(stored, history);
-  if (due.length === 0) say('Nothing new to read.');
+  // With nothing due, one page still goes to the builder, which says so and dates it.
+  const work: Due[] = due.length > 0 ? due : [[Object.keys(stored.pages)[0] ?? '', []]];
   const llm = (system: string): Llm => claudeCodeLlm({ system, cwd: globalRoot });
   const now = cliInfra().clock().toISOString();
-  const book = await stoppable((signal) =>
+  let book = await stoppable((signal) =>
     buildPages(
-      { globalRoot, book: stored, due, command },
+      { globalRoot, book: stored, due: work, command },
       {
         mark: deletedFolders ? 'deletedReadTo' : 'readTo',
         folders: history.folders,
@@ -395,11 +365,14 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
     ),
   );
   if (dryRun) return;
-  // A build of deleted folders reads no live message, so the read time and the dates stay.
-  const saved = deletedFolders ? book : finished(book, scanned.messages, now);
-  writeRuleBook(globalRoot, saved);
+  if (!deletedFolders) {
+    // Each project is read now, so the newest page says how far the book is read.
+    const readTo = latest([book.readTo, ...Object.values(book.pages).map((p) => p.readTo)]);
+    book = { ...book, readTo };
+    writeRuleBook(globalRoot, book);
+  }
   sayBuilt(
-    saved,
+    book,
     due.map(([key]) => key),
     hookIsOn,
   );

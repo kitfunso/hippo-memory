@@ -1,15 +1,12 @@
 diff --git a/src/surface/capture/typed-history.ts b/src/surface/capture/typed-history.ts
-index d86e4e9f8..fd7a6a4f1 100644
 --- a/src/surface/capture/typed-history.ts
 +++ b/src/surface/capture/typed-history.ts
-@@ -182,9 +182,7 @@ function tally(reasons: Iterable<LeftOutReason>): Map<LeftOutReason, number> {
- 
- // Older versions saved a mark as the session file wrote it.
- const comparable = ({ deletedRead, deletedReadTo }: DeletedMarks): DeletedMarks => ({
--  deletedRead:
--    deletedRead &&
--    Object.fromEntries(Object.entries(deletedRead).map(([to, at]) => [to, inOneForm(at)])),
-+  deletedRead: undefined,
-   deletedReadTo: deletedReadTo && inOneForm(deletedReadTo),
- });
- 
+@@ -213,7 +213,7 @@ export async function typedHistory(
+         }
+         if (deletedFolders) folders.add(choice.folder);
+         const page = marks?.(choice.project) ?? {};
+-        const mark = deletedFolders ? folderMark(page, choice.folder) : page.readTo;
++        const mark = deletedFolders ? folderMark({ ...page, deletedRead: undefined }, choice.folder) : page.readTo;
+         // By the clock: older versions saved a mark as the session file wrote it.
+         if (mark && Date.parse(typed.at) <= Date.parse(mark)) continue;
+         const text = ownWords(typed.text);
