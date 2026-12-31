@@ -238,7 +238,8 @@ function passMarksToTwins(
   const update = cachedStatement(
     db,
     `UPDATE memories SET tags_json = ?, outcome_positive = ?, outcome_negative = ?, earliest_at = ?,
-       retrieval_count = ?, half_life_days = ?, last_retrieved = ?, strength = ?, updated_at = ?
+       retrieval_count = ?, half_life_days = ?, last_retrieved = ?, strength = ?, emotional_valence = ?,
+       updated_at = ?
      WHERE id = ?`,
   );
   for (const row of rows) {
@@ -252,6 +253,7 @@ function passMarksToTwins(
       row.halfLifeDays,
       row.lastRetrieved,
       row.strength,
+      row.emotionalValence,
       handleSqlStamp(db),
       row.id,
     );

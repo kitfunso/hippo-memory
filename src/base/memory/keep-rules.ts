@@ -14,7 +14,7 @@ import {
 import { isQuarantineScope, isSuperseded } from './liveness.js';
 import { oldestSavedAt } from './saved-day.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from './stale-mark.js';
-import { calculateStrength, type StrengthModel } from './strength.js';
+import { calculateStrength, EMOTIONAL_MULTIPLIERS, type StrengthModel } from './strength.js';
 import { searchTags, UNTRUSTED_TAGS } from '../util/trust-tags.js';
 
 /** An imported agent memory is kept for good: the agent's note file is its record. It needs its
@@ -134,8 +134,11 @@ export function saidAgain(
   model: StrengthModel,
 ): MemoryEntry | null {
   if (!isSaying(kept) || !isSaying(gone)) return null;
+  const weight = (row: MemoryEntry): number => EMOTIONAL_MULTIPLIERS[row.emotionalValence];
   const both: MemoryEntry = {
     ...kept,
+    // One saying can be an --error; its `error` tag comes along, so its weight must too.
+    emotionalValence: (weight(gone) > weight(kept) ? gone : kept).emotionalValence,
     earliestAt: oldestSavedAt([kept.id, gone.id], [kept, gone]) ?? kept.earliestAt,
     retrievalCount: Math.max(kept.retrievalCount, gone.retrievalCount),
     halfLifeDays: Math.max(kept.halfLifeDays, gone.halfLifeDays),

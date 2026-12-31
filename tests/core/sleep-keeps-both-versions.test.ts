@@ -298,6 +298,35 @@ describe('a note said again in the same words', () => {
     expect(savedAt(rows[0])).toBe(older.created);
   });
 
+  it.each([
+    ['first', 100, 0],
+    ['last', 0, 100],
+  ])('an --error saying that came %s gives its weight to the note that stays', async (_when, error, plain) => {
+    const root = store('said-as-error');
+    const text = 'never push to the release branch on a friday';
+    // The recall makes the plain copy the one that stays.
+    const said = saidDaysAgo(text, plain, { retrievalCount: 1 });
+    write(root, saidDaysAgo(text, error, { tags: ['error'], emotionalValence: 'negative' }), said);
+
+    await deduplicateStore(sqliteStore(root));
+
+    expect(loadAllEntries(root, 'default')).toMatchObject([
+      { id: said.id, tags: ['error'], emotionalValence: 'negative', retrievalCount: 2 },
+    ]);
+  });
+
+  it('the store holds the strength of the joined note', async () => {
+    const root = store('said-long-ago');
+    const text = 'the audit export needs the signed manifest';
+    write(root, saidDaysAgo(text, 200), saidDaysAgo(text, 100));
+
+    await deduplicateStore(sqliteStore(root));
+
+    const [row] = loadAllEntries(root, 'default');
+    expect(row.strength).toBeLessThan(1);
+    expect(row.strength).toBeCloseTo(calculateStrength(row, new Date(), PRODUCTION_STRENGTH), 4);
+  });
+
   it('a second sleep with no new saying adds nothing', async () => {
     const root = store('said-slept-twice');
     sayAll(root, repeats[0].sayings);
