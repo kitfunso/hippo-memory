@@ -229,7 +229,7 @@ const ROWS: readonly Row[] = [
 function expectRow(row: Row, lines: readonly string[]): void {
   expect(asked).toHaveLength(row.requests ?? 1);
   expect(lines).toHaveLength(row.lines ?? 0);
-  for (const line of lines) for (const text of [GATED, CUT, 'I cannot tell']) expect(line).not.toContain(text);
+  for (const line of lines) for (const text of [PROMPT, GATED, CUT, 'I cannot tell']) expect(line).not.toContain(text);
 }
 
 describe.each([
