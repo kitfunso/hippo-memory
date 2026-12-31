@@ -13,7 +13,7 @@ import {
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { plural } from '../../base/util/format.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { redactSecretsStrict } from '../../base/util/secret-detect.js';
+import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { askModel } from '../../domain/llm/ask-model.js';
 import { readMarks } from '../../domain/llm/marks.js';
 import type { SleepContext } from '../types.js';
@@ -90,7 +90,7 @@ function pairStoreOf(consolidation: Consolidation): PairStore | null {
 
 // Each note is masked alone, so an open key block takes none of the notes after it.
 const shown = (note: MemoryEntry): string =>
-  redactSecretsStrict(note.content).replace(LINE_BREAKS, ' ');
+  redactSecretsWide(note.content).replace(LINE_BREAKS, ' ');
 
 const backdated = (note: MemoryEntry): boolean =>
   Date.parse(note.validFrom) < Date.parse(note.created);

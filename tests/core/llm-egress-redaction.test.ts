@@ -34,6 +34,9 @@ const SECRET = 'AKIA' + 'Q7'.repeat(8);
 const BEARER = 'b'.repeat(24);
 const JWT = `eyJ${'h'.repeat(12)}.eyJ${'p'.repeat(12)}.sig`;
 const TEXT = `the deploy key is ${SECRET} for prod, header Bearer ${BEARER}, session ${JWT}`;
+// Keys as people type them, which only the wider redaction catches.
+const TYPED = runtimeJoin('q8Zt4LmP0vXc', '2Rk9Yw7B');
+const TYPED_KEYS = `API key: \`${TYPED}\` and --token ${TYPED}`;
 const ENV = ['HIPPO_LLM_RERANKER_URL', 'HIPPO_LLM_RERANKER_KEY', 'TYPESAFE_API_KEY', 'OPENAI_API_KEY'];
 let bodies: string[];
 let root: string;
@@ -144,7 +147,7 @@ describe('secret redaction before memory text leaves the box', () => {
       const note = createMemory(content, { layer: Layer.Semantic });
       writeEntry(dir, { ...note, id, created, validFrom: created });
     };
-    save('mem_old', `The billing standup is in room Aspen, ${TEXT}\n${block}`, '2026-01-01T09:00:00.000Z');
+    save('mem_old', `The billing standup is in room Aspen, ${TEXT} ${TYPED_KEYS}\n${block}`, '2026-01-01T09:00:00.000Z');
     save('mem_new', 'The billing standup moved to room Birch.', '2026-01-02T09:00:00.000Z');
     const llm: Llm = {
       send: async ({ prompt }) => {
@@ -158,6 +161,7 @@ describe('secret redaction before memory text leaves the box', () => {
     await sortNewPairs({ ...ctx, infra: { ...ctx.infra, llm } }, result);
 
     expectScrubbed(1);
+    expect(bodies[0]).not.toContain(TYPED);
     expect(bodies[0]).not.toContain(key);
     expect(bodies[0]).toContain('moved to room Birch.');
   });
