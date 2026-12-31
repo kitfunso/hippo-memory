@@ -40,6 +40,7 @@ interface SessionStateFiles {
 }
 
 const TURNS = '.turns.jsonl';
+const CURSOR = '.cursor.json';
 const sessionsDir = (): string => path.join(homeDir(), HIPPO_DIR, 'sessions');
 
 /** Null for a missing id or one that could climb out of the sessions folder. */
@@ -49,7 +50,7 @@ function sessionStateFiles(sessionId: string | null): SessionStateFiles | null {
   return {
     lock: `${base}.lock.db`,
     queued: `${base}.queued`,
-    cursor: `${base}.cursor.json`,
+    cursor: `${base}${CURSOR}`,
     turns: `${base}${TURNS}`,
   };
 }
@@ -323,6 +324,41 @@ export function saveTurnPosition(
   }
 }
 
+/** A chat's saved place, as a reader of the whole sessions folder sees it. */
+export interface SavedCursor {
+  readonly sessionId: string;
+  readonly savedAtMs: number;
+  readonly runtime: string;
+  readonly source: string;
+}
+
+function savedCursor(dir: string, name: string): SavedCursor[] {
+  const file = path.join(dir, name);
+  try {
+    const cursor: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!isObjectLike(cursor) || !('source' in cursor) || !('runtime' in cursor)) return [];
+    const { source, runtime } = cursor;
+    if (!isStringValue(source) || !isStringValue(runtime)) return [];
+    const sessionId = name.slice(0, -CURSOR.length);
+    return [{ sessionId, savedAtMs: fs.statSync(file).mtimeMs, runtime, source }];
+  } catch (err) {
+    logger.debug(`session worker: cursor ${file} left out: ${errorMessage(err)}`, errorFields(err));
+    return [];
+  }
+}
+
+/** Every cursor on disk; empty when the sessions folder cannot be listed. Never throws. */
+export function savedCursors(): SavedCursor[] {
+  const dir = sessionsDir();
+  try {
+    const names = fs.readdirSync(dir).filter((name) => name.endsWith(CURSOR));
+    return names.flatMap((name) => savedCursor(dir, name));
+  } catch (err) {
+    logger.debug(`session worker: cannot list ${dir}: ${errorMessage(err)}`, errorFields(err));
+    return [];
+  }
+}
+
 /** A temp file of a cursor or of a queued request that a killed process left. */
 const LEFTOVER = /\.(?:cursor\.json\.\d+(?:\.\d+)*\.tmp|queued\.\d+\.new)$/;
 const CURSOR_MAX_AGE_MS = 30 * DAY_MS;
@@ -333,7 +369,7 @@ const LEGACY_LOCK_MAX_AGE_MS = DAY_MS;
 
 /** Age limit in ms for a file in the sessions folder that a prune may remove; null for any other. */
 function pruneLimit(name: string): number | null {
-  if (name.endsWith('.cursor.json') || name.endsWith(TURNS) || LEFTOVER.test(name)) {
+  if (name.endsWith(CURSOR) || name.endsWith(TURNS) || LEFTOVER.test(name)) {
     return CURSOR_MAX_AGE_MS;
   }
   return name.endsWith('.lock') ? LEGACY_LOCK_MAX_AGE_MS : null;
@@ -343,7 +379,7 @@ function pruneLimit(name: string): number | null {
  * session with no cursor counts as idle once its lock file is that old. */
 function lockDbIdle(dir: string, id: string, file: string, nowMs: number): boolean {
   if (fs.existsSync(path.join(dir, `${id}.queued`))) return false;
-  const cursor = fs.statSync(path.join(dir, `${id}.cursor.json`), { throwIfNoEntry: false });
+  const cursor = fs.statSync(path.join(dir, `${id}${CURSOR}`), { throwIfNoEntry: false });
   if (cursor !== undefined && nowMs - cursor.mtimeMs < CURSOR_MAX_AGE_MS) return false;
   const lock = fs.statSync(file, { throwIfNoEntry: false });
   return lock !== undefined && lock.isFile() && nowMs - lock.ctimeMs >= CURSOR_MAX_AGE_MS;

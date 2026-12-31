@@ -110,6 +110,16 @@ export function forgetInstalledHooks(target: Exclude<JsonHookTarget, 'copilot'>)
   if (record.delete(settings)) saveInstalledHooks(record);
 }
 
+/** A time no earlier than the install of the hooks in `settingsPath`; null when there is no such
+ * file. Both times bound it from above, and another agent's install moves the record's. */
+export function hooksSince(settingsPath: string): number | null {
+  const settings = fs.statSync(settingsPath, { throwIfNoEntry: false });
+  if (settings === undefined) return null;
+  if (!readInstalledHooks().has(settingsPath)) return settings.mtimeMs;
+  const record = fs.statSync(installedHooksPathOn(processHomes()), { throwIfNoEntry: false });
+  return Math.min(settings.mtimeMs, record?.mtimeMs ?? settings.mtimeMs);
+}
+
 /** Adds hippo's hooks to `target`'s settings file and migrates older hippo entries; a file that
  * is not JSON stays untouched. A hook the user removed after an earlier install is not added back
  * until `forgetInstalledHooks`. */
