@@ -48,7 +48,7 @@ const graph = [
     '@id': id.org,
     name: 'kitfunso',
     url: 'https://github.com/kitfunso',
-    logo: new URL('/apple-touch-icon.png', base).href,
+    logo: new URL('/logo.svg', base).href,
     sameAs: ['https://github.com/kitfunso'],
   },
   {
@@ -105,6 +105,8 @@ const graph = [
 <link rel="canonical" href={canonical} />
 <link rel="icon" href={versioned('favicon.svg')} type="image/svg+xml" />
 <link rel="icon" href={versioned('favicon-48.png')} type="image/png" sizes="48x48" />
+<link rel="icon" href={versioned('favicon-96.png')} type="image/png" sizes="96x96" />
+{/* Google may show the touch icon in its results, so it stays the pixel hippo too. */}
 <link rel="apple-touch-icon" href={versioned('apple-touch-icon.png')} />
 
 <!-- Open Graph -->

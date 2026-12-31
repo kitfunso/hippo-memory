@@ -23,7 +23,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
   `--fg`, `--soft`, `--mute`, `--amber` (the mint accent), `--display`, `--body`, `--mono`. Use them;
   do not write a hex or a duration in a component. Files that draw outside CSS carry their own
   hexes: `src/components/DecayCurve.tsx`, `src/lib/function-house/`,
-  `src/styles/function-house.css` and `scripts/make-images.mjs`.
+  `src/styles/function-house.css`, `src/assets/mark.svg` and `scripts/make-images.mjs`.
   Change them with the token. The classes of the content pages (`lp-*`) live in `src/styles/lagoon-page.css`; use them before you add one.
 - **A copy button** goes only on a command block a reader can run as shown (`<Cmd copy>`).
   Example blocks get none.
