@@ -30,7 +30,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 
 ## Components (`src/components`)
 
-- `LagoonNav`, `LagoonFooter`: on every page. `PageLinks`: the guide, compare and site links above the footer of every page on `layouts/Page.astro`; add a new guide or compare page to it.
+- `LagoonNav`, `LagoonFooter`: on every page. `PageLinks`: the guide, compare and site links above the footer of the home page and of every page on `layouts/Page.astro`; add a new guide or compare page to it.
 - `PageIntro`: the h1 and lead of a content page. `Section`: one titled block; its id is the
   slug of its title (`src/lib/slug.ts`).
 - `Cmd`: a terminal or config block. `CopyButton`: its copy button, with the click handler.
@@ -44,7 +44,7 @@ the design rules and `README.md` the dev and deploy commands. Read both before a
 - `Head`: the shared head tags (canonical, share card, JSON-LD). `Beacon`: the analytics script.
   `layouts/Lagoon.astro` uses both.
 - The home page (`src/pages/index.astro`) is one standalone page with its own styles
-  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsBars`, `TestBars` and `FunctionHouse`.
+  (`src/styles/home.css`) and WebGL module (`src/scripts/home-gl.js`); it uses no other component than `RoundsBars`, `TestBars`, `FunctionHouse` and `PageLinks`.
   `scripts/check-readme-sync.mjs` makes it keep the Z0 caveat. Its scoreboard shows only the
   official-setup rows, the ones comparable with published scores; /benchmarks/ states every loss in its own copy.
 - `FunctionHouse`: the lit house under the home page's #product cards. When a function ships, add its line to `src/content/functions.ts`
