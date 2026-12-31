@@ -76,6 +76,77 @@ const SECRET_NAME = anyCase(
     '(?:[_-]?(?:key(?:[_-]?base)?|value|secret))?',
 );
 
+// A one-word password in a sentence has no capital to go by, so terms that hold a digit are named instead.
+const TECH_WORD = anyCase(
+  'hmac-sha|sha|md|base|utf|oauth|aes|rsa|ed|rfc|iso|int|uint|varchar|char|column|field|input|bytes|argon|' +
+    'pbkdf|bcrypt|scrypt|http|issue|ticket|step',
+);
+const UNIT = anyCase('days?|chars?|characters?|digits?|bytes?|minutes?|hours?');
+const TERMS = [
+  String.raw`(?:${TECH_WORD})-?[0-9]{1,16}[A-Za-z0-9]{0,32}(?:-[A-Za-z0-9]{1,32}){0,8}`,
+  // Ids such as AES-256 and pairs such as MFA/2FA.
+  String.raw`[A-Z]{1,16}(?:-[0-9]{1,8}[A-Z]?){1,4}`,
+  String.raw`[A-Z0-9]{1,16}\/[A-Z0-9]{1,16}`,
+  // Env and versioned names.
+  String.raw`[A-Z][A-Z0-9]{0,32}(?:_[A-Z0-9]{1,32}){1,8}`,
+  String.raw`[a-z][a-z0-9]{0,32}(?:_[a-z0-9]{1,32}){0,8}_v[0-9]{1,8}`,
+  String.raw`[0-9]{1,8}(?:[-+][A-Za-z]{1,32}(?:-[A-Za-z]{1,32}){0,4}|${UNIT})`,
+  // `-hashed` and its like, or a phrase that ends in a count.
+  String.raw`[A-Za-z0-9]{1,32}(?:-[A-Za-z0-9]{1,32}){0,8}-(?:${anyCase('hashed|encoded|encrypted|protected')}|` +
+    `${anyCase('signed|salted|based|only')})`,
+  String.raw`(?:[A-Za-z0-9+]{1,32}-){0,8}[0-9]{1,8}-(?:${UNIT})`,
+  // Dates, versions, round numbers and issue numbers.
+  String.raw`[0-9]{4}-[0-9]{2}-[0-9]{2}|v?[0-9]{1,8}(?:\.[0-9]{1,8}){1,4}`,
+  String.raw`[0-9]{1,3}(?:,[0-9]{3}){1,6}|[0-9]{0,16}0000|#[0-9]{1,16}`,
+  // A file in the repo, with its line.
+  String.raw`(?:[\w.-]{1,64}\/){1,16}[\w.-]{0,64}\.[A-Za-z]{1,8}(?::[0-9]{1,8})?`,
+];
+const NOT_A_TERM = String.raw`(?!\**(?:${TERMS.join('|')})[*.,;:)]*(?!${PW}))`;
+const PASSWORD_WORD = anyCase('pass(?:word|phrase)');
+// It stops before `,password`, or a second password loses the name that gets it masked.
+const WORDED_CHAR = String.raw`(?:(?![,;/]${PASSWORD_WORD})${PW})`;
+// The value of a sentence rule: 6 or more characters with a digit, not code, a place, a term or a `a|b` rule.
+const WORDED_VALUE =
+  String.raw`(?=${PW}{0,128}[0-9])(?!\**(?:[$<{(/~.:=\[]|[\w$]+(?:[([<]|\.[A-Za-z_$])))` +
+  String.raw`${NOT_A_SECRET}${NOT_A_PLACE}${NOT_A_TERM}(?!${PW}{0,128}\|)${WORDED_CHAR}{6,}(?<![.,;:)])`;
+// A word of "password for the build server is": it ends no clause and opens no second statement.
+const ABOUT_WORD =
+  String.raw`(?!${anyCase('is')}:?[*_\x60]{0,3}(?!\S))` +
+  String.raw`(?!(?:${anyCase('and|or|but')})[^\S\r\n]+` +
+  String.raw`(?:${anyCase('the|a|an|my|our|your|its|their|check|user|username|host|login|port')})(?![\w-]))` +
+  String.raw`(?!(?:${anyCase('because|when|while|after|since|if|until|so')})(?![\w-]))\S{0,63}[^\s.,;:!?]`;
+const ABOUT = String.raw`[^\S\r\n]+(?:${anyCase('for|of|on|to')})(?:[^\S\r\n]+${ABOUT_WORD}){1,8}`;
+// Markdown marks that may close a label.
+const CLOSING = '[*_`]{0,3}';
+const IS = String.raw`[^\S\r\n]+${anyCase('is')}(?:[^\S\r\n]+(?:now|still))?:?${CLOSING}[^\S\r\n]+`;
+// What stands between "password" and its value; `:=`, `::` and the shell's `:-` are code.
+const COLON = String.raw`[^\S\r\n]?:(?![=:?+-])${CLOSING}[^\S\r\n]*`;
+const NAMES_VALUE = `(?:${COLON}|${IS}|${ABOUT}(?:${IS}|${COLON}))`;
+// "use X as the password", only where the clause ends at that word.
+const AS_PASSWORD =
+  String.raw`['"\`’”]?[^\S\r\n]+as(?:[^\S\r\n]+(?:${anyCase('the|a|an|my|our|your|its|their')}))?` +
+  String.raw`(?:[^\S\r\n]+[\w'-]{1,32}){0,2}[^\S\r\n]+${PASSWORD_WORD}` +
+  String.raw`(?=[^\S\r\n]*(?:$|[\r\n.,;:!?()\[\]'"\`’”*])|` +
+  String.raw`[^\S\r\n]+(?:${anyCase('for|on|to|in|at|of|and|or|when|with')})(?![\w-]))`;
+// A rule about the password, not the password.
+// The words are tried first, so the look back over spaces runs only where they stand.
+const NOT_A_LENGTH_RULE =
+  String.raw`(?!(?=(?:min|minimum|max|maximum)-[0-9]+-(?:chars|characters|digits)(?![\w+/=-]))` +
+  String.raw`(?<=${PASSWORD_WORD}:[^\S\r\n]*))`;
+
+// A value here can overlap what another rule matches, so these are never applied one after another.
+const SENTENCE_RULES: ReadonlyArray<{ name: string; re: RegExp }> = [
+  {
+    name: 'password-plain',
+    re: new RegExp(String.raw`${PASSWORD_WORD}['"\`*_]{0,3}${NAMES_VALUE}['"\`‘“]?${WORDED_VALUE}`),
+  },
+  // Starts where a run starts or after its opening bracket, or a long run is scanned from each character.
+  {
+    name: 'password-as',
+    re: new RegExp(`(?:(?<!${PW})|(?<=(?<!${PW})[([]))${WORDED_VALUE}(?=${AS_PASSWORD})`),
+  },
+];
+
 const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'github-token', re: /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b/ },
@@ -152,6 +223,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ name: string; re: RegExp }> = [
     re: new RegExp(
       String.raw`(?:${SECRET_NAME}['"]?\s*(?::=?|=>?)${TO_VALUE}['"]?|(?<=--)${anyCase('password')}(?:=|\s+))` +
         NOT_A_PATH +
+        NOT_A_LENGTH_RULE +
         String.raw`(?=[A-Za-z0-9_\-+/]*\d)[A-Za-z0-9_\-+/=]{12,}`,
     ),
   },
@@ -211,7 +283,7 @@ export function detectSecret(entry: {
   }
   // Recall shows the two together, so a key-ish word in either one counts for the guard.
   const text = entry.leadIn ? `${entry.content}\n${entry.leadIn}` : entry.content;
-  for (const { name, re } of [...SECRET_PATTERNS, ...PROVIDER_KEYS]) {
+  for (const { name, re } of [...SECRET_PATTERNS, ...PROVIDER_KEYS, ...SENTENCE_RULES]) {
     if (!re.test(text)) continue;
     if (CO_OCCURRENCE_GUARDED.has(name) && !KEYISH_CONTEXT_RE.test(text)) continue;
     return { flagged: true, reason: `pattern:${name}` };
@@ -311,6 +383,7 @@ const STRICT_PATTERNS: readonly RegExp[] = [
   ...STRICT_ONLY_PATTERNS,
   ...PROVIDER_KEYS.map(everyMatch),
 ];
+const EVERY_PATTERN: readonly RegExp[] = [...STRICT_PATTERNS, ...SENTENCE_RULES.map(everyMatch)];
 
 /**
  * Stricter redaction for text that leaves the machine: no co-occurrence guard, plus Bearer and
@@ -318,17 +391,32 @@ const STRICT_PATTERNS: readonly RegExp[] = [
  */
 export function redactSecretsStrict(text: string): string {
   if (!text) return text;
+  // Where a sentence rule fires, every rule reads the raw text first, so none sees a value another has cut.
+  const whole = SENTENCE_RULES.some(({ re }) => re.test(text))
+    ? maskRuns(text, secretSpans(text))
+    : text;
   // PEM blocks first: SECRET_PATTERNS only matches the BEGIN line.
-  let result = redactPemBlocks(text);
+  let result = redactPemBlocks(whole);
   for (const re of STRICT_PATTERNS) result = result.replace(re, '[REDACTED]');
   return result;
+}
+
+/** `text` with each span masked, and spans that overlap masked as one. */
+function maskRuns(text: string, spans: readonly SecretSpan[]): string {
+  let out = '';
+  let from = 0;
+  for (const { start, end } of [...spans].sort((a, b) => a.start - b.start)) {
+    if (start >= from) out += `${text.slice(from, start)}[REDACTED]`;
+    from = Math.max(from, end);
+  }
+  return out + text.slice(from);
 }
 
 /** The runs redactSecretsStrict would hide, found on the raw text, so a caller cutting the text can
  * keep each run whole. */
 export function secretSpans(text: string): SecretSpan[] {
   const spans = pemBlocks(text);
-  for (const re of STRICT_PATTERNS) {
+  for (const re of EVERY_PATTERN) {
     for (const m of text.matchAll(re)) {
       spans.push({ start: m.index, end: m.index + m[0].length });
     }
@@ -371,14 +459,10 @@ function plainForm(text: string): string {
 export function redactSecretsWide(text: string): string {
   const masked = redactSecretsStrict(text);
   const plain = plainForm(masked);
-  const hits = [...STRICT_PATTERNS, JWT_REST].flatMap((re) => [...plain.matchAll(re)]);
-  let out = '';
-  let from = 0;
-  for (const { 0: hit, index } of hits.sort((a, b) => a.index - b.index)) {
+  const spans = [...EVERY_PATTERN, JWT_REST]
+    .flatMap((re) => [...plain.matchAll(re)])
     // A marked word after "bearer" may be a name from the code, so it needs a digit.
-    if (/^bearer\D+$/i.test(hit)) continue;
-    if (index >= from) out += `${masked.slice(from, index)}[REDACTED]`;
-    from = Math.max(from, index + hit.length);
-  }
-  return out + masked.slice(from);
+    .filter(([hit]) => !/^bearer\D+$/i.test(hit))
+    .map(({ 0: hit, index }) => ({ start: index, end: index + hit.length }));
+  return maskRuns(masked, spans);
 }

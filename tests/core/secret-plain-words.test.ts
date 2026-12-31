@@ -34,6 +34,11 @@ const NAMELESS_KEYS = [
 
 const GRAFANA = runtimeJoin('glc_', BODY, 'Zq9Z');
 
+const HORSE = runtimeJoin('correct-horse-', 'battery-42');
+const STAPLE = runtimeJoin('blue-horse-', 'staple-42');
+const CODE = runtimeJoin('ABCD-1234-', 'EFGH-5678');
+const UUID = runtimeJoin('3f2b8c1e-9d4a-4e7b-', 'a1c6-5f0d2e8b7a49');
+
 const SECRETS: ReadonlyArray<readonly [string, string]> = [
   [`The aws access token for the deploy job is ${AWS_SESSION} and it works`, AWS_SESSION],
   // A key shape under a secret name must not cut short what the name already hides.
@@ -67,6 +72,58 @@ const SECRETS: ReadonlyArray<readonly [string, string]> = [
   [`the passphrase is ${PW}.`, PW],
   [`clone it from https://${BODY}@dev.azure.com/acme/_git/infra`, BODY],
   [`clone it from https://${BODY}${BODY}${BODY}@git.example.com/infra.git`, BODY],
+  ['The password is tiger42lake on the test box.', 'tiger42lake'],
+  ['Staging login, password: kettle7', 'kettle7'],
+  ['The password for the build server is marble19.', 'marble19'],
+  ['Use walnut5stone as the password for the staging login.', 'walnut5stone'],
+  ['The database password is otter7', 'otter7'],
+  ['Remember this for the deploy, password: pepper99', 'pepper99'],
+  ['Our wifi password is maple2024.', 'maple2024'],
+  ['The admin passphrase is 8bluefish', '8bluefish'],
+  ['password:kettle7', 'kettle7'],
+  ['password:  kettle7', 'kettle7'],
+  ['DB_PASSWORD: kettle7', 'kettle7'],
+  ['**Password:** kettle7', 'kettle7'],
+  ['**password** is kettle7', 'kettle7'],
+  ['password is `tiger42lake`', 'tiger42lake'],
+  ['password is \u201ctiger42lake\u201d', 'tiger42lake'],
+  ['The password for staging and prod is tiger42lake', 'tiger42lake'],
+  ['The password of the router is tiger42lake', 'tiger42lake'],
+  ['The password on the test box is tiger42lake', 'tiger42lake'],
+  ['The password to the vpn is: tiger42lake', 'tiger42lake'],
+  ['password for the wifi: maple2024', 'maple2024'],
+  ['The password is blue-horse-42.', 'blue-horse-42'],
+  ['"use tiger42lake as the password"', 'tiger42lake'],
+  ['Staging (walnut5stone as the password) for now', 'walnut5stone'],
+  ['**Password for the staging db:** marble19', 'marble19'],
+  ['__password__: kettle7', 'kettle7'],
+  ['*password*: kettle7', 'kettle7'],
+  ['`password`: copper88', 'copper88'],
+  ['password : kettle7', 'kettle7'],
+  ['PASSWORD FOR STAGING IS KETTLE7', 'KETTLE7'],
+  ['*Password:* kettle71', 'kettle71'],
+  ['`Password:` kettle71', 'kettle71'],
+  ['*Password for the wifi:* maple2024', 'maple2024'],
+  ['**The password is** marble19', 'marble19'],
+  ['password for db1:kettle7', 'kettle7'],
+  ['The password is marble19,kept-in-vault', 'marble19'],
+  // The sentence rule must stop before a next setting, or that setting loses its name and its mask.
+  [`password: kettle7,token: ${BODY}`, BODY],
+  [`password: kettle7;client_secret: ${HEX}`, HEX],
+  [`password: kettle7,api key: ${BODY}`, BODY],
+  [`password is kettle7,client_secret is ${HEX}`, HEX],
+  [`password: kettle7->token: ${BODY}`, BODY],
+  ['The password is now tiger42lake', 'tiger42lake'],
+  ['The password for the vpn is still tiger42lake', 'tiger42lake'],
+  ['Set walnut5stone as the staging password', 'walnut5stone'],
+  ['Keep walnut5stone as the postgres password.', 'walnut5stone'],
+  // Masked before the sentence rules, and still masked with them.
+  [`DB_PASSWORD=${HORSE}`, HORSE],
+  [`tool --password ${STAPLE}`, STAPLE],
+  [`secret: ${HORSE}`, HORSE],
+  [`TOKEN=${CODE}`, CODE],
+  [`token: ${UUID}`, UUID],
+  [`API_KEY=${CODE}`, CODE],
 ];
 
 const NORMAL: readonly string[] = [
@@ -129,6 +186,60 @@ const NORMAL: readonly string[] = [
   `the lock file says integrity sha512-${runtimeJoin(BODY, BODY, BODY.slice(0, 14))}== for this package`,
   'Read the token from the variable DEPLOY_TOKEN_123 on the build server',
   'The api key lives in AWS Secrets Manager under prod/billing/stripe-key',
+  'The password is 8 characters minimum.',
+  'password: 12+ characters, one symbol',
+  'The password is 2FA-protected on the admin panel.',
+  'Each password is SHA256-hashed before storage.',
+  'password: bcrypt12 hash, never plain text',
+  'The password is argon2id-hashed in the users table.',
+  'password: sha512crypt in the shadow file',
+  'The password is base64-encoded in the header.',
+  'password: utf8mb4 column, latin1 before',
+  'The password for the CI user is rotated every 90 days.',
+  'The password for S3 is in vault2, ask Ops.',
+  'Use SHA256 as the password hash, not MD5.',
+  'Treat column2 as the password field in the CSV import.',
+  'Reset password: step 2 sends the mail.',
+  'password: see section 4.2 of the runbook',
+  'password: required, min 8, max 64',
+  'password: z.string().min(12)',
+  'password: req.body.password2',
+  'The password is $DB_PASS2 at runtime.',
+  'The password is PBKDF2-hashed with 600000 rounds.',
+  'The password is 30-days old and must change.',
+  'password: 90-day rotation for service accounts',
+  'The password is stored in 1Password since 2024.',
+  'The password for the v2 API is HMAC-SHA256 signed.',
+  'The password is case-sensitive since v1.25.',
+  'Fixed password: handle utf8 input in the login form.',
+  'password: 2024-03-01 was the last rotation',
+  'The password is 16-bytes of random data.',
+  'We use scrypt-N16384 as the password KDF.',
+  'The reset password is 6-digit and expires in 10 minutes.',
+  'password: minimum-8-chars',
+  'Rule: never log the password for user1, log the id.',
+  'The password for tenant2 is wrong in the fixture.',
+  'password: hmac-sha256',
+  'The password is NIST-800-63B',
+  'password: MFA/2FA',
+  'The password is test_login_v2',
+  'password: 2-factor',
+  'password: 12+chars',
+  'The password is rotated-every-90-days',
+  'password: 100000 rounds',
+  'The password is 600,000 rounds of work',
+  'password: #12345 tracks it',
+  'The password is src/auth/login2.ts:41',
+  'password: required|min:8',
+  'The password for staging expired, the new username is deploy42.',
+  'The password for billing and the username is billing2024.',
+  'The password for prod moved, the host is db-prod-01 now.',
+  'Reset the password on staging and check the build id is build4821.',
+  'The password for staging changed because the host is db-prod-01.',
+  'The password for admin login expires when the build is build4821.',
+  'Use DB_PASSWORD_V2 as the password for staging.',
+  'Treat column2 as the password.',
+  'CI reads DB_PASS2 as the password.',
 ];
 
 // Marks that stand around a name or a value in a chat, a Markdown file or a shell command.
@@ -268,6 +379,12 @@ describe('a secret written in plain words', () => {
     expect(redactSecretsWide(text)).toBe(text);
     expect(detectSecret({ content: text, tags: [] }).flagged).toBe(false);
   });
+
+  it('masks a one-word password with a digit that a sentence names', () => {
+    const text = 'The password for the build server is marble19.';
+    expect(redactSecretsStrict(text)).not.toContain('marble19');
+    expect(detectSecret({ content: text, tags: [] }).flagged).toBe(true);
+  });
 });
 
 const JWT = runtimeJoin('eyJ', BODY.slice(18), '.eyJ', HEX, '.', BODY.slice(0, 18));
@@ -366,6 +483,12 @@ const REPEATS: ReadonlyArray<readonly [string, string]> = [
   ['bearer `a', ''],
   ['--token ', ''],
   ['--token-', ' '],
+  ['password for a ', ''],
+  ['password: a', ''],
+  ['password is ', ''],
+  ['a as ', ''],
+  ['[', ''],
+  ['**', ''],
 ];
 
 describe('a long text that opens a key pattern again and again', () => {
@@ -373,6 +496,33 @@ describe('a long text that opens a key pattern again and again', () => {
     const text = piece.repeat(20_000) + ending;
     const started = performance.now();
     redactSecretsWide(text);
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+});
+
+// Another rule matches a part of each text, so no order of the rules can mask all of it.
+describe('a value that two rules each see a part of', () => {
+  it.each([
+    ['The password is Winter2024-Berlin on the staging box', 'Berlin'],
+    ['the staging password is Marble1942-Tiger-77 for the portal', 'Tiger'],
+    ['password: correcthorse42!battery', 'battery'],
+    ['password: tiger42lake-stone!x9', 'x9'],
+    ['password: bluehorse2024$prod', 'prod'],
+    [`password is Kettle7stone,client_secret is ${HEX}`, HEX],
+    [`The password is Kettle7stone,token: ${BODY}`, BODY],
+    [`password: kettle7,api key: ${BODY}`, 'kettle7'],
+    ['password: kettle7,password: otter9lake', 'otter9'],
+    ['password is kettle7;passphrase is otter9lake', 'otter9'],
+  ])('is masked whole: %s', (text, part) => {
+    expect(redactSecretsStrict(text)).not.toContain(part);
+    expect(redactSecretsWide(text)).not.toContain(part);
+  });
+});
+
+describe('a long run of spaces after a password name', () => {
+  it.each(['password:', 'password is', 'password for x', 'x as'])('is read quickly after "%s"', (name) => {
+    const started = performance.now();
+    redactSecretsWide(`${name}${' '.repeat(100_000)}end`);
     expect(performance.now() - started).toBeLessThan(1500);
   });
 });
