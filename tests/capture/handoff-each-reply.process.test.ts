@@ -50,7 +50,7 @@ const rowsOfHandoffs = (): number => count('SELECT COUNT(*) AS n FROM session_ha
 interface Setting {
   readonly sharedStore?: true;
   readonly capture?: { readonly userMessages: false };
-  readonly pinnedInject?: { readonly enabled: false };
+  readonly pinnedInject?: { readonly enabled: false; readonly promptRecall?: false };
 }
 const config = (setting: Setting): void => fs.writeFileSync(`${s.hippoRoot}/config.json`, JSON.stringify(setting));
 
@@ -166,6 +166,19 @@ describe('no handoff at the end of a reply', () => {
   });
 });
 
+describe('a reply whose capture fails', () => {
+  it('still leaves its handoff, and the log holds the one line of the capture', async () => {
+    const chat = openChat(s, 'claude-code');
+    chat.say('user', FIRST);
+    // Only the notes are refused, so the capture fails and the handoff write does not.
+    const refuse = "CREATE TRIGGER no_note BEFORE INSERT ON memories BEGIN SELECT RAISE(ABORT, 'no room'); END";
+    onHandle(s.hippoRoot, (db) => db.exec(refuse));
+    await close(chat, 'claude-code', 'notes');
+    expect((await newest())?.summary).toContain(FIRST);
+    expect(read(chat.log).trim().split('\n')).toEqual([expect.stringContaining('session-end: capture failed')]);
+  });
+});
+
 describe('a new chat', () => {
   const lineRows = (): number => count("SELECT COUNT(*) AS n FROM token_ledger WHERE surface = 'hook_handoff'");
 
@@ -206,6 +219,15 @@ describe('a new chat', () => {
     expect(output).toContain(`Session ${OTHER_CHAT} ${POINTER}`);
     expect(output).not.toContain('Half done');
     expect([await prompt(THIRD_CHAT), lineRows()]).toEqual(['', 1]);
+  });
+
+  it.each<[string, string, Setting]>([
+    ['its id is not safe to print', 'bad id; rm', {}],
+    ['the hook injects nothing', OTHER_CHAT, { pinnedInject: { enabled: false, promptRecall: false } }],
+  ])('gets no line in a project with no memories when %s', async (_name, id, setting) => {
+    await hippo(['handoff', 'create', '--summary', 'Half done', '--session', id]);
+    config(setting);
+    expect(await prompt(THIRD_CHAT)).toBe('');
   });
 
   interface Given {
