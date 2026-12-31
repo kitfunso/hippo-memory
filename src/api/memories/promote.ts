@@ -392,14 +392,13 @@ export async function rawArchive(
 }
 
 export interface UndoReplacementResult extends RemovalReport {
-  kind: 'replacement' | 'merge';
-  /** The memory that is shown again, or the merge's sources that are still here. */
-  oldIds: readonly string[];
+  /** The memory that is shown again. */
+  oldId: string;
   /** The memory that went. */
   newId: string;
 }
 
-/** Takes back one explicit replacement by either id or a sleep merge by the merged id. */
+/** Takes back one explicit replacement by either id. */
 export async function undoReplacement(
   ctx: ContextWith<'folderFiles'>,
   id: string,
@@ -411,13 +410,10 @@ export async function undoReplacement(
   if (done === undefined) {
     throw new BadRequestError('This store cannot take a replacement back. Nothing was changed.');
   }
-  const { kind, oldIds, newId, removed, restored, alongside } = done;
-  const gone = removed ? [removed] : [];
-  const parents = [...gone, ...alongside].map((row) => row.dagParentId);
+  const { old, removed, alongside } = done;
+  const parents = [removed, ...alongside].map((row) => row.dagParentId);
   await forgetSummariesAbove(ctx.store, by, parents);
-  // The words of a merge are those of its sources, which stay.
-  const wrong = restored && removed ? removed : undefined;
-  const chat = await removeChatCopies(ctx, wrong, started, restored);
-  const report = await reportRemoval(ctx, gone, alongside, { promoted: 'keep', chat });
-  return { kind, oldIds, newId, ...report };
+  const chat = await removeChatCopies(ctx, removed, started, old);
+  const report = await reportRemoval(ctx, [removed], alongside, { promoted: 'keep', chat });
+  return { oldId: old.id, newId: removed.id, ...report };
 }

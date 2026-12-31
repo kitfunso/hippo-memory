@@ -69,8 +69,6 @@ Use `hippo supersede --undo <id>` with either id to take back the latest explici
 Hippo checks the old memory, its remaining facts and the new memory for changes first.
 It leaves later edits and decisions alone. It never restores rejected text.
 Undo removes the new memory as `hippo forget` would, with the copies that hippo saved from a chat after the replacement. An older chat row stays. It does not share the old one again by itself: it prints `hippo share <old-id> --force`.
-For a sleep merge, give the merged memory's id. Undo removes it and lengthens the life of each remaining source.
-A pinned, edited, invalidated or replaced merge stays, and so does one that waits for review or was rejected. Once you forget the merge, you cannot undo it.
 ROADMAP Z6's "retired" means superseded or invalidated, never deleted.
 Any `superseded_by` value marks it, even an empty one. A write stores an empty link as none, and store
 schema v63 cleared the old ones; a blank planted by raw SQL still reads as superseded until a write rewrites it.

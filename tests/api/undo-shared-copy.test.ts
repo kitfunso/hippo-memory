@@ -69,14 +69,3 @@ it('prints no sharing command when there is no global store', async () => {
   expect(done.status).toBe(0);
   expect(done.stdout).not.toContain('hippo share');
 });
-
-it('shares nothing and says why after a second replacement of the same note', async () => {
-  const old = add(OLD);
-  await cli('share', old, '--force');
-  await cli('forget', await replace(old));
-  const last = await replace(old, 'the alder release needs no approval');
-  const done = await cli('supersede', '--undo', last);
-  expect(done).toMatchObject({ status: 1, stdout: '' });
-  expect(done.stderr).toContain(`${old} had been replaced once before that`);
-  expect(texts(home)).toEqual([]);
-});

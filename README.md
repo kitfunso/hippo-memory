@@ -893,9 +893,9 @@ When two memories overlap in content and contradict each other, hippo records a 
 
 Made a mistake with `hippo supersede`? Run `hippo supersede --undo <id>` with either id. Hippo shows the old memory and its remaining facts again. It removes the new memory and its facts, and any copy of it that hippo saved from a chat after the replacement. Undo does not share the old memory with your other projects again by itself. It prints the command for that.
 
-Take back the newest replacement first. If someone edited, pinned or invalidated a memory since the replacement, hippo leaves it alone and says why. A later decision can also block undo. Hippo cannot undo automatic replacements or replacements made with an older version.
+Both memories must still be here, and nobody may have changed them since. In every other case hippo changes nothing, says why, and shows how to save the old text as a new memory. If the new memory was replaced too, take that replacement back first. Hippo cannot undo automatic replacements or replacements made with an older version.
 
-To undo a merge by `hippo sleep`, give the merged memory's id. Hippo removes the merge and gives the remaining sources at least their earlier half-lives. This works for older merges and ones you approved in review. A merge that waits for review, or that you rejected, changed nothing, so there is nothing to undo. If someone pinned, edited or invalidated the merge, or a decision replaced it, hippo leaves it alone. Hippo also leaves the merge alone when a source is gone for good and no memory holds its text, since the merge may be the only copy. Keep the merged memory until you undo it. Once you forget it, there is nothing to undo.
+To take back a merge by `hippo sleep`, run `hippo forget <merged-id>`. Its source memories stay.
 
 ```bash
 hippo sleep       # refreshes open conflicts
@@ -1234,7 +1234,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo remember "<text>" --global` | Store in global `~/.hippo/` store |
 | `hippo remember "<text>" --lead-in "<text>"` | Save the conversation text just before the memory; recall shows it above the memory |
 | `hippo supersede <id> "<text>"` | Replace a memory with a new version; the old one leaves recall and points at it, and its shared copy leaves your global store |
-| `hippo supersede --undo <id>` | Take back one replacement made with `hippo supersede` by either id. To undo a sleep merge, give the merged memory's id. |
+| `hippo supersede --undo <id>` | Take back one replacement made with `hippo supersede` by either id. |
 | `hippo recall "<query>"` | Retrieve relevant memories of this project and of no project (local + global) |
 | `hippo recall "<query>" --cross-project` | Also show the memories of your other projects |
 | `hippo recall "<query>" --budget <n>` | Recall within token limit (default: 4000) |

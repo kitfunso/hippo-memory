@@ -1,13 +1,15 @@
 // `hippo supersede --undo` takes one replacement back, or changes nothing and says what stands in the way.
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createCallerState } from '../../src/api/callers.js';
-import { conflictResolve, memoryPin, storeRefinement, supersede, undoReplacement } from '../../src/api/index.js';
+import { memoryPin, supersede, undoReplacement } from '../../src/api/index.js';
 import { DAG_LEVEL, Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { SUPERSEDED_TAG } from '../../src/base/memory/stale-mark.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
+import { maskHomePaths } from '../../src/base/util/home-path.js';
+import { maskEmails } from '../../src/base/util/secret-detect.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
 import { forgottenAmong } from '../../src/store/sqlite/review/forgotten.js';
 import { runCapture } from '../../src/surface/capture/command.js';
@@ -17,12 +19,7 @@ import { captureTarget } from '../_helpers/cli-stores.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { FIXED_NOW } from '../_helpers/fixed-clock.js';
 import { makeStore } from '../_helpers/make-root.js';
-import {
-  batchWriteAndDeleteInFolder,
-  listMemoryConflicts,
-  loadAllEntries,
-  replaceDetectedConflicts,
-} from '../_helpers/root-forms.js';
+import { batchWriteAndDeleteInFolder, loadAllEntries } from '../_helpers/root-forms.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { onHandle } from '../_helpers/test-session.js';
@@ -97,6 +94,11 @@ const filesHolding = (text: string) =>
     .filter((file) => statSync(file).isFile() && readFileSync(file).includes(text));
 
 describe('hippo supersede --undo', () => {
+  /** The one way out that a refusal names while the old text is still there. */
+  const way = (old: string) =>
+    `To use the old text again, copy it from \`hippo inspect ${old}\` into \`hippo remember "<text>"\`.`;
+  const none = (id: string) => `hippo has no replacement of ${id} that you made and can take back.`;
+
   it.each([
     ['a plain note, by the new id', {}, 'new'],
     ['a plain note, by the old id', {}, 'old'],
@@ -139,6 +141,7 @@ describe('hippo supersede --undo', () => {
 
     expect(done.stdout).toContain(`Also removed fact ${wrong.id}`);
     expect(readEntry(root, wrong.id)).toBeNull();
+    expect(mirror(wrong.id)).toBeUndefined();
     expect(readEntry(root, fact.id)).toMatchObject({
       confidence: fact.confidence,
       halfLifeDays: fact.halfLifeDays,
@@ -174,14 +177,12 @@ describe('hippo supersede --undo', () => {
     const b = await replace(a, 'the alder gate opens at ten');
     await replace(b, NEW);
     const held = state();
-    expect((await undo(a)).stderr).toContain(`run \`hippo supersede --undo ${b}\` first`);
+    expect((await undo(a)).stderr).toContain(`Run \`hippo supersede --undo ${b}\` first`);
     expect(state()).toEqual(held);
     expect((await undo(b)).status).toBe(0);
     expect((await undo(a)).status).toBe(0);
     expect(state()).toEqual(before);
-    expect((await undo(a)).stderr).toBe(
-      `Nothing to take back: ${a} was not replaced, and no memory that it replaced is left. Nothing was changed.\n`,
-    );
+    expect((await undo(a)).stderr).toBe(`${none(a)} Nothing was changed.\n`);
   });
 
   it('takes back A to B by the id of B, after B to C was undone', async () => {
@@ -214,21 +215,11 @@ describe('hippo supersede --undo', () => {
     expect((await undo(a)).stderr).toContain(`${b} was changed since.`);
   });
 
-  it('refuses a second replacement after the first successor was forgotten, and never follows a forgotten link', async () => {
+  it('takes back a second replacement after the first successor was forgotten', async () => {
     const a = add(OLD).id;
     await forget(await replace(a, NEW));
-    const d = await replace(a, 'the gate is closed');
-    const held = state();
-    expect((await undo(d)).stderr).toContain(`${a} had been replaced once before that, so it would not be current.`);
-    expect(state()).toEqual(held);
-  });
-
-  it('never returns forgotten text under different tags', async () => {
-    const a = add(OLD, { tags: ['old'] }).id;
-    const { newId } = await supersede(apiCtx(root), a, OLD, { tags: ['new'] });
-    await forget(newId);
-    expect((await undo(a)).stderr).toContain('the text you forgot');
-    expect(readEntry(root, a)?.supersededBy).toBe(newId);
+    expect((await undo(await replace(a, 'the gate is closed'))).status).toBe(0);
+    expect(readEntry(root, a)?.supersededBy).toBeNull();
   });
 
   it('makes the same replacement again after an undo', async () => {
@@ -240,11 +231,11 @@ describe('hippo supersede --undo', () => {
     expect(undoRows()).toHaveLength(2);
   });
 
-  it('says that a decision replaced the note, not that nothing did', async () => {
+  it('does not take back a decision, which left the old text in place', async () => {
     const { id } = add(OLD);
     await cli(['decide', 'the alder gate stays shut', '--supersedes', id]);
     const refused = await undo(id);
-    expect([refused.status, refused.stderr]).toEqual([1, expect.stringContaining(`${id} was replaced by a decision`)]);
+    expect([refused.status, refused.stderr]).toEqual([1, `${none(id)} Nothing was changed.\n`]);
   });
 
   it('answers an id that no note of the caller has as not found', async () => {
@@ -309,9 +300,8 @@ describe('hippo supersede --undo', () => {
       const before = state();
       const refused = await undo(next);
       expect(refused).toMatchObject({ status: 1, stdout: '' });
-      expect(refused.stderr).toContain(
-        `was rejected. \`hippo inspect ${old}\` shows the old text. Nothing was changed.`,
-      );
+      expect(refused.stderr).toContain('hippo unreject');
+      expect(refused.stderr).toContain('Nothing was changed.');
       expect(state()).toEqual(before);
       expect(undoRows()).toEqual([]);
     },
@@ -348,52 +338,22 @@ describe('hippo supersede --undo', () => {
     await replace(old, NEW);
     onHandle(root, (db) => db.exec("DELETE FROM audit_log WHERE op = 'supersede'"));
     const refused = await undo(old);
-    expect(refused.stderr).toBe(
-      `hippo has no record of that replacement. \`hippo inspect ${old}\` shows the old text. Nothing was changed.\n`,
-    );
+    expect(refused.stderr).toBe(`${none(old)} ${way(old)} Nothing was changed.\n`);
   });
 
-  it('names no forget for a changed successor with the same text, which would lose that text', async () => {
+  it.each(['pinned', 'edited', 'invalidated', 'decision'])('refuses a changed successor (%s)', async (action) => {
     const old = add(OLD).id;
-    const next = await replace(old, OLD);
-    await memoryPin(apiCtx(root), next, true);
+    const next = await replace(old, NEW);
+    if (action === 'pinned') await memoryPin(apiCtx(root), next, true);
+    if (action === 'edited') writeEntry(root, { ...readEntry(root, next)!, content: 'the gate is lilac' });
+    if (action === 'invalidated') await cli(['invalidate', '--id', next]);
+    if (action === 'decision') await cli(['decide', 'the gate stays shut', '--supersedes', next]);
     const held = state();
     const refused = await undo(next);
-    expect(refused.stderr).toBe(
-      `${next} was changed since. \`hippo inspect ${old}\` shows the old text. Nothing was changed.\n`,
-    );
+    expect(refused).toMatchObject({ status: 1, stdout: '' });
+    expect(refused.stderr).toBe(`${next} was changed since. ${way(old)} Nothing was changed.\n`);
     expect(state()).toEqual(held);
   });
-
-  it.each(['pinned', 'edited', 'refined', 'invalidated', 'decision', 'conflict'])(
-    'refuses a changed successor (%s) and the printed commands work',
-    async (action) => {
-      const old = add(OLD).id;
-      const next = await replace(old, NEW);
-      if (action === 'pinned') await memoryPin(apiCtx(root), next, true);
-      if (action === 'edited') writeEntry(root, { ...readEntry(root, next)!, content: 'the gate is lilac' });
-      if (action === 'refined') await storeRefinement(apiCtx(root), readEntry(root, next)!, 'the gate is violet');
-      if (action === 'invalidated') await cli(['invalidate', '--id', next]);
-      if (action === 'decision') await cli(['decide', 'the gate stays shut', '--supersedes', next]);
-      if (action === 'conflict') {
-        const keepId = add('the gate never opens').id;
-        replaceDetectedConflicts(root, [{ memoryAId: next, memoryBId: keepId, score: 0.85, reason: 'gate' }]);
-        const [conflict] = await listMemoryConflicts(root, 'open');
-        await conflictResolve(apiCtx(root), conflict!.id, { keepId });
-      }
-      const held = state();
-      const refused = await undo(next);
-      expect(refused).toMatchObject({ status: 1, stdout: '' });
-      expect(refused.stderr).toBe(
-        `${next} was changed since. If you do not need ${next}, run \`hippo forget ${next}\`, then \`hippo supersede --undo ${old}\`. Nothing was changed.\n`,
-      );
-      expect(state()).toEqual(held);
-      for (const [, command] of refused.stderr.matchAll(/\x60hippo ([^\x60]+)\x60/g)) {
-        expect((await cli(command!.split(' '))).status).toBe(0);
-      }
-      expect(readEntry(root, old)?.supersededBy).toBeNull();
-    },
-  );
 
   it.each(['old', 'fact'])('keeps a decision on the %s and points to inspect', async (part) => {
     const old = add(OLD).id;
@@ -402,181 +362,43 @@ describe('hippo supersede --undo', () => {
     const id = part === 'old' ? old : fact.id;
     expect((await cli(['decide', 'the gate stays shut', '--supersedes', id])).status).toBe(0);
     const before = state();
-    expect((await undo(next)).stderr).toContain(
-      `${id} was changed since. \`hippo inspect ${old}\` shows the old text.`,
-    );
+    expect((await undo(next)).stderr).toContain(`${id} was changed since. ${way(old)}`);
     expect((await cli(['inspect', old])).stdout).toContain(OLD);
     expect(state()).toEqual(before);
   });
 
-  it.each(['new', 'fact', 'new, old and fact'])(
-    'works again after the printed restore of a dormant %s',
-    async (part) => {
-      const old = add(OLD).id;
-      const fact = add('the gate has a bell', { ...FACT, extractedFrom: old });
-      const next = await replace(old, NEW);
-      const faded = part === 'new' ? [next] : part === 'fact' ? [fact.id] : [next, old, fact.id];
-      faded.forEach(fade);
-      for (const id of faded) {
-        expect((await undo(next)).stderr).toContain(`Run \`hippo dormant restore ${id}\` first.`);
-        expect((await cli(['dormant', 'restore', id])).status).toBe(0);
-      }
-      expect((await undo(next)).status).toBe(0);
-      expect([readEntry(root, old)?.supersededBy, readEntry(root, fact.id)?.confidence]).toEqual([null, 'inferred']);
-    },
-  );
+  const SAID_BOTH = [
+    'the keeper holds the brass key',
+    'Email ops@acme.com before each deploy',
+    'check /Users/alice/infra/runbook.md before each deploy',
+  ];
+  /** As a chat save stores a line. */
+  const masked = (text: string) => maskHomePaths(maskEmails(text));
 
-  // The old note as `hippo dormant restore` brings it back, with a summary above it in the second case.
-  it.each(['plain', 'under a summary'])('names the restore of a faded old note, and then works (%s)', async (kind) => {
-    const top = add('gates of the alder site', { layer: Layer.Semantic, dagLevel: DAG_LEVEL.topic }).id;
-    const old = add(OLD, kind === 'plain' ? {} : { dagParentId: top }).id;
-    const next = await replace(old, NEW);
-    fade(old);
-    const before = state();
-    for (const id of [old, next]) {
-      const refused = await undo(id);
-      expect([refused.status, refused.stderr]).toEqual([
-        1,
-        `${old} faded since. Run \`hippo dormant restore ${old}\` first. Nothing was changed.\n`,
-      ]);
-    }
-    expect(state()).toEqual(before);
-    expect((await cli(['dormant', 'restore', old])).status).toBe(0);
-    expect(await undo(next)).toMatchObject({ status: 0, stderr: '' });
-    expect([readEntry(root, old)?.supersededBy, readEntry(root, next)]).toEqual([null, null]);
-  });
-
-  it.each(['before the fade', 'after the restore'])('still counts an edit of the old note %s', async (when) => {
-    const old = add(OLD).id;
-    const next = await replace(old, NEW);
-    const edit = () => writeEntry(root, { ...readEntry(root, old)!, content: 'the alder gate is lilac' });
-    if (when === 'before the fade') edit();
-    fade(old);
-    await cli(['dormant', 'restore', old]);
-    if (when === 'after the restore') edit();
-    const before = state();
-    expect((await undo(next)).stderr).toContain(`${old} was changed since.`);
-    expect(state()).toEqual(before);
-  });
-
-  it('names no restore that would bring back a forgotten text', async () => {
-    const old = add(OLD).id;
-    const next = await replace(old, OLD);
-    fade(old);
-    await forget(next);
-    const { status, stderr } = await undo(old);
-    expect(status).toBe(1);
-    expect(stderr).not.toContain('dormant restore');
-  });
-
-  it('names no restore of the new note when the old one was forgotten', async () => {
-    const old = add(OLD).id;
-    const next = await replace(old, NEW);
-    await forget(old);
-    fade(next);
-    const { status, stderr } = await undo(next);
-    expect(status).toBe(1);
-    expect(stderr).not.toContain('dormant restore');
-  });
-
-  it('hides a faded new note of another member that was replaced again', async () => {
-    const old = add(OLD).id;
-    const next = await replace(old, NEW);
-    await replace(next, 'the gate is closed');
-    writeEntry(root, { ...readEntry(root, next)!, owner: 'birch' });
-    fade(next);
-    const member = apiCtx(root, 'default', { subject: 'api_key:m1', role: 'member', localKey: true });
-    await expect(undoReplacement(member, old)).rejects.toMatchObject({
-      status: 404,
-      message: `memory not found: ${old}`,
-    });
-  });
-
-  it('names no forget when the old note was changed after the new one', async () => {
-    const old = add(OLD).id;
-    const next = await replace(old, NEW);
-    await memoryPin(apiCtx(root), next, true);
-    expect((await cli(['decide', 'the gate stays shut', '--supersedes', old])).status).toBe(0);
-    const { stderr } = await undo(next);
-    expect(stderr).toContain(`${old} was changed since.`);
-    expect(stderr).not.toContain('hippo forget');
-  });
-
-  it('names no forget when the old text was rejected and the new note was changed', async () => {
-    const old = add(OLD).id;
-    const next = await replace(old, NEW);
-    const memoryId = parseMemoryId(add(OLD, { scope: quarantineScopeFor(null) }).id);
-    onHandle(root, (db) =>
-      recordQuarantine(db, {
-        tenantId: 'default',
-        memoryId,
-        originalScope: null,
-        reason: 'pattern:test',
-        actor: 'test',
-      }),
-    );
-    expect((await cli(['quarantine', 'reject', memoryId])).status).toBe(0);
-    await memoryPin(apiCtx(root), next, true);
-    const { stderr } = await undo(next);
-    expect(stderr).toContain(`${old} was rejected.`);
-    expect(stderr).not.toContain('hippo forget');
-  });
-
-  it('names no restore on a second undo of a note that faded since', async () => {
-    const old = add(OLD).id;
-    await undo(await replace(old, NEW));
-    fade(old);
-    const { status, stderr } = await undo(old);
-    expect(status).toBe(1);
-    expect(stderr).not.toContain('dormant restore');
-  });
-
-  it('names the restore when both notes with the same text faded', async () => {
-    const old = add(OLD).id;
-    const next = await replace(old, OLD);
-    fade(old);
-    fade(next);
-    expect((await undo(old)).stderr).toContain(`Run \`hippo dormant restore ${next}\` first.`);
-  });
-
-  it('marks no words that the restored note says too', async () => {
-    const shared = 'the keeper holds the brass key';
+  it.each(SAID_BOTH)('marks no words that the restored note says too: %s', async (shared) => {
     const old = add(`${OLD}. ${shared}.`).id;
     const newId = await replace(old, `${NEW}. ${shared}.`);
     expect((await undo(newId)).status).toBe(0);
     const { originProject } = readEntry(root, old)!;
-    const checks = [NEW, shared].map((content) => ({
+    const checks = [NEW, shared, masked(shared)].map((content) => ({
       row: { content, originProject },
       projectNames: [],
       saidAt: undefined,
     }));
-    expect(onHandle(root, (db) => forgottenAmong(db, 'default', checks))).toEqual([true, false]);
+    expect(onHandle(root, (db) => forgottenAmong(db, 'default', checks))).toEqual([true, false, false]);
   });
 
-  it('names no forget for a chat note with the words of a new note that said the same', async () => {
-    const old = add(OLD).id;
-    const next = await replace(old, OLD);
-    add(`we heard today that ${OLD} on sundays`, CHAT);
-    const done = await undo(next);
-    expect(done.status).toBe(0);
-    expect(done.stdout).not.toContain('hippo forget');
-  });
-
-  it.each(['old', 'fact'])('hides a faded %s of another member', async (part) => {
-    const old = add(OLD).id;
-    const fact = add('the gate has a bell', { ...FACT, extractedFrom: old }).id;
-    const next = await replace(old, NEW);
-    const id = part === 'old' ? old : fact;
-    writeEntry(root, { ...readEntry(root, id)!, owner: 'birch' });
-    fade(id);
-    const member = apiCtx(root, 'default', { subject: 'api_key:m1', role: 'member', localKey: true });
-    const before = state();
-    await expect(undoReplacement(member, next)).rejects.toMatchObject({
-      status: 404,
-      message: `memory not found: ${next}`,
-    });
-    expect(state()).toEqual(before);
-  });
+  it.each([OLD, ...SAID_BOTH.slice(1)])(
+    'names no forget for a chat note with the words of a new note that said the same: %s',
+    async (text) => {
+      const old = add(text).id;
+      const next = await replace(old, text);
+      add(`we heard today that ${masked(text)} on sundays`, CHAT);
+      const done = await undo(next);
+      expect(done.status).toBe(0);
+      expect(done.stdout).not.toContain('hippo forget');
+    },
+  );
 
   it('marks the words of the wrong text, so that the end of a chat does not save them again', async () => {
     const newId = await replace(add(OLD).id, NEW);
@@ -606,17 +428,8 @@ describe('hippo supersede --undo', () => {
     const old = add(OLD).id;
     const next = await replace(old, NEW);
     await forget(old);
-    expect((await undo(next)).stderr).toContain('Nothing to take back');
+    expect((await undo(next)).stderr).toContain(none(next));
     expect(readEntry(root, next)).not.toBeNull();
-  });
-
-  it('shows the old note again when the new one was forgotten', async () => {
-    const old = add(OLD).id;
-    const before = state();
-    const newId = await replace(old, NEW);
-    await forget(newId);
-    expect((await undo(old)).status).toBe(0);
-    expect(state()).toEqual(before);
   });
 
   it('allows an outcome on the successor', async () => {
@@ -636,40 +449,6 @@ describe('hippo supersede --undo', () => {
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain('in place of a duplicate');
     expect(readEntry(root, newId)).not.toBeNull();
-    await forget(newId);
-    expect((await undo(old)).status).toBe(0);
-  });
-
-  describe('on a note from `hippo import`', () => {
-    let old: string;
-    let newId: string;
-    beforeEach(async () => {
-      const file = join(base, 'CLAUDE.md');
-      writeFileSync(file, `- ${OLD}\n`);
-      await cli(['import', '--claude', file]);
-      old = loadAllEntries(root, 'default').find((row) => row.content.includes(OLD))!.id;
-      newId = await replace(old, NEW);
-    });
-
-    it.each(['decision', 'invalidate'])('offers no destructive way past %s', async (action) => {
-      if (action === 'decision') await cli(['decide', 'the gate stays shut', '--supersedes', newId]);
-      else await cli(['invalidate', '--id', newId]);
-      const refused = await undo(newId);
-      expect(refused.stderr).toContain(`hippo inspect ${old}`);
-      expect(refused.stderr).not.toContain('hippo forget');
-      expect(readEntry(root, old)?.supersededBy).toBe(newId);
-    });
-  });
-
-  it('still refuses a later replacement when its target is gone', async () => {
-    const a = add(OLD).id;
-    const b = await replace(a, 'the alder gate opens at ten');
-    await replace(b, NEW);
-    await forget(b);
-    const refused = await undo(a);
-    expect(refused.stderr).toContain(`${b} was replaced again.`);
-    expect(refused.stderr).not.toContain('--undo');
-    expect(readEntry(root, a)?.supersededBy).toBe(b);
   });
 
   it('never revives a captured preference after the later rule was forgotten', async () => {
@@ -693,7 +472,7 @@ describe('hippo supersede --undo', () => {
     const before = state();
     const refused = await undo(old);
     expect(refused.status).toBe(1);
-    expect(refused.stderr).toContain('hippo has no record');
+    expect(refused.stderr).toContain('hippo has no replacement of');
     expect(state()).toEqual(before);
     expect((await cli(['forget', rule.id])).status).toBe(0);
     expect((await undo(old)).status).toBe(1);
@@ -710,7 +489,7 @@ describe('hippo supersede --undo', () => {
     const before = state();
     const refused = await undo(next);
     expect(refused.status).toBe(1);
-    expect(refused.stderr).toContain('hippo has no record');
+    expect(refused.stderr).toContain('hippo has no replacement of');
     expect(state()).toEqual(before);
   });
 
@@ -751,5 +530,110 @@ describe('hippo supersede --undo', () => {
     const old = add(OLD).id;
     const { newId } = await supersede(apiCtx(root), old, NEW);
     expect((await undo(newId)).status).toBe(0);
+  });
+
+  const QUEUE = [
+    'the queue check for line one runs every monday morning',
+    'the queue check for line one runs each monday morning',
+    'the queue check for line one runs every monday at nine in the morning',
+  ];
+  const sleep = async () => void (await cli(['sleep', '--no-learn', '--no-share']));
+  const merged = () => loadAllEntries(root, 'default').filter((row) => row.source === 'consolidation');
+  const halfLives = (ids: readonly string[]) => ids.map((id) => readEntry(root, id)?.halfLifeDays);
+
+  it('names no restore when A, B and C have all faded', async () => {
+    const a = add(OLD).id;
+    const b = await replace(a, 'the alder gate opens at ten');
+    const c = await replace(b, NEW);
+    [a, b, c].forEach(fade);
+    for (const id of [a, b, c]) {
+      const refused = await undo(id);
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).not.toContain('dormant restore');
+    }
+  });
+
+  it.each(['forgotten', 'faded', 'forgotten with the same text'])(
+    'refuses when the new note is not here any more: %s',
+    async (how) => {
+      const old = add(OLD).id;
+      const next = await replace(old, how.endsWith('text') ? OLD : NEW);
+      if (how === 'faded') fade(next);
+      else await forget(next);
+      const before = state();
+      const refused = await undo(old);
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toContain(`hippo inspect ${old}`);
+      expect(refused.stderr).toContain('hippo remember');
+      expect(refused.stderr).not.toContain('dormant restore');
+      expect(state()).toEqual(before);
+    },
+  );
+
+  it.each([false, true])('takes a merge of the new note with it, review on = %s', async (enabled) => {
+    ({ base, root } = makeStore('undo-past-merge', { config: { review: { enabled } } }));
+    const old = add('the queue check is on fridays').id;
+    const next = await replace(old, QUEUE[0]!);
+    const others = QUEUE.slice(1).map((text) => add(text).id);
+    const before = halfLives(others);
+    await sleep();
+    const [joined] = merged();
+    expect(joined!.parents).toContain(next);
+    if (enabled) expect((await cli(['quarantine', 'approve', joined!.id])).status).toBe(0);
+
+    expect(await undo(next)).toMatchObject({ status: 0, stderr: '' });
+
+    expect([readEntry(root, old)?.supersededBy, readEntry(root, next), merged()]).toEqual([null, null, []]);
+    for (const [i, id] of others.entries()) {
+      expect(readEntry(root, id)?.supersededBy).toBeNull();
+      expect(readEntry(root, id)?.halfLifeDays).toBeGreaterThanOrEqual(before[i]!);
+    }
+  });
+
+  it('takes the replacement back when a later sleep only rehearsed the new note', async () => {
+    const old = add('the cedar key hangs by the door').id;
+    const { stdout } = await cli(['supersede', old, 'the cedar key hangs in the hall']);
+    const newId = /→ (\S+)/.exec(stdout)![1]!;
+    QUEUE.forEach((text) => add(text));
+    await sleep();
+    expect((await undo(newId)).stdout).toContain(`Took back the replacement of ${old} by ${newId}.`);
+    expect(merged()).toHaveLength(1);
+  });
+
+  it('keeps a merge it restored, and the chat notes that sleep made it from', async () => {
+    const sources = QUEUE.map((text) => add(text, CHAT).id);
+    await sleep();
+    const { id } = merged()[0]!;
+    await cli(['supersede', id, QUEUE[0]!]);
+
+    const done = await undo(id);
+
+    expect(done.stdout).toContain(`Took back the replacement of ${id}`);
+    expect(done.stdout).not.toMatch(new RegExp(sources.join('|')));
+    expect(readEntry(root, id)?.supersededBy).toBeNull();
+    expect(halfLives(sources)).not.toContain(undefined);
+  });
+
+  it('brings a merge of chat notes back over two undos, the last text being one of them', async () => {
+    const sources = QUEUE.map((text) => add(text, CHAT).id);
+    await sleep();
+    const { id } = merged()[0]!;
+    const next = /→ (\S+)/.exec((await cli(['supersede', id, 'the queue check is on mondays'])).stdout)![1]!;
+    await cli(['supersede', next, QUEUE[0]!]);
+
+    expect((await undo(next)).status).toBe(0);
+    expect((await undo(id)).status).toBe(0);
+
+    expect(readEntry(root, id)?.supersededBy).toBeNull();
+    expect(halfLives(sources)).not.toContain(undefined);
+  });
+
+  it('does not take back a sleep merge', async () => {
+    QUEUE.forEach((text) => add(text));
+    await sleep();
+    const { id } = merged()[0]!;
+    const before = state();
+    expect((await undo(id)).status).toBe(1);
+    expect(state()).toEqual(before);
   });
 });

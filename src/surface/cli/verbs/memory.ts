@@ -105,8 +105,7 @@ export const MEMORY_VERBS = {
     --pin                  Pin the new memory (default: pinned if the old one was)
   supersede --undo <id>    Give either id to take back the last replacement you made.
                            Hippo restores the old memory and removes the new one and its facts.
-                           Later edits, pins or decisions can block undo. Take back newer changes first.
-                           For a sleep merge, give the merged memory's id. Its sources last longer.
+                           Both must still be here and unchanged. Take back newer changes first.
                            Undo does not share the old memory again by itself. It prints the command.`,
     ],
   }),

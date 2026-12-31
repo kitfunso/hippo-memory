@@ -9,7 +9,6 @@ import {
   type DbGrant,
   withWriteScope,
 } from '../../../db/index.js';
-import { identityText } from '../../../base/util/same-text.js';
 import { rethrowIfStoreBlocked } from '../../../base/util/store-blocked.js';
 import {
   RejectedValueError,
@@ -29,7 +28,7 @@ import { errorMessage, log, errorFields } from '../../../base/util/log.js';
 import { auditRejectionRefusal, audit } from '../audit/audit-event.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { claimSupersede } from './merge-sources.js';
-import { readEntry, readEntriesByIds } from './entry-reads.js';
+import { readEntriesByIds } from './entry-reads.js';
 import {
   stampOriginProject,
   upsertEntryRow,
@@ -38,7 +37,11 @@ import {
   replaceFtsRows,
   updateMemoryRows,
 } from './entry-row.js';
-import { writeMarkdownMirror, purgeMirrorBestEffort } from '../folder-files/mirrors.js';
+import {
+  writeMarkdownMirror,
+  purgeMirrorBestEffort,
+  removeEntryMirrors,
+} from '../folder-files/mirrors.js';
 import { writeBestEffort } from '../../../db/held-writes.js';
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
@@ -49,7 +52,7 @@ import type { RenameSourceOptions } from '../../../base/ports/store/agent-import
 import type { StrengthenOptions } from '../../../base/ports/store/recall-writes.js';
 import {
   archiveRawMemory,
-  cleanArchivedMirrors,
+  markMirrorCleaned,
   refuseRelearning,
   type ArchiveOptions,
 } from './raw-archive.js';
@@ -73,7 +76,7 @@ import { bound } from '../runtime/bound.js';
 import { readMemoryReach } from '../runtime/tenant-lookup.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
-import { memoryIdOrNull } from '../../../base/memory/memory-id.js';
+import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
 
 export interface WriteEntryOptions {
   actor?: string;
@@ -746,7 +749,9 @@ function commitPinned(db: DatabaseSyncLike, pin: PinWrite): MemoryEntry {
   );
 }
 
-/** A racing writer must see the link and its audit record together. */
+/** Reach, the CAS on the old row, the successor's insert and the supersede row in one BEGIN
+ * IMMEDIATE transaction. Two racing supersedes: one CAS wins. `afterWrite` runs on the successor's row inside
+ * the same scope, so its throw undoes the supersede. */
 export function commitSupersede(
   db: DatabaseSyncLike,
   write: SupersedeWrite,
@@ -758,7 +763,6 @@ export function commitSupersede(
   auditingRefusal(db, actor, () =>
     withWriteScope(db, 'supersede', () => {
       assertMayChange(db, write, oldId);
-      const old = readEntry(db, oldId, tenantId)!;
       const facts: MemoryEntry[] = [];
       if (!claimSupersede(db, { tenantId, id: oldId, newId: successor.id, actor }, facts)) {
         throw new ConflictError(`Memory ${oldId} already superseded by another writer`);
@@ -767,8 +771,6 @@ export function commitSupersede(
       const metadata = {
         newId: successor.id,
         byPerson: write.byPerson,
-        again: old.supersededBy != null || undefined,
-        sameText: identityText(old) === identityText(successor) || undefined,
         facts: facts.length
           ? Object.fromEntries(facts.map((f) => [f.id, [f.confidence, f.halfLifeDays]]))
           : undefined,
@@ -778,4 +780,20 @@ export function commitSupersede(
       markMirrorsDue(db, [oldId]);
     }),
   );
+}
+
+/** A mirror left on disk would bring the archived row back on the next import; on failure the
+ * reaper retries, as mirror_cleaned_at stays NULL. */
+export function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
+  try {
+    removeEntryMirrors(files.hippoRoot, id);
+  } catch (mirrorErr) {
+    log.error(
+      `archiveRaw: mirror cleanup failed for ${id} (will retry via reaper on next openHippoDb): ` +
+        `${errorMessage(mirrorErr)}`,
+      errorFields(mirrorErr),
+    );
+    return;
+  }
+  markMirrorCleaned(db, id, files.clock().toISOString());
 }

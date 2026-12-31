@@ -162,10 +162,10 @@ export function deletedForms(row: Named): string[] {
   return [...out].slice(0, MAX_FORMS);
 }
 
-/** The forms of `row`, less the words that the `right` text also says. */
+/** The forms of `row`, less the words that the `right` text also says in any spelling. */
 export function wrongForms(row: Named, right?: Said): string[] {
-  const forms = deletedForms(row);
-  return right ? forms.filter((form) => !holdsForm(right, [form])) : forms;
+  const said = right ? spellings(saidText(right)).map((content) => ({ content })) : [];
+  return deletedForms(row).filter((form) => !said.some((text) => holdsForm(text, [form])));
 }
 
 const wholeWords = (text: string): string =>

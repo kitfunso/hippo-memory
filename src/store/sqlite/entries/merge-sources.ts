@@ -414,7 +414,7 @@ function readBoth(
 const MERGED = { sql: ` AND source = 'consolidation'`, params: [] };
 
 /** The merged rows that name one of `ids` as a source. */
-export function mergedNaming(
+function mergedNaming(
   db: DatabaseSyncLike,
   tenantId: string,
   ids: readonly string[],

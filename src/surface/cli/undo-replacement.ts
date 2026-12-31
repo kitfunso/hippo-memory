@@ -1,6 +1,6 @@
 // `hippo supersede --undo <id>`.
 import * as api from '../../api/index.js';
-import { ConflictError, NotFoundError } from '../../base/errors/api-errors.js';
+import { ConflictError, NotFoundError, RejectedValueError } from '../../base/errors/api-errors.js';
 import { printAlsoRemoved } from './also-removed.js';
 import { cliApiContext } from './api-context.js';
 import type { CommandContext } from './flag-values.js';
@@ -21,22 +21,17 @@ export async function undoReplacement(command: CommandContext): Promise<void> {
     done = await api.undoReplacement(cliApiContext(hippoRoot, tenantId), id);
   } catch (err) {
     if (err instanceof NotFoundError) fail(await notFoundText(tenantId, id));
-    if (err instanceof ConflictError) {
+    if (err instanceof ConflictError || err instanceof RejectedValueError) {
       fail(`${err.message.replace(/[\r\n]+/g, ' ')} Nothing was changed.`);
     }
     throw err;
   }
-  const { kind, oldIds, newId } = done;
-  if (kind === 'replacement') {
-    const old = oldIds.join();
-    console.log(`Took back the replacement of ${old} by ${newId}.`);
-    if (!isGlobalStoreRoot(hippoRoot) && isInitialized(cliGlobalRoot())) {
-      console.log(
-        `If ${old} was shared with your other projects, share it again: hippo share ${old} --force`,
-      );
-    }
-  } else {
-    console.log(`Took back the merge ${newId}. Sleep can merge the remaining sources again.`);
+  const { oldId, newId } = done;
+  console.log(`Took back the replacement of ${oldId} by ${newId}.`);
+  if (!isGlobalStoreRoot(hippoRoot) && isInitialized(cliGlobalRoot())) {
+    console.log(
+      `If ${oldId} was shared with your other projects, share it again: hippo share ${oldId} --force`,
+    );
   }
   printAlsoRemoved({ ...done, keptSources: 0 });
 }

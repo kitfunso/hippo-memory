@@ -81,16 +81,12 @@ export interface RemovedAlongside {
   readonly marked?: true;
 }
 
-/** One explicit replacement or sleep merge taken back without reviving rejected text. */
+/** One explicit replacement taken back without reviving rejected text. */
 export interface UndoneReplacement {
-  readonly kind: 'replacement' | 'merge';
-  /** The replaced row, or the merge's sources that are still here. */
-  readonly oldIds: readonly string[];
-  readonly newId: string;
-  /** The new row as it stood, or null when it was gone before. */
-  readonly removed: MemoryEntry | null;
-  /** The replaced row, for a replacement. */
-  readonly restored?: MemoryEntry;
+  /** The replaced row, as it stood. It is current again. */
+  readonly old: MemoryEntry;
+  /** The new row as it stood. */
+  readonly removed: MemoryEntry;
   /** The merged rows and facts that went with it. */
   readonly alongside: readonly MemoryEntry[];
 }
@@ -148,7 +144,7 @@ export interface EntryWrites {
    * store without it removes them and the reply names none. The marks of a `named` row commit with
    * its delete, or neither does. */
   remove?(removal: RowRemovalWrite): Promise<RemovedAlongside>;
-  /** Undoes one explicit replacement or sleep merge atomically, hiding inaccessible rows as missing. */
+  /** Undoes one explicit replacement atomically, hiding inaccessible rows as missing. */
   undoReplacement?(target: EntryRemoval): Promise<UndoneReplacement>;
 }
 
