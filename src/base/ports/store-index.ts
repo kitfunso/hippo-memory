@@ -7,6 +7,7 @@ export type {
   EntryRemoval,
   RemovedAlongside,
   RemovedRows,
+  UndoneReplacement,
   RowRemovalWrite,
   EntryTarget,
   EntryWrite,

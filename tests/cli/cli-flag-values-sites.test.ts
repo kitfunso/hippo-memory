@@ -567,6 +567,7 @@ const BY_HAND: readonly Case[] = [
   { rest: ['predict', 'the-move-slips', '--class', 'move'], piece: just(['--estimate', '']) },
   { rest: ['supersede', 'mem_supersede', 'new-text', '--tag', 'one'], piece: just(['--tag', '']) },
   { rest: ['supersede', 'mem_supersede', 'new-text', '--tag', 'one'], piece: just(['--tag', ' ']) },
+  { rest: ['supersede', '--undo', 'mem_supersede'], piece: just(['dry-run']) },
   { rest: ['remember', 'tomorrow-at-noon', '--tag', 'one'], piece: just(['--tag']) },
   { rest: ['audit', 'prune', '--older-than', '1', '--tenant', 'default'], piece: just(['--tenant']) },
 ];
@@ -632,7 +633,7 @@ it('every destructive verb limits words except free text and the rule page', () 
   const unlimited = Object.entries<VerbSpec>(COMMANDS)
     .filter(([, row]) => row.destructive && !row.words)
     .map(([verb]) => verb);
-  expect(unlimited.sort()).toEqual(['rules', 'supersede']);
+  expect(unlimited.sort()).toEqual(['rules']);
 });
 
 async function cardForms(cwd: string): Promise<Record<string, string[]>> {

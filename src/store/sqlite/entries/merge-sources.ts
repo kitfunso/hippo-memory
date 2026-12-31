@@ -11,7 +11,11 @@ import {
   type MergeUndo,
   type SourceRemoval,
 } from '../../../base/records/merge-undo.js';
-import { markStale, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
+import {
+  isReplacedByDecision,
+  markStale,
+  SUPERSEDED_TAG,
+} from '../../../base/memory/stale-mark.js';
 import type { LoadedRows } from '../../../base/ports/store/consolidation.js';
 import type { UnaskedRemoval } from '../../../base/ports/store/entry-writes.js';
 import { ownScopeTouches } from '../../../base/scope/recall-scope.js';
@@ -237,6 +241,7 @@ function passMarksToTwins(
 export function claimSupersede(
   db: DatabaseSyncLike,
   { tenantId, id, newId, actor }: { tenantId: string; id: string; newId: string; actor: string },
+  staled?: MemoryEntry[],
 ): boolean {
   const won = cachedStatement(
     db,
@@ -247,16 +252,15 @@ export function claimSupersede(
   if (won.dag_parent_id) {
     markSummaryDirtyInTx(db, { summaryId: won.dag_parent_id, tenantId, actor });
   }
-  staleFactsOf(db, { tenantId, id, actor });
+  staleFactsOf(db, { tenantId, id, actor }, staled);
   return true;
 }
 
-/** Marks each live fact read out of the replaced row `id` as stale, as a decision marks the memory
- * it replaces, and takes it out of its summary. A person's own text stays as it is. SHORTCUT: a
- * dormant fact keeps no mark; it would need one on restore. */
+/** Only newly stale facts can safely lose the mark when the replacement is taken back. */
 export function staleFactsOf(
   db: DatabaseSyncLike,
   { tenantId, id, actor }: Pick<SourcesLeaving, 'tenantId' | 'actor'> & { readonly id: string },
+  staled?: MemoryEntry[],
 ): void {
   const found = cachedStatement(
     db,
@@ -273,6 +277,7 @@ export function staleFactsOf(
     const stale = markStale(fact, SUPERSEDED_TAG);
     // A fact of a deleted twin gets this row's id, so the caller finds it by its source.
     upsertEntryRow(db, { ...stale, extractedFrom: id, dagParentId: null });
+    if (!isReplacedByDecision(fact)) staled?.push(fact);
     const { id: targetId, kind, scope = null, dagParentId } = fact;
     audit(db, 'remember', { tenantId, actor, targetId, metadata: { kind, scope } });
     if (dagParentId) markSummaryDirtyInTx(db, { summaryId: dagParentId, tenantId, actor });
@@ -379,7 +384,7 @@ function readBoth(
 const MERGED = { sql: ` AND source = 'consolidation'`, params: [] };
 
 /** The merged rows that name one of `ids` as a source. */
-function mergedNaming(
+export function mergedNaming(
   db: DatabaseSyncLike,
   tenantId: string,
   ids: readonly string[],

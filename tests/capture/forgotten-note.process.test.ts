@@ -40,6 +40,57 @@ describe('a deleted note and the end of its chat', () => {
     expect(log).toMatch(/Captured 0 items \(0 skipped as duplicates, [12] rejected\)/);
   });
 
+  it('goes with its note when `hippo supersede --undo` takes the wrong text back', async () => {
+    const w = chatWorld();
+    const old = idIn(await w.hippo(['remember', 'Always deploy the Alder service on Friday']));
+    w.say('user', `Remember this: ${RULE}.`, -5);
+    const wrong = /→ (\S+)/.exec((await w.hippo(['supersede', old, RULE])).stdout)![1]!;
+    await w.end();
+    expect(w.holding(RULE)).toHaveLength(3);
+
+    const { stdout } = await w.hippo(['supersede', '--undo', wrong]);
+
+    expect(stdout.match(/Also removed copy that hippo saved from the chat/g)).toHaveLength(2);
+    expect(w.rows().map((row) => row.id)).toEqual([old]);
+    expect((await w.hippo(['recall', 'deploy the Alder service on Friday'])).stdout).not.toContain('Never');
+  });
+
+  it('is named by the undo when it holds the wrong text among other words', async () => {
+    const w = chatWorld();
+    const old = idIn(await w.hippo(['remember', 'Always deploy the Alder service on Friday']));
+    w.say('user', `We decided: ${RULE}.`, -5);
+    await w.hippo(['supersede', old, RULE]);
+    await w.end();
+    const longer = w.rows().filter((row) => row.source !== 'cli');
+
+    const { stdout } = await w.hippo(['supersede', '--undo', old]);
+
+    expect(longer.length).toBeGreaterThan(0);
+    for (const { id } of longer) {
+      expect(stdout).toContain(`Saved from the chat, holds these words and stays: ${id}. To remove it too, run`);
+    }
+  });
+
+  it('stays when it says the text that an undo restores, and no command tells to delete it', async () => {
+    const w = chatWorld();
+    const typed = `Remember this: ${RULE} and never the Birch service.`;
+    w.say('user', typed, -5);
+    await w.end();
+    const note = w.rows().find((row) => row.source === 'capture')!.id;
+    const wrong = /→ (\S+)/.exec((await w.hippo(['supersede', note, RULE])).stdout)![1]!;
+    const first = w.rows().length;
+    w.say('user', typed, 5);
+    await w.end();
+    expect(w.rows().length).toBeGreaterThan(first);
+    const right = w.rows().flatMap((row) => (row.id === wrong ? [] : [row.id]));
+
+    const { status, stdout } = await w.hippo(['supersede', '--undo', note]);
+
+    expect(status).toBe(0);
+    expect(stdout).not.toContain('hippo forget');
+    expect(w.rows().map((row) => row.id)).toEqual(right);
+  });
+
   it('removes the typed message through the local server key as the dry run says', async () => {
     const w = chatWorld();
     w.say('user', `Remember this: ${RULE}.`, -5);

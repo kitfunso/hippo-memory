@@ -92,16 +92,22 @@ export const MEMORY_VERBS = {
     ],
   }),
   supersede: verb(() => import('../remember.js'), 'handleSupersede', {
+    words: { '--undo': 1 },
     readOnly: 'refuse',
     destructive: true,
-    flags: { switches: ['pin'], values: ['layer'], lists: ['tag'] },
+    flags: { switches: ['pin', 'undo'], values: ['layer'], lists: ['tag'] },
     usage: [
       `
   supersede <id> "<text>"  Replace a memory with a new version; the old one points at it
     --layer <layer>        Layer for the new memory (default: the old memory's layer)
     --tag <tag>            Tag for the new memory (repeatable; default: the old memory's tags,
                            without the marks of an imported file)
-    --pin                  Pin the new memory (default: pinned if the old one was)`,
+    --pin                  Pin the new memory (default: pinned if the old one was)
+  supersede --undo <id>    Give either id to take back the last replacement you made.
+                           Hippo restores the old memory and removes the new one and its facts.
+                           Later edits, pins or decisions can block undo. Take back newer changes first.
+                           For a sleep merge, give the merged memory's id. Its sources last longer.
+                           Undo does not share the old memory again by itself. It prints the command.`,
     ],
   }),
   recall: verb(() => import('../recall.js'), 'handleRecall', {

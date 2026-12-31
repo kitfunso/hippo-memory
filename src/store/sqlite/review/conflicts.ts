@@ -720,8 +720,8 @@ function auditConflictResolve(
   // Assigned only when present so the serialized audit payload keeps omitting the key, exactly as
   // the pre-migration object literal did.
   if (rejectedDigest !== undefined) conflictResolveMeta.rejectedDigest = rejectedDigest;
-  // Fresh spread literal: ConflictResolveMeta is a closed interface, not assignable to audit()'s
-  // Record<string, JsonValue> metadata otherwise.
+  if (!loserRemoved) audit(db, 'remember', { tenantId, actor: r.actor, targetId: r.loser.id });
+  // ConflictResolveMeta needs a spread because audit expects an index signature.
   audit(db, 'conflict_resolve', {
     targetId: r.keep.id,
     metadata: { ...conflictResolveMeta },

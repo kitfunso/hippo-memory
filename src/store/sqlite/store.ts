@@ -109,7 +109,13 @@ export function sqliteStoreOn(handles: Handles): HippoStore & StoreGroups {
     ...sqliteBaseMethods(handles),
     keyWrites: sqliteKeyWrites(on),
     vectorWrites: sqliteVectorWrites(on, files.hippoRoot),
-    entryWrites: sqliteEntryWrites(handles),
+    entryWrites: {
+      ...sqliteEntryWrites(handles),
+      undoReplacement: async (target) => {
+        const { undoReplacement } = await import('./maintenance/undo-replacement.js');
+        return answered(() => on((db) => undoReplacement(db, files, target), openStore));
+      },
+    },
     contextReads: sqliteContextReads(handles),
     dagReads: sqliteDagReads(on),
     auditLog: sqliteAuditLog(on),

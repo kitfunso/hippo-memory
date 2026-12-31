@@ -51,17 +51,20 @@ type FolderContext = ContextWith<never, 'folderFiles'>;
 
 const holding = ({ id, kind }: MemoryEntry): HoldingRow => ({ id, raw: kind === 'raw' });
 
-/** Names only readable rows in this place. Only observed chat saves may go with the note. */
+/** Names only readable rows in this place. Only observed chat saves may go with the note. An undo
+ * gives the note it `restored`: rows from before `note`, and rows that say the old text, are right. */
 export async function chatCopiesOf(
   ctx: FolderContext,
   note: MemoryEntry,
   started = ctx.infra.clock().getTime(),
+  restored?: MemoryEntry,
 ): Promise<ChatCopies> {
   const place = placeOf(note);
   const names = place.project === '' ? undefined : await namesOf(ctx, place.project);
   const reader = scopeReaderOf(ctx.actor);
   const forms = deletedForms(note);
   const isCopy = copyTest(note);
+  const isOldText = restored && copyTest(restored);
   const copies: MemoryEntry[] = [];
   const alsoHolds: HoldingRow[] = [];
   for (const from of FROM_CHAT) {
@@ -71,7 +74,9 @@ export async function chatCopiesOf(
     );
     for await (const page of pages) {
       for (const row of page) {
-        if (Date.parse(row.created) > started) continue;
+        const at = Date.parse(row.created);
+        if (at > started) continue;
+        if (isOldText && (at <= Date.parse(note.created) || isOldText(row))) continue;
         const { scope, project } = placeOf(row);
         const isHere = scope === place.scope && (names !== undefined || project === '');
         if (row.id === note.id || !isHere || !readerReaches(reader, row.scope)) continue;
@@ -100,6 +105,7 @@ export async function removeChatCopies(
   ctx: Context,
   note: MemoryEntry | undefined,
   started: number,
+  restored?: MemoryEntry,
 ): Promise<RemovedChatCopies> {
   const copies: MemoryEntry[] = [];
   const alongside: MemoryEntry[] = [];
@@ -107,7 +113,7 @@ export async function removeChatCopies(
   if (note === undefined) return { copies, alongside, alsoHolds: stays };
   const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
   try {
-    const found = await chatCopiesOf(ctx, note, started);
+    const found = await chatCopiesOf(ctx, note, started, restored);
     for (const copy of found.copies) {
       const removal = { ...by, id: copy.id, ...(copy.kind === 'raw' && { reason: COPY_REASON }) };
       try {

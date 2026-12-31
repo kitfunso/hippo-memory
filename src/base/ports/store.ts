@@ -389,6 +389,7 @@ export type {
   RowRemovalWrite,
   RemovedAlongside,
   RemovedRows,
+  UndoneReplacement,
   EntryWrites,
   LessonWrites,
 } from './store/entry-writes.js';

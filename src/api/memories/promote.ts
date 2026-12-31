@@ -35,7 +35,7 @@ import {
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
-import { removeRow } from '../../domain/trust/reject-flow.js';
+import { forgetSummariesAbove, removeRow } from '../../domain/trust/reject-flow.js';
 import { removeChatCopies } from './forget-copies.js';
 import { reportRemoval, type RemovalReport } from './removal.js';
 import {
@@ -311,7 +311,8 @@ async function supersedeScreened(
     ...scopeReaderOf(ctx.actor),
     oldId: target.id,
     successor,
-  };
+    byPerson: true,
+  } as const;
   const done = { ok: true, oldId: target.id, newId: successor.id } as const;
   if (reviewer?.supersedeHeld && verdict.quarantine) {
     await reviewer.supersedeHeld({ ...write, quarantine: verdict.quarantine });
@@ -388,4 +389,35 @@ export async function rawArchive(
     chat: await removeChatCopies(ctx, row, started),
   });
   return { ok: true, archivedAt, ...report };
+}
+
+export interface UndoReplacementResult extends RemovalReport {
+  kind: 'replacement' | 'merge';
+  /** The memory that is shown again, or the merge's sources that are still here. */
+  oldIds: readonly string[];
+  /** The memory that went. */
+  newId: string;
+}
+
+/** Takes back one explicit replacement by either id or a sleep merge by the merged id. */
+export async function undoReplacement(
+  ctx: ContextWith<'folderFiles'>,
+  id: string,
+): Promise<UndoReplacementResult> {
+  const started = ctx.infra.clock().getTime();
+  await admitRowWrite(ctx, id);
+  const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
+  const done = await ctx.store.entryWrites.undoReplacement?.({ ...by, id });
+  if (done === undefined) {
+    throw new BadRequestError('This store cannot take a replacement back. Nothing was changed.');
+  }
+  const { kind, oldIds, newId, removed, restored, alongside } = done;
+  const gone = removed ? [removed] : [];
+  const parents = [...gone, ...alongside].map((row) => row.dagParentId);
+  await forgetSummariesAbove(ctx.store, by, parents);
+  // The words of a merge are those of its sources, which stay.
+  const wrong = restored && removed ? removed : undefined;
+  const chat = await removeChatCopies(ctx, wrong, started, restored);
+  const report = await reportRemoval(ctx, gone, alongside, { promoted: 'keep', chat });
+  return { kind, oldIds, newId, ...report };
 }
