@@ -152,9 +152,11 @@ export function isUnhomedUserRule(e: {
 }): boolean {
   const { source = '', originProject, pinned, tags = [] } = e;
   if (originProject !== '' || !tags.includes(RULE_TAG) || !tags.includes('captured')) return false;
+  // `hippo promote` is a person asking for the rule in every project.
+  if (source.startsWith('promoted:')) return false;
   if (tags.includes(USER_RULE_TAG)) return true;
   // The oldest releases pinned a rule with no tag of its own, so only the pin and source tell.
-  return pinned === true && /^(?:capture$|shared:|promoted:)/.test(source);
+  return pinned === true && /^(?:capture$|shared:)/.test(source);
 }
 
 /** Tag and category of a later statement capture keeps with no rule word. */

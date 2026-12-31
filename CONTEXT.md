@@ -439,7 +439,7 @@ _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule 
 
 **Unhomed rule**:
 A captured rule that an older release pinned in the global store with no project, or a shared copy of
-one. Hippo cannot know its project, so no read inside a project shows it unless the read asks for
+one; a promoted copy is not one. Hippo cannot know its project, so no read inside a project shows it unless the read asks for
 every project. `--apply` keeps that true after the unpin.
 `hippo audit repair --global --pins` lists the pinned ones and `--apply` unpins them; `hippo doctor`
 counts only the pinned ones.

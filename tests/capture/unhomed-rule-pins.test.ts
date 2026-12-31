@@ -18,6 +18,7 @@ const ROW_KINDS = [
   { source: 'shared:home:2026-01-01T00:00:00.000Z', tags: TAGS },
 ];
 const HAND_PIN = 'Run the quokka check by hand before a release.';
+const PROMOTED = 'Run the numbat check before a release';
 const rule = (i: number): string => `Always run the zorble-${String(i).padStart(2, '0')} check before you ship`;
 
 let store: string;
@@ -68,12 +69,15 @@ describe('a rule an old release pinned with no project', () => {
     expect(printed(await hippo(project, ...args))).toBe(0);
   });
 
-  it('leaves a hand pin printing in the project', async () => {
+  it('leaves a hand pin and a rule promoted by hand printing in the project', async () => {
+    const promoted = createMemory(PROMOTED, { source: 'promoted:/h', tags: TAGS, pinned: true });
+    writeEntry(store, { ...promoted, originProject: '' });
     await hippo(project, 'remember', HAND_PIN, '--global', '--pin');
 
     const text = await hookRead(project);
 
     expect(text).toContain(HAND_PIN);
+    expect(text).toContain(PROMOTED);
     expect(printed(text)).toBe(0);
   });
 
