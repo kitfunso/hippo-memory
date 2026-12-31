@@ -143,11 +143,17 @@ function replyFor(stop: Stop, { reply }: TurnWork): string {
 async function questionFor(stop: Stop): Promise<Ask | undefined> {
   const guards = guardsToRun(stop);
   if (guards.length === 0) return undefined;
+  let textless = false;
   const outcomes = await runGuards(guards, () => {
     const work = withRepoWork(stop.turn, processGit);
     const files = work.files.map(fromRepoTop);
+    textless = files.some((f) => f.status !== 'D' && f.after === null);
     return { ...work, files, reply: replyFor(stop, work) };
   });
+  // Silence must not read as "all fine": doctor counts these, and the edit goes on untouched.
+  if (textless || [...outcomes.values()].some((o) => 'fault' in o)) {
+    stop.files.append({ ...eventOf(stop, ''), kind: 'unread' });
+  }
   let ask: Ask | undefined;
   for (const { id, record } of guards) {
     const outcome = outcomes.get(id);

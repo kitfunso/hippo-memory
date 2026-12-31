@@ -12,6 +12,7 @@ import {
   clock,
   commandLine,
   createResult,
+  editResult,
   replyLine,
   userLine,
   writeTranscript,
@@ -348,6 +349,42 @@ describe('the path a guard gets', () => {
   });
 });
 
+describe('a long file', () => {
+  const READS =
+    "function guard(ctx) { return ctx.files.some((f) => (f.after || '').includes('print(')) ? ['print'] : []; }";
+
+  /** A turn that edited `text`, without the old text, as Claude Code records a long file. */
+  function edited(text: string): string {
+    const file = path.join(project, 'long.py');
+    fs.writeFileSync(file, text);
+    // The disk counts only when the turn ends after the write.
+    const lines = [userLine(soon, 'do it'), editResult(soon + 1, file, null, 'a', 'b'), replyLine(soon + 2, 'done')];
+    return writeTranscript(path.join(fake.home, 'long.jsonl'), lines);
+  }
+
+  it.each([
+    ['before', `print(1)\n${'#\n'.repeat(8_000)}`],
+    ['after', `${'#\n'.repeat(8_000)}print(1)\n`],
+  ])('is read from the disk, with a break %s 10,000 characters', async (_where, text) => {
+    guardOn(note('long'), READS);
+    expect(await reasonOf(edited(text))).toContain('<check>print</check>');
+  });
+
+  it('that no guard can read leaves one line for doctor and no question', async () => {
+    guardOn(note('long'), READS);
+    expect(await reasonOf(edited('#'.repeat(400_001)))).toBe('');
+    expect(guardFiles(root).events()).toMatchObject([{ kind: 'unread', session: 's1' }]);
+    const doctor = await runCliAs(['doctor'], { env: env({}), cwd: project });
+    expect(doctor.stdout).toContain('1 turn of the last 7 days');
+  });
+
+  it('that every guard read leaves no such line', async () => {
+    guardOn(note('long'), READS);
+    await check(edited('x\n'));
+    expect(guardFiles(root).events()).toEqual([]);
+  });
+});
+
 describe('which guards run', () => {
   it('leaves out the guard of a note of another project, and keeps the project ones after a cd', async () => {
     guardOn(note('other', 'b', 'type: feedback', path.join(path.dirname(path.dirname(notes)), 'else', 'memory')));
@@ -431,7 +468,8 @@ describe('which guards run', () => {
     await written(file, turn([file], soon - 120));
     const first = await check(t, run);
     const second = await check(t, run);
-    expect(kinds()).toEqual(['request', 'asked', 'kept']);
+    // The guard that throws looked at nothing, so each stop leaves one line about it.
+    expect(kinds()).toEqual(['request', 'unread', 'asked', 'kept', 'unread']);
     expect(first.stderr).toContain(`guard ${faulty}: fault throws`);
     expect(fs.readFileSync(logFile(), 'utf8') + first.stderr + second.stderr).not.toContain('SECRET');
   });
