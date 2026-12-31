@@ -54,17 +54,21 @@ export interface LocalKey {
   matches(token: string): boolean;
 }
 
+/** Leaves a secret file to this account alone; a mode does that everywhere but on Windows. `shown` is the name that
+ * `tmp` will get. */
+export function closeToOthers(tmp: string, shown: string): void {
+  // A file mode only toggles the read-only bit on Windows, so the ACL keeps other accounts out.
+  if (process.platform === 'win32') {
+    restrictToCurrentUser(tmp, envSystemRoot(), envUserDomain(), shown);
+  }
+}
+
 /** Writes a fresh local key for the server on `hippoRoot`, so the key of any earlier run stops
  * working. */
 export function issueLocalKey(hippoRoot: string): LocalKey {
   const token = `${KEY_PREFIX}${randomBytes(KEY_BYTES).toString('base64url')}`;
   const file = localKeyPath(hippoRoot);
-  writeSecretFile(file, `${token}\n`, (tmp) => {
-    // A file mode only toggles the read-only bit on Windows, so the ACL keeps other accounts out.
-    if (process.platform === 'win32') {
-      restrictToCurrentUser(tmp, envSystemRoot(), envUserDomain(), file);
-    }
-  });
+  writeSecretFile(file, `${token}\n`, (tmp) => closeToOthers(tmp, file));
   ensureKeyGitignored(hippoRoot);
   const held = digest(token);
   return {

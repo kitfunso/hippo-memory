@@ -177,6 +177,16 @@ export async function handleMcpPost(
   );
   noteAccess(req, { tenant: ctx.tenantId });
   const project = callerProjectFromHeaders(req, sharedStoreOf(ctx));
+  await answerMcp(req, res, (rpc) => handleMcpRequest(rpc, mcpContextFor(ctx, opts, project)));
+}
+
+/** Answers a POST /mcp whose caller is known: reads the body, holds it to its protocol version, and sends what `run`
+ * gives. */
+export async function answerMcp(
+  req: IncomingMessage,
+  res: ServerResponse,
+  run: (rpc: McpRequest) => Promise<McpResponse | null>,
+): Promise<void> {
   const raw = await readBody(req, { deadlineMs: bodyDeadlineMs(envBodyTimeoutMs()) });
   await recheckAfterBody(req);
   const mcpReq = tryParseJson(raw);
@@ -194,7 +204,7 @@ export async function handleMcpPost(
   }
   let mcpRes;
   try {
-    mcpRes = await handleMcpRequest(rpcReq, mcpContextFor(ctx, opts, project));
+    mcpRes = await run(rpcReq);
   } catch (err) {
     rethrowIfRequestExpired(err);
     mcpRes = mcpErrorResponse(rpcReq.id, err, undefined, callName(rpcReq));
