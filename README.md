@@ -1,4 +1,4 @@
-# <img src="https://hippo-memory.com/logo.svg" alt="" width="48" height="42"> Hippo
+# <picture><source media="(prefers-color-scheme: dark)" srcset="https://hippo-memory.com/logo-dark.svg"><img src="https://hippo-memory.com/logo.svg" alt="" width="48" height="40"></picture> Hippo
 
 **One memory for every agent you'll ever use.**
 

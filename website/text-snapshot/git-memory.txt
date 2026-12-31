@@ -13,6 +13,7 @@ $ npm install -g hippo-memory $ hippo --version Copy
 It is for a repo that does not have .hippo in Git yet. If yours has it, run hippo init and follow the lines that it prints.
 Now create the store, save a first lesson and push it:
 $ hippo init $ hippo remember "Invoice fixtures use pence: N means GBP N" $ git add .hippo $ git commit -m "Share what the agents learned" $ git push Copy
+Look through .hippo before each commit: everything in it can be read by everyone who can read the repo.
 hippo init writes .hippo/.gitignore, which keeps the database, keys and backups out of Git. The memories go in as markdown files, so your team can review them in a pull request.
 Start a teammate or a second agent
 A teammate runs git clone as usual, then this in the new folder:
