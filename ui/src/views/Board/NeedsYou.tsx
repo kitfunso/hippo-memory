@@ -12,8 +12,8 @@ import { fullTime, waited } from "./when.js";
 // The server's cap on a typed answer.
 const REPLY_MAX = 1000;
 
-// The waiter beats every 20 s, so 90 s without one means the agent is offline.
-const OFFLINE_MS = 90_000;
+// A waiter checks in every 20 s, so one seen in the last 90 s counts as listening.
+const LISTENING_MS = 90_000;
 // A desktop row shows this many asks; "+N more" opens the rest.
 const ROW_MAX = 3;
 
@@ -41,12 +41,20 @@ function tagOf(state: Sent | null, mine: boolean, pick: boolean) {
   return pick ? "Agent's pick" : null;
 }
 
-function noteOf(ask: Ask, state: Sent | null, live: boolean): string {
+function noteOf(ask: Ask, state: Sent | null, listening: boolean): string {
   if (state === null || state.phase === "failed") return "";
   if (state.phase === "sending") return `Sending "${state.choice}" to ${ask.sessionName}…`;
   if (state.phase === "taken") return "Already answered or closed. It leaves the lane on the next refresh.";
-  const saved = live ? `Answer saved. ${ask.sessionName} reads it in a few seconds.` : `Answer saved. ${ask.sessionName} is offline and reads it on its next start.`;
+  const when = listening ? "reads it in a few seconds" : "gets it when it next checks for answers";
+  const saved = `Answer saved. ${ask.sessionName} ${when}.`;
   return ask.options.includes(state.choice) ? saved : `Answered: ${state.choice}\n${saved}`;
+}
+
+// The board takes no answer for a gpu ask, and a send that is not stored has saved nothing.
+function dotTitle(ask: Ask, state: Sent | null, listening: boolean): string {
+  if (listening) return "Listening now";
+  const kept = ask.kind !== "gpu" && (state === null || state.phase === "saved");
+  return kept ? "Not listening right now. Your answer is saved for it." : "Not listening right now.";
 }
 
 /** The yes-line of a GPU ask: Keith types it in the agent's window, so the lane only shows it and copies it. */
@@ -82,10 +90,11 @@ function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
   const [open, setOpen] = useState(false);
   // Only the tap that opens the box puts the focus in it, not the box coming back after a failed send.
   const [grab, setGrab] = useState(false);
-  const live = now - Date.parse(ask.waiterAt ?? ask.createdAt) <= OFFLINE_MS;
+  const listening = now - Date.parse(ask.waiterAt ?? ask.createdAt) <= LISTENING_MS;
   // aria-disabled, never disabled: a disabled button would drop the keyboard focus the tap left on it.
   const locked = state !== null && state.phase !== "failed";
-  const note = noteOf(ask, state, live);
+  const note = noteOf(ask, state, listening);
+  const title = dotTitle(ask, state, listening);
   const boxOpen = !locked && (ask.kind === "text" || (ask.kind === "choice" && open));
 
   function reply(choice: string, typed?: boolean) {
@@ -96,18 +105,16 @@ function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
   return (
     <article ref={cardRef} className="nu-ask" tabIndex={ask.kind === "text" ? -1 : undefined} aria-labelledby={qid} data-ask-id={ask.id} data-state={state?.phase}>
       <div className="nu-top">
-        <span className="nu-who" title={live ? "Listening: its waiter checked in under 90 s ago" : "Offline: its waiter has not checked in for 90 s"}>
-          <span className={live ? "nu-dot" : "nu-dot off"} aria-hidden="true" />
+        <span className="nu-who" title={title}>
+          <span className={listening ? "nu-dot" : "nu-dot no-waiter"} aria-hidden="true" />
           <span className="ell">{ask.sessionName}</span>
-          <span className="sr-only">{live ? ", listening" : ", offline"}</span>
+          <span className="sr-only">. {title}</span>
         </span>
         <time className="nu-age" dateTime={ask.createdAt} title={fullTime(ask.createdAt)}>{waited(ask.createdAt, now)}</time>
       </div>
       <p id={qid} className="nu-q">{ask.question}</p>
       {ask.context !== null && <p className="nu-ctx">{ask.context}</p>}
-      {state === null && !live && (
-        <p className="nu-ctx off">{ask.sessionName} is offline.{ask.kind === "choice" ? " A tap saves your answer for its next start." : ""}</p>
-      )}
+      {state === null && !listening && ask.kind === "choice" && <p className="nu-ctx no-waiter">A tap saves your answer.</p>}
       {ask.kind === "choice" && (
         <div className="nu-opts" role="group" aria-labelledby={qid}>
           {ask.options.map((option) => {
