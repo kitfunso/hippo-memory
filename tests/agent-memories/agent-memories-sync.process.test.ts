@@ -41,6 +41,7 @@ import { sqliteImportStores } from '../_helpers/env-global-opens.js';
 import { writeEntry, loadAllEntries, readEntry } from '../_helpers/root-forms.js';
 import { FIXED_NOW, pinClock } from '../_helpers/fixed-clock.js';
 import { TEST_RUN } from '../_helpers/test-run.js';
+import { DAY_MS } from '../../src/base/util/time.js';
 import { runtimeJoin } from '../_helpers/secret-shapes.js';
 import { arr, both, forAll, pick } from '../_helpers/property.js';
 
@@ -159,6 +160,34 @@ describe('agent memory sync', () => {
 
     expect((await dormantRestore(ctxFor(w.local), row.id)).id).toBe(row.id);
     expect(liveRows(w.local).map((e) => e.id)).toEqual([row.id]);
+  });
+
+  it('a restored note stays through later imports and sleeps without its tool tag, until it comes back and goes again', async () => {
+    const bodies = [
+      'The deploy job reads its settings from the ops folder.',
+      'The deploy job reads its settings from the infra folder.',
+    ];
+    const files = bodies.map((body, i) => note(projectNotes(w), `deploy-${i}.md`, body));
+    await sync();
+    const imported = liveRows(w.local);
+    for (const file of files) unlinkSync(file);
+    await sync();
+    for (const row of imported) await dormantRestore(ctxFor(w.local), row.id);
+
+    expect(claude(await sync())).toMatchObject({ setAside: 0, retagged: 0 });
+    for (const days of [400, 800]) await consolidate(w.local, { now: new Date(Date.now() + days * DAY_MS) });
+
+    const kept = imported.map((row) => readEntry(w.local, row.id));
+    expect(kept.map((row) => [row?.tags, row?.halfLifeDays, row?.supersededBy])).toEqual(
+      imported.map((row) => [['restored-note'], row.halfLifeDays, null]),
+    );
+
+    note(projectNotes(w), 'deploy-0.md', bodies[0]);
+    expect(claude(await sync())).toMatchObject({ retagged: 1 });
+    unlinkSync(files[0]);
+    expect(claude(await sync())).toMatchObject({ setAside: 1 });
+    const again = await dormantRestore(ctxFor(w.local), imported.find((row) => row.content === bodies[0])!.id);
+    expect(again.tags).toEqual(['restored-note']);
   });
 
   it('a missing folder changes nothing', async () => {

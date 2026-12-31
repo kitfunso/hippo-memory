@@ -1,6 +1,13 @@
 // Which memories sleep may never delete, and how an outcome mark changes an entry.
 import { SESSION_DIGEST_TAG } from '../session/session-digest-row.js';
-import { AGENT_MEMORY_TAGS, AGENT_MEMORY_TOOLS, toolSourcePrefix } from './agent-memory-tools.js';
+import {
+  AGENT_MEMORY_SOURCE_PREFIX,
+  AGENT_MEMORY_TAGS,
+  AGENT_MEMORY_TOOLS,
+  isImport,
+  toolSourcePrefix,
+  toolTag,
+} from './agent-memory-tools.js';
 import {
   CHURN_STALE_TAG,
   COMPACTION_MEMORY_TAG,
@@ -22,10 +29,22 @@ export interface KeepPair {
   readonly tag: string;
   readonly sourcePrefix: string;
 }
-export const KEEP_PAIRS: readonly KeepPair[] = AGENT_MEMORY_TOOLS.map((t) => ({
-  tag: t.tag,
-  sourcePrefix: toolSourcePrefix(t.id),
-}));
+/** A hand-restored import keeps its guard under this tag: with the tool tag back, the next
+ * import would set it aside again, as its note is still gone. */
+export const RESTORED_NOTE_TAG = 'restored-note';
+export const KEEP_PAIRS: readonly KeepPair[] = [
+  ...AGENT_MEMORY_TOOLS.map((t) => ({ tag: t.tag, sourcePrefix: toolSourcePrefix(t.id) })),
+  { tag: RESTORED_NOTE_TAG, sourcePrefix: AGENT_MEMORY_SOURCE_PREFIX },
+];
+
+/** An import set aside with its note comes back without its tool tag, so it gets the other one. */
+export function keepRestoredNote(entry: MemoryEntry): MemoryEntry {
+  const { source, tags } = entry;
+  const tool = isImport(source) ? toolTag(source) : null;
+  if (tool === null || !Array.isArray(tags)) return entry;
+  if (tags.includes(tool) || tags.includes(RESTORED_NOTE_TAG)) return entry;
+  return { ...entry, tags: [...tags, RESTORED_NOTE_TAG] };
+}
 
 export function isKeptForGood(
   entry: Pick<MemoryEntry, 'tags' | 'source' | 'supersededBy'>,
@@ -87,6 +106,7 @@ const OWN_ROW_TAGS: ReadonlySet<string> = new Set([
   EXTRACTED_TAG,
   INVALIDATED_TAG,
   REFINED_TAG,
+  RESTORED_NOTE_TAG,
   SESSION_DIGEST_TAG,
   SUPERSEDED_TAG,
   USER_RULE_TAG,

@@ -16,6 +16,7 @@ import {
   USER_MESSAGE_TAG,
 } from '../../base/memory/entry.js';
 import { strengthModelFor } from '../../base/memory/eval-switches.js';
+import { RESTORED_NOTE_TAG } from '../../base/memory/keep-rules.js';
 import { CLI_ACTOR } from '../../base/scope/actor.js';
 import {
   AGENT_MEMORY_SOURCE_PREFIX,
@@ -121,6 +122,7 @@ export const NO_MERGE_TAGS: ReadonlySet<string> = new Set([
   'session-digest',
   COMPACTION_MEMORY_TAG,
   ...AGENT_MEMORY_TAGS,
+  RESTORED_NOTE_TAG,
 ]);
 
 export { AUTO_SHARE_MIN_SCORE };

@@ -2890,6 +2890,20 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-1105",
+      "behaviour": "Sleep, a note deleted in another tool and a project repair could put a memory away with no line in the audit log for it.",
+      "sources": ["changelog.d/fix-dormant-log-line-restored-note.md"],
+      "state": "written",
+      "test": "tests/store/dormant-move-log-line.test.ts"
+    },
+    {
+      "id": "DI-1106",
+      "behaviour": "A restored imported note whose file was gone faded again at a later sleep.",
+      "sources": ["changelog.d/fix-dormant-log-line-restored-note.md"],
+      "state": "written",
+      "test": "tests/agent-memories/agent-memories-sync.process.test.ts"
     }
   ]
 }

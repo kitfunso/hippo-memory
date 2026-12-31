@@ -2,6 +2,7 @@
 // rule inside its write.
 import { calculateStrength, type StrengthModel } from './strength.js';
 import { createMemory, type MemoryEntry } from './entry.js';
+import { keepRestoredNote } from './keep-rules.js';
 
 /** A revived row's scoring: a fresh half-life of `halfLifeDays` days, and its strength under
  * `strength`. */
@@ -10,9 +11,19 @@ export interface DormantRevival {
   readonly strength: StrengthModel;
 }
 
+/** A dormant row brought back by hand: as if just recalled, and an import set aside with its note
+ * is kept again. */
+export function reviveDormant(
+  dormant: { readonly entry: MemoryEntry; readonly reason: string },
+  now: Date,
+  revival: DormantRevival,
+): MemoryEntry {
+  return keepRestoredNote(asRecalled(dormant, now, revival));
+}
+
 /** The dormant row as if just recalled at `now`; a row set aside by audit repair comes back
  * `verified`. */
-export function reviveDormant(
+function asRecalled(
   dormant: { readonly entry: MemoryEntry; readonly reason: string },
   now: Date,
   revival: DormantRevival,

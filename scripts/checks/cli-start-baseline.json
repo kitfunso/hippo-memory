@@ -279,6 +279,7 @@
     "dist/store/sqlite/consolidation/sleep-scans.js",
     "dist/store/sqlite/dormant/dormant-rows.js",
     "dist/store/sqlite/dormant/dormant.js",
+    "dist/store/sqlite/dormant/move-to-dormant.js",
     "dist/store/sqlite/entries/delete-and-batch.js",
     "dist/store/sqlite/entries/entry-filter.js",
     "dist/store/sqlite/entries/entry-mentions.js",
