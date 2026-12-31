@@ -176,7 +176,7 @@ export interface ActionBody {
   into?: string;
 }
 
-// The UI caps input at COMMENT_MAX, so the app never meets the 4 KB body cap; a longer API body gets a 413.
+// The comment route's byte cap fits any comment of COMMENT_MAX units, escaped or not; a longer body gets a 413.
 /** A card comment's text, trimmed: 1 to COMMENT_MAX UTF-16 units, the unit `String.length` counts. */
 export function parseCommentText({ body }: ActionBody): string {
   if (body !== undefined && !isJsonString(body)) throw new ParamError('body must be a string');

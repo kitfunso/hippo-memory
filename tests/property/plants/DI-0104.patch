@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/reports/dashboard-sql.ts b/src/store/sqlite/reports/dashboard-sql.ts
+index 5bb35ae..4148d7b 100644
+--- a/src/store/sqlite/reports/dashboard-sql.ts
++++ b/src/store/sqlite/reports/dashboard-sql.ts
+@@ -4,7 +4,7 @@ import { notPersonalSql } from '../runtime/rule-sql.js';
+ 
+ // The dashboard acts as an admin with no owner, who may read no personal row.
+ export const shownIn = (t: string): string =>
+-  `${liveIn(t)} AND (${t}scope IS NULL OR ${notPersonalSql(t)})`;
++  `${liveIn(t)}`;
+ export const LIVE = shownIn('');
+ 
+ // Named parameters bound from one object: Node 22's node:sqlite skips every named slot, ?NNN too,

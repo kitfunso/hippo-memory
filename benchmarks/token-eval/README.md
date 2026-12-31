@@ -79,7 +79,7 @@ This is the only harness that can support a savings claim. It runs real Claude C
 - **A1:** Claude Code's built-in auto memory, nothing else.
 - **A2:** A1 plus hippo's Claude Code hooks and a `hippo` on PATH that runs this checkout.
 - **A4:** written memory. A0, plus every lesson the run has been taught so far appended to the root `CLAUDE.md` before each task, one line per lesson: `- <rule>, because <reason>.` A reversal replaces the line of the lesson it supersedes.
-- **A5:** sham hippo. Like A2, but the capture hooks (`SessionEnd`, `PreCompact`, `PostCompact`, `PostToolUseFailure`) are dropped and the `hippo` shim turns `remember`, `capture`, `learn` and `outcome` into silent no-ops.
+- **A5:** sham hippo. Like A2, but it keeps only the hooks that inject (`SessionStart`, `UserPromptSubmit`), every capture hook is dropped, and the `hippo` shim turns `remember`, `capture`, `learn` and `outcome` into silent no-ops.
 
 Default seeds are A0 and A4 2, the others 3; `--seeds N` lowers every arm to at most N (smoke and calibration runs) and never raises an arm past its prereg count, since the analyzer refuses an A0 or A4 seed 3. Set X adds four Codex arms, X1 to X4; **Set X** below covers them.
 

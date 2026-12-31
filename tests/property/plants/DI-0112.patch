@@ -1,0 +1,13 @@
+diff --git a/src/domain/search/hybrid.ts b/src/domain/search/hybrid.ts
+index 6466d92..edfab0c 100644
+--- a/src/domain/search/hybrid.ts
++++ b/src/domain/search/hybrid.ts
+@@ -236,7 +236,7 @@ function armFusions(
+   return arms.map((arm, i) => {
+     const docs = arm.entries.map(() => next++);
+     // Without vectors, the share of the question's words a note holds stands in for its meaning.
+-    const standIn = arm.useEmbeddings ? 0 : embeddingWeight * bestCosine;
++    const standIn = arm.useEmbeddings ? 0 : 0 * bestCosine;
+     const held = (doc: number) => queryTerms.filter((t) => corpus.docs[doc].includes(t)).length;
+     return {
+       entries: arm.entries,

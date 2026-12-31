@@ -1,0 +1,25 @@
+diff --git a/src/cli.ts b/src/cli.ts
+index 45419e42b..98fc7401d 100644
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -340,6 +340,7 @@ function rejectMissingValues(args: readonly string[], flags: CliFlags, spec: Ver
+     : spec.destructive;
+   for (const [key, raw] of Object.entries(flags)) {
+     if (!values?.includes(key) && !lists?.includes(key)) continue;
++    if (key === 'context') continue;
+     const bare = key !== mayBeBare && flagWasBare(flags, key);
+     const required = strict && key !== 'reason';
+     const blank = Array.isArray(raw)
+diff --git a/src/surface/cli/flag-values.ts b/src/surface/cli/flag-values.ts
+index 4e4910cff..45b8a4147 100644
+--- a/src/surface/cli/flag-values.ts
++++ b/src/surface/cli/flag-values.ts
+@@ -143,7 +143,7 @@ export function stringFlag(flags: CliFlags, name: string): string | undefined {
+ // blank value is left out with a warning. A flag with nothing after it exits.
+ export function nonEmptyStringFlag(flags: CliFlags, name: string): string | undefined {
+   const typedEmpty = flags[name] === true && EMPTY_OCCURRENCES.get(flags)?.has(name) === true;
+-  const text = typedEmpty ? '' : stringFlagOrExit(flags, name);
++  const text = typedEmpty ? '' : stringFlag(flags, name);
+   if (text === '') printError(`--${name} is empty, so it was left out.`);
+   return text || undefined;
+ }

@@ -10,6 +10,7 @@ import { StoreNotPortedError } from '../../src/base/util/store-blocked.js';
 import { promotionReason, promotionSourceOf } from '../../src/base/records/review-kind.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { USER_RULE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { savedAt } from '../../src/base/memory/saved-day.js';
 import type { JsonObject, JsonValue } from '../../src/base/util/json.js';
 import { INSTRUCTION_LIKE_TAG, UNTRUSTED_ORIGIN_TAG } from '../../src/domain/trust/instruction-detect.js';
 import { serve, type ResolvedBearer, type ServerHandle } from '../../src/server.js';
@@ -143,6 +144,13 @@ describe('a promote with `to` waits for an admin', () => {
     expect(readEntry(root, id)?.scope).toBeNull();
     const audited = onHandle(root, (db) => auditRowsOn(db)).find((a) => a.op === 'promote' && a.targetId === row.id);
     expect(audited?.metadata).toEqual({ sourceId: row.id, to: 'company', heldId: id });
+  });
+
+  it('keeps the day the lesson was first saved', async () => {
+    const row = source({ created: '2026-11-20T12:00:00.000Z' });
+    const id = await held(row.id);
+    await approve('admin', id);
+    expect(savedAt(readEntry(root, id)!)).toBe(row.created);
   });
 
   it('shares into a private team scope with the keys that hold its grant, and no other', async () => {

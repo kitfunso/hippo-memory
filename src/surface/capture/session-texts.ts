@@ -27,6 +27,8 @@ export interface SessionCaptureRequest {
   /** The session's turns, as sessionTail returns them; scrubbed again here, since the caller's
    * scrub is not trusted. */
   readonly texts: readonly string[];
+  /** When the chat began (ISO). Unset, a text with the words of a deleted note is never saved. */
+  readonly chatStartedAt?: string;
 }
 
 export type SessionCaptureResult = Readonly<CaptureTally> & {
@@ -128,6 +130,7 @@ async function captureInto(
         tenantId: ctx.tenantId,
         originProject: req.project,
         sessionId: req.sessionId,
+        chatStartedAt: req.chatStartedAt,
         actor: ctx.actor.subject,
         lean: true,
         dedup,

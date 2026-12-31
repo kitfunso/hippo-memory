@@ -9,7 +9,7 @@ import {
   isJsonString,
   type JsonValue,
 } from '../../base/util/json.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { sanitizeLogMessage } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
@@ -92,13 +92,17 @@ export const deletedFolder = (cwd: string): string =>
 const ofDeleted = ({ project }: { readonly project: string | null }): boolean =>
   project?.endsWith(DELETED) ?? false;
 
+/** One project has two names when a Mac and a Linux computer spell an accent in it apart. */
+const sameProject = (a: string | null, b: string | null): boolean =>
+  a?.normalize('NFC') === b?.normalize('NFC');
+
 /** The one project of messages or cited notes, oldest first; else null. Beside a deleted folder, null
  * does not count: the live projects decide, and with none the newest label does. */
 function ownerOf(cited: readonly { readonly project: string | null }[]): string | null {
   const gone = cited.filter(ofDeleted);
   const live = gone.length === 0 ? cited : cited.filter((c) => c.project !== null && !ofDeleted(c));
   const from = live.length > 0 ? live : gone.slice(-1);
-  return from.every((c) => c.project === from[0].project) ? from[0].project : null;
+  return from.every((c) => sameProject(c.project, from[0].project)) ? from[0].project : null;
 }
 
 const PART_CHARS = 45_000;
@@ -124,16 +128,19 @@ export const READ_SYSTEM = 'You read carefully and miss nothing. Answer with JSO
 export const JOIN_SYSTEM = 'You are a careful editor. Answer with JSON only.';
 
 const day = (at: string): string => at.slice(0, DATE_PREFIX_CHARS);
-const letters = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+// A model answers with each accent in its letter, whatever the keyboard of the person sent.
+const plain = (text: string): string => text.normalize('NFC').toLowerCase();
+const letters = (text: string): string => plain(text).replace(/[^\p{L}\p{M}\p{N}]/gu, '');
 /** The words of `text`, each between spaces, so that "allow" is not found in "disallow". */
 const words = (text: string): string => {
-  const spaced = text.toLowerCase().replace(/['’]/g, '').replace(UNSPACED, ' $& ');
+  const spaced = plain(text).replace(/['’]/g, '').replace(UNSPACED, ' $& ');
   return ` ${spaced.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `;
 };
 const hasText = (value: JsonValue | undefined): value is string =>
   isJsonString(value) && value.trim() !== '';
+// One moment can be written in more than one form, so times are compared by the clock, not as text.
 const byTime = <T extends { readonly at: string }>(rows: readonly T[]): T[] =>
-  [...rows].sort((a, b) => a.at.localeCompare(b.at));
+  [...rows].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || 0);
 const item = (m: Message): string =>
   `[${day(m.at)} ${m.session.slice(0, SESSION_CHARS)}] ${m.text}`;
 
@@ -146,11 +153,12 @@ function pageLine(text: string): string | null {
 /** The messages as the model gets them, oldest first, in parts. Two messages of one time share a
  * part, because `readTo` could not tell them apart. */
 export function partsOf(messages: readonly Message[]): Message[][] {
-  const times = new Map<string, Message[]>();
+  const times = new Map<number, Message[]>();
   for (const m of byTime(messages)) {
     // Masked before the cut, which could else leave half a secret that no pattern knows.
     const sent = { ...m, text: truncateCodePointSafe(redactSecretsWide(m.text), MESSAGE_CHARS) };
-    times.set(m.at, [...(times.get(m.at) ?? []), sent]);
+    const at = Date.parse(m.at);
+    times.set(at, [...(times.get(at) ?? []), sent]);
   }
   const parts: Message[][] = [];
   let size = 0;
@@ -269,7 +277,7 @@ interface Found {
 function lineProject(named: string | null, cited: readonly Note[]): string | null {
   if (named === null) return null;
   if (cited.some(ofDeleted)) return ownerOf(byTime(cited));
-  return cited.every((note) => note.project === named) ? named : null;
+  return cited.every((note) => sameProject(note.project, named)) ? cited[0].project : null;
 }
 
 /** The line that one join item gives, with the notes it cites; undefined when it is not a line, and
@@ -305,8 +313,9 @@ export function parseLines(
 
 /** False for a line that the user took off, unless a later note states the rule again. */
 function mayStay({ line, cited }: Found, dropped: RulePage['dropped']): boolean {
+  const isLater = (note: Note, at: string): boolean => Date.parse(note.at) > Date.parse(at);
   return dropped.every(
-    (d) => letters(d.text) !== letters(line.text) || cited.some((note) => note.at > d.at),
+    (d) => letters(d.text) !== letters(line.text) || cited.some((note) => isLater(note, d.at)),
   );
 }
 

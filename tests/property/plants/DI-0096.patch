@@ -1,0 +1,13 @@
+diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
+index 565803830..6f53b5eb9 100644
+--- a/src/surface/importers/core.ts
++++ b/src/surface/importers/core.ts
+@@ -217,7 +217,7 @@ function importChunks(
+       continue;
+     }
+     // Add to existing so subsequent chunks dedup against freshly imported ones
+-    target.written.add(duplicateKey(chunk));
++    if (!options.dryRun) target.written.add(duplicateKey(chunk));
+     replaceOldForms(note);
+ 
+     entries.push(entry);

@@ -2,7 +2,7 @@ import type * as http from 'node:http';
 import type { DashboardContext, DashboardRouteRequest } from '../server/dashboard-types.js';
 import { readBody, sendJson } from '../http/http-util.js';
 import { MAX_BODY_BYTES, MAX_LIST_LIMIT } from '../../base/util/limits.js';
-import { withCommentActivity } from '../../base/records/card.js';
+import { COMMENT_MAX, withCommentActivity } from '../../base/records/card.js';
 import { encodeCursor, parseCursor } from '../../api/cursor.js';
 import * as api from '../../api/index.js';
 import { keysetPage } from '../../base/util/keyset.js';
@@ -29,6 +29,8 @@ import {
 } from './dashboard-params.js';
 
 const BODY_MAX_BYTES = 4096;
+// A client may send each UTF-16 unit as a 6-byte \uXXXX escape; the rest is room for the JSON and trimmed spaces.
+const COMMENT_BODY_MAX_BYTES = 6 * COMMENT_MAX + 1024;
 const JSON_CONTENT_TYPE = /^application\/json\s*(;|$)/i;
 // The comment author, and the answer's, when no Tailscale login signed the request in.
 const DASHBOARD_AUTHOR = 'dashboard';
@@ -168,7 +170,11 @@ export function forgetRoute(r: DashboardRouteRequest, { id }: Params): Promise<v
 
 export function commentRoute(r: DashboardRouteRequest, { id }: Params): Promise<void> {
   const author = r.login ?? DASHBOARD_AUTHOR;
-  return runAction(r, (ctx, body) => commentOnCard(ctx, { cardId: id!, author, body }));
+  return runAction(
+    r,
+    (ctx, body) => commentOnCard(ctx, { cardId: id!, author, body }),
+    COMMENT_BODY_MAX_BYTES,
+  );
 }
 
 // The lane's own read, apart from GET /api/cards, so the CLI, MCP and the card watch never see asks.

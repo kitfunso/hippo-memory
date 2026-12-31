@@ -53,6 +53,8 @@ export interface SleepResult {
   /** Graph re-extraction totals across tenants rebuilt this sleep; absent when none was dirty or
    * under dryRun. Cross-tenant aggregate: one reason /v1/sleep stays loopback-only. */
   graph?: { tenants: number; entities: number; relations: number };
+  /** Notes that got their missing search vector; `more` when the sleep stopped at its limit. */
+  embedded?: { notes: number; more: boolean };
   /** What the sleep did, in order. */
   events?: SleepEvent[];
   /** Set when another sleep held the store's claim since that ISO time, so this one did nothing and

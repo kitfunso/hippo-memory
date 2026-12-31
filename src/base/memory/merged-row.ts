@@ -4,6 +4,7 @@
 import { generateId, REFINED_TAG, type MemoryEntry } from './entry.js';
 import { duplicateKey, heldTexts, mergedHeader, mergedText } from '../util/same-text.js';
 import { isSuperseded } from './liveness.js';
+import { savedAtWithout } from './saved-day.js';
 import { INVALIDATED_TAG, isOutOfDate, isReplacedByDecision } from './stale-mark.js';
 
 /** True for a source whose text is out of date, so no merged row may hold it. */
@@ -17,6 +18,7 @@ function mergedSuccessor(
   row: MemoryEntry,
   retired: (text: string) => boolean,
   retiredIds: ReadonlySet<string>,
+  sources: readonly MemoryEntry[],
 ): MemoryEntry | null | undefined {
   const texts = heldTexts(row);
   const kept = texts.filter((t) => !retired(t));
@@ -28,11 +30,14 @@ function mergedSuccessor(
     .replace(/\d+ related memor(?:y|ies)/, count);
   // A new id, as a fresh merge would get; age and half-life carry over so the rewrite buys the row
   // no extra life.
+  const parents = row.parents.filter((id) => !retiredIds.has(id));
+  const gone = sources.filter((source) => retiredIds.has(source.id));
   return {
     ...row,
     id: generateId('sem'),
     content: mergedText(header, kept),
-    parents: row.parents.filter((id) => !retiredIds.has(id)),
+    parents,
+    earliestAt: savedAtWithout(row, gone, parents, sources),
     conflictsWith: [],
   };
 }
@@ -84,9 +89,10 @@ export function successorAfterRetirement(
   );
   const retired = (text: string): boolean =>
     (gone.has(duplicateKey(text)) && !live.has(duplicateKey(text))) || rejected(text);
-  if (retiredIds.size === 0) return mergedSuccessor(row, retired, retiredIds);
+  if (retiredIds.size === 0) return mergedSuccessor(row, retired, retiredIds, sources);
   const marked = sources.filter((s) => retiredIds.has(s.id));
-  return mergedSuccessor(withoutSourcesMark(cuttable(row, sources), marked), retired, retiredIds);
+  const cut = withoutSourcesMark(cuttable(row, sources), marked);
+  return mergedSuccessor(cut, retired, retiredIds, sources);
 }
 
 // Half-life scale for the sources of an accepted merge: they decay sooner but stay recoverable.

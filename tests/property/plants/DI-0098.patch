@@ -1,0 +1,13 @@
+diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
+index 565803830..79e439acd 100644
+--- a/src/surface/importers/core.ts
++++ b/src/surface/importers/core.ts
+@@ -321,7 +321,7 @@ function supersedeOldForms(
+ 
+ /** Each text an older release can have stored of `note`. */
+ function oldFormsOf(note: string, was: readonly string[]): string[] {
+-  return [...oldCutOf(note), ...was.flatMap((form) => [form, ...oldCutOf(form)])];
++  return [...oldCutOf(note)];
+ }
+ 
+ /** What an older release stored of a long `note`; empty when it stored the note whole. */

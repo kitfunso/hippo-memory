@@ -1,0 +1,13 @@
+diff --git a/src/api/objects/object-kinds.ts b/src/api/objects/object-kinds.ts
+index 8961d6a..89fdc0d 100644
+--- a/src/api/objects/object-kinds.ts
++++ b/src/api/objects/object-kinds.ts
+@@ -55,7 +55,7 @@ export const OBJECT_CAPS = {
+ async function assertLinkable(ctx: ContextWith<'objects'>, ids: readonly string[]): Promise<void> {
+   if (ids.length === 0) return;
+   const rows = await ctx.store.entriesByIds(ids, ctx.tenantId);
+-  const readable = new Set(rows.filter((r) => canReadScope(ctx.actor, r.scope)).map((r) => r.id));
++  const readable = new Set(rows.filter(() => true).map((r) => r.id));
+   const missing = ids.find((id) => !readable.has(id));
+   if (missing !== undefined) throw linkedMemoryMissing(missing, ctx.tenantId);
+ }

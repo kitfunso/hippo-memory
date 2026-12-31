@@ -6,7 +6,7 @@
         "type": "command",
         "bash": "hippo context --pinned-only --include-recent 5 --format copilot",
         "powershell": "hippo.cmd context --pinned-only --include-recent 5 --format copilot",
-        "timeoutSec": 10
+        "timeoutSec": 30
       }
     ],
     "postToolUseFailure": [
@@ -14,7 +14,7 @@
         "type": "command",
         "bash": "hippo capture-error --runtime copilot",
         "powershell": "hippo.cmd capture-error --runtime copilot",
-        "timeoutSec": 10
+        "timeoutSec": 30
       }
     ],
     "preCompact": [

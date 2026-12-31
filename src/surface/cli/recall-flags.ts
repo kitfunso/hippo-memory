@@ -27,7 +27,6 @@ import {
   boolFlag,
   engineFlags,
   failLater,
-  flagValueless,
   hasFlag,
   intFlagInRange,
   numberFlag,
@@ -90,9 +89,7 @@ function parseRerankerFlag(flags: CliFlags): ParsedFlag<RecallReranker> {
 
 function parseSalienceFlag(flags: CliFlags): ParsedFlag<number> {
   // A bare --salience-threshold has always read as 1, since Number(true) is 1.
-  const raw = flagValueless(flags, 'salience-threshold')
-    ? '1'
-    : stringFlag(flags, 'salience-threshold');
+  const raw = flags['salience-threshold'] === true ? '1' : stringFlag(flags, 'salience-threshold');
   if (raw === undefined) return {};
   const threshold = Number(raw);
   if (!Number.isFinite(threshold) || threshold <= 0) {

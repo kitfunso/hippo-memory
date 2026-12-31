@@ -71,19 +71,16 @@ export function pinsWithinCap<T extends PricedRow>(
   return ranked.filter((row) => kept.has(row));
 }
 
-/** The newest rows that fit `budget`, in `rows` order; of equal age the later row is newer. A row
- * that does not fit is skipped, not a stop, so a long rule never hides the shorter ones before it. */
-export function newestWithin<T extends { created: string }>(
+/** The newest rows that fit `budget`; `rows` come oldest first and stay so. A row that does not fit
+ * is skipped, not a stop, so a long rule never hides the shorter ones before it. */
+export function newestWithin<T>(
   rows: readonly T[],
   budget: number,
   price: (row: T) => number,
 ): T[] {
-  const walk = rows
-    .map((row, index) => ({ row, index }))
-    .sort((a, b) => Date.parse(b.row.created) - Date.parse(a.row.created) || b.index - a.index);
   const kept = new Set<T>();
   let used = 0;
-  for (const { row } of walk) {
+  for (const row of [...rows].reverse()) {
     const tokens = price(row);
     if (used + tokens > budget) continue;
     kept.add(row);

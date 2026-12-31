@@ -7,6 +7,7 @@ import {
   embedMemoryInto,
   folderEmbedTarget,
   type EmbedOutcome,
+  type EmbedTarget,
 } from '../domain/search/embed-memories.js';
 import type { Context } from './types.js';
 
@@ -25,11 +26,14 @@ export async function withDetached<T>(
   }
 }
 
+/** Where the Context's vectors go; undefined for a store that keeps none. */
+export function embedTargetOf({ store, config, infra }: Context): EmbedTarget | undefined {
+  return folderEmbedTarget({ store, config, embedderFor: infra.embedderFor }, infra);
+}
+
 /** Best-effort and slow (a model load or a network call); a row left out of the index is logged. */
 export async function indexInBackground(ctx: Context, entry: MemoryEntry): Promise<EmbedOutcome> {
-  const { store, config, infra } = ctx;
-  const target = folderEmbedTarget({ store, config, embedderFor: infra.embedderFor }, infra);
-  const outcome = await embedMemoryInto(target, entry);
+  const outcome = await embedMemoryInto(embedTargetOf(ctx), entry);
   if (outcome === 'failed') {
     log.warn(
       `memory ${entry.id} is stored but not in the vector index, ` +

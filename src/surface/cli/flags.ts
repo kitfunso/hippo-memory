@@ -11,6 +11,8 @@ export type FlagKind = 'switch' | 'value' | 'number' | 'list';
 export interface VerbFlags {
   readonly switches?: readonly string[];
   readonly values?: readonly string[];
+  /** A value flag with a meaning of its own when typed alone. */
+  readonly mayBeBare?: string;
   readonly numbers?: readonly string[];
   readonly lists?: readonly string[];
 }

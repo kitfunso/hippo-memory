@@ -10,7 +10,8 @@
       "sessionId": "0f5c2a7e-1b3d-4e8f-9a6c-2d4b8e1f7a90",
       "cwd": "C:\\work\\repo",
       "transcriptPath": "C:\\Users\\u\\AppData\\Roaming\\Code\\User\\workspaceStorage\\9b1e\\GitHub.copilot-chat\\transcripts\\0f5c2a7e-1b3d-4e8f-9a6c-2d4b8e1f7a90.jsonl",
-      "trigger": null
+      "trigger": null,
+      "close": "turn"
     }
   }
 }

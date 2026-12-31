@@ -490,7 +490,7 @@ function project(name: string): string {
 describe('the page at session start', () => {
   it('prints the typed rules as before when there is no page file', async () => {
     taught();
-    const additionalContext = `${TYPED_HEADING}\n- ${RULE}`;
+    const additionalContext = `${TYPED_HEADING}\n- ${RULE} (2Dec26)`;
     expect((await hookRun()).stdout).toBe(
       JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }),
     );

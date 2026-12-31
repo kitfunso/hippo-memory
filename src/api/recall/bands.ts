@@ -2,6 +2,7 @@
 import { untrustedField } from '../../domain/trust/instruction-detect.js';
 import { onlyYouField } from '../../base/scope/recall-scope.js';
 import { DAG_LEVEL, type MemoryEntry } from '../../base/memory/entry.js';
+import { savedOnField } from '../../base/memory/saved-day.js';
 import { leadInField } from '../../base/memory/lead-in.js';
 import { boostByGoals } from '../../domain/search/goal-boost.js';
 import type { RerankStep } from '../../base/rank/search-types.js';
@@ -171,6 +172,7 @@ function baseItem(
     id: r.entry.id,
     content: r.entry.content,
     ...leadInField(r.entry),
+    ...savedOnField(r.entry),
     ...untrustedField(r.entry.tags),
     ...onlyYouField(r.entry.scope),
     score: r.score,
@@ -243,6 +245,7 @@ function freshTailBand(opts: RecallOptions, options: FreshTailBandOptions): Reca
       id: m.id,
       content: m.content,
       ...leadInField(m),
+      ...savedOnField(m),
       ...untrustedField(m.tags),
       ...onlyYouField(m.scope),
       score: FRESH_TAIL_ITEM_SCORE,

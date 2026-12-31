@@ -47,6 +47,7 @@ import {
 import { CliExit, fail } from './exit.js';
 import { DEFAULT_BOOTSTRAP_CASES } from './flag-defaults.js';
 import { cliGlobalRoot } from './cli-global.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const HIT_TOP_K = 10;
 const MAX_FAILING_SHOWN = 10;
@@ -345,7 +346,7 @@ function printEvalSummary(summary: EvalSummary, showCases: boolean): void {
   if (failing.length > 0) {
     console.log(`${failing.length} case(s) returned zero relevant results:`);
     for (const f of failing.slice(0, MAX_FAILING_SHOWN)) {
-      console.log(`  [${f.case.id}] "${f.case.query.slice(0, QUERY_PREVIEW_CHARS)}"`);
+      console.log(`  [${f.case.id}] "${truncateCodePointSafe(f.case.query, QUERY_PREVIEW_CHARS)}"`);
     }
     if (failing.length > 10) console.log(`  ...and ${failing.length - 10} more`);
   }

@@ -437,6 +437,22 @@ describe('the answer of a save counts what stayed personal', () => {
     expect(await post(w.ada)).toEqual(answer);
   });
 
+  it('checks personal marks for a summary item after its source was deleted', async () => {
+    const w = world();
+    await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
+    await forget(w.ada, (await personal(w)).id);
+    const req = { ...caller, trigger: 'auto', items: [NOTE, UNRELATED], requestId: 'r1' };
+    expect(await saveCompactionItemsForCaller(w.ada, req)).toEqual({ written: 1, personal: 1 });
+    expect(rowsOf(w.root)).toEqual([expect.objectContaining({ content: UNRELATED, scope: OWN })]);
+  });
+
+  it('writes no summary items when it cannot read marks', async () => {
+    const w = world();
+    onHandle(w.root, (db) => db.exec('DROP TABLE forgotten_values'));
+    await expect(postItems(w.ada, 'r1')).rejects.toThrow('no such table: forgotten_values');
+    expect(rowsOf(w.root)).toEqual([]);
+  });
+
   it('counts only the personal rows that were written, not an item said again', async () => {
     const w = world();
     await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });

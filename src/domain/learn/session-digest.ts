@@ -1,6 +1,7 @@
 // Which sentences of a session's final reply carry a lesson, and the digest text built from them.
 // No file or store access: surface/capture/session-digest.ts reads the transcript,
 // api/memories/session-digest.ts writes the row.
+import { CHANGED_FILES } from '../../base/session/session-digest-row.js';
 import { USER_SEGMENT } from '../../base/util/home-path.js';
 import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.js';
 
@@ -178,7 +179,7 @@ function changedLine(files: readonly string[]): string {
     const more = files.length - shown;
     const line = maskEmails(
       redactSecretsStrict(
-        `Changed: ${files.slice(0, shown).join(', ')}${more > 0 ? ` (+${more} more)` : ''}`,
+        `${CHANGED_FILES}${files.slice(0, shown).join(', ')}${more > 0 ? ` (+${more} more)` : ''}`,
       ),
     );
     if (line.length <= MAX_DIGEST_CHARS) return line;

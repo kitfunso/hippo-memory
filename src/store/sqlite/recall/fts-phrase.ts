@@ -1,6 +1,7 @@
 // The one place a search term becomes an FTS5 phrase.
 
 import type { DatabaseSyncLike } from '../../../db/index.js';
+import { withMemoryDb } from '../../../db/connect.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 
 /** `term` as one FTS5 phrase: wrapped in double quotes, each inner quote doubled. */
@@ -11,6 +12,24 @@ export function ftsPhrase(term: string): string {
 /** A MATCH query that hits a row holding any of `terms` as a phrase. */
 export function ftsAnyPhrase(terms: readonly string[]): string {
   return terms.map(ftsPhrase).join(' OR ');
+}
+
+/** The tokens that memories_fts makes of each text. Its own tokenizer answers, in a table in memory,
+ * as its rules for accents differ from one alphabet to the next. */
+export function wordIndexTokens(texts: readonly string[]): string[][] {
+  return withMemoryDb((db) => {
+    db.exec('CREATE VIRTUAL TABLE asked USING fts5(text)');
+    db.exec(`CREATE VIRTUAL TABLE asked_tokens USING fts5vocab(asked, 'instance')`);
+    const ask = 'INSERT INTO asked(rowid, text) SELECT key, value FROM json_each(?)';
+    db.prepare(ask).run(JSON.stringify(texts));
+    const made = db.prepare('SELECT doc, term FROM asked_tokens ORDER BY doc, offset').all();
+    const tokens: string[][] = texts.map(() => []);
+    // SAFETY: the SELECT names both columns; `doc` is the rowid, the text's place in the list.
+    for (const { doc, term } of made as Array<{ doc: number; term: string }>) {
+      tokens[doc].push(term);
+    }
+    return tokens;
+  });
 }
 
 export interface PhraseLimits {

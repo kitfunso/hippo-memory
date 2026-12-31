@@ -66,21 +66,38 @@ export function projectId(project: ProjectRef): string {
   return isBareName(project) ? project : project.name;
 }
 
-/** Every origin_project value the reader's own rows carry: the id first, then each alias and the
- * legacy name. */
-export function projectNames(project: ProjectRef): readonly string[] {
+/** The id first, then each alias and the legacy name, as each was typed. */
+function typedNames(project: ProjectRef): readonly string[] {
   if (isBareName(project) || project.name === '') return [projectId(project)];
   return [...new Set([project.name, ...(project.aliases ?? []), project.legacyName])].filter(
     (n) => n !== '',
   );
 }
 
+/** The names of the project a store stamps on a row that names none: none for a shared or a
+ * user-global store. */
+export function homeProjectNames(home: {
+  readonly shared: boolean;
+  readonly project: ProjectRef;
+}): readonly string[] {
+  return home.shared || projectId(home.project) === '' ? [] : projectNames(home.project);
+}
+
+/** Every origin_project value the reader's own rows carry: each name as typed, id first, and with
+ * each accent in or beside its letter, since a Mac and a Linux computer spell one folder apart. */
+export function projectNames(project: ProjectRef): readonly string[] {
+  const forms = (n: string): string[] => [n, n.normalize('NFC'), n.normalize('NFD')];
+  return [...new Set(typedNames(project).flatMap(forms))];
+}
+
 /** The names of `project` that another folder may have too: a plain folder name. Only a remote's id has
  * a slash. */
 export function namesakeNames(project: ProjectRef): readonly string[] {
   if (isBareName(project) || project.holdsGlobalStore) return [];
-  const own = sharedId(project);
-  return projectNames(project).filter((n) => n !== own && !n.includes('/') && !isFolderId(n));
+  const own = sharedId(project).normalize('NFC');
+  return projectNames(project).filter(
+    (n) => n.normalize('NFC') !== own && !n.includes('/') && !isFolderId(n),
+  );
 }
 
 /** `project` as the global store knows it: under a plain folder name stand the rows of every folder
@@ -93,7 +110,7 @@ export function inGlobalStore(project: ProjectRef): ProjectRef {
   if (isBareName(project) || project.name === '') return project;
   const own = sharedId(project);
   const shared = namesakeNames(project);
-  const aliases = projectNames(project).filter((n) => !shared.includes(n));
+  const aliases = typedNames(project).filter((n) => !shared.includes(n));
   return { name: own, legacyName: own, aliases };
 }
 

@@ -1,0 +1,22 @@
+diff --git a/src/surface/capture/command.ts b/src/surface/capture/command.ts
+index 3d8917a7d..345fb34cf 100644
+--- a/src/surface/capture/command.ts
++++ b/src/surface/capture/command.ts
+@@ -720,16 +720,13 @@ function captureEntry(
+ ): MemoryEntry {
+   if (isUserMessage(item)) return userMessageEntry(item, options, baseHalfLifeDays);
+   // SHORTCUT: every stated rule with a home project pins; cap or age these pins if pins outgrow the hook budget.
+-  const stated = isStatedRule(item);
+-  const pinned = stated && options.dedup.noRuleHome !== true;
+-  const said = stated ? Date.parse(item.saidAt ?? '') : Number.NaN;
++  const pinned = isStatedRule(item) && options.dedup.noRuleHome !== true;
+   const created = createMemory(
+     item.content,
+     {
+       layer: Layer.Episodic,
+       tags: pinned ? [...item.tags, USER_RULE_TAG] : item.tags,
+       source: 'capture',
+-      validFrom: said <= options.now.getTime() ? new Date(said).toISOString() : undefined,
+       confidence: 'observed',
+       pinned,
+       tenantId: options.tenantId,

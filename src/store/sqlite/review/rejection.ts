@@ -129,6 +129,29 @@ export function listRejectedValues(db: DatabaseSyncLike, tenantId: string): Reje
   return rows.map(rowToRejectedValue);
 }
 
+interface TombstoneHit {
+  readonly tombstone: RejectedValueRow;
+  readonly leadInScoped: boolean;
+}
+
+/** The tombstones that a text under its lead-in matches; none is the overwhelmingly common case. */
+function tombstoneHits(
+  db: DatabaseSyncLike,
+  { tenantId, content, leadIn }: Omit<RejectionCheck, 'entryId'>,
+): TombstoneHit[] {
+  const identity = leadIn ? tombstoneDigest({ content, leadIn }) : null;
+  return rowDigests({ content, leadIn }).flatMap((digest) => {
+    const tombstone = readRejectedValue(db, tenantId, digest);
+    return tombstone ? [{ tombstone, leadInScoped: digest === identity }] : [];
+  });
+}
+
+/** Refuses a stored row whose text is rejected, for a caller that makes the row readable again. */
+export function refuseRejectedText(db: DatabaseSyncLike, check: RejectionCheck): void {
+  const [hit] = tombstoneHits(db, check);
+  if (hit) throw rejectedValueError(hit.tombstone, check.entryId, hit.leadInScoped);
+}
+
 /** Write-path guard check: fires when a digest of the row matches a tombstone AND the write
  * introduces that content (a new row, or a same-id UPSERT changing it). Unchanged same-id
  * re-persists (recall boost, decay, star toggle) are exempt. A row with no lead-in has one digest,
@@ -137,12 +160,8 @@ export function checkRejectionGuard(
   db: DatabaseSyncLike,
   { tenantId, entryId, content, leadIn }: RejectionCheck,
 ): void {
-  const identity = leadIn ? tombstoneDigest({ content, leadIn }) : null;
-  const hits = rowDigests({ content, leadIn }).flatMap((digest) => {
-    const tombstone = readRejectedValue(db, tenantId, digest);
-    return tombstone ? [{ digest, tombstone, leadInScoped: digest === identity }] : [];
-  });
-  if (hits.length === 0) return; // miss ends the guard — the overwhelmingly common case
+  const hits = tombstoneHits(db, { tenantId, content, leadIn });
+  if (hits.length === 0) return;
 
   // Id-only on purpose (ids are global ULIDs; the tombstone lookup is tenant-scoped); tenant_id is
   // read as a tenantId-only upsert introduces content there.
@@ -151,7 +170,7 @@ export function checkRejectionGuard(
     `SELECT content, lead_in, tenant_id FROM memories WHERE id = ?`,
   ).get(entryId) as StoredContentRow | undefined;
   // An unchanged same-id re-persist (recall boost, decay, star toggle) is exempt.
-  const refusing = hits.find((hit) => introducesContent(storedRow, tenantId, hit.digest));
+  const refusing = hits.find((hit) => introducesContent(storedRow, tenantId, hit.tombstone.digest));
   if (refusing) throw rejectedValueError(refusing.tombstone, entryId, refusing.leadInScoped);
 }
 

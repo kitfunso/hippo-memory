@@ -5,7 +5,7 @@ import { itemScopes } from '../../api/personal-items.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { scrubForSharing } from './share-scrub.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { assertRequestId, bindCaller } from './caller-session.js';
 import { failureHash } from '../../base/records/failure-repeats.js';
 import { FAILURE_TEXT_MAX_CHARS } from './failure-reading.js';

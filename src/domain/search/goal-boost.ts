@@ -2,6 +2,7 @@
 // touches no store.
 import { compareScoresDesc } from '../../base/rank/compare.js';
 import { DEFAULT_SCHEMA_FIT, ERROR_TAG, type MemoryEntry } from '../../base/memory/entry.js';
+import { searchTags } from '../../base/util/trust-tags.js';
 import type { RerankStep } from '../../base/rank/search-types.js';
 import type { ActiveGoals, Goal, RetrievalPolicy } from '../../base/ports/store/types.js';
 import type { GoalRecallLogRow } from '../../base/ports/store/recall-writes.js';
@@ -31,7 +32,7 @@ export interface GoalStackBoost<R> {
 
 interface GoalBoostMultiplierOptions {
   readonly entry: MemoryEntry;
-  readonly tags: string[];
+  readonly tags: readonly string[];
   readonly matches: string[];
   readonly goalsByTag: Map<string, Goal>;
   readonly policiesByGoalId: ReadonlyMap<string, RetrievalPolicy>;
@@ -125,7 +126,7 @@ export function boostByGoals<R extends { entry: MemoryEntry; score: number }>(
 
   const boosted = results
     .map((r) => {
-      const tags = r.entry.tags ?? [];
+      const tags = searchTags(r.entry.tags ?? []);
       const matches = tags.filter((t) => goalsByTag.has(t));
       if (matches.length === 0) return r;
       const multiplier = goalBoostMultiplier({ entry: r.entry, tags, matches, ...goals });

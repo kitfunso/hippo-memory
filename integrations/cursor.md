@@ -95,6 +95,8 @@ Older hippo versions wrote their block to `.cursorrules`. `hippo hook uninstall 
 | `afterAgentResponse` | keeps the agent's reply and saves the decisions in it |
 | `preCompact` | saves a snapshot of the task before Cursor shortens the chat |
 
+Sending a message can wait at most 15 seconds for hippo, when the computer is busy. The two other hooks may take 30 seconds. A normal moment takes as long as hippo itself.
+
 The hooks follow Cursor's hooks page of 30 December 2026. **Nobody has watched them run in a signed-in Cursor yet.** Each run adds one line to `~/.hippo/logs/cursor-hooks.log`, so send two messages and look there. No new line means that Cursor did not run the hook, or that the hook could not start hippo.
 
 - **Your prompt always goes through.** The hook answers `{"continue":true}`, also when it cannot read what Cursor sent. The save runs in a separate process after that, and logs to `~/.hippo/logs/cursor-sleep.log`.

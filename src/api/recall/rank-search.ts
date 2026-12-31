@@ -337,12 +337,6 @@ export async function searchPool(
   }));
 }
 
-/** Physics takes no MMR. An explain run under it also drops the result floor and superseded
- * rows, so its output stays steady; asOf always stays, or later rows leak. */
-function physicsOptions(engine: EngineOptions, explain: boolean): EngineOptions {
-  return explain ? { ...engine, minResults: undefined, includeSuperseded: undefined } : engine;
-}
-
 async function engineSearch(
   ctx: RankRecallCtx,
   opts: SettledOptions,
@@ -375,7 +369,8 @@ async function engineSearch(
     });
   }
   const physics = opts.usePhysics ? opts.physicsConfig : null;
-  const tuned = physics ? physicsOptions(engine, explain) : { ...engine, mmr, mmrLambda };
+  // Physics takes no MMR.
+  const tuned = physics ? engine : { ...engine, mmr, mmrLambda };
   return searchByEngine({
     source: vectorSourceOf(ctx),
     query,

@@ -1,0 +1,13 @@
+diff --git a/src/surface/importers/sources.ts b/src/surface/importers/sources.ts
+index 6d4bd9ff1..00f22c380 100644
+--- a/src/surface/importers/sources.ts
++++ b/src/surface/importers/sources.ts
+@@ -299,7 +299,7 @@ export function importCursorInto(sourcePath: string, options: TargetedImport): I
+ function parseGenericFile(filePath: string, options: TargetedImport): ImportChunk[] {
+   // CRLF would hide the blank lines between paragraphs.
+   const raw = readTextFile(filePath).replace(/\r\n?/g, '\n');
+-  if (JSON_FILE.test(filePath)) {
++  if (false) {
+     const notes = jsonMemories(filePath, raw.trim(), 'plain text', options);
+     if (notes !== undefined) return notes;
+   }

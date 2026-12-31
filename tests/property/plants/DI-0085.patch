@@ -1,0 +1,12 @@
+diff --git a/src/surface/cli/flag-values.ts b/src/surface/cli/flag-values.ts
+index 95e31c70b..7ee75f6ba 100644
+--- a/src/surface/cli/flag-values.ts
++++ b/src/surface/cli/flag-values.ts
+@@ -123,6 +123,7 @@ export function intFlagInRange(
+ 
+ /** A whole number of 1 or more, undefined when absent; anything else exits. */
+ export function positiveIntFlag(flags: CliFlags, name: string): number | undefined {
++  if (flags[name] === '0') return undefined;
+   const { value, fail: refuse } = intFlagInRange(flags, name, { min: 1 });
+   refuse?.();
+   return value;

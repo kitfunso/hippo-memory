@@ -5,11 +5,11 @@
  * scan order / crypto.randomUUID() ids decided unbroken score ties; see the
  * plan's "Root cause" section for the empirical probe).
  *
- * Provider-agnostic on purpose: no embedding index is ever saved for either
+ * Provider-agnostic on purpose: that test saves no embedding index for either
  * store, so `loadEmbeddingIndex` returns `{}` and hybridSearch's
  * `entries.some((e) => (idx[e.id]?.length ?? 0) > 0)` gate keeps
  * `useEmbeddings` false regardless of whether @xenova/transformers happens
- * to be installed in the test environment — every assertion here exercises
+ * to be installed in the test environment: its every assertion exercises
  * the BM25-only path and, specifically, src/base/rank/compare.ts's tiebreak. The
  * embedding-text-contamination fix (T1, src/store/embeddings/index.ts) is unit-tested
  * separately; LoCoMo smoke is the cross-fix integration evidence (plan
@@ -33,12 +33,18 @@ import { startHashedEmbeddings } from '../_helpers/hashed-embedding-server.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { loadAllEntries, writeEntriesTogether } from '../_helpers/root-forms.js';
 import { ALL_TENANTS } from '../../src/base/util/tenant.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
-import { arr, both, forAll, int } from '../_helpers/property.js';
+import { arr, both, forAll, int, map, pick } from '../_helpers/property.js';
+import { RECALL_RECORDING } from '../../src/api/recall/finish.js';
+import { rankCtxOf, rankRecall, type RankRecallOptions } from '../../src/api/recall/pipeline.js';
+import { BUDGET_RANKED } from '../../src/api/recall/profiles.js';
+import { retrieve } from '../../src/api/recall/recall.js';
+import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
+import { DEFAULT_PHYSICS_CONFIG } from '../../src/base/rank/physics-config.js';
 
-const { writeEntry } = sessionPerTest();
+const { apiCtx, writeEntry } = sessionPerTest();
 
 // Fixed clock: pins calculateStrength/recencyBoost so two stores produce
 // byte-identical composite scores for byte-identical content — otherwise
@@ -359,4 +365,206 @@ describe('recall ranking across fresh ingests', () => {
       expect(a === b ? 'same ranking' : 'rankings differ').toBe('same ranking');
     });
   });
+});
+
+const DAY_MS = 86_400_000;
+const dayOf = (days: number): string => new Date(NOW.getTime() + days * DAY_MS).toISOString();
+
+const ASKED = ['deploy', 'staging', 'ledger'] as const;
+const SIDES = ['project', 'global'] as const;
+type Side = (typeof SIDES)[number];
+type Saved = readonly (readonly [Side, MemoryEntry])[];
+
+/** Counts the asked words, so a note with more of the question lies nearer to it, with no server and no noise. */
+const WORD_COUNTS: EmbeddingProvider = {
+  kind: 'openai',
+  model: 'word-counts',
+  id: 'openai:word-counts',
+  isAvailable: () => true,
+  embed: async (texts) => texts.map((text) => [...ASKED.map((word) => text.split(word).length - 1), 1]),
+};
+
+const RECALL: Omit<RankRecallOptions, 'query'> = {
+  budget: 100_000,
+  includeSuperseded: false,
+  explicitScope: null,
+  usePhysics: false,
+  physicsConfig: DEFAULT_PHYSICS_CONFIG,
+  multihop: false,
+  explain: false,
+  // The lift of a project note could put a part of the answer before the whole of it.
+  localBump: 1,
+};
+
+// Recall asks a whole store whether it holds vectors, so a run without them needs a store that never had any.
+const makeStores = () => ({
+  vectors: { project: makeRoot('project-vectors'), global: makeRoot('global-vectors') },
+  words: { project: makeRoot('project-words'), global: makeRoot('global-words') },
+});
+
+/** The rows of one tenant in a project store and a global one, and what `hippo recall` finds in them. */
+function scene(stores: ReturnType<typeof makeStores>, tenantId: string, withVectors: readonly Side[] = []) {
+  const rootOf = (side: Side): string => stores[withVectors.includes(side) ? 'vectors' : 'words'][side];
+  const ctx = apiCtx(rootOf('project'), tenantId);
+  const { store, config } = apiCtx(rootOf('global'), tenantId);
+  const reach = {
+    ...rankCtxOf(ctx),
+    now: NOW,
+    embedderFor: () => WORD_COUNTS,
+    global: { store, config, onHippoDb: true },
+  };
+  const today = { created: dayOf(0), lastRetrieved: dayOf(0), validFrom: dayOf(0) };
+  return {
+    ctx,
+    note: (content: string, over: Partial<MemoryEntry> = {}): MemoryEntry => ({
+      ...createMemory(content, { tenantId }),
+      ...today,
+      ...over,
+    }),
+    save: async (rows: Saved): Promise<void> => {
+      for (const side of SIDES) {
+        const own = rows.filter(([at]) => at === side).map(([, row]) => row);
+        writeEntriesTogether(rootOf(side), own);
+        if (withVectors.includes(side)) await embedAll(localIndex(rootOf(side)), undefined, WORD_COUNTS);
+      }
+    },
+    recall: async (query: string, over: Partial<RankRecallOptions> = {}): Promise<string[]> => {
+      const { results } = await rankRecall(reach, { ...RECALL, query, ...over }, BUDGET_RANKED);
+      return results.map((r) => r.entry.content);
+    },
+  };
+}
+type Scene = ReturnType<typeof scene>;
+
+const HOLDS = [['deploy'], ['staging'], ['staging', 'deploy'], ['staging', 'ledger']] as const;
+const partNote = map(both(both(pick(SIDES), pick(HOLDS)), pick([0, 400])), ([[side, holds], daysAhead]) => ({
+  side,
+  holds,
+  daysAhead,
+}));
+interface TwoStores {
+  /** The stores that hold vectors. */
+  readonly withVectors: readonly Side[];
+  /** How many words are asked: one note holds them all, a part note holds fewer. */
+  readonly words: 2 | 3;
+  readonly answerIn: Side;
+  /** Many notes with one asked word make that word common in one store. */
+  readonly crowd: readonly [Side, number];
+  readonly parts: readonly { readonly side: Side; readonly holds: readonly string[]; readonly daysAhead: number }[];
+  readonly takenOut: 'none' | 'fact';
+}
+const twoStores = (withVectors: readonly Side[]) =>
+  map(
+    both(
+      both(both(pick([2, 3] as const), pick(SIDES)), both(pick(SIDES), pick([3, 40]))),
+      both(arr(partNote, 1, 3), pick(['none', 'fact'] as const)),
+    ),
+    ([[[words, answerIn], crowd], [parts, takenOut]]): TwoStores => ({
+      withVectors,
+      words,
+      answerIn,
+      crowd,
+      parts,
+      takenOut,
+    }),
+  );
+
+/** The asked words that a note holds and filler, always eight words: no note may win because it is shorter. */
+const textOf = (words: readonly string[], name: string): string =>
+  [...words, ...'we keep this one for later use'.split(' ').slice(words.length), name].join(' ');
+
+async function answerComesFirst({ note, save, recall }: Scene, drawn: TwoStores): Promise<void> {
+  const { words, answerIn, crowd, parts, takenOut } = drawn;
+  const [crowdIn, size] = crowd;
+  const asked = ASKED.slice(0, words);
+  const answer = note(textOf(asked, 'answer'));
+  const fact = note(textOf(['staging'], 'fact'), { extractedFrom: answer.id });
+  await save([
+    [answerIn, answer],
+    ...(takenOut === 'fact' ? [[answerIn, fact] as const] : []),
+    ...parts.map(({ side, holds, daysAhead }, i) => {
+      const at = { created: dayOf(daysAhead), lastRetrieved: dayOf(daysAhead) };
+      return [side, note(textOf(holds.slice(0, words - 1), `part${i}`), at)] as const;
+    }),
+    ...Array.from({ length: size }, (_, i) => [crowdIn, note(textOf(['deploy'], `crowd${i}`))] as const),
+  ]);
+  const [first] = await recall(asked.join(' '));
+  expect(first, 'the first note of a search over two stores').toBe(answer.content);
+}
+
+/** Each version replaces the one before it ten days later; `true` is a version that holds the asked word. */
+const versions = both(both(pick(SIDES), arr(pick([true, false]), 2, 4)), int(0, 3));
+
+async function currentVersionOnly(
+  { note, save, recall }: Scene,
+  [[side, holds], tens]: readonly [readonly [Side, boolean[]], number],
+): Promise<void> {
+  const rows = holds.map((held, i) =>
+    note(`version ${i} of the ${held ? 'deploy' : 'other'} plan`, { validFrom: dayOf(i * 10) }),
+  );
+  await save(rows.map((row, i) => [side, { ...row, supersededBy: rows[i + 1]?.id ?? null }] as const));
+  const shown = (i: number): string => (holds[i] ? rows[i]!.content : '');
+  const found = async (asOf?: string): Promise<string> => (await recall('deploy', { asOf })).join(', ');
+  const last = holds.length - 1;
+  expect(await found(), 'versions that a recall shows').toBe(shown(last));
+  expect(await found(dayOf(tens * 10 + 5)), 'versions that a recall of a date shows').toBe(shown(Math.min(last, tens)));
+}
+
+const LAYERS = [Layer.Episodic, Layer.Semantic, Layer.Buffer] as const;
+/** The word as a person types it, and the form that the notes hold. */
+const FORMS = [
+  ['deploy', 'deploy'],
+  ['mode', 'scrape_mode'],
+  ['cafe', 'café'],
+] as const;
+interface Layers {
+  readonly layer: Layer;
+  readonly other: Layer;
+  readonly count: number;
+  /** Rows of the other layer that match better. */
+  readonly louder: number;
+  readonly form: (typeof FORMS)[number];
+}
+const layers = map(
+  both(both(pick(LAYERS), pick(LAYERS)), both(both(int(1, 3), int(5, 12)), pick(FORMS))),
+  ([[layer, other], [[count, louder], form]]): Layers => ({ layer, other, count, louder, form }),
+);
+
+async function layerIsFound({ note, save, recall }: Scene, drawn: Layers): Promise<void> {
+  const { layer, other, count, louder, form } = drawn;
+  const [asked, held] = form;
+  const own = Array.from({ length: count }, (_, i) => `the team agreed on ${held} rule ${i}`);
+  const crowd = Array.from({ length: other === layer ? 0 : louder }, (_, i) => `${held} ${held} ${held} step ${i}`);
+  await save([
+    ...own.map((text) => ['project', note(text, { layer })] as const),
+    ...crowd.map((text) => ['project', note(text, { layer: other })] as const),
+  ]);
+  const found = await recall(asked, { layer, budget: 60 });
+  expect(found.sort().join(', '), 'rows of the layer that a recall finds').toBe(own.join(', '));
+}
+
+const heldAndAsked = both(arr(pick(ASKED), 1, 4), pick([...ASKED, 'pager']));
+
+async function eachRowHoldsTheWord(
+  { ctx, note, save }: Scene,
+  [held, asked]: readonly [readonly string[], string],
+): Promise<void> {
+  const texts = held.map((word, i) => `${word} note ${i}`).sort();
+  await save(texts.map((text) => ['project', note(text)] as const));
+  const { results } = await retrieve(ctx, { query: asked, trace: { recordAs: RECALL_RECORDING.http } });
+  const wanted = texts.filter((text) => text.includes(asked));
+  const found = results.map((r) => r.content).sort();
+  expect(found.join(', '), 'rows that an HTTP recall answers with').toBe(wanted.join(', '));
+}
+
+it('a search over two stores puts the note that answers first, and shows none that was replaced', async () => {
+  const stores = makeStores();
+  let run = 0;
+  const next = (withVectors?: readonly Side[]): Scene => scene(stores, `run-${run++}`, withVectors);
+  for (const withVectors of [SIDES, ['project'], ['global'], []] as const) {
+    await forAll(11, 8, twoStores(withVectors), (drawn) => answerComesFirst(next(withVectors), drawn));
+  }
+  await forAll(12, 10, versions, (drawn) => currentVersionOnly(next(), drawn));
+  await forAll(13, 10, layers, (drawn) => layerIsFound(next(), drawn));
+  await forAll(14, 10, heldAndAsked, (drawn) => eachRowHoldsTheWord(next(), drawn));
 });

@@ -2,7 +2,7 @@
 // store-busy handling.
 
 export { hostSessionId } from '../../base/util/env.js';
-import { envReadOnly } from '../../base/util/env.js';
+import { envReadOnly, noModelLine } from '../../base/util/env.js';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -129,17 +129,22 @@ export function appendSessionEndCloseLog(
 }
 
 /** Starts `workerArgs` as a detached child that outlives the host's teardown; `name` labels a
- * failed start. */
-export function spawnDetachedWorker(name: string, workerArgs: readonly string[]): void {
+ * failed start, which `failed` takes instead when the caller has a log of its own. */
+export function spawnDetachedWorker(
+  name: string,
+  workerArgs: readonly string[],
+  failed?: (err: Error) => void,
+): void {
   const child = spawn(process.execPath, workerArgs, {
     detached: true,
     stdio: 'ignore',
     windowsHide: true,
   });
   // With no 'error' listener an async spawn failure is an uncaught exception.
-  child.on('error', (err) =>
-    log.warn(`hippo ${name}: the worker did not start: ${errorMessage(err)}`, errorFields(err)),
-  );
+  child.on('error', (err) => {
+    if (failed) return failed(err);
+    log.warn(`hippo ${name}: the worker did not start: ${errorMessage(err)}`, errorFields(err));
+  });
   child.unref();
 }
 
@@ -299,8 +304,7 @@ export function captureTarget(root: string, mode: WorkerMode): CaptureTarget {
     llmModel: route?.kind === 'endpoint' ? route.model : undefined,
     llmMissing:
       askModel && llm === undefined
-        ? 'capture.followUpRules is "model" but no model is set: ANTHROPIC_API_KEY is not set ' +
-          'and neither is HIPPO_LLM_BASE_URL; follow-up rules skipped'
+        ? noModelLine('capture.followUpRules is "model"', 'follow-up rules')
         : undefined,
   };
 }

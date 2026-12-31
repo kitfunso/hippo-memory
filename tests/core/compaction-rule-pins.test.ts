@@ -100,7 +100,7 @@ describe('a Rule: item from a compaction becomes a pin every project sees', () =
     initTestStore(s.globalRoot);
     await compact('s1', [`Rule: ${RULE}`]);
     expect(await compact('s2', ['Rule: pause means stop, save state and start nothing new'])).toBe(
-      "Hippo kept this compaction's summary; it listed no new memories.",
+      'Hippo found no new memories in this compaction.',
     );
     expect(rows(s.globalRoot).map((r) => r.content)).toEqual([RULE]);
   });
@@ -144,7 +144,7 @@ describe('a Rule: item from a compaction becomes a pin every project sees', () =
   it('a plain copy of a rule pin, in the same or a later compaction, adds no row', async () => {
     initTestStore(s.globalRoot);
     expect(await compact('s1', [RULE, `Rule: ${RULE}`])).toBe('Hippo saved 1 memory from this compaction.');
-    expect(await compact('s2', [RULE])).toBe("Hippo kept this compaction's summary; it listed no new memories.");
+    expect(await compact('s2', [RULE])).toBe('Hippo found no new memories in this compaction.');
     expect(rows(s.globalRoot)).toMatchObject([{ content: RULE, pinned: 1, origin_project: '' }]);
   });
 
@@ -162,7 +162,7 @@ describe('rule pins rank below hand pins', () => {
     expect((await runHippo(['remember', hand, '--pin', '--global'], s.proj, s.env)).status).toBe(0);
     await compact('s1', [`Rule: ${RULE}`]);
 
-    const block = await pinnedBlock(otherProject(), '60');
+    const block = await pinnedBlock(otherProject(), '75');
     expect(block).toContain(hand);
     expect(block).not.toContain(RULE);
   });

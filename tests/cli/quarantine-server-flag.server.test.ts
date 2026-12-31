@@ -44,10 +44,10 @@ afterAll(async () => {
   await server.stop();
 });
 
-function hold(content: string, store = root): string {
-  const row = { ...createMemory(content), scope: quarantineScopeFor(null), originProject: '' };
+function hold(content: string, store = root, tenantId = 'default'): string {
+  const row = { ...createMemory(content, { tenantId }), scope: quarantineScopeFor(null), originProject: '' };
   writeEntry(store, row);
-  const record = { tenantId: 'default', originalScope: null, reason: 'pattern:test', actor: 'test' };
+  const record = { tenantId, originalScope: null, reason: 'pattern:test', actor: 'test' };
   onHandle(store, (db) => recordQuarantine(db, { ...record, memoryId: parseMemoryId(row.id) }));
   return row.id;
 }
@@ -161,6 +161,20 @@ describe('hippo quarantine --server, from a folder with no .hippo', () => {
     expect(done.stderr).toContain(`Could not approve ${id}: ${id} is already approved`);
   });
 
+  it.each([
+    ['the default company', 'default', () => keys.admin, 'on the machine of this store, in its folder'],
+    ['another company', 'tenant-b', () => keys.other, 'in its folder, with HIPPO_TENANT set to tenant-b'],
+  ])('names the commands for a rejected text of %s, and where they work', async (_name, tenant, key, place) => {
+    const id = hold(`held note that ${tenant} rejects`, root, tenant);
+
+    const done = await run(['reject', id, '--server', server.url], { key: key() });
+
+    expect(done.stdout).toContain(`${place}: hippo unreject `);
+    expect(done.stdout).toContain(`${place}: hippo reject <id> --reason "<why>"`);
+    const [mark] = await sqliteStore(root).rejections.list(tenant);
+    expect(done.stdout).toContain(`hippo unreject ${mark?.digest.slice(0, 12)}\n`);
+  });
+
   it('sends no write under HIPPO_READ_ONLY=1, and still lists', async () => {
     const id = hold('held note for a read-only caller');
     const spy = vi.spyOn(globalThis, 'fetch');
@@ -249,6 +263,18 @@ describe('a server that does not answer as asked', () => {
       expect(done.stderr).not.toContain('may already have been applied');
     }
     web.server.close();
+  });
+
+  it('says no word on the text of a rejected memory when an older server tells nothing of it', async () => {
+    const older = await fake((_req, res) =>
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{"rejected":"mem_a"}'),
+    );
+
+    const done = await run(['reject', 'mem_a', '--server', older.url]);
+
+    expect(done.status, done.stderr).toBe(0);
+    expect(done.stdout).toBe('Rejected mem_a: stays quarantined.\n');
+    older.server.close();
   });
 
   it('names the address and the cause when nothing listens', async () => {

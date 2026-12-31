@@ -397,7 +397,12 @@ describe('a window in long use', () => {
 describe('a server with no gate', () => {
   it('gives the prompt block it gave before', async () => {
     const plain = makeStore('prompt-grants-plain', { config: CONFIG }).root;
-    writeEntry(plain, { ...createMemory('zzplain open rule'), originProject: 'pay', pinned: true });
+    writeEntry(plain, {
+      ...createMemory('zzplain open rule'),
+      created: '2026-11-20T12:00:00.000Z',
+      originProject: 'pay',
+      pinned: true,
+    });
     writeEntry(plain, { ...createMemory('zzhidden team rule'), originProject: 'pay', pinned: true, scope: T1 });
     const ctx = apiCtx(plain, 'default', person().actor);
     const reply = await buildPromptHookContext(
@@ -406,7 +411,7 @@ describe('a server with no gate', () => {
       { sharedStore: true },
     );
     expect(reply.stdout).toMatchInlineSnapshot(
-      `"{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"## Project Memory (1 entries, 19 tokens)\\n\\n- **[verified] zzplain open rule**"}}"`,
+      `"{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"Project memory (hippo), shared with this project's team: when the person says, in any words, that something is only for them, save it with hippo_remember and personal: true.\\n## Project Memory (1 entries, 65 tokens)\\n\\n- **[verified] zzplain open rule** 20Nov26"}}"`,
     );
     await ctx.store.close();
   });

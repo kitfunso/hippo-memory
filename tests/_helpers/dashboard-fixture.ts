@@ -163,6 +163,16 @@ export type Json = string | number | boolean | null | Json[] | { [key: string]: 
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
+/** A JSON POST of `body` exactly as given, for a spelling `JSON.stringify` never writes. */
+export function postText(
+  port: number,
+  path: string,
+  body: string,
+  headers: Record<string, string> = {},
+): Promise<Reply> {
+  return call(port, 'POST', path, { headers: { ...JSON_HEADERS, ...headers }, body });
+}
+
 export function postJson(
   port: number,
   path: string,

@@ -25,6 +25,7 @@ import {
   setupDailySchedule,
   skipsUnderNpx,
   warnClaudeSettingsUnusable,
+  RAISED_LIMITS_LINE,
 } from './install-steps.js';
 import { printCopilotInstall } from './copilot-report.js';
 import { homeTarget, installOrWarn } from './home-targets.js';
@@ -204,6 +205,7 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   if (warnClaudeSettingsUnusable(result, `  ${tool.name.padEnd(14)} `)) return;
   const bits: string[] = [];
   if (result.installedSessionEnd) bits.push('SessionEnd (session-end)');
+  if (result.installedReplySave) bits.push('Stop (session-end --turn)');
   if (result.installedSessionStart) bits.push('SessionStart');
   if (result.installedSessionRules) bits.push('SessionStart (session-rules)');
   if (result.installedUserPromptSubmit) bits.push('UserPromptSubmit (pinned-inject)');
@@ -215,11 +217,12 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   if (result.migratedFromStop) bits.push('migrated legacy Stop');
   if (result.migratedSplitSessionEnd) bits.push('migrated split SessionEnd → session-end');
   else if (result.migratedLegacySessionEnd) bits.push('migrated legacy SessionEnd');
-  if (bits.length === 0) {
+  if (bits.length === 0 && !result.raisedLimits) {
     console.log(`  ${tool.name.padEnd(14)} already configured (${result.settingsPath})`);
-  } else {
+  } else if (bits.length > 0) {
     console.log(`  ${tool.name.padEnd(14)} ${bits.join(', ')} -> ${result.settingsPath}`);
   }
+  if (result.raisedLimits) console.log(`  ${tool.name.padEnd(14)} ${RAISED_LIMITS_LINE}`);
   printLeftOutHooks(result, `  ${tool.name.padEnd(14)} `);
 }
 

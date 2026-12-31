@@ -7,6 +7,7 @@ import { isGitRepo } from '../../base/ports/git.js';
 import { processGit } from '../../infra/git-runner.js';
 import * as api from '../../api/index.js';
 import { printAlsoRemoved } from './also-removed.js';
+import { chatCopyLines } from '../render/also-removed.js';
 import { archiveRefusal, forgetRefusal, pickWrites } from './memory-writes.js';
 import { cliApiContext } from './api-context.js';
 import { printError } from './output.js';
@@ -18,21 +19,15 @@ import {
   hasFlag,
   nonEmptyStringFlag,
   repeatedFlag,
+  spokenWords,
   stringFlag,
 } from './flag-values.js';
-import {
-  oneIdArg,
-  oneTextArg,
-  spokenWords,
-  recordKeepsText,
-  requireInit,
-  runChurnStaleForRepo,
-} from './shared.js';
+import { recordKeepsText, requireInit, runChurnStaleForRepo } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
-import { cliGlobalRoot } from './cli-global.js';
+import { cliGlobalRoot, dropOldUndos } from './cli-global.js';
 import { hostSessionId } from '../../base/util/env.js';
 
 function outcomeIds(flags: CliFlags): string[] {
@@ -134,20 +129,24 @@ async function previewForget({
     `Would ${archive ? 'archive' : 'forget'} ${id} and what hippo made from it ` +
       `(dry run, nothing changed): "${framedText(entry.tags, snippet)}"`,
   );
+  for (const line of chatCopyLines(await api.chatCopiesOf(ctx, entry))) console.log(line);
 }
 
-export async function handleForget({
-  hippoRoot,
-  tenantId,
-  args,
-  flags,
-}: CommandContext): Promise<void> {
-  const id = oneIdArg(args);
+export async function handleForget(command: CommandContext): Promise<void> {
+  const { hippoRoot, tenantId, args, flags } = command;
+  if (hasFlag(flags, 'person') || hasFlag(flags, 'undo')) {
+    const { forgetPersonCommand } = await import('./forget-person.js');
+    return forgetPersonCommand(command);
+  }
+  const stray = ['also', 'keep', 'all'].find((name) => hasFlag(flags, name));
+  if (stray) fail(`hippo forget: --${stray} goes only with --person. Nothing was changed.`);
+  const id = args[0] ?? '';
   if (!id) {
     fail('Please provide a memory ID.');
   }
   const archive = boolFlag(flags, 'archive');
-  const reason = stringFlag(flags, 'reason') ?? '';
+  const reason =
+    (archive ? stringFlag(flags, 'reason')?.trim() : nonEmptyStringFlag(flags, 'reason')) ?? '';
   if (archive && !reason) {
     fail(ARCHIVE_REASON_REQUIRED);
   }
@@ -155,6 +154,7 @@ export async function handleForget({
     await previewForget({ hippoRoot, tenantId, id, archive });
     return;
   }
+  await dropOldUndos();
   const writes = await pickWrites(hippoRoot, tenantId, { removesNote: true });
   if (archive) {
     const report = await writes.archive(id, reason);
@@ -223,12 +223,7 @@ export async function handleInvalidate({
 }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
   if (boolFlag(flags, 'churn')) return invalidateChurn(hippoRoot, tenantId, args, flags);
-  const target = oneTextArg(args, 'pattern');
-  if (flagValueless(flags, 'id')) {
-    // Value-less --id must never silently fall through to pattern mode (pattern mode writes
-    // broadly; an ignored --id reverses user intent).
-    fail('--id requires a memory id');
-  }
+  const target = args[0] ?? '';
   const onlyId = stringFlag(flags, 'id');
   const dryRun = boolFlag(flags, 'dry-run');
   if ((target && onlyId) || (!target && !onlyId)) {

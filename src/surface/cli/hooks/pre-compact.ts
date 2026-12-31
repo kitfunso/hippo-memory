@@ -69,10 +69,10 @@ export async function handlePreCompact({
 async function codexCompactionSteps(): Promise<
   Pick<PreCompactOptions, 'refuse' | 'afterSnapshot'>
 > {
-  const { codexCompactionSkip } = await import('../../capture/codex-rollout.js');
+  const { codexChatSkip } = await import('../../capture/codex-rollout.js');
   const { saveCodexCompaction } = await import('./codex-compaction.js');
   return {
-    refuse: (input) => codexCompactionSkip(input, envCaptureScripted()),
+    refuse: (input) => codexChatSkip(input, envCaptureScripted()),
     afterSnapshot: (input, logFile) => saveCodexCompaction('PreCompact', input, logFile),
   };
 }

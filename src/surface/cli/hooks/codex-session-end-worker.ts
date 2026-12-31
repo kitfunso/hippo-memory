@@ -6,6 +6,7 @@ import { resolveCodexSessionTranscript } from '../../capture/codex-session.js';
 import { resolveCodexWrapperPaths } from '../../hooks-install/codex-wrapper.js';
 import { readSessionScan, recordSessionDigest } from '../../capture/session-digest.js';
 import { runCapture, sessionFromName, type CaptureOptions } from '../../capture/command.js';
+import type { SessionTurn } from '../../capture/transcript.js';
 import type { LineLog } from '../../../base/util/log.js';
 import { isInitialized, resolveProjectIdentity } from '../../../host/project-identity.js';
 import { cliApiContext, cliConfig, cliStore } from '../api-context.js';
@@ -112,6 +113,32 @@ function codexTranscriptPath(flags: CliFlags): string | undefined {
   );
 }
 
+/** Runs after the sleep, which can merge a note of a reply save, so only the cursor tells it apart. */
+async function captureFreshTurns(
+  store: string,
+  turns: readonly SessionTurn[],
+  transcriptPath: string,
+  options: CaptureOptions,
+  logLine: LineLog,
+): Promise<void> {
+  // Loaded here, so the wrapper that starts Codex does not load it.
+  const { loadCursor, saveTurnPosition, turnsToSave } =
+    await import('../../capture/session-worker.js');
+  const sessionId = sessionFromName(transcriptPath);
+  const target = captureTarget(store, 'full');
+  // The follow-up model judges a whole chat.
+  const readAll = target.config.capture.followUpRules === 'model';
+  const cursor = readAll ? null : loadCursor(sessionId, transcriptPath);
+  const fresh = turnsToSave(turns, cursor, 'full');
+  const { captureRuns } = await import('../../capture/transcript.js');
+  for (const [i, run] of captureRuns(fresh.turns).entries()) {
+    const fromStart = fresh.fromStart && i === 0;
+    await runCapture(target, { ...options, sessionTurns: run, fromStart });
+  }
+  const moved = { runtime: 'codex', close: 'full' } as const;
+  saveTurnPosition(sessionId, transcriptPath, turns, logLine, moved);
+}
+
 async function captureCodexRollout(
   { hippoRoot, tenantId, store, logFile }: CodexStoreOptions,
   transcriptPath: string,
@@ -128,11 +155,11 @@ async function captureCodexRollout(
     global: false,
     tenantId,
     originProject: store === hippoRoot ? undefined : resolveProjectIdentity(process.cwd()),
-    sessionTurns: scan?.turns,
     saveMessages: store === hippoRoot,
   };
   try {
-    await runCapture(captureTarget(store, 'full'), captureOpts);
+    if (scan === null) await runCapture(captureTarget(store, 'full'), captureOpts);
+    else await captureFreshTurns(store, scan.turns, transcriptPath, captureOpts, digestLog);
   } catch (err) {
     reportSessionEndFailure(logFile, 'codex session-end: capture', err);
   }

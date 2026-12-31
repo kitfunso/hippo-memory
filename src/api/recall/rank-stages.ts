@@ -35,6 +35,7 @@ import type {
 import { inGlobal, passesNamedFilters, poolScope } from './rank-search.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { findableText } from '../../base/memory/lead-in.js';
+import { searchTags } from '../../base/util/trust-tags.js';
 
 export interface RankState {
   results: SearchResult[];
@@ -277,7 +278,7 @@ async function applyGoalBoosts(
       opts,
       state.results,
       { stage: 'goal', note: `--goal ${goalTag}` },
-      (r) => (r.entry.tags?.includes(goalTag) ? GOAL_TAG_BOOST : undefined),
+      (r) => (searchTags(r.entry.tags ?? []).includes(goalTag) ? GOAL_TAG_BOOST : undefined),
     );
     return;
   }

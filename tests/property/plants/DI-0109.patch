@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/runtime/rule-sql.ts b/src/store/sqlite/runtime/rule-sql.ts
+index a7985a4..42e6961 100644
+--- a/src/store/sqlite/runtime/rule-sql.ts
++++ b/src/store/sqlite/runtime/rule-sql.ts
+@@ -172,7 +172,7 @@ export function recallProjectSql(names: readonly string[], col: '' | 'm.' = ''):
+   const own = `${col}origin_project = '' OR ${originInSql(names, `${col}origin_project`)}`;
+   const shared = `(${open.join(' OR ')}) AND (${marked.join(' OR ')})`;
+   return {
+-    sql: `(${own} OR (${col}origin_project IS NULL AND ${shared}))`,
++    sql: `(${own} OR (1 = 0 AND ${shared}))`,
+     params: [...names],
+   };
+ }

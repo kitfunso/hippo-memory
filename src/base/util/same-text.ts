@@ -1,6 +1,6 @@
 // One meaning of "the same text" for every path that skips, dedups or hides a memory: equal apart
-// from spacing. A digit, sign or word that differs is a different value, so nothing looser may
-// count as a copy.
+// from spacing and from how an accent is spelled. A digit, sign or word that differs is a different
+// value, so nothing looser may count as a copy.
 import type { MemoryEntry } from '../memory/entry.js';
 import { markZeroBytes } from './zero-byte.js';
 
@@ -11,17 +11,38 @@ type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & {
   onlyYou?: true;
 };
 
-/** A zero byte counts as the sign a store keeps in its place. */
+/** `text` with each accent that stands beside its letter put into the letter. A sign that Unicode
+ * swaps for another one, such as Ohm for Omega, stays: no search for the one finds the other. */
+export function joinAccents(text: string): string {
+  if (text.normalize('NFC') === text) return text;
+  const parts: string[] = [];
+  let run = '';
+  for (const sign of text) {
+    if (sign.normalize('NFC') === sign) run += sign;
+    else {
+      parts.push(run.normalize('NFC'), sign);
+      run = '';
+    }
+  }
+  return parts.join('') + run.normalize('NFC');
+}
+
+const foldSpaces = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** A zero byte counts as the sign a store keeps in its place, and a letter with a separate accent
+ * as the one letter it looks like. */
 export function duplicateKey(text: string): string {
-  return markZeroBytes(text).replace(/\s+/g, ' ').trim();
+  return foldSpaces(joinAccents(markZeroBytes(text)));
 }
 
 /** Unit separator: no whitespace fold touches it, so "A" + "B" never equals "A B". */
 export const LEAD_IN_MARK = '\u001f';
-const part = (text: string): string => duplicateKey(text.replaceAll(LEAD_IN_MARK, ' '));
+const part = (text: string): string =>
+  foldSpaces(markZeroBytes(text).replaceAll(LEAD_IN_MARK, ' '));
 
 /** What "the same memory" compares: the content, plus the lead-in when one is set. Each part is
- * folded first, so spacing variants still fold ("Yes.\n" + L equals "Yes." + L). */
+ * folded first, so spacing variants still fold ("Yes.\n" + L equals "Yes." + L). An accent keeps its
+ * spelling, since a store is searched for this text; compare two by `duplicateKey`. */
 export function identityText(e: Pick<MemoryEntry, 'content' | 'leadIn'>): string {
   // SHORTCUT: only a no-lead-in content with a literal U+001F can equal a lead-in identity; a rehash fixes it.
   return e.leadIn ? `${part(e.content)}${LEAD_IN_MARK}${part(e.leadIn)}` : e.content;
@@ -30,7 +51,7 @@ export function identityText(e: Pick<MemoryEntry, 'content' | 'leadIn'>): string
 /** A 53-bit hash (cyrb53) of the text with every space removed: texts duplicateKey calls equal
  * share it. */
 export function duplicateHash(text: string): number {
-  const bare = text.replace(/\s+/g, '');
+  const bare = joinAccents(text.replace(/\s+/g, ''));
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < bare.length; i++) {

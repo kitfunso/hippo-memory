@@ -28,7 +28,8 @@ export function startTurnCapture(turn: TurnCapture): string | null {
       transcriptPath,
       '--session-id',
       sessionId,
-      '--turn',
+      '--close',
+      'turn',
       '--runtime',
       runtime,
     ]);

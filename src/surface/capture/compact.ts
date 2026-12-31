@@ -10,7 +10,7 @@ import {
 } from './compaction-record.js';
 import type { CompactionHooks, CompactionStart } from '../../base/ports/store/capture.js';
 import { COMPACTION_DB_WAIT_MS } from '../../base/session/compaction-timing.js';
-import { defaultPreCompactLogPath, vscodeUserHooksFile } from '../hooks-install/rules/shared.js';
+import { defaultPreCompactLogPath } from '../hooks-install/rules/shared.js';
 import { processHomes } from '../../host/agent-homes.js';
 import {
   readClaudeCodePostCompact,
@@ -30,8 +30,13 @@ import {
 import type { Log } from '../../infra/spool-files.js';
 import { exitAfterFlush } from '../../base/util/crash-handlers.js';
 import { resolveLastSessionTranscript } from './transcript.js';
-import { isVscodeTranscript } from './copilot-transcript.js';
-import { mergeWorkingState, type WorkingState } from '../../base/session/working-state.js';
+import { isVscodeTranscript, leftToVscodesOwn } from './copilot-transcript.js';
+import {
+  mergeWorkingState,
+  withoutDeletedPeople,
+  type WorkingState,
+} from '../../base/session/working-state.js';
+import { chatStart } from '../../infra/transcript-tail.js';
 import { transcriptWorkingState } from './working-state.js';
 import type { StoreGroups } from '../../base/ports/store.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
@@ -96,7 +101,8 @@ function printPreCompactInstruction(logFile: string): string | null {
 const TWIN_FIRE_MS = 10_000;
 
 /** The folder's store as a compaction hook reaches it, built by the CLI root. */
-export type CompactionStore = Pick<StoreGroups, 'compactionHooks' | 'sessions'>;
+export type CompactionStore = Pick<StoreGroups, 'compactionHooks' | 'sessions'> &
+  Partial<Pick<StoreGroups, 'rejections'>>;
 
 async function snapshotJustSaved(
   sessions: Sessions,
@@ -140,11 +146,13 @@ async function runPreCompact(
 
   // Nothing derivable skips the write, so a user-authored active snapshot is never clobbered with
   // junk.
-  const derived = transcriptWorkingState(
+  const state = transcriptWorkingState(
     transcriptPath,
     (message, opts) => appendPreCompactLog(logFile, message, opts?.fields),
     { scriptedIsHuman: options.scriptedIsHuman },
   );
+  const startedAt = chatStart(transcriptPath);
+  const derived = await withoutDeletedPeople(store, options.tenantId, state, startedAt);
   if (!derived) return;
 
   const { sessionId } = input;
@@ -183,8 +191,10 @@ async function acceptPreCompact(
   if (receipt.status !== 'received') return skipped(`skip: ${receipt.reason}`);
   // With chat.useClaudeHooks on, VS Code runs Claude Code's hooks too; it never sends PostCompact
   // to close a record, nor reads the summarizer text.
-  const vscode = runtime === 'claude-code' && isVscodeTranscript(receipt.input.transcriptPath);
-  const skip = await otherEntrySkip(store, options, receipt.input.sessionId, vscode);
+  const claude = runtime === 'claude-code';
+  const vscode = claude && isVscodeTranscript(receipt.input.transcriptPath);
+  const left = claude && leftToVscodesOwn(receipt.input.transcriptPath);
+  const skip = await otherEntrySkip(store, options, receipt.input.sessionId, left);
   if (skip !== null) return skipped(skip);
   const refused = options.refuse?.(receipt.input) ?? null;
   if (refused !== null) return skipped(`skip: ${refused}`);
@@ -196,9 +206,9 @@ async function otherEntrySkip(
   store: CompactionStore,
   options: PreCompactOptions,
   sessionId: string | null,
-  vscode: boolean,
+  leftToVscode: boolean,
 ): Promise<string | null> {
-  if (vscode && fs.existsSync(vscodeUserHooksFile(processHomes()))) {
+  if (leftToVscode) {
     return 'skip: VS Code payload, hippo.json runs pre-compact for this chat';
   }
   if (
@@ -427,7 +437,7 @@ export interface PostCompactOptions {
   afterSave?: (transcriptPath: string, cwd: string | null) => void | Promise<void>;
 }
 
-/** A PostCompact hook has 10 s in all; replay stops starting new records after this. */
+/** Claude Code settings not yet raised give PostCompact 10 s; replay stops starting records after this. */
 const POST_COMPACT_REPLAY_BUDGET_MS = 6000;
 
 /** PostCompact entry point: saves the summary and its items, replays earlier leftovers, returns

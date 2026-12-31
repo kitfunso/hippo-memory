@@ -262,6 +262,8 @@ entry/store-kit.d.ts: LiftedRejection re-export
 entry/store-kit.d.ts: ListApiKeysOptions re-export
 entry/store-kit.d.ts: ListDormantOptions re-export
 entry/store-kit.d.ts: LoserFate re-export
+entry/store-kit.d.ts: MAX_FORMS re-export
+entry/store-kit.d.ts: MAX_FORM_WORDS re-export
 entry/store-kit.d.ts: MemoryConflict re-export
 entry/store-kit.d.ts: MemoryEntry re-export
 entry/store-kit.d.ts: MemoryWire re-export
@@ -368,6 +370,7 @@ entry/store-kit.d.ts: bufferToFloat32 re-export
 entry/store-kit.d.ts: canReadScope re-export
 entry/store-kit.d.ts: cjkIndexTerms re-export
 entry/store-kit.d.ts: decodeVector re-export
+entry/store-kit.d.ts: deletedForms re-export
 entry/store-kit.d.ts: descendantAdmits re-export
 entry/store-kit.d.ts: diffGraph re-export
 entry/store-kit.d.ts: duplicateHash re-export
@@ -390,6 +393,7 @@ entry/store-kit.d.ts: isSharedStore re-export
 entry/store-kit.d.ts: isVersionedKind re-export
 entry/store-kit.d.ts: isoInstant re-export
 entry/store-kit.d.ts: loadConfig re-export
+entry/store-kit.d.ts: markOf re-export
 entry/store-kit.d.ts: markStale re-export
 entry/store-kit.d.ts: normalizeValueForRejection re-export
 entry/store-kit.d.ts: objectCloseAudit re-export
@@ -402,6 +406,8 @@ entry/store-kit.d.ts: ownScopeTouches re-export
 entry/store-kit.d.ts: partitionCjkTerms re-export
 entry/store-kit.d.ts: passesScopeFilterForRecall re-export
 entry/store-kit.d.ts: physicsSearch re-export
+entry/store-kit.d.ts: placeOf re-export
+entry/store-kit.d.ts: placesOf re-export
 entry/store-kit.d.ts: predictionBaserateOf re-export
 entry/store-kit.d.ts: rankVectorRows re-export
 entry/store-kit.d.ts: rarestFtsQuery re-export
@@ -424,6 +430,8 @@ entry/store-kit.d.ts: targetReader re-export
 entry/store-kit.d.ts: toWire re-export
 entry/store-kit.d.ts: tombstoneDigest re-export
 entry/store-kit.d.ts: undoMerges re-export
+entry/store-kit.d.ts: wordCount re-export
+entry/store-kit.d.ts: wordRuns re-export
 entry/testing.d.ts: MemoryWire re-export
 entry/testing.d.ts: WireSearchResult re-export
 entry/testing.d.ts: WireStrengthInputs re-export

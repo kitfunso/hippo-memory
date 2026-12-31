@@ -16,10 +16,11 @@ npm run preview   # serve the built dist/
 
 ## Images
 
-`scripts/make-images.mjs` draws `favicon.svg`, `favicon-48.png`, the apple-touch icon and one 1200x630 Open
-Graph card per page (`public/og/<slug>.png`). The home card is a screenshot of the built home page without its
-release bar; the other cards show the page's `<title>` beside the glass cards of the home page hero. Every icon and the mark on each card come from
-`public/logo.svg`, so a new icon means replacing that one file and rerunning the script. It reads the built pages,
+`scripts/make-images.mjs` draws `logo.svg` and `logo-dark.svg` (the repo README shows them by their address) and
+one 1200x630 Open Graph card per page (`public/og/<slug>.png`). The home card is a screenshot of the built home page without its
+release bar; the other cards show the page's `<title>` beside the glass cards of the home page hero. The header, the footer and
+every picture take the mark from `src/assets/mark.svg`, so a new mark means replacing that one file and rerunning the script. The
+browser tab and Google's results keep the pixel hippo (`favicon*` and the touch icon, which Google may choose), and no script draws those. The script reads the built pages,
 so after adding a page, changing a title or changing the home page hero run `npm run build`,
 then `node scripts/make-images.mjs`, then `npm run build` again so the page links its own
 card; a page without one uses `/og/home.png`. It needs Chrome (`CHROME=<path>` if Chrome
@@ -60,7 +61,8 @@ node scripts/indexnow.mjs https://hippo-memory.com/faq/   # only the URLs given
   (`src/content/readme.ts`), so edit them there. Every claim is sourced to the README;
   the sequential-learning magnitude retracted in README v1.7.9 is deliberately absent.
 - **For AI assistants**: `public/llms.txt` is the llmstxt.org index of the site and repo;
-  `/llms-full.txt` serves the README itself, with its links made absolute.
+  `/llms-full.txt` serves the README of the commit in `LLMS_README` (`src/content/readme-parse.mjs`), with its links made
+  absolute, so it never names a command that waits for a release. Each release moves that commit (`docs/release-policy.md`).
 - **Drift guard** (`scripts/check-readme-sync.mjs`, run by `npm run build` and by the
   `website` job of CI): fails if the README's comparison table or FAQ stops parsing, if an
   FAQ answer would carry markdown into its plain-text JSON-LD, or if hand-written copy (the test

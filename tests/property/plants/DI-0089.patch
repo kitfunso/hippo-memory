@@ -1,0 +1,13 @@
+diff --git a/src/surface/cli/flag-values.ts b/src/surface/cli/flag-values.ts
+index 95e31c70b..507ba415a 100644
+--- a/src/surface/cli/flag-values.ts
++++ b/src/surface/cli/flag-values.ts
+@@ -180,7 +180,7 @@ export function numberFlag(flags: CliFlags, name: string): number | undefined {
+ // Every fraction is a share or a balance, so a value past an end is a typo, not a stronger setting.
+ export function fractionFlag(flags: CliFlags, name: string): number | undefined {
+   const value = numberFlag(flags, name);
+-  if (value !== undefined && (value < 0 || value > 1)) {
++  if (value !== undefined && (false)) {
+     fail(`Invalid --${name}: "${value}". Must be a number 0..1.`);
+   }
+   return value;

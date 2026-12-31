@@ -82,10 +82,13 @@ function dedupRow(entry: MemoryEntry): DedupRow {
   };
 }
 
-/** The v1.26.3 survivor total order behind a current copy: strength bucket desc, then retrievalCount
- * desc, then compareEntryIdentity. */
+const isFileNote = (row: DedupRow): boolean => untrustedKind(row.tags) === 'file';
+
+/** The v1.26.3 survivor total order behind a current copy, and one not from a file: strength bucket
+ * desc, then retrievalCount desc, then compareEntryIdentity. */
 function survivorOrder(a: DedupRow, b: DedupRow): number {
   if (a.stale !== b.stale) return a.stale ? 1 : -1;
+  if (isFileNote(a) !== isFileNote(b)) return isFileNote(a) ? 1 : -1;
   const bucketDiff = strengthTieKey(b.strength) - strengthTieKey(a.strength);
   if (bucketDiff !== 0) return bucketDiff;
   const retrievalDiff = b.retrievalCount - a.retrievalCount;

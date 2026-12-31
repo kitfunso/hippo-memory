@@ -9,7 +9,12 @@ import {
   RECALL_DEFAULT_DENY_SCOPES,
   scopeReaderOf,
 } from '../base/scope/recall-scope.js';
-import { assertCallerProject, projectId, type ProjectRef } from '../base/scope/project-identity.js';
+import {
+  assertCallerProject,
+  projectId,
+  projectNames,
+  type ProjectRef,
+} from '../base/scope/project-identity.js';
 import { DeadlineError, deadlineMsOr, withDeadline } from '../base/util/deadline.js';
 import { HttpError } from '../base/errors/http-errors.js';
 import { type JsonValue, isJsonObject, isJsonString } from '../base/util/json.js';
@@ -87,6 +92,13 @@ export async function projectHome(
   }
 }
 
+/** Each other name the project goes by, so the gate judges every name whose readers see the write. */
+function otherNames(project: ProjectNames): string[] {
+  if (project === null) return [];
+  const { name, aliases } = project;
+  return projectNames({ name, legacyName: name, aliases }).filter((n) => n !== name);
+}
+
 /** A saved row keeps one project name and no other names. */
 function savedProject(origin: string | null | undefined): ProjectNames {
   return origin ? { name: origin } : null;
@@ -98,7 +110,7 @@ async function askGate(ctx: GateContext, project: ProjectNames): Promise<Verdict
   const deadlineMs = deadlineMsOr(ctx.projectWriteGateTimeoutMs, DEFAULT_GATE_DEADLINE_MS);
   const actor = frozenActor(ctx.actor);
   const name = project?.name ?? null;
-  const aliases = [...(project?.aliases ?? [])];
+  const aliases = otherNames(project);
   let answer: unknown;
   try {
     answer = await withDeadline(deadlineMs, (signal) =>

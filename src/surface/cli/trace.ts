@@ -1,6 +1,6 @@
 // `hippo trace`: record a decision trace, or show where one memory came from.
 
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { framedText, inFrame, untrustedField } from '../../domain/trust/instruction-detect.js';
 import { conflictToWire } from '../../base/memory/conflict-wire.js';
 import { type MemoryEntry } from '../../base/memory/entry.js';

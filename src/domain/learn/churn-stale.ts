@@ -16,6 +16,7 @@ import {
   loadChurnGitView,
   churnEvidence,
 } from './churn-evidence.js';
+import { projectNames } from '../../base/scope/project-identity.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
 
@@ -76,19 +77,21 @@ interface ChurnCandidates {
   skippedPinned: string[];
 }
 
+const originsOf = ({
+  projectName: name,
+  legacyName = '',
+}: Pick<DetectChurnStaleOptions, 'projectName' | 'legacyName'>): readonly string[] =>
+  projectNames({ name, legacyName });
+
 function collectChurnCandidates(
   entries: readonly MemoryEntry[],
   opts: Pick<DetectChurnStaleOptions, 'projectName' | 'legacyName'>,
 ): ChurnCandidates {
+  const origins = originsOf(opts);
   const skippedPinned: string[] = [];
   const candidates: ChurnCandidate[] = [];
   for (const entry of entries) {
-    if (
-      !entry.originProject ||
-      (entry.originProject !== opts.projectName && entry.originProject !== opts.legacyName)
-    ) {
-      continue;
-    }
+    if (!entry.originProject || !origins.includes(entry.originProject)) continue;
     if (isSuperseded(entry) || staysForReview(entry)) continue;
     if (entry.kind === 'raw' || entry.kind === 'archived') continue;
     if (entry.pinned) {
@@ -198,10 +201,9 @@ async function readChurnCandidates(
   store: Pick<StoreWith<'learning'>, 'entriesWhere'>,
   opts: DetectChurnStaleOptions,
 ): Promise<ChurnCandidates> {
-  const origins = [opts.projectName, opts.legacyName].filter((name): name is string => !!name);
   const current = {
     tenantId: opts.tenantId,
-    origins,
+    origins: originsOf(opts),
     live: true,
     kinds: ['distilled', 'superseded'],
   } as const;

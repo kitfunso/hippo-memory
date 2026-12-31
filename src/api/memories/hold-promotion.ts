@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { BadRequestError, ConflictError } from '../../base/errors/api-errors.js';
 import { createMemory, withoutCaptureTags, type MemoryEntry } from '../../base/memory/entry.js';
+import { savedAt } from '../../base/memory/saved-day.js';
 import { promotionReason } from '../../base/records/review-kind.js';
 import {
   assertGrantableScope,
@@ -80,7 +81,7 @@ function copyOf(
     },
     ctx.infra.clock(),
   );
-  return { ...copy, id, originProject: '' };
+  return { ...copy, id, originProject: '', earliestAt: savedAt(row) };
 }
 
 /** Writes the held copy and its review record; answers the copy's id. */

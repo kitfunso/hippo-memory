@@ -1,0 +1,13 @@
+diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
+index ccd927e65..733976ad9 100644
+--- a/src/surface/importers/core.ts
++++ b/src/surface/importers/core.ts
+@@ -196,7 +196,7 @@ function importChunks(
+   const notes = new Set(prepared.map(({ chunk }) => duplicateKey(chunk)));
+   const replaceOldForms = ({ chunk: note, was, tag }: PreparedChunk): void => {
+     if (options.dryRun) return;
+-    const old = oldFormsOf(note, was).filter(
++    const old = was.filter(
+       // A text this very import holds as a note of its own is no old form.
+       (form) => form.length >= MIN_IMPORT_CHARS && !notes.has(duplicateKey(form)),
+     );

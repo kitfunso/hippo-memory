@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/entries/merge-sources.ts b/src/store/sqlite/entries/merge-sources.ts
+index 155187848..2c2141fbc 100644
+--- a/src/store/sqlite/entries/merge-sources.ts
++++ b/src/store/sqlite/entries/merge-sources.ts
+@@ -100,7 +100,7 @@ export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving)
+ export function derivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving) {
+   const old = importedFormsOf(db, leaving);
+   const ids = [...leaving.ids, ...old.map((row) => row.id)];
+-  const facts = factsOf(db, { ...leaving, ids });
++  const facts: MemoryEntry[] = [];
+   const merges = mergeUndosOf(db, { ...leaving, ids: [...ids, ...facts.map((fact) => fact.id)] });
+   return { old, facts, merges };
+ }

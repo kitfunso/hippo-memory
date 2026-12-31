@@ -9,6 +9,9 @@ import { StatusIcon } from "./status.js";
 import type { AskLane } from "./useAsks.js";
 import { fullTime, waited } from "./when.js";
 
+// The server's cap on a typed answer.
+const REPLY_MAX = 1000;
+
 // The waiter beats every 20 s, so 90 s without one means the agent is offline.
 const OFFLINE_MS = 90_000;
 // A desktop row shows this many asks; "+N more" opens the rest.
@@ -151,6 +154,7 @@ function AskCard({ ask, now, state, onAnswer }: AskCardProps) {
           label={`Reply to ${ask.sessionName}`}
           placeholder={ask.kind === "text" ? "Write your reply" : `Write what ${ask.sessionName} must do`}
           touch={touch}
+          max={REPLY_MAX}
           autoFocus={grab}
           send={(text) => {
             // The box leaves on a send, so a control that stays takes the focus first.

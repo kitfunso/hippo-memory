@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/reports/reports.ts b/src/store/sqlite/reports/reports.ts
+index 9a62fbb..6478c95 100644
+--- a/src/store/sqlite/reports/reports.ts
++++ b/src/store/sqlite/reports/reports.ts
+@@ -106,7 +106,7 @@ function memoryStatus(
+   ...[tenantId, now, atRiskBelow, reader]: Parameters<Reports['memoryStatus']>
+ ): StrengthTallies & { openConflicts: number } {
+   return withReadSnapshot(db, () => {
+-    const readable = reader && readableScopes(db, tenantId, reader);
++    const readable = undefined;
+     return {
+       ...strengthTallies(db, { rules, tenantId, now, atRiskBelow, readable }),
+       openConflicts: countOpenConflicts(db, tenantId, readable),

@@ -2,9 +2,6 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { errorMessage } from "../../api/client.js";
 import { AlertIcon } from "../../components/icons.js";
 
-// The server's cap on a comment and on a typed answer.
-const TEXT_MAX = 1000;
-
 /** Unsent text by draft key for the page session, so closing a box never loses it. */
 export const drafts = new Map<string, string>();
 
@@ -14,20 +11,22 @@ interface MessageBoxProps {
   label: string;
   placeholder: string;
   touch: boolean;
+  /** The server's cap on this kind of text. */
+  max: number;
   autoFocus?: boolean;
   /** Gets the trimmed text; a rejection keeps it in the box with the error and Retry. */
   send: (text: string) => Promise<void>;
 }
 
 /** A message box: idle, sending, failed with Retry (text stays), sent (clears); Enter sends unless a finger is the main pointer. */
-export function MessageBox({ draftKey, label, placeholder, touch, autoFocus, send }: MessageBoxProps) {
+export function MessageBox({ draftKey, label, placeholder, touch, max, autoFocus, send }: MessageBoxProps) {
   const [text, setText] = useState(() => drafts.get(draftKey) ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const id = useId();
-  const over = text.trim().length - TEXT_MAX;
+  const over = text.trim().length - max;
   const blocked = text.trim() === "" || over > 0;
 
   useEffect(() => {
@@ -110,7 +109,7 @@ export function MessageBox({ draftKey, label, placeholder, touch, autoFocus, sen
       </div>
       {over > 0 && (
         <div role="alert" className="cmp-hint over">
-          {over === 1 ? "1 character" : `${over} characters`} too long. The limit is {TEXT_MAX}.
+          {over === 1 ? "1 character" : `${over} characters`} too long. The limit is {max}.
         </div>
       )}
       {!touch && (

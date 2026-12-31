@@ -148,7 +148,7 @@ function pinned(path: string, reply: Reply): Pinned {
 const COMMENTS: ReadonlyArray<readonly [string, string, Json]> = [
   ['a comment', 'first', { body: ' first note ' }],
   ['an empty comment', 'first', { body: '  ' }],
-  ['a comment over 1000 units', 'first', { body: 'x'.repeat(1001) }],
+  ['a comment over 10000 units', 'first', { body: 'x'.repeat(10_001) }],
   ['a comment that is no text', 'first', { body: 5 }],
   ['a comment of only control characters', 'first', { body: '\u202E\u0007' }],
   ['a comment of only a C1 control character', 'first', { body: '\u009B' }],

@@ -519,11 +519,11 @@ describe("Board", () => {
     fireEvent.click(await screen.findByRole("button", { name: /long paste/i }));
     const box = await screen.findByRole("textbox", { name: "Message" });
     expect(box).not.toHaveAttribute("maxlength");
-    fireEvent.change(box, { target: { value: "x".repeat(1200) } });
-    expect(screen.getByRole("alert")).toHaveTextContent("200 characters too long. The limit is 1000.");
+    fireEvent.change(box, { target: { value: "x".repeat(10_200) } });
+    expect(screen.getByRole("alert")).toHaveTextContent("200 characters too long. The limit is 10000.");
     fireEvent.keyDown(box, { key: "Enter" });
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
-    fireEvent.change(box, { target: { value: ` ${"x".repeat(1000)} ` } });
+    fireEvent.change(box, { target: { value: ` ${"x".repeat(10_000)} ` } });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
     expect(router.callCount(`/api/cards/${card.id}/comments`)).toBe(0);

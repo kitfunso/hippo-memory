@@ -98,7 +98,7 @@
     ],
   },
   "reply": {
-    "body": "{"results":[{"id":"mem_x_cafe","content":"café opening hours for the team lunch","score":1,"layer":"episodic","strength":1}],"total":1,"tokens":10,"windowSize":200,"suppressionSummary":{"totalCandidates":1,"droppedPreRank":0,"droppedByBudget":0,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}",
+    "body": "{"results":[{"id":"mem_x_cafe","content":"café opening hours for the team lunch","savedOn":"2026-01-06","score":1,"layer":"episodic","strength":1}],"total":1,"tokens":10,"windowSize":200,"suppressionSummary":{"totalCandidates":1,"droppedPreRank":0,"droppedByBudget":0,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}",
     "status": 200,
   },
 }

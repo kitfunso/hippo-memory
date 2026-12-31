@@ -103,7 +103,10 @@ describe('hippo decide', () => {
   });
 
   it('refuses a valueless --supersedes, an unknown memory, an unknown id and a bad status', async () => {
-    expect((await hippo('decide', 'pick one', '--supersedes')).stderr).toContain('--supersedes requires a memory id');
+    expect((await hippo('decide', 'pick one', '--supersedes')).stderr).toBe(
+      '--supersedes requires a value. Nothing was changed.\n',
+    );
+    expect((await hippo('decide', 'pick one', '--supersedes=')).stderr).toContain('--supersedes requires a memory id');
     const unknownMem = await hippo('decide', 'pick one', '--supersedes', 'mem_nope');
     expect([unknownMem.status, unknownMem.stderr]).toEqual([1, expect.stringContaining('Memory mem_nope not found.')]);
     expect((await hippo('decide', 'get', '999')).stderr).toContain('Decision 999 not found.');

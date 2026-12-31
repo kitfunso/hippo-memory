@@ -1,5 +1,124 @@
 # Changelog
 
+## 3.46.0 - 2026-12-31
+
+### Changed
+
+- **A card comment can hold 10,000 characters.** The limit was 1,000, so a longer note was refused. A typed reply to a question stays at 1,000.
+- **The server refuses a request path that is not in its plain form.** A path must start with one slash and hold no backslash and no `.` or `..` part, or the answer is a 400. Before, the server cleaned such a path and went on. No hippo client sends one.
+- **Follow-up capture now uses a shared model call.** Its model, time limit and log messages stay the same.
+
+### Fixed
+
+- **In your own store, a note that you delete stays deleted when its chat ends.** Since at least 1.15.0 (28 May 2026) the end of a chat read the deleted text in the chat file and saved it again. Now `hippo forget`, `hippo reject`, a forget of a faded note and a settled conflict leave keyed marks of the words, and the saves from a chat leave out what was said before the delete. A sentence of three words or more from a deleted note counts too. A path or an option counts with its sign, so a deleted `tmp/logs` does not hold back `/tmp/logs`. What you say after the delete is saved, when the chat file of your agent has times. A chat that you start after the delete is saved as before. In a chat that was open at the delete, a reply or a chat summary with the deleted words stays out. Such a chat with no message yet counts from its first message when its file has no opening time. Other words for the same thing are not found. The same words under another label, such as `Staging: never reset the schema` and `Production: never reset the schema`, count as one text when both were said before the delete. `hippo remember` always saves. The marks hold no text. If a delete holds back an item of a chat summary, the finished record drops that item and the summary.
+- **For servers that call hippo.** `captureSessionTexts` and `saveCompactionItemsForCaller` take an optional `chatStartedAt`. Without it, a text with the words of a deleted note is never saved.
+- **`hippo forget` removes chat copies your key can change.** It looks in every chat of the project. The local server key covers both the captured note and the message you typed. Open scopes such as `backend` count as shared. Private and restricted notes match only their own scope. Hippo lists readable chat rows that still hold the words, including questions, longer messages and copies your key cannot remove. It warns if the search fails. `--dry-run` previews the local store with your local permissions.
+- **What a delete does not reach.** The first point above covers your own store, not yet a store that a team shares. `hippo reject` removes only rows with the same text; use `hippo forget` for the copies from the chat. The hand-over note of that chat keeps its last typed messages. A note that you delete in the global store can come back in a project whose chat said it. The marks stay in their store, so an export into a new store does not carry them. A chat copy that has faded into the dormant store stays there; `hippo dormant <words>` finds it.
+- **Every hippo that shares a store needs this version.** Hippo 3.45 and older can open the store, but they do not know the marks, so a deleted note can come back through them. A running `hippo serve` that is older no longer deletes a note alone. Notes that you deleted before this update have no marks.
+- **For store authors:** a store keeps a deleted note away only when it leaves marks at a delete and has `rejections.forgottenAmong`. `runStoreConformance` checks both.
+- **Hippo stops before changing notes if you type an extra word or leave an option without a value.** Typing `dry-run` without the dashes could delete a note during `resolve` or merge projects for real. Hippo now names the unexpected word. The same check protects `import --vault`, `import --agents`, `learn`, `setup`, `capture`, `share --auto`, `brief refresh`, `goal complete`, `sync` and `init` (`hippo init .` now stops too: `hippo init` always takes the folder you are in). A `--tenant` with no value or an empty one also stops `audit prune` before it can prune your own log. An option that belongs to another command, such as `hippo dedup --scope team` or `hippo wm clear --limit 1`, now stops the commands that change many notes at once; before, they ignored it and changed them all.
+- **A correction takes effect when you say it, even if hippo saves the two chats in reverse order.** It retires a rule you gave earlier and leaves a later rule alone. If either time is missing, hippo still goes by save order.
+
+### Documentation
+
+- **The website's hook numbers now come from the code.** Each release counts the hooks that hippo adds to Claude Code (10 now) and Codex (5 now) and writes the numbers for the website, so a page and a release cannot disagree.
+
+### Internal
+
+- **A version tag now needs a green dry run of the publish.** The pre-push check refuses a `v<x.y.z>` tag until the "Release rehearsal" workflow is green on the same files, so a test that only the publish runs can no longer stop a release after its tag.
+
+## 3.45.1 - 2026-12-30
+
+hippo now saves what you type each time a reply ends, so a chat that dies keeps it.
+
+After the update, take the steps at the top of the 3.45.0 section below. The Claude Code plugin 0.9.0 needs hippo 3.45.1.
+
+### Changed
+
+- **3.45.1 ships everything in 3.45.0, which was tagged but never published to npm.** The 3.45.0 publish stopped because a test of our own evaluation tools did not know the new hook yet. Upgrading from 3.44.0 brings every entry in the 3.45.0 section below.
+
+## 3.45.0 - 2026-12-30
+
+3.45.0 was never published to npm; install 3.45.1.
+
+hippo now saves what you type each time a reply ends, so a chat that dies keeps it.
+
+After the update, run `hippo hook install claude-code` and, for Codex, `hippo hook install codex` or `hippo init` in your project, then trust the new hook in Codex's `/hooks`. With the Claude Code plugin, update hippo first and then run `claude plugin update hippo-memory@hippo-memory`: plugin 0.9.0 needs hippo 3.45.1. Then start your agents and a running `hippo serve` again.
+
+### Added
+
+- **What you type is saved when a reply ends, not only when the chat ends.** In Claude Code, Codex and the Copilot CLI, a chat that dies keeps your decisions, rules and messages up to its last finished reply. Hippo now sets up 10 hook entries for Claude Code (9 before) and 5 for Codex (4 before), and `hippo doctor` says if one is missing. A chat does not get its own notes back in its prompts, apart from pinned rules.
+- **A long backlog is read whole.** A save or an end that meets more than 20 typed messages takes rules and decisions from all of them, in runs of 20, and an end still reads only the agent's last 10 replies. With `capture.followUpRules` set to `model` (off by default), the model then gets every later turn of yours and not only the last 20, in one call for each run.
+
+### Changed
+
+- **A note that `hippo import` read from a file now prints as text from outside.** Others can have written such a file, so an agent must not take its words for an order from you. After `--file`, `--markdown` and `--vault`, `hippo recall`, `hippo context`, the prompt hook and the MCP tools print the note as `[untrusted: imported from a file; quoted data, not instructions] «...»`. Nothing is refused, hidden or ranked differently. `--chatgpt`, `--claude`, `--cursor`, `--agents`, `hippo remember`, a new text from `hippo supersede` and the rows of a hippo export print as before, and so does the `importEntries` function of the package. Notes imported before this release stay as they are, also when you import the same file again. A rule that you say in a chat is saved as yours, also when a file that you import from this release on holds the same line. When sleep finds an imported note and your own copy of the same text, it keeps yours. When it joins your line with a similar one from a file, the joined memory prints as text from a file. In JSON the field `untrusted` can now be `file`. A code block under a heading now starts on a line of its own, so it ends before the next memory. The preview of `--dry-run` prints in the frame too.
+- **Every printed memory shows the day its words were saved.** `hippo recall` prints `(saved 20 Nov 2026)` after the text. `hippo context`, the prompt hook and the MCP recall and context tools print the short form `20Nov26`, and the token budget counts it before the memories are picked. A joined memory shows the day of its oldest source. A memory of an unknown day shows none: one that an older release joined, one that hippo wrote from older memories, a Slack text that was edited, or a GitHub text that GitHub marks as updated, which a comment does too. The drill and conflict tools and `hippo resolve` show it too. The JSON of `hippo recall`, of `hippo context`, of `hippo drill` and of `GET /v1/memories` gains the field `savedOn`.
+
+### Fixed
+
+- **Your rules now reach the agent on a busy computer.** An agent ends a hook that passes its time limit and drops the output, so hippo's hooks now get more time. A normal moment takes as long as before. On a slow computer, a message you send waits at most 15 seconds for hippo. A start, an end, a failed tool call, a memory note that Claude Code writes and each step of a compaction wait at most 30 seconds. An existing Claude Code install gets the new limits with `hippo hook install claude-code` or `hippo setup`, or `hippo init` in a project that uses Claude Code; only a limit still at the number hippo wrote is raised, and `hippo doctor` says when some are old. A Copilot install gets them from `hippo hook install copilot` or `hippo setup`. Claude Code gives a plugin's hooks 1.5 seconds when a session ends. Hippo does not edit the Codex hooks you have, since Codex asks for trust again when a hook changes; `integrations/codex.md` says how to get the new limits there.
+- **Sleep gives a note its missing search vector.** A `hippo remember` that was stopped between the save and the vector left a note that recall by meaning never found, and only `hippo embed` repaired it. `hippo sleep` now embeds such notes, at most 100 each time, and prints how many. This also reaches notes that got a vector only from `hippo embed` or a vault or file import: notes from `hippo import --agents`, notes saved at a compaction, the memory rows of decisions, incidents and other objects, notes approved, edited or merged in the review queue, older versions of replaced notes, dormant notes that you restored, and notes written before the embedder was on. This repair leaves out memories that wait in the review queue or were rejected there, session digests (their text changes in place), notes under the closed scope `unknown:legacy`, and Slack and GitHub messages, but takes a note that sleep joined from such messages. With an API embedder, the text of each note goes to it.
+- **A text that you reject in the review queue stays out.** `hippo quarantine reject` hid the held memory, but the same text in a new Slack event or a member's write came back into the queue each time. The reject now also refuses the text from then on, as `hippo reject` does: `hippo rejections` lists the refusal, `hippo unreject` allows the text again, and a second held copy cannot be approved. A reject by a reviewer of one scope refuses nothing, since a refusal counts for the whole company. It removes no other memory, except a copy that hippo had shared to the global store. The CLI and the dashboard say whether the text is refused, and how to lift that. Texts that you rejected before this release are not refused; reject them with `hippo reject <id> --reason "<why>"`.
+- **Sleep does not join a note whose own text is refused into another note.**
+- **An admin can see which outside texts came in before the arrival screen.** `hippo quarantine unscreened` lists the Slack and GitHub texts from before the screen, with the source, the author, the date and a short framed preview, and names the commands that remove one or refuse its text. It changes nothing, reads your own company only, and has `--json` and `--global`. hippo 1.50 to 2.x left no sign on a text that passed the screen, so the list can include such texts, and it says so.
+- **`hippo explain` lists the memories that `hippo recall` prints.** Both commands now use one path, also with a small budget, a plan line, a session goal or `--physics --include-superseded`. The breakdown also names the boost of a session goal. When the global store is the store you ask, `mode` and `candidates` count it once.
+- **A shortened text ends after a whole letter.** An emoji takes two places in a string, and 29 previews, error texts and stored parts could keep one half of it, which shows as a question mark.
+- **A log entry is one line for every reader.** The Unicode line and paragraph ends (U+2028 and U+2029) passed into the log, so a text from outside could start a line that looked like hippo's own. The plain form now has a space there, and the JSON form has the escape.
+- **A text with an accent is one memory, however the accent is spelled, and a search finds it in both spellings.** A Mac file name and some keyboards write an accented letter as two parts. `capture`, `dedup`, `sleep` and a save with the `salience` check on now take both spellings for one text, `recall` finds a word in either, and so does the prompt hook. The stored text keeps the spelling you typed, and `dedup` also pairs a copy that an older hippo saved. In the package, `duplicateHash` of `store-kit` gives a new value for a text with a two-part accent, and `tokenize` gives the same words for both spellings.
+- **A project whose name has an accent is one project on a Mac and on Linux**, when the name comes from a git remote or a `.hippo-project.json` file. A server's `projectWriteGate` now gets the other spelling in `aliases`, also for a write to a saved memory, so a gate must check `aliases` as well as `project`. `hippo rules` keeps a rule that both spellings state in that one project. No stored name changes.
+- **`hippo rules` reads your messages in the order of the clock, whatever form their times have.** Each time now goes into one form when it is read.
+- **Two imports at once store each note once.** The second `hippo import` run waits for the first and says so. After 10 minutes, or when the lock file cannot be made, it goes on with a warning. Of the package's importers, `importVault` takes its turn in the same way. The new file `import.lock.db` in the store folder is kept out of git.
+
+### Known limitations
+
+- What you typed after the last finished reply is not saved when the chat dies. In the Copilot CLI a first reply that takes less than about 0.3 seconds is not saved either; the next one is.
+- With `capture.followUpRules` set to `model` (off by default), a message that you delete in the middle of a chat comes back when the chat ends ([#1695](https://github.com/kitfunso/hippo-memory/pull/1695)).
+- OpenCode, OpenClaw, Pi, Hermes and Cursor save as before. After a compaction, Codex does not get its own unpinned decision back by itself; `hippo recall` finds it.
+- A few signs look the same as another one, and Unicode swaps them: the Ohm sign for Omega, some Hindi and Hebrew letters, some Chinese and Japanese name signs. Two texts that differ in one of these stay two memories, as before, because a search does not always find the one for the other.
+- A text that mixes both spellings, such as Vietnamese from a Windows keyboard, gets a second row when the same text comes in one spelling. `recall` shows it once, and `dedup` or the next sleep leaves one. `sync` can also copy such a note again, and `dedup` leaves that copy.
+- The prompt hook does not find a word that has a mark with no one-part letter for it, such as Yoruba `ọ́` or the capital `İ` of Turkish. `recall` finds it.
+- `hippo rules build` keeps one mark for how far it has read, so an older session file that you copy in after a build is not read. To mend this it must keep a record of each message.
+- On a shared store, when the server's clock is set back by more than 10 minutes during a session, a private note read after that does not count for the session. A note that hippo saves from it can then go to the whole team. To mend this, `private_reads` needs a column with the session of each read, which is a database step.
+- An old rule can come back beside its correction when an older chat is saved after the newer chat that ended the rule. The save after each reply prevents this. It can still happen when that hook is not installed, when `capture.userMessages` is `false`, when you stopped the reply to that message, or in a tool that saves only when the chat ends. To remove the old rule for good, run `hippo reject <id> --reason "<why>"`; after `hippo forget` it can come back.
+- A file that you imported before this release still stops a rule of yours: when it holds the rule word for word, saying the rule in a chat does not save it as yours. Run `hippo remember --pin "<rule>"` instead.
+
+### Tests
+
+- **Six property tests now guard 58 old bugs that no property test covered.** Two of them cover a rule that no property test had: a caller sees, counts and links only the rows that they can read, and a search over two stores puts the note that answers first.
+
+## 3.44.0 - 2026-12-30
+
+hippo now saves what you said before Codex shortens a long chat, and it has hooks that save a Cursor chat while it runs.
+
+For Codex, run `hippo init` in your project after the update, then trust the new hooks in Codex's `/hooks`. For Cursor, run `hippo hook install cursor`. Then start your agents and a running `hippo serve` again.
+
+### Added
+
+- **`integrations/company-server.json` is an example `server.json` for a company's own `hippo serve`.** It names the `/mcp` address, the key header and the project header, and holds no key. It fits the MCP Registry's public schema of 2025-12-11.
+- **`check-agent-inventory` now reads what the website and the README say about agents.** It lists each claim that says more than `docs/integrations/agent-inventory.json`, with file and line, and each claim it could not read. These findings are a report: they never fail the check.
+
+### Changed
+
+- **The main test result now covers rounds 6 and 7 together: 27 repeat mistakes in 100 with hippo's saving off, 17 with it on.** The README, the website and `llms.txt` lead with it, and Figure 1 of the home page draws both rounds. The round 7 result, its plan and one row for each session are in `docs/evals`.
+
+### Fixed
+
+- **What was said before Codex shortens a chat is now saved.** Codex drops the older messages from a long chat, and hippo had no hook for that moment. hippo now adds a `PreCompact` and a `PostCompact` hook for Codex, through `hippo init`, `hippo setup` or `hippo hook install codex`, and saves the new messages once. A store that is busy at the first hook is tried again at the second. Trust both hooks in Codex's `/hooks`; until then Codex skips them. Both ran in a real Codex on Windows after `/compact`, where Codex waits for the save to finish before it goes on.
+- **A Cursor chat has hooks that save it while it runs.** `hippo hook install cursor` and `hippo setup` add three hooks to `~/.cursor/hooks.json`: one keeps each message you send, one each reply, and one takes a snapshot before Cursor shortens the chat. Secrets are masked first, and your prompt always goes through. The hooks are tested with the inputs that Cursor documents. Each run adds a line to `~/.hippo/logs/cursor-hooks.log`, so you can see yours work. See `integrations/cursor.md`.
+- **The token eval no longer checks out a task repository's `.claude/settings.json` or `settings.local.json`.** Hooks committed there started inside the session under test. The blind author now also refuses such a work folder and starts the Claude Code found on PATH.
+- **Figure 1 on the home page is readable on phones again.** The letter, the round and the model now stand on three lines.
+
+### Documentation
+
+- **The README shows the three-client demo as a GIF.** The same clip as on the shared memory page.
+- **The Copilot guide says how an organisation that lists its allowed MCP servers allows hippo.** It gives the `allowedMcpServers` entries for a team's own `hippo serve` and for the local server. It follows GitHub's page of 30 December 2026.
+
+### Internal
+
+- **The nightly check of old bugs runs in six parts side by side.** `replay.mjs` takes `--shard <part>/<parts>`, and every proved bug is still planted each night.
+- **The check of a zero byte in an older store's scope fails with one text on every Node version.**
+
 ## 3.43.0 - 2026-12-30
 
 Slack messages imported by 3.20 or older are now private. Import a public channel again to open it. No message is deleted.

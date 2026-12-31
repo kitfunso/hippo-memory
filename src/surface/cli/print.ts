@@ -20,6 +20,8 @@ import {
 import type { ContextResult } from '../../api/context/context-types.js';
 import { printError } from './output.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
+import { savedText } from '../../base/memory/saved-day.js';
+import { tailBehind } from '../../base/util/token-text.js';
 
 export function fmt(n: number, digits = 2): string {
   return n.toFixed(digits);
@@ -72,7 +74,7 @@ export function recallEntryText({
     if (r.rerankTrace && r.rerankTrace.length > 0) lines.push(rankingLine(r.rerankTrace));
   }
   const inside = printedTags(e.tags) + (untrusted && showWhy ? whyFields(e) : '');
-  lines.push('', shownContent(e, inside), '');
+  lines.push('', tailBehind(shownContent(e, inside), savedText(e)), '');
   return lines.join('\n');
 }
 

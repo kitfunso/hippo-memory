@@ -1,5 +1,4 @@
-// The store-kit suite an add-on runs against its own HippoStore. It takes the test runner's
-// describe, it and expect, so the package imports no test framework.
+// The store-kit suite for an add-on's own HippoStore. The caller's test runner comes in as data.
 import { NotFoundError } from '../base/errors/api-errors.js';
 import { DeliveryHeldError } from '../base/errors/delivery-held.js';
 import { createMemory, type MemoryEntry } from '../base/memory/entry.js';
@@ -14,6 +13,7 @@ import type {
 } from '../base/ports/store.js';
 import type { AuditOp } from '../base/records/audit-ops.js';
 import { mergedHeader, mergedText } from '../base/util/same-text.js';
+import { forgottenChecks } from './conformance/forgotten.js';
 
 interface Expectation<T> {
   toBe(expected: T): void;
@@ -796,4 +796,5 @@ export function runStoreConformance(
   summaryLinkChecks(runner, open);
   madeRowChecks(runner, open);
   projectRecallChecks(runner, open);
+  forgottenChecks(runner, (run) => withStore(open, run));
 }

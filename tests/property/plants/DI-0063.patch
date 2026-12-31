@@ -1,0 +1,12 @@
+diff --git a/src/store/sqlite/entries/merge-sources.ts b/src/store/sqlite/entries/merge-sources.ts
+index 72f0082e1..aa3ef7f16 100644
+--- a/src/store/sqlite/entries/merge-sources.ts
++++ b/src/store/sqlite/entries/merge-sources.ts
+@@ -197,7 +197,6 @@ export function twinHandover(
+   const ids = targets.flatMap(({ id, twinId }) => (twinId === undefined ? [] : [id]));
+   const before = readEntriesByIds(db, ids, ALL_TENANTS);
+   return (went) => {
+-    passFactsToTwins(db, went);
+     passMarksToTwins(db, went, before);
+   };
+ }

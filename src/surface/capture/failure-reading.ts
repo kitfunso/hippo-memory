@@ -3,7 +3,7 @@
 import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { scrubForSharing } from './share-scrub.js';
 import { failureHash } from '../../base/records/failure-repeats.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { type JsonValue, isJsonObjectLiteral, isJsonString } from '../../base/util/json.js';
 import type { CaptureErrorOutcome, RoutineRule } from '../../base/ports/store/rejections.js';
 

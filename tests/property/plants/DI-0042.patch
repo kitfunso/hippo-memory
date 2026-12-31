@@ -1,12 +1,12 @@
 diff --git a/src/surface/capture/typed-history.ts b/src/surface/capture/typed-history.ts
 --- a/src/surface/capture/typed-history.ts
 +++ b/src/surface/capture/typed-history.ts
-@@ -179,7 +179,7 @@
-   const sinceMs = since === null || deletedFolders ? -Infinity : Date.parse(since);
-   // A later line in one file would move `since` past a line typed in a file read before it.
-   const want = { since, began: new Date().toISOString(), deletedFolders };
--  const marks = { deletedRead: read, deletedReadTo: since ?? undefined };
-+  const marks = { deletedRead: undefined, deletedReadTo: since ?? undefined };
-   const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
-   const placeFor = placesOnce();
-   const folders = new Set<string>();
+@@ -184,7 +184,7 @@
+ ): Pick<RulePage, 'deletedRead' | 'deletedReadTo'> {
+   const saved =
+     read && Object.fromEntries(Object.entries(read).map(([to, at]) => [to, inOneForm(at)]));
+-  return { deletedRead: saved, deletedReadTo: after ?? undefined };
++  return { deletedRead: undefined, deletedReadTo: after ?? undefined };
+ }
+ 
+ /** Every message typed after `since` and before this scan began, in live folders or, with

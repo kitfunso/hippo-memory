@@ -4,6 +4,7 @@
  * structural param types instead, because even a type-only import back would recreate the search
  * <-> physics ESM cycle this module exists to avoid. */
 import type { MemoryId } from '../memory/memory-id.js';
+import { searchTags } from '../util/trust-tags.js';
 
 /** Minimal shape for a deterministic tie-break across fresh ingests into different stores; the metadata keys are
  *  optional so `{ content, id }` callers still fit. */
@@ -17,10 +18,10 @@ export interface EntryIdentity {
 }
 
 /**
- * Order: content, lead-in, layer rank (semantic first, keeping the promotion), tag count desc, sorted tags,
- * source, id; plain `<`/`>`, never `localeCompare`. `content` is the cross-ingest-stable key; `id`
- * is random per instance, so it is only the terminal key. Metadata keys are computed only on a
- * content tie.
+ * Order: content, lead-in, layer rank (semantic first, keeping the promotion), tag count desc, sorted
+ * tags (a file note's marks left out), source, id; plain `<`/`>`, never `localeCompare`. `content` is
+ * the cross-ingest-stable key; `id` is random per instance, so it is only the terminal key. Metadata
+ * keys are computed only on a content tie.
  */
 export function compareEntryIdentity(a: EntryIdentity, b: EntryIdentity): number {
   return (
@@ -50,8 +51,8 @@ function compareStrings(a: string, b: string): number {
 }
 
 function compareTags(a: readonly string[] | undefined, b: readonly string[] | undefined): number {
-  const ua = [...new Set(a ?? [])].sort();
-  const ub = [...new Set(b ?? [])].sort();
+  const ua = [...new Set(searchTags(a ?? []))].sort();
+  const ub = [...new Set(searchTags(b ?? []))].sort();
   if (ua.length !== ub.length) return ub.length - ua.length;
   // element-wise, not a joined string: a separator inside a tag would collide
   for (let i = 0; i < ua.length; i++) {

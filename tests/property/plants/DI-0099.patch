@@ -1,0 +1,13 @@
+diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
+index 565803830..ad1fd3d54 100644
+--- a/src/surface/importers/core.ts
++++ b/src/surface/importers/core.ts
+@@ -268,7 +268,7 @@ function takenOutAmong(
+   );
+   const among = (hits: readonly boolean[], how: TakenOut) =>
+     forms.filter((_, i) => hits[i]).map(({ text }) => [text, how] as const);
+-  return new Map([...among(setAside, 'skipped'), ...among(refused, 'rejected')]);
++  return new Map([...among(refused, 'rejected')]);
+ }
+ 
+ const countOf = (

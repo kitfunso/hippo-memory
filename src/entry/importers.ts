@@ -21,6 +21,7 @@ import {
 import { entryInfra } from '../surface/entry-infra.js';
 import { evalClock } from '../infra/eval-switches.js';
 import { hippoHomeDir } from '../host/agent-homes.js';
+import { oneImportAtATime } from '../host/import-lock.js';
 
 function targeted(options: ImportOptions): TargetedImport {
   const root = importRoot(options);
@@ -62,9 +63,8 @@ export function importMarkdown(filePath: string, options: ImportOptions): Import
   return importMarkdownInto(filePath, targeted(options));
 }
 
-/** Import a markdown vault FOLDER as `kind='raw'` memories. NOT re-entrant: idempotency rests on
- * the in-memory `existing` Map loaded once, so two concurrent runs over one vault can
- * double-insert. */
+/** Import a markdown vault FOLDER as `kind='raw'` memories. Two runs into one store take
+ * turns, since each reads the stored rows once before it writes. */
 export function importVault(folderPath: string, options: ImportOptions): Promise<ImportResult> {
   const globalRoot = hippoHomeDir();
   const batch: VaultTarget['batch'] = (run) =>
@@ -72,10 +72,12 @@ export function importVault(folderPath: string, options: ImportOptions): Promise
       (session) => run(defaultStore(options.hippoRoot, { session, globalRoot })),
       'cli',
     );
-  return importVaultInto(folderPath, options, {
-    store: defaultStore(options.hippoRoot, { globalRoot }),
-    batch,
-    infra: entryInfra(),
-  });
+  const run = (): Promise<ImportResult> =>
+    importVaultInto(folderPath, options, {
+      store: defaultStore(options.hippoRoot, { globalRoot }),
+      batch,
+      infra: entryInfra(),
+    });
+  return options.dryRun ? run() : oneImportAtATime(options.hippoRoot, run);
 }
 export type { ImportResult, ImportOptions } from '../surface/importers/core.js';

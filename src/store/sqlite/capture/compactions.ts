@@ -53,6 +53,7 @@ function writeCallerItems(
       originProject: record.originProject,
       cwd: null,
       items: record.items,
+      chatStartedAt: req.chatStartedAt,
       caller: { actor: req.owner, origins: req.origins, scope: req.scope ?? null, personal },
     },
     log,

@@ -1,0 +1,13 @@
+diff --git a/src/api/memories/promote.ts b/src/api/memories/promote.ts
+index 2118ca75c..46b00278b 100644
+--- a/src/api/memories/promote.ts
++++ b/src/api/memories/promote.ts
+@@ -265,7 +265,7 @@ export async function supersede(
+   }
+   const done = await supersedeScreened(ctx, source, newContent, overrides);
+   // Held or not, the new text replaces the old one, which must not stay live in another store.
+-  const report = await reportRemoval(ctx, [target], [], { promoted: 'keep', replaced: true });
++  const report = await reportRemoval(ctx, [], [], { promoted: 'keep', replaced: true });
+   return { ...done, ...report };
+ }
+ 

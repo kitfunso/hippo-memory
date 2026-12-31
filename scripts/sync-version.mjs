@@ -4,6 +4,7 @@
 // check-manifest-versions.mjs runs right after it and stays the publish gate.
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { hookCounts } from './lib/hook-counts.mjs';
 
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 
@@ -45,4 +46,21 @@ const ts = readFileSync(VERSION_TS, 'utf8');
 if (!PATTERN.test(ts)) throw new Error(`${VERSION_TS}: PACKAGE_VERSION not found`);
 writeFileSync(VERSION_TS, ts.replace(PATTERN, `export const PACKAGE_VERSION = '${version}'`));
 
-console.log(`Set ${JSON_MANIFESTS.length} manifests, ${PLUGIN_YAML} and ${VERSION_TS} to ${version}.`);
+// The website shows the hooks of the published release, so its numbers move here and not with a merge.
+const counts = await hookCounts();
+writeFileSync('website/src/data/hook-counts.json', `${JSON.stringify({ version, ...counts }, null, 2)}\n`);
+const LLMS_TXT = 'website/public/llms.txt';
+let llms = readFileSync(LLMS_TXT, 'utf8');
+for (const [target, count] of [
+  ['`~/.claude/settings.json`', counts.claudeCode],
+  ["Codex's `hooks.json`", counts.codex],
+]) {
+  const [before, after] = llms.split(` hook entries to ${target}`);
+  if (after === undefined || !/ \d+$/.test(before)) throw new Error(`${LLMS_TXT}: no hook number for ${target}`);
+  llms = `${before.replace(/\d+$/, String(count))} hook entries to ${target}${after}`;
+}
+writeFileSync(LLMS_TXT, llms);
+
+console.log(
+  `Set ${JSON_MANIFESTS.length} manifests, ${PLUGIN_YAML}, ${VERSION_TS} and the website's hook numbers to ${version}.`,
+);

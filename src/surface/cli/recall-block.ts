@@ -33,6 +33,7 @@ import {
   type RecallRowOrigin,
 } from '../../api/recall/rows.js';
 import { continuityTexts, recallEntryText, recallHeading } from './print.js';
+import { type CliFlags, boolFlag } from './flag-values.js';
 import type { ParsedRecallFlags } from './recall-flags.js';
 
 // JSON.stringify keeps quotes or parens in the matched phrase from blurring the line.
@@ -77,6 +78,48 @@ export function priceRecallEntries(
     recallEntryText({ r, query, showWhy: parsed.showWhy, isGlobal: isGlobal(r), now });
   const printCost = (r: SearchResult): number => printedTokens(entryText(r));
   return { globalOn: origin.globalOn, isGlobal, entryText, printCost };
+}
+
+/** The ranking core's options, from flags already checked; recall and explain rank with the
+ * same ones, so both list the same rows. */
+export function rankOptions(
+  query: string,
+  flags: CliFlags,
+  parsed: ParsedRecallFlags,
+  priced: PricedEntries,
+): api.CliCoreRecall['rank'] {
+  // Engines spend the budget on the text each result prints as, less the header, so selection and
+  // print agree.
+  const entryBudget = Math.max(
+    0,
+    parsed.budget - printedTokens(recallHeading(parsed.budget, parsed.budget, query)),
+  );
+  return {
+    budget: entryBudget,
+    cost: priced.printCost,
+    limit: parsed.limit,
+    why: parsed.showWhy,
+    includeSuperseded: parsed.includeSuperseded,
+    asOf: parsed.asOf,
+    explicitScope: parsed.explicitScope,
+    project: parsed.project,
+    countOthers: true,
+    activeScope: parsed.setting.activeScope,
+    ...parsed.engine,
+    multihop: boolFlag(flags, 'multihop') || parsed.config.multihop.enabled,
+    graphStream: parsed.graphStream,
+    minResults: parsed.minResults,
+    explain: false,
+    graphHops: parsed.stages.graphHops,
+    evcAdaptive: boolFlag(flags, 'evc-adaptive'),
+    filterConflicts: boolFlag(flags, 'filter-conflicts'),
+    valueAware: boolFlag(flags, 'value-aware'),
+    rerankUtility: boolFlag(flags, 'rerank-utility'),
+    reranker: parsed.stages.reranker,
+    salienceThreshold: parsed.stages.salienceThreshold,
+    outcome: parsed.stages.outcome,
+    layer: parsed.stages.layer,
+  };
 }
 
 export interface RankedRecall extends PricedEntries {

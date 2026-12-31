@@ -6,12 +6,13 @@ import { syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import {
-  loadTurnPosition,
+  loadCursor,
   pruneSessionFiles,
   runSessionWorker,
   saveTurnPosition,
   turnPosition,
   turnsAfter,
+  turnsToSave,
   type WorkerMode,
 } from '../../src/surface/capture/session-worker.js';
 import { handleSessionEndWorker } from '../../src/surface/cli/hooks/session-end-worker.js';
@@ -26,6 +27,8 @@ import { tailSizedRuns, type SessionTurn } from '../../src/surface/capture/trans
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
 
 const ID = 'vscode-sess-1';
+const TURN_CLOSE = { runtime: 'vscode', close: 'turn' } as const;
+const NOTES_CLOSE = { runtime: 'claude-code', close: 'notes' } as const;
 let fake: FakeHomeHandle;
 let sessions: string;
 /** The sessions folder's files, leaving out the lock file a finished worker keeps for the next take. */
@@ -120,6 +123,65 @@ describe('runSessionWorker', () => {
       expect(fs.readFileSync(file('.queued'), 'utf8')).toBe('full');
       expect(fs.existsSync(file('.lock.db'))).toBe(true);
     } finally {
+      await kill(holder);
+    }
+  });
+
+  it.each([
+    [['notes'], 'notes'],
+    [['notes', 'notes'], 'notes'],
+    [['notes', 'turn'], 'turn'],
+    [['turn', 'notes'], 'turn'],
+    [['notes', 'turn', 'full'], 'full'],
+    [['full', 'notes'], 'full'],
+  ] as const)('runs once for the waiting requests %j, as a %s close', async (waiting, strongest) => {
+    const holder = await holdInChild(file('.lock.db'));
+    const { runs, work } = recorder();
+    try {
+      for (const mode of waiting) await runSessionWorker(ID, mode, work);
+      expect(runs).toEqual([]);
+    } finally {
+      await kill(holder);
+    }
+    await runSessionWorker(ID, 'notes', work);
+    expect(runs).toEqual([strongest]);
+    expect(left()).toEqual([]);
+  });
+
+  it.each([
+    ['notes', 'notes'],
+    ['turn', 'turn'],
+    ['full', 'notes'],
+  ] as const)('a %s worker that finds a request with no word in it yet runs a %s close', async (own, ran) => {
+    const runs: WorkerMode[] = [];
+    await runSessionWorker(ID, own, async (mode) => {
+      if (runs.push(mode) === 1) fs.writeFileSync(file('.queued'), '');
+    });
+    expect(runs).toEqual([own, ran]);
+  });
+
+  it('never shows a half-written request: a turn asked while a notes request is written stays queued', async () => {
+    const holder = await holdInChild(file('.lock.db'));
+    const { runs, work } = recorder();
+    const real = nodeFs.writeFileSync;
+    let other: Promise<void> | undefined;
+    const spy = vi.spyOn(nodeFs, 'writeFileSync').mockImplementation((target, data, options) => {
+      if (data !== 'notes' || other !== undefined) return real(target, data, options);
+      // The file as it is between its creation and its word.
+      real(target, '', options);
+      other = runSessionWorker(ID, 'turn', work);
+      real(target, data);
+    });
+    syncBuiltinESMExports();
+    try {
+      await runSessionWorker(ID, 'notes', work);
+      await other;
+      expect(other).toBeDefined();
+      expect(fs.readFileSync(file('.queued'), 'utf8')).toBe('turn');
+      expect(runs).toEqual([]);
+    } finally {
+      spy.mockRestore();
+      syncBuiltinESMExports();
       await kill(holder);
     }
   });
@@ -422,12 +484,12 @@ describe('the progress cursor', () => {
       await runSessionWorker(
         longId,
         'turn',
-        async () => saveTurnPosition(longId, transcript, turns, (line) => lines.push(line)),
+        async () => saveTurnPosition(longId, transcript, turns, (line) => lines.push(line), TURN_CLOSE),
         (line) => gaveUp.push(line),
       );
       expect(gaveUp).toEqual([]);
       expect(lines).toEqual([]);
-      expect(loadTurnPosition(longId, transcript)).toBe(turnPosition(turns));
+      expect(loadCursor(longId, transcript)?.position).toBe(turnPosition(turns));
       expect(
         fs.readdirSync(sessions).filter((name) => !name.endsWith('.lock.db') && !name.endsWith('.cursor.json')),
       ).toEqual([]);
@@ -441,20 +503,79 @@ describe('the progress cursor', () => {
     expect(turnsAfter(turns, 'junk')).toEqual(turns);
   });
 
+  it.each([
+    ['one turn', 1, true],
+    ['two turns', 2, true],
+    ['one turn, in a file with no line times', 1, false],
+    ['two turns, in a file with no line times', 2, false],
+  ])('never skips a decision when a tail read drops %s and the prompt repeats', (_name, dropped, timed) => {
+    const typed = ['first', 'second', 'continue', 'We decided to drop the cache', 'continue'].map(
+      (text, i): SessionTurn => ({ role: 'user', text, ...(timed && { at: `2026-12-30T10:00:0${i}Z` }) }),
+    );
+    const after = turnsAfter(typed.slice(dropped), turnPosition(typed.slice(0, 3)));
+    expect(after).toContain(typed[3]);
+    expect(after).toContain(typed[4]);
+  });
+
   it('saves the position as a ProgressCursor for this transcript only, and reads a torn file as none', () => {
     const transcript = path.join(fake.home, 'transcripts', `${ID}.jsonl`);
-    expect(loadTurnPosition(ID, transcript)).toBeNull();
-    saveTurnPosition(ID, transcript, turns, () => {});
+    expect(loadCursor(ID, transcript)).toBeNull();
+    saveTurnPosition(ID, transcript, turns, () => {}, TURN_CLOSE);
     expect(JSON.parse(fs.readFileSync(file('.cursor.json'), 'utf8'))).toMatchObject({
       runtime: 'vscode',
       sessionId: ID,
       source: transcript,
       position: turnPosition(turns),
     });
-    expect(loadTurnPosition(ID, transcript)).toBe(turnPosition(turns));
-    expect(loadTurnPosition(ID, `${transcript}.other`)).toBeNull();
+    expect(loadCursor(ID, transcript)?.position).toBe(turnPosition(turns));
+    expect(loadCursor(ID, `${transcript}.other`)).toBeNull();
     fs.writeFileSync(file('.cursor.json'), '{"source":');
-    expect(loadTurnPosition(ID, transcript)).toBeNull();
+    expect(loadCursor(ID, transcript)).toBeNull();
+  });
+
+  const texts = (read: ReturnType<typeof turnsToSave>) => [read.turns.map((t) => t.text), read.fromStart];
+  const [ask, reply, more, done] = turns.map((t) => t.text);
+
+  it.each([
+    ['notes, never read', null, 'notes', [ask, more], true],
+    ['notes, first reply read whole', { position: 2 }, 'notes', [more], false],
+    ['notes, first message read', { typed: 1 }, 'notes', [more], false],
+    ['notes, nothing new', { typed: 3 }, 'notes', [], false],
+    ['turn, never read', null, 'turn', [ask, reply, more, done], true],
+    ['turn, first reply read whole', { position: 2 }, 'turn', [more, done], false],
+    ['turn, typed words read', { typed: 3 }, 'turn', [reply, done], false],
+    ['turn, one reply read whole and more typed words', { position: 2, typed: 3 }, 'turn', [done], false],
+    ['an older typed place', { position: 4, typed: 1 }, 'turn', [], false],
+    ['full, never read', null, 'full', [ask, reply, more, done], true],
+    ['full, first message read', { typed: 1 }, 'full', [reply, more, done], false],
+    ['full, all typed words read', { typed: 3 }, 'full', [reply, done], false],
+    ['full, all read', { position: 4 }, 'full', [reply, done], false],
+  ] as const)('gives a save its turns: %s', (_name, read, close, saved, fromStart) => {
+    const at = (count: number | undefined): string => turnPosition(turns.slice(0, count ?? 0));
+    const place: { position?: number; typed?: number } | null = read;
+    const cursor = place && { position: at(place.position), typed: place.typed ? at(place.typed) : undefined };
+    expect(texts(turnsToSave(turns, cursor, close))).toEqual([saved, fromStart]);
+  });
+
+  it('takes a first message behind the greeting of the agent as the start', () => {
+    const greeted: SessionTurn[] = [{ role: 'assistant', text: 'Hello.' }, ...turns];
+    expect(turnsToSave(greeted, null, 'notes').fromStart).toBe(true);
+    expect(turnsToSave(greeted, { position: turnPosition(greeted.slice(0, 1)) }, 'turn').fromStart).toBe(true);
+  });
+
+  it('moves only the typed place for a notes save, whatever the agent writes after it', () => {
+    const transcript = path.join(fake.home, 'transcripts', `${ID}.jsonl`);
+    const saved = (count: number, how: typeof TURN_CLOSE | typeof NOTES_CLOSE) =>
+      saveTurnPosition(ID, transcript, turns.slice(0, count), () => {}, how);
+    saved(3, NOTES_CLOSE);
+    const typed = turnPosition(turns.slice(0, 3));
+    expect(loadCursor(ID, transcript)).toEqual({ position: '0:', typed });
+    expect(JSON.parse(fs.readFileSync(file('.cursor.json'), 'utf8'))).toMatchObject({ runtime: 'claude-code' });
+    saved(2, TURN_CLOSE);
+    saved(4, NOTES_CLOSE);
+    expect(loadCursor(ID, transcript)).toEqual({ position: turnPosition(turns.slice(0, 2)), typed });
+    saved(4, TURN_CLOSE);
+    expect(loadCursor(ID, transcript)).toEqual({ position: turnPosition(turns), typed: undefined });
   });
 
   it('logs a cursor it cannot read, but not a torn one', () => {
@@ -462,11 +583,11 @@ describe('the progress cursor', () => {
     const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       fs.writeFileSync(file('.cursor.json'), '{"source":');
-      expect(loadTurnPosition(ID, transcript)).toBeNull();
+      expect(loadCursor(ID, transcript)).toBeNull();
       expect(write).not.toHaveBeenCalled();
       fs.rmSync(file('.cursor.json'));
       fs.mkdirSync(file('.cursor.json'));
-      expect(loadTurnPosition(ID, transcript)).toBeNull();
+      expect(loadCursor(ID, transcript)).toBeNull();
       expect(write.mock.calls.map((c) => String(c[0])).join('')).toMatch(
         /warn: session worker: cannot read the cursor .*errorClass=Error/,
       );
@@ -480,7 +601,7 @@ describe('the progress cursor', () => {
     // A folder in the cursor's place makes the rename fail, as Windows does with EPERM while another process has the file open.
     fs.mkdirSync(path.join(file('.cursor.json'), 'held'), { recursive: true });
     const log: string[] = [];
-    expect(() => saveTurnPosition(ID, transcript, turns, (m) => log.push(m))).not.toThrow();
+    expect(() => saveTurnPosition(ID, transcript, turns, (m) => log.push(m), TURN_CLOSE)).not.toThrow();
     expect(log).toEqual([expect.stringMatching(/^cursor not saved: /)]);
   });
 
@@ -489,11 +610,11 @@ describe('the progress cursor', () => {
     () => {
       const transcript = path.join(fake.home, 'transcripts', `${ID}.jsonl`);
       const log: string[] = [];
-      saveTurnPosition(ID, transcript, turns.slice(0, 2), (m) => log.push(m));
+      saveTurnPosition(ID, transcript, turns.slice(0, 2), (m) => log.push(m), TURN_CLOSE);
       fs.chmodSync(file('.cursor.json'), 0o444);
-      saveTurnPosition(ID, transcript, turns, (m) => log.push(m));
+      saveTurnPosition(ID, transcript, turns, (m) => log.push(m), TURN_CLOSE);
       expect(log).toEqual([]);
-      expect(loadTurnPosition(ID, transcript)).toBe(turnPosition(turns));
+      expect(loadCursor(ID, transcript)?.position).toBe(turnPosition(turns));
     },
   );
 
@@ -509,7 +630,7 @@ describe('the progress cursor', () => {
     syncBuiltinESMExports();
     const log: string[] = [];
     try {
-      saveTurnPosition(ID, transcript, turns, (m) => log.push(m));
+      saveTurnPosition(ID, transcript, turns, (m) => log.push(m), TURN_CLOSE);
     } finally {
       vi.restoreAllMocks();
       syncBuiltinESMExports();
@@ -534,7 +655,8 @@ describe('pruning the sessions folder', () => {
     age('a.cursor.json.123.0.1.tmp', 31);
     age(`0a1b2c3d${'b'.repeat(200)}.cursor.json.1.0.1.tmp`, 31);
     age('a.lock', 2);
-    expect(pruneSessionFiles(Date.now())).toBe(6);
+    age('a.queued.123.new', 31);
+    expect(pruneSessionFiles(Date.now())).toBe(7);
     expect(left()).toEqual([]);
   });
 

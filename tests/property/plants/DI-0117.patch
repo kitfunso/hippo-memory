@@ -1,0 +1,13 @@
+diff --git a/src/domain/search/boosts.ts b/src/domain/search/boosts.ts
+index b85f48d..24ffc1a 100644
+--- a/src/domain/search/boosts.ts
++++ b/src/domain/search/boosts.ts
+@@ -50,7 +50,7 @@ function recencyBoost(entry: MemoryEntry, now: Date, ablation: RankAblation): nu
+   if (ablation.recency) return 1; // EVAL-ONLY ablation (see ablation.ts)
+   const created = new Date(entry.created);
+   // A row dated ahead of this clock is as fresh as can be; a negative age would outgrow every match.
+-  const ageDays = Math.max(0, (now.getTime() - created.getTime()) / DAY_MS);
++  const ageDays = (now.getTime() - created.getTime()) / DAY_MS;
+   return Math.exp(-ageDays / (ablation.recencyDays ?? RECENCY_SCALE_DAYS));
+ }
+ 

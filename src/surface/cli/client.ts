@@ -12,7 +12,12 @@ import type {
   RememberResult,
   RememberSkipped,
 } from '../../api/index.js';
-import type { quarantineEdit, quarantineMerge, RemovalReport } from '../../api/index.js';
+import type {
+  quarantineEdit,
+  quarantineMerge,
+  quarantineReject,
+  RemovalReport,
+} from '../../api/index.js';
 import type { QuarantineListItem } from '../../api/auth/quarantine.js';
 import { fetchWithRetry } from '../../infra/http-retry.js';
 import { NOT_JSON_REPLY, readCappedJson } from '../../base/util/capped-json.js';
@@ -306,7 +311,7 @@ async function everyPage(
 /** What each review verb answers. */
 export interface QuarantineReplies {
   readonly approve: { approved: string; promotedTo?: string } & RemovalReport;
-  readonly reject: { rejected: string } & RemovalReport;
+  readonly reject: { rejected: string } & Awaited<ReturnType<typeof quarantineReject>>;
   readonly edit: Awaited<ReturnType<typeof quarantineEdit>>;
   readonly merge: Awaited<ReturnType<typeof quarantineMerge>>;
 }

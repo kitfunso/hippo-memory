@@ -38,11 +38,13 @@ const VALUE_CLIP = `clip(1 + ${VALUE_MULT_SLOPE}*tanh(pos - neg), ${VALUE_MULT_M
 
 export const MEMORY_VERBS = {
   init: verb(() => import('../init.js'), 'handleInit', {
+    words: { '': 0 },
     repairsCodexWrapper: true,
     scoped: true,
     flags: {
       switches: ['global', 'no-embeddings', 'no-hooks', 'no-learn', 'no-schedule', 'use-parent'],
       values: ['scan'],
+      mayBeBare: 'scan',
       numbers: ['days'],
     },
     usage: [
@@ -97,7 +99,8 @@ export const MEMORY_VERBS = {
       `
   supersede <id> "<text>"  Replace a memory with a new version; the old one points at it
     --layer <layer>        Layer for the new memory (default: the old memory's layer)
-    --tag <tag>            Tag for the new memory (repeatable; default: the old memory's tags)
+    --tag <tag>            Tag for the new memory (repeatable; default: the old memory's tags,
+                           without the marks of an imported file)
     --pin                  Pin the new memory (default: pinned if the old one was)`,
     ],
   }),
@@ -138,6 +141,7 @@ export const MEMORY_VERBS = {
         'scope',
         'session-id',
       ],
+      mayBeBare: 'salience-threshold',
       numbers: ['limit', 'local-bump', 'min-results', 'mmr-lambda', 'reranker-top-k'],
     },
     usage: [
@@ -279,6 +283,8 @@ export const MEMORY_VERBS = {
     ],
   }),
   refine: verb(() => import('../maintenance.js'), 'handleRefine', {
+    words: { '': 0 },
+    strictFor: { '': ['all', 'json', 'limit', 'model'] },
     readOnly: 'refuse',
     flags: { switches: ['all', 'dry-run', 'json'], values: ['model'], numbers: ['limit'] },
     usage: [
@@ -353,6 +359,7 @@ export const MEMORY_VERBS = {
     ],
   }),
   sleep: verb(() => import('../sleep.js'), 'handleSleep', {
+    words: { '': 0 },
     readOnly: 'skip',
     needs: ['graphReads', 'vectors'],
     repairsCodexWrapper: true,
@@ -362,6 +369,7 @@ export const MEMORY_VERBS = {
     usage: [
       `
   sleep                    Run consolidation pass (auto-learns + dedup + auto-shares)
+                           Covers every tenant in the store, merging and deduping each by itself.
                            Runs at Claude Code and OpenCode session end and in the daily job.
                            With HIPPO_LLM_BASE_URL and HIPPO_LLM_MODEL set it sends memory text to that
                            endpoint for fact extraction, else with ANTHROPIC_API_KEY set to Anthropic;
@@ -374,6 +382,7 @@ export const MEMORY_VERBS = {
     ],
   }),
   'daily-runner': verb(() => import('../daily-runner.js'), 'handleDailyRunner', {
+    words: { '': 0 },
     readOnly: 'skip',
     needs: ['reports'],
     flags: {},
@@ -383,14 +392,18 @@ export const MEMORY_VERBS = {
     ],
   }),
   dedup: verb(() => import('../maintenance.js'), 'handleDedup', {
+    words: { '': 0 },
+    strictFor: { '': ['threshold'] },
     needs: ['reports'],
     destructive: true,
     flags: { switches: ['dry-run'], numbers: ['threshold'] },
     usage: [
       `
   dedup                    Remove duplicate memories (keeps stronger copy)
+                           Covers every tenant in the store; the same text in two tenants stays in both.
     --dry-run              Preview without removing
-    --threshold <n>        Ignored, kept for old scripts: a duplicate is the same text apart from spacing`,
+    --threshold <n>        Ignored, kept for old scripts: a duplicate is the same text
+                           apart from spacing and accent spelling`,
     ],
   }),
 } satisfies Record<string, VerbSpec>;

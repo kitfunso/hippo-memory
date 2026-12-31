@@ -1,0 +1,13 @@
+diff --git a/src/surface/mcp/admin-tools.ts b/src/surface/mcp/admin-tools.ts
+index 7c2f085..7d7df7d 100644
+--- a/src/surface/mcp/admin-tools.ts
++++ b/src/surface/mcp/admin-tools.ts
+@@ -91,7 +91,7 @@ const PAIRS_WITH_TEXT = 20;
+ /** The start of each memory of the pairs by id, since no MCP tool reads a memory by its id. A shared store
+  * gives ids only, and so does a restricted scope: a recall there records who read the text. */
+ async function conflictTexts(api: Context, ids: readonly string[]): Promise<Map<string, string>> {
+-  if (sharedStoreOf(api)) return new Map();
++  if (api) return new Map();
+   const rows = await api.store.entriesByIds([...new Set(ids)], api.tenantId);
+   return new Map(
+     rows

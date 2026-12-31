@@ -193,6 +193,7 @@ export function ambientAdmission(
     grants: plan.grants,
     // Inside admit, not after the load, so the loader's window widens past a session's own items.
     ownSessionId: opts.currentSessionId || undefined,
+    ownNotesOut: plan.pinnedOnly,
     handoffSessionId:
       digestHandoff?.evidence?.derivedFrom === 'transcript' ? digestHandoff.sessionId : undefined,
     // Only the hook block's pinned-only reads drop tags; a search or plain context read keeps them.

@@ -110,8 +110,15 @@ describe('dashboard local access token', () => {
     expect([first.status, first.headers.get('location')]).toEqual([303, '/memory/abc?tab=links&q=a%26b']);
     const pair = (first.headers.get('set-cookie') ?? '').split(';')[0]!;
     expect((await fetch(`http://127.0.0.1:${port}/api/overview`, { headers: { cookie: pair } })).status).toBe(200);
-    const offHost = await fetch(`http://127.0.0.1:${port}//evil.example/x?token=${ticket()}`, { redirect: 'manual' });
-    expect([offHost.status, offHost.headers.get('location')]).toEqual([303, '/x']);
+    const unspent = ticket();
+    const offHost = await fetch(`http://127.0.0.1:${port}//evil.example/x?token=${unspent}`, { redirect: 'manual' });
+    expect([offHost.status, offHost.headers.get('location'), offHost.headers.get('set-cookie')]).toEqual([
+      400,
+      null,
+      null,
+    ]);
+    const after = await fetch(`http://127.0.0.1:${port}/api/overview?token=${unspent}`);
+    expect(after.status).toBe(200);
   });
 
   it('refuses a request another site started before it reads the ticket, which stays unspent, and logs neither secret', async () => {
@@ -448,7 +455,7 @@ describe('dashboard Tailscale mode', () => {
     ['the tailnet name with the mode off', 'plain', 'GET', '/api/cards', PHONE, undefined, 403],
     ['a comment on an unknown card', 'trusted', 'POST', '/api/cards/card_nope/comments', PHONE, { body: 'hi' }, 404],
     ['an empty comment', 'trusted', 'POST', comments, PHONE, { body: '   ' }, 400],
-    ['a comment over 1000 characters', 'trusted', 'POST', comments, PHONE, { body: 'x'.repeat(1001) }, 400],
+    ['a comment over 10000 characters', 'trusted', 'POST', comments, PHONE, { body: 'x'.repeat(10_001) }, 400],
     ['a comment that is no text', 'trusted', 'POST', comments, PHONE, { body: 5 }, 400],
   ] as const)('answers %s with the right status', async (_name, server, method, path, headers, json, status) => {
     const port = (server === 'trusted' ? trusted : plain).port;

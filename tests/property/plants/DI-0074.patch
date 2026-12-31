@@ -1,0 +1,14 @@
+diff --git a/src/api/memories/removal.ts b/src/api/memories/removal.ts
+index 48d084ddd..094299773 100644
+--- a/src/api/memories/removal.ts
++++ b/src/api/memories/removal.ts
+@@ -269,7 +269,8 @@ export async function removeSharedCopies(
+   if (store === undefined || sources.length === 0) return done;
+   const failed: string[] = [];
+   try {
+-    const made = replaced ? await madeFrom(ctx, sources) : [];
++    const all = replaced ? await madeFrom(ctx, sources) : [];
++    const made = all.filter((row) => row.extractedFrom || row.tags.includes(REFINED_TAG));
+     for (const copy of await sharedCopiesOf(ctx, gone, made)) {
+       const faded = 'dormantAt' in copy;
+       if (promoted === 'keep' && copy.source?.startsWith('promoted:')) {

@@ -14,8 +14,8 @@ export const CARRY_ARMS = new Set(['A1', 'A2', 'A5', ...X_ARMS]);
 export const armSet = (arm) => (X_ARMS.includes(arm) ? 'X' : 'RN');
 export const TOKEN_KEY = 'CLAUDE_CODE_OAUTH_TOKEN';
 
-// PostToolUse holds `hippo note-written`, which imports the notes a session writes: a capture hook too.
-const CAPTURE_EVENTS = ['SessionEnd', 'PreCompact', 'PostCompact', 'PostToolUseFailure', 'PostToolUse'];
+// A5 keeps these and drops every other hook, so a capture hook that hippo adds later stays out of the sham too.
+const INJECT_EVENTS = ['SessionStart', 'UserPromptSubmit'];
 // OPENAI_: an operator API key would turn a plan-login Codex session into a paid one.
 const STRIP_PREFIXES = ['ANTHROPIC_', 'CLAUDE_', 'AWS_', 'CODEX_', 'HIPPO_', 'OPENAI_'];
 const STRIP_EXACT = new Set(['CLAUDECODE', ...STRIP_ENV].map((k) => k.toUpperCase()));
@@ -32,7 +32,7 @@ export function armSettings(arm, hippoSettings) {
   if (arm === 'A1' || arm === 'X1' || arm === 'X3' || arm === 'X4') return {};
   if (arm === 'A2' || arm === 'X2') return hippoSettings;
   if (arm === 'A5') {
-    const hooks = Object.fromEntries(Object.entries(hippoSettings.hooks ?? {}).filter(([event]) => !CAPTURE_EVENTS.includes(event)));
+    const hooks = Object.fromEntries(Object.entries(hippoSettings.hooks ?? {}).filter(([event]) => INJECT_EVENTS.includes(event)));
     return { ...hippoSettings, hooks };
   }
   throw new Error(`unknown arm ${arm}; known: ${ARMS.join(', ')}`);

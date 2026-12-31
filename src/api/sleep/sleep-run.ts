@@ -130,6 +130,8 @@ async function runSleepPhases(
 
   await drainGraphQueue(ctx, phases, snapshot, result);
   await mergeSearchIndex(ctx, opts);
+  // Loaded here, so that a command that does not sleep starts without the embed code.
+  await (await import('./missed-vectors.js')).embedMissedRows(ctx, result);
   return result;
 }
 

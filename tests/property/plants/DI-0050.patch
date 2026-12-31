@@ -1,0 +1,16 @@
+diff --git a/src/surface/hooks-install/rules/install-plan.ts b/src/surface/hooks-install/rules/install-plan.ts
+--- a/src/surface/hooks-install/rules/install-plan.ts
++++ b/src/surface/hooks-install/rules/install-plan.ts
+@@ -6,10 +6,10 @@
+ import type { InstallResult } from './json-hooks.js';
+ 
+ // The person waits on this hook after each message, and a busy computer starts programs slowly.
+-export const PROMPT_HOOK_TIMEOUT_SECONDS = 15;
++export const PROMPT_HOOK_TIMEOUT_SECONDS = 5;
+ 
+ // A hook cut short loses its output, so every other one gets time for the slowest start seen.
+-export const HOOK_TIMEOUT_SECONDS = 30;
++export const HOOK_TIMEOUT_SECONDS = 10;
+ 
+ // What earlier releases wrote in Claude Code settings; only exactly these are raised.
+ export const OLD_SHORT_TIMEOUT_SECONDS = 5;

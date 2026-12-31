@@ -5,18 +5,22 @@ import { type JsonValue, isJsonObjectLiteral, type JsonObject } from '../../../b
 import { hookArrayContains } from './hook-handlers.js';
 import type { InstallResult } from './json-hooks.js';
 
-// Hook timeouts by cost: a local read or write, a short store lookup, a pass that may compact.
-export const HOOK_SHORT_TIMEOUT_SECONDS = 5;
+// The person waits on this hook after each message, and a busy computer starts programs slowly.
+export const PROMPT_HOOK_TIMEOUT_SECONDS = 15;
 
-export const HOOK_MEDIUM_TIMEOUT_SECONDS = 10;
+// A hook cut short loses its output, so every other one gets time for the slowest start seen.
+export const HOOK_TIMEOUT_SECONDS = 30;
 
-export const HOOK_LONG_TIMEOUT_SECONDS = 30;
+// What earlier releases wrote in Claude Code settings; only exactly these are raised.
+export const OLD_SHORT_TIMEOUT_SECONDS = 5;
+export const OLD_MEDIUM_TIMEOUT_SECONDS = 10;
 
 export function nothingInstalled(target: JsonHookTarget, settingsPath: string): InstallResult {
   return {
     target,
     settingsPath,
     installedSessionEnd: false,
+    installedReplySave: false,
     installedSessionStart: false,
     installedSessionRules: false,
     installedUserPromptSubmit: false,
@@ -29,6 +33,7 @@ export function nothingInstalled(target: JsonHookTarget, settingsPath: string): 
     migratedFromStop: false,
     migratedLegacySessionEnd: false,
     migratedSplitSessionEnd: false,
+    raisedLimits: false,
     leftOut: [],
     invalidJson: false,
   };

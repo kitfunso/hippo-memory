@@ -20,7 +20,7 @@ import type {
 } from '../../base/ports/store.js';
 import { errorMessage } from '../../base/util/log.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
-import type { EmbedOutcome, EmbedWith, EmbedAdapter } from './embed-memories.js';
+import type { EmbedOutcome, EmbedWith, EmbedAdapter, MissingRows } from './embed-memories.js';
 import { embedTurns } from './embed-turns.js';
 import { noteSkippedEmbedding, warnEmbedFailureOnce, OTHER_MODEL_INDEX } from './embed-failures.js';
 
@@ -131,6 +131,27 @@ async function embedAllInStore(
   });
 }
 
+/** Embeds and writes one row inside the caller's embed turn. */
+async function embedInTurn(
+  target: StoreEmbedTarget,
+  provider: EmbeddingProvider,
+  entry: MemoryEntry,
+): Promise<EmbedOutcome> {
+  const { vectors: reads, vectorWrites: writes } = target.groups;
+  const model = embeddingIndexIdentity(provider.id);
+  const { written, modelMismatch } = replacesIndex(await reads.embeddingIndexState(), model)
+    ? { written: 0, modelMismatch: true }
+    : await writeVectorPage({
+        writes,
+        write: { model, replaceIndex: false },
+        page: [entry],
+        vectors: await provider.embed([embeddingInputText(entry)], 'passage'),
+        particles: target,
+      });
+  if (modelMismatch) warnEmbedFailureOnce(target.failureNotices, 'index', OTHER_MODEL_INDEX);
+  return written > 0 ? 'indexed' : 'failed';
+}
+
 /** embedMemory on a store; like the hippo.db path it resolves whatever fails. Unlike it, it
  * leaves a model change to embedAll, so a stale read here never drops another process's rebuild;
  * the read only saves a paid embed call, as the write refuses another model itself. */
@@ -139,28 +160,53 @@ async function embedMemoryInStore(
   provider: EmbeddingProvider,
   entry: MemoryEntry,
 ): Promise<EmbedOutcome> {
-  const { vectors: reads, vectorWrites: writes } = target.groups;
   try {
-    const model = embeddingIndexIdentity(provider.id);
-    const refused = await embedTurns.run(
-      await writes.indexKey(),
-      async () =>
-        replacesIndex(await reads.embeddingIndexState(), model) ||
-        (
-          await writeVectorPage({
-            writes,
-            write: { model, replaceIndex: false },
-            page: [entry],
-            vectors: await provider.embed([embeddingInputText(entry)], 'passage'),
-            particles: target,
-          })
-        ).modelMismatch,
+    return await embedTurns.run(await target.groups.vectorWrites.indexKey(), () =>
+      embedInTurn(target, provider, entry),
     );
-    if (refused) warnEmbedFailureOnce(target.failureNotices, 'index', OTHER_MODEL_INDEX);
-    return refused ? 'failed' : 'indexed';
   } catch (err) {
     warnEmbedFailureOnce(target.failureNotices, provider.kind, errorMessage(err), err);
     return 'failed';
+  }
+}
+
+async function nextMissingInStore(
+  target: StoreEmbedTarget,
+  provider: EmbeddingProvider,
+  rows: MissingRows,
+): Promise<{ id: string; outcome: EmbedOutcome } | null> {
+  const { vectors: reads, vectorWrites: writes } = target.groups;
+  const model = embeddingIndexIdentity(provider.id);
+  return embedTurns.run(await writes.indexKey(), async () => {
+    const entry = await firstWithoutVector(writes, model, rows);
+    if (entry === undefined) return null;
+    if (replacesIndex(await reads.embeddingIndexState(), model)) throw new Error(OTHER_MODEL_INDEX);
+    try {
+      return { id: entry.id, outcome: await embedInTurn(target, provider, entry) };
+    } catch (err) {
+      warnEmbedFailureOnce(target.failureNotices, provider.kind, errorMessage(err), err);
+      return { id: entry.id, outcome: 'failed' };
+    }
+  });
+}
+
+async function firstWithoutVector(
+  writes: VectorWrites,
+  model: string,
+  { after, upTo, wanted }: MissingRows,
+): Promise<MemoryEntry | undefined> {
+  let afterId = after;
+  for (;;) {
+    const page = await writes.entriesWithoutVector({
+      model,
+      afterId,
+      limit: WITHOUT_VECTOR_PAGE,
+      tenantId: ALL_TENANTS,
+    });
+    const inSpan = upTo === undefined ? page : page.filter((e) => e.id <= upTo);
+    const entry = inSpan.find(wanted);
+    if (entry !== undefined || page.length === 0 || inSpan.length < page.length) return entry;
+    afterId = page[page.length - 1].id;
   }
 }
 
@@ -179,6 +225,7 @@ export interface StoreEmbedTarget extends EmbedWith, ParticleScoring {
 export function storeAdapter(on: StoreEmbedTarget): EmbedAdapter {
   return {
     one: (provider, entry) => embedMemoryInStore(on, provider, entry),
+    nextMissing: (provider, rows) => nextMissingInStore(on, provider, rows),
     all: (provider) => embedAllInStore(on, provider, on),
   };
 }

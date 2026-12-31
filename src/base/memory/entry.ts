@@ -76,6 +76,7 @@ export interface MemoryEntry {
   // Cached DAG metadata for level-2+ summaries so recall can bound scope without re-walking; always
   // 0 / null on leaves and facts.
   descendantCount?: number;
+  // Also set on a row made from others whose oldest day is known; `savedAt` reads it.
   earliestAt?: string | null;
   latestAt?: string | null;
   /**
@@ -106,6 +107,14 @@ export interface MemoryEntry {
 
 /** Named dag_level values; level 0 is a raw leaf. */
 export const DAG_LEVEL = { extracted: 1, topic: 2, entity: 3 } as const;
+
+/** A summary that only sleep wrote: no person pinned or edited it. */
+export function isGeneratedSummary(row: MemoryEntry): boolean {
+  const generated = row.tags.includes('dag-summary') || row.tags.includes('dag-entity-profile');
+  return (
+    generated && row.dagLevel >= DAG_LEVEL.topic && !row.pinned && row.confidence !== 'verified'
+  );
+}
 
 /** Tag on a memory whose named file/symbol/script changed after it was stored. */
 export const CHURN_STALE_TAG = 'churn-stale';

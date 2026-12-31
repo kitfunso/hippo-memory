@@ -1,0 +1,14 @@
+diff --git a/src/base/memory/merged-row.ts b/src/base/memory/merged-row.ts
+index 4c186a05a..e2da95cf5 100644
+--- a/src/base/memory/merged-row.ts
++++ b/src/base/memory/merged-row.ts
+@@ -7,7 +7,8 @@ import { isSuperseded } from './liveness.js';
+ import { INVALIDATED_TAG, isOutOfDate, isReplacedByDecision } from './stale-mark.js';
+ 
+ /** True for a source whose text is out of date, so no merged row may hold it. */
+-export const isRetired = (row: MemoryEntry): boolean => isSuperseded(row) || isOutOfDate(row);
++export const isRetired = (row: MemoryEntry): boolean =>
++  isSuperseded(row) || (isOutOfDate(row) && !isReplacedByDecision(row));
+ 
+ /**
+  * The row that replaces a merged row once its retired texts leave: undefined when it holds none,

@@ -20,6 +20,7 @@ import type { LlmFailure } from '../../base/ports/llm.js';
 import type { StoreWith } from '../../base/ports/store.js';
 import type { Consolidation } from '../../base/ports/store/consolidation.js';
 import { applyRebuild, settleFreshSummary } from './summary-settle.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 
 const SUMMARY_FALLBACK_CHARS = 40;
 export const DEFAULT_SUMMARY_CAP = 20;
@@ -74,7 +75,7 @@ export function clusterFacts(facts: MemoryEntry[]): FactCluster[] {
     );
     const label =
       sharedTags.map((t) => t.split(':')[1]).join(': ') ||
-      members[0].content.slice(0, SUMMARY_FALLBACK_CHARS);
+      truncateCodePointSafe(members[0].content, SUMMARY_FALLBACK_CHARS);
 
     clusters.push({ label, members, entityTags: sharedTags });
   }
@@ -398,7 +399,7 @@ function summaryLabel(summary: MemoryEntry): string {
   const entityTags = summary.tags.filter((t) => t.startsWith('speaker:') || t.startsWith('topic:'));
   return entityTags.length > 0
     ? entityTags.map((t) => t.split(':')[1]).join(': ')
-    : summary.content.slice(0, SUMMARY_FALLBACK_CHARS);
+    : truncateCodePointSafe(summary.content, SUMMARY_FALLBACK_CHARS);
 }
 
 /** Sleep-cycle phase draining the dirty L2 summary queue; one throwing rebuild does not abort

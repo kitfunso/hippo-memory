@@ -86,6 +86,10 @@ const PATHS: ReadonlyArray<readonly [string, (ctx: Ctx, gone: MemoryEntry) => Pr
   ],
 ];
 
+const STAYS_OUT =
+  '  Hippo will not save these words again as a note from what was said so far. ' +
+  'Did you say a new version in this chat? Save it with `hippo remember`.\n';
+
 async function resolveAgainst(ctx: Ctx, loser: MemoryEntry, choice: { forget?: true; rejectLoser?: true }) {
   const winner = { ...makeChild('', 'the safe code is 9020'), dagParentId: null };
   writeEntry(root, winner);
@@ -211,7 +215,8 @@ describe('forgetting a fact under a summary', () => {
     expect(run('forget', first!.source.id)).toBe(
       `Forgot ${first!.source.id}\n  Also removed fact ${first!.fact.id} (pinned)\n` +
         `  A copy that you promoted stays in the global store: ${kept}. ` +
-        `To remove it too, run \`hippo forget ${kept}\` in \`${realpathSync(env.HIPPO_HOME)}\`.\n`,
+        `To remove it too, run \`hippo forget ${kept}\` in \`${realpathSync(env.HIPPO_HOME)}\`.\n` +
+        STAYS_OUT,
     );
     expect(hippoRun(['forget', kept], { cwd: env.HIPPO_HOME, env }).stdout).toBe(`Forgot ${kept}\n`);
     const rejected = run('reject', second!.source.id, '--reason', 'x');
@@ -249,7 +254,8 @@ describe('forgetting a fact under a summary', () => {
       `Archived ${note.id}\n  Also removed merged memory ${merged.id} (edited by a person)\n` +
         `  A merged memory that a person edited stays: ${edit.id}. To remove it too, run \`hippo forget ${edit.id}\`.\n` +
         `  A copy that you promoted stays in the global store: ${copy}. ` +
-        `To remove it too, run \`hippo forget ${copy} --archive --reason "<why>"\` in \`${realpathSync(env.HIPPO_HOME)}\`.\n`,
+        `To remove it too, run \`hippo forget ${copy} --archive --reason "<why>"\` in \`${realpathSync(env.HIPPO_HOME)}\`.\n` +
+        STAYS_OUT,
     );
 
     const shared = rowWith('the tram stops at noon');

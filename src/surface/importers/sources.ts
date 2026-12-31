@@ -18,7 +18,11 @@ import {
   splitMarkdownFrontmatter,
   withoutRows,
 } from './markdown-parse.js';
-import { type MarkdownItem, splitMarkdownItems } from '../../domain/agent-memories/markdown.js';
+import {
+  fenceOf,
+  type MarkdownItem,
+  splitMarkdownItems,
+} from '../../domain/agent-memories/markdown.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import { readTextFile } from '../../host/json-file.js';
 import { isGlobalStoreRoot } from '../../host/project-identity.js';
@@ -31,6 +35,7 @@ import {
 } from '../../base/util/json.js';
 import { identityText } from '../../base/util/same-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
+import { FILE_MARKS } from '../../base/util/trust-tags.js';
 import { RECALL_ONLY_TAGS } from '../../base/memory/entry.js';
 import { detectInstructionIn } from '../../domain/trust/instruction-detect.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
@@ -238,7 +243,9 @@ export function itemChunk(
   was = oldMarkdownRows(item.text, item.headingLine),
 ): ImportChunk {
   const { heading, headingLine, text } = item;
-  const whole = heading === '' ? text : `${heading}: ${text}`;
+  // A fence opens its block only at the start of a line.
+  const gap = fenceOf(text.split('\n', 1)[0]) === null ? ' ' : '\n';
+  const whole = heading === '' ? text : `${heading}:${gap}${text}`;
   return {
     text: whole,
     was,
@@ -323,5 +330,5 @@ function parseGenericFile(filePath: string, options: TargetedImport): ImportChun
 
 export function importGenericFileInto(filePath: string, options: TargetedImport): ImportResult {
   const chunks = parseGenericFile(filePath, options);
-  return importEntriesInto(chunks, 'import:file', ['imported'], options);
+  return importEntriesInto(chunks, 'import:file', ['imported'], options, FILE_MARKS);
 }

@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import type { CursorInput } from '../../base/session/capture-contract.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { maskEmails, redactSecretsWide } from '../../base/util/secret-detect.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { readTranscriptTail } from '../../infra/transcript-tail.js';

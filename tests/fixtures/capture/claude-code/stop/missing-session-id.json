@@ -1,0 +1,8 @@
+{
+  "stdin": "{\"transcript_path\": \"/home/u/.claude/projects/-work-repo/019a0000-1111-7222-8333-444455556666.jsonl\", \"cwd\": \"/work/repo\", \"hook_event_name\": \"Stop\", \"permission_mode\": \"default\", \"stop_hook_active\": false}",
+  "timedOut": false,
+  "expect": {
+    "status": "skipped",
+    "reason": "the payload has no session id"
+  }
+}

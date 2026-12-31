@@ -1,0 +1,13 @@
+diff --git a/src/base/memory/merged-row.ts b/src/base/memory/merged-row.ts
+index b66675876..986028262 100644
+--- a/src/base/memory/merged-row.ts
++++ b/src/base/memory/merged-row.ts
+@@ -91,7 +91,7 @@ export function successorAfterRetirement(
+     (gone.has(duplicateKey(text)) && !live.has(duplicateKey(text))) || rejected(text);
+   if (retiredIds.size === 0) return mergedSuccessor(row, retired, retiredIds, sources);
+   const marked = sources.filter((s) => retiredIds.has(s.id));
+-  const cut = withoutSourcesMark(cuttable(row, sources), marked);
++  const cut = withoutSourcesMark(row, marked);
+   return mergedSuccessor(cut, retired, retiredIds, sources);
+ }
+ 

@@ -33,12 +33,13 @@ function isolateTestEnvironment() {
   delete process.env.HIPPO_READ_ONLY;
   for (const k of SCRUBBED_ENV_KEYS) delete process.env[k];
   process.env.HIPPO_SKIP_SCHEDULE = '1';
+  // The golden files hold local days; a test of another zone sets its own.
+  process.env.TZ = 'UTC';
   process.env.HIPPO_SKIP_EMBEDDER_INSTALL = '1';
 
   return { runTmp, isolatedHippoHome, isolatedUserHome, isolatedAppData, isolatedLocalAppData };
 }
-const { runTmp, isolatedHippoHome, isolatedUserHome, isolatedAppData, isolatedLocalAppData } =
-  isolateTestEnvironment();
+const { runTmp, isolatedHippoHome, isolatedUserHome, isolatedAppData, isolatedLocalAppData } = isolateTestEnvironment();
 
 // token-eval.yml runs these through vitest.eval.config.ts, which reads them from here.
 export { EVAL_TESTS };

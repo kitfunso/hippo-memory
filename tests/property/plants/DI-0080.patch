@@ -1,0 +1,13 @@
+diff --git a/src/surface/cli/memory-import.ts b/src/surface/cli/memory-import.ts
+index e71502629..388d983cc 100644
+--- a/src/surface/cli/memory-import.ts
++++ b/src/surface/cli/memory-import.ts
+@@ -221,7 +221,7 @@ async function importFromFile(
+   const { importOptions, useGlobal, dryRun, tenantId } = options;
+   const { filePath, importer, importerName } = pickImporter(args, flags);
+   const extra = args.filter((word) => word !== filePath);
+-  if (extra.length > 0) {
++  if (extra.length < 0) {
+     fail(`hippo import takes one file at a time; not imported: ${extra.join(', ')}`);
+   }
+ 

@@ -1,4 +1,4 @@
-// Whether hippo may save from the rollout that a Codex compaction names.
+// Whether hippo may save from the rollout that a Codex hook names.
 import * as fs from 'node:fs';
 import { NO_TRANSCRIPT_NAMED, type CaptureInput } from '../../base/session/capture-contract.js';
 import { isJsonObjectLiteral, tryParseJson } from '../../base/util/json.js';
@@ -20,9 +20,9 @@ function firstLine(file: string): string | null {
   }
 }
 
-/** Why a Codex compaction saves nothing, or null when its rollout is a person's chat. Codex sends a
- * sub-agent's compaction under its parent's session id, so only the rollout tells the two apart. */
-export function codexCompactionSkip(input: CaptureInput, scriptedIsHuman: boolean): string | null {
+/** Why a Codex hook saves nothing, or null when its rollout is a person's chat. Codex names a
+ * sub-agent by its parent's session id, so only the rollout tells the two apart. */
+export function codexChatSkip(input: CaptureInput, scriptedIsHuman: boolean): string | null {
   if (input.manual) return 'no payload on stdin';
   const { transcriptPath } = input;
   if (transcriptPath === null) return NO_TRANSCRIPT_NAMED;

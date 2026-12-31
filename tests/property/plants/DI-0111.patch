@@ -1,0 +1,13 @@
+diff --git a/src/domain/search/hybrid.ts b/src/domain/search/hybrid.ts
+index 6466d92..14629c5 100644
+--- a/src/domain/search/hybrid.ts
++++ b/src/domain/search/hybrid.ts
+@@ -204,7 +204,7 @@ export async function rankStores(
+         ...fusions[i],
+         queryTerms,
+         maxBm25,
+-        useEmbeddings,
++        useEmbeddings: arm.useEmbeddings,
+         rrfScores: await rrfScoresOf(arm, fusions[i], stores[i].source, options),
+         explain: options.explain ?? false,
+         boosts: hybridBoostContext(query, arm.entries, now, options),

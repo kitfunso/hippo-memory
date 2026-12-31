@@ -14,7 +14,7 @@ import {
   dateFlagMs,
   stringFlag,
 } from './flag-values.js';
-import { refuseWords, resolveAuthRoot } from './shared.js';
+import { resolveAuthRoot } from './shared.js';
 import { errorMessage } from '../../base/util/log.js';
 import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
@@ -30,6 +30,11 @@ const VALID_AUDIT_OPS: ReadonlySet<AuditOp> = new Set<AuditOp>(AUDIT_OPS);
 
 function formatAuditRow(ev: AuditEvent): string {
   const target = ev.targetId ?? '-';
+  const { notes, records } = ev.metadata ?? {};
+  if (ev.op === 'forget_person' || ev.op === 'undo') {
+    const counts = `${plural(Number(notes), 'note')}, ${plural(Number(records), 'record')}`;
+    return `${ev.ts}  ${ev.actor}  ${ev.op}  ${counts}`;
+  }
   const meta = JSON.stringify(ev.metadata ?? {});
   return `${ev.ts}  ${ev.actor}  ${ev.op}  ${target}  ${meta}`;
 }
@@ -218,9 +223,6 @@ export async function handleAudit({
   flags,
 }: CommandContext): Promise<void> {
   const tenantId = stringFlag(flags, 'tenant')?.trim() || ownTenantId;
-  // A word such as `dry-run` that no form reads would let --fix, prune or --apply run for real.
-  const hasSub = ['list', 'prune', 'repair'].includes(args[0] ?? '');
-  refuseWords(hasSub ? `audit ${args[0]}` : 'audit', hasSub ? args.slice(1) : args);
   if (args[0] === 'repair') {
     await auditRepair(hippoRoot, tenantId, flags);
     return;

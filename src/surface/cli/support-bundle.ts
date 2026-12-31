@@ -27,7 +27,7 @@ import { ignoringCodes, PATH_UNREADABLE } from '../../base/util/expected-errors.
 import { escapeRegex } from '../../base/util/escape.js';
 import { errorMessage } from '../../base/util/log.js';
 import { HIPPO_DIR } from '../../base/util/agent-homes.js';
-import { TAIL_MAX_LINES } from '../../base/util/limits.js';
+import { TAIL_MAX_LINES, truncateCodePointSafe } from '../../base/util/limits.js';
 import { cliGlobalRoot } from './cli-global.js';
 
 export interface SupportBundleOptions extends DoctorOptions {
@@ -206,7 +206,7 @@ function tailLogFile(file: string): string[] {
     .slice(-TAIL_MAX_LINES)
     .map((line) =>
       line.length > TAIL_MAX_LINE_CHARS
-        ? `${line.slice(0, TAIL_MAX_LINE_CHARS)} [truncated]`
+        ? `${truncateCodePointSafe(line, TAIL_MAX_LINE_CHARS)} [truncated]`
         : line,
     );
 }

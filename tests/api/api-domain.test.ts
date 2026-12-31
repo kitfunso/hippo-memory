@@ -115,7 +115,7 @@ describe('api domain — recall/forget/promote/supersede', () => {
     expect(readEntry(home, id)?.id).toBe(id);
 
     const result = await forget(apiCtx(home, 'default', { subject: 'api_key:hk_forget', role: 'admin' }), id);
-    expect(result).toEqual({ ok: true, id });
+    expect(result).toEqual({ ok: true, id, marked: true });
     expect(readEntry(home, id)).toBeNull();
 
     const db = openHippoDb(home);

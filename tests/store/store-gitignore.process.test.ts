@@ -22,11 +22,13 @@ const LINES = [
   'embeddings.json.imported-*',
   'embeddings.lock.db*',
   'hippo-folder.json',
+  'import.lock.db*',
   'rule-page.json*',
   'server.pid',
   'sessions/',
   'sleep.lock.db*',
   'stats.json',
+  'undo/',
   'vector-graph-*.bin',
 ];
 const roots: string[] = [];
@@ -68,6 +70,7 @@ describe("a store's .gitignore", () => {
       'sessions/chat.turns.jsonl',
       'sleep.lock.db',
       'stats.json',
+      'undo/2026-12-30T10-00-00.000/1.json',
       'vector-graph-384.bin',
     ];
     const shared = ['buffer/mem_1.md', 'config.json', 'episodic/mem_2.md', 'semantic/sem_3.md', 'trace/mem_4.md'];

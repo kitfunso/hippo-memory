@@ -89,7 +89,8 @@ export interface ProjectWriteCall {
   /** The caller's project name, checked by assertCallerProject. For a write to an existing memory,
    * that memory's stored origin, unchecked. null when the write names no single project. */
   readonly project: string | null;
-  /** The project's other names. Empty for a write to a saved memory. */
+  /** The project's other names, and each name in its other accent spelling, which names the same
+   * project. For a write to a saved memory, only the other spelling of its origin. */
   readonly aliases: readonly string[];
   /** Aborts when the gate passes its deadline. */
   readonly signal: AbortSignal;

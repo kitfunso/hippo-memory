@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/entries/merge-sources.ts b/src/store/sqlite/entries/merge-sources.ts
+index 155187848..e07fd2dfa 100644
+--- a/src/store/sqlite/entries/merge-sources.ts
++++ b/src/store/sqlite/entries/merge-sources.ts
+@@ -355,7 +355,7 @@ function mergeUndosOf(db: DatabaseSyncLike, leaving: SourcesLeaving): MergeUndos
+   const { tenantId, ids, rejected, unasked, keptRows } = leaving;
+   const none: MergeUndos = { undos: [], live: new Map() };
+   const gone = [...readBoth(db, tenantId, ids).values()].filter(
+-    (row) => row.source !== 'consolidation',
++    (row) => row.source === 'never',
+   );
+   if (gone.length === 0 && !rejected?.mergedIds.length) return none;
+   const above = mergedRowsAbove(db, leaving, gone);

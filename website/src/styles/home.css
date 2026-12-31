@@ -53,7 +53,7 @@ p code,li code,dd code,figcaption code{font-size:.88em;color:#fff;background:var
 .nav{position:sticky;top:10px;z-index:50;margin:10px auto -78px;max-width:1232px;padding:0 16px}
 .nav-in{display:flex;align-items:center;gap:6px;height:68px;padding:0 10px 0 16px;background:rgba(17,20,23,.78);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.45)}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;font:400 21px/1 var(--display);letter-spacing:-.015em;padding-right:14px;margin-right:6px;border-right:1px solid var(--line);min-height:44px}
-.logo svg{width:32px;height:28px;flex:none}
+.logo svg{width:24px;height:20px;flex:none}
 .links{display:flex;gap:2px;list-style:none;padding:0;margin:0}
 .links a{display:flex;align-items:center;min-height:44px;padding:0 12px;border-radius:9px;text-decoration:none;color:var(--soft);font-size:15px;font-weight:500}
 .links a:hover,.links a[aria-current="page"]{background:var(--card2);color:var(--fg)}
@@ -441,6 +441,14 @@ html.gl .cap.on :is(h2,h3){animation:breathe 3.4s ease-in-out infinite}
 .promptpill code{flex:1;min-width:0;font-size:13.5px;line-height:1.55;color:#fff;white-space:normal;word-break:break-word}
 .setup .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .install .ctas{display:flex;gap:12px;justify-content:center;margin-top:32px;flex-wrap:wrap}
+
+/* link groups above the footer (PageLinks.astro), in the footer's own tones */
+.lp-links{background:#080a0b;border-top:1px solid var(--line);padding:48px 0 32px;font-size:14.5px;color:var(--mute)}
+.lp-links .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:36px 24px}
+.lp-links nav{display:flex;flex-direction:column;align-items:flex-start}
+.lp-links p{margin-bottom:6px;font-weight:500;color:var(--fg)}
+.lp-links a{display:inline-flex;align-items:center;min-height:36px;line-height:1.35;text-decoration:none}
+.lp-links a:hover{color:var(--fg)}
 
 footer{background:#080a0b;color:var(--mute);padding:44px 0 40px;font-size:14.5px;border-top:1px solid var(--line)}
 footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:20px 40px;flex-wrap:wrap}

@@ -12,7 +12,7 @@ import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import type { Sessions, SessionEvent } from '../../base/ports/store/sessions.js';
 import { estimateTokens } from '../../base/util/token-text.js';
-import { truncateCodePointSafe } from '../../base/util/code-point-cut.js';
+import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { bindCaller, callerInHoldout } from './caller-session.js';
 import type { CallerHookOutput } from './pre-compact-caller.js';
 import { withEntryInfra } from '../entry-infra.js';

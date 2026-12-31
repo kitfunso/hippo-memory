@@ -67,8 +67,8 @@ const entry = (args: string, timeoutSec: number): HookEntry[] => [
 const CONTRACT_HOOKS: HooksFile = {
   version: 1,
   hooks: {
-    sessionStart: entry('context --pinned-only --include-recent 5 --format copilot', 10),
-    postToolUseFailure: entry('capture-error --runtime copilot', 10),
+    sessionStart: entry('context --pinned-only --include-recent 5 --format copilot', 30),
+    postToolUseFailure: entry('capture-error --runtime copilot', 30),
     preCompact: entry('pre-compact --runtime copilot', 30),
     PreCompact: entry('pre-compact --runtime copilot', 30),
     agentStop: entry('session-end --runtime copilot --turn', 30),

@@ -6,7 +6,7 @@ import { ConfidenceLevel, EmotionalValence } from '../base/memory/entry.js';
 import type { Http } from '../base/ports/http.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { readCappedJson, readCappedText } from '../base/util/capped-json.js';
-import { MAX_REPLY_BYTES } from '../base/util/limits.js';
+import { MAX_REPLY_BYTES, truncateCodePointSafe } from '../base/util/limits.js';
 import { redactSecretsStrict } from '../base/util/secret-detect.js';
 import { type JsonValue, isJsonNumber, isJsonObject, knownOption } from '../base/util/json.js';
 import { JEV_MODEL, postScoring, TYPESAFE_ENDPOINT } from './rerankers/endpoint.js';
@@ -109,13 +109,12 @@ async function post(content: string, opts: JudgeOptions): Promise<Response | nul
   }
   if (res.ok) return res;
   // The body is the server's reply, never the request, so it cannot hold the key.
-  const snippet = (
-    await readCappedText(res, JUDGE_MAX_ERROR_BYTES).catch((err) => {
-      log.debug(`judge: error body unreadable: ${errorMessage(err)}`, errorFields(err));
-      return '';
-    })
-  ).slice(0, 200);
-  log.warn('judge: non-2xx reply', { status: res.status, body: snippet });
+  const said = await readCappedText(res, JUDGE_MAX_ERROR_BYTES).catch((err) => {
+    log.debug(`judge: error body unreadable: ${errorMessage(err)}`, errorFields(err));
+    return '';
+  });
+  const body = truncateCodePointSafe(said, 200);
+  log.warn('judge: non-2xx reply', { status: res.status, body });
   return null;
 }
 

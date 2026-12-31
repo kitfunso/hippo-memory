@@ -48,7 +48,7 @@
         "session_id": null,
         "surface": "mcp_recall",
         "tenant_id": "default",
-        "tokens": 94,
+        "tokens": 101,
       },
     ],
     "retrieved": [
@@ -133,13 +133,13 @@ Showing 3 of 19 candidates; 16 not shown (rank, budget or limit).
 Found 3 memories:
 
 [verified] (strength=1.00, id=mem_p_scoped)
-deploy checklist for team alpha runs smoke tests first
+deploy checklist for team alpha runs smoke tests first (18Jan26)
 
 [verified] (strength=1.00, id=mem_p_fill0)
-deploy log line 0 for the nightly batch
+deploy log line 0 for the nightly batch (10Jan26)
 
 [verified] (strength=1.00, id=mem_p_trace)
-deploy trace: ran the canary and promoted it
+deploy trace: ran the canary and promoted it (22Jan26)
 ",
           "type": "text",
         },

@@ -1,17 +1,14 @@
 diff --git a/src/base/scope/recall-scope.ts b/src/base/scope/recall-scope.ts
-index f86461351..71a084788 100644
 --- a/src/base/scope/recall-scope.ts
 +++ b/src/base/scope/recall-scope.ts
-@@ -320,7 +320,7 @@ export interface WrittenRow {
-  * readerReaches says; a team row changes for an admin or the person who owns it, and a row with
-  * no owner for an admin or the local key. */
+@@ -338,5 +338,5 @@
  export function readerMayChange(reader: ScopeReader, row: WrittenRow): boolean {
 -  if (!readerReaches(reader, row.scope)) return false;
 +  if (isPersonalScope(row.scope) && row.scope !== reader.ownScope) return false;
    if (isPersonalScope(row.scope) || reader.role === 'admin') return true;
-   if (reader.localKey && row.owner === null) return true;
+   if (reader.localKey && (row.owner === null || row.owner === LOCAL_MESSAGE_OWNER)) return true;
    return Boolean(reader.owner) && row.owner === reader.owner;
-@@ -335,7 +335,7 @@ function assertRowRight(
+@@ -351,7 +351,7 @@ function assertRowRight(
    missing: string,
    verb: 'change' | 'copy',
  ): asserts row is WrittenRow {

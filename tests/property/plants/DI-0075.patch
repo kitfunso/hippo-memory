@@ -1,0 +1,13 @@
+diff --git a/src/api/auth/quarantine.ts b/src/api/auth/quarantine.ts
+index 934e4af28..807b801ff 100644
+--- a/src/api/auth/quarantine.ts
++++ b/src/api/auth/quarantine.ts
+@@ -538,7 +538,6 @@ export async function quarantineMerge(
+   const done: QuarantineMergeResult = { merged: id, into, newId: result.newId };
+   if (target.leadIn) Object.assign(done, droppedFrom(target.leadIn, target.tags));
+   if (vetted.warnings.length > 0) done.warnings = vetted.warnings;
+-  const replaced = held ? [target, held] : [target];
+-  const report = await reportRemoval(ctx, replaced, [], { promoted: 'keep', replaced: true });
++  const report = {};
+   return { ...done, ...report };
+ }

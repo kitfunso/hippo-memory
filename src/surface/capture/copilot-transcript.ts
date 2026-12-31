@@ -3,7 +3,7 @@
 // mid-file and never see the session.start line.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { copilotHomeDir } from '../hooks-install/rules/shared.js';
+import { copilotHomeDir, vscodeUserHooksFile } from '../hooks-install/rules/shared.js';
 import { processHomes } from '../../host/agent-homes.js';
 import { isObjectLike, isStringValue } from '../../base/session/capture-contract.js';
 import { SESSION_ID_RE } from '../../base/util/session-id.js';
@@ -60,6 +60,11 @@ export function isVscodeTranscript(file: string | null): boolean {
     parts[parts.length - 2] === 'transcripts' &&
     parts[parts.length - 3] === 'github.copilot-chat'
   );
+}
+
+/** Whether VS Code, which can run Claude Code's hooks too, runs hippo's own hooks for this chat. */
+export function leftToVscodesOwn(transcriptPath: string | null): boolean {
+  return isVscodeTranscript(transcriptPath) && fs.existsSync(vscodeUserHooksFile(processHomes()));
 }
 
 function isSubagentLine(line: CopilotEventLine, data: CopilotMessageData): boolean {

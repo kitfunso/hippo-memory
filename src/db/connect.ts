@@ -171,6 +171,16 @@ function closeGate(db: DatabaseSyncLike, facts: OpenFacts | null): OpenedDb {
   return { db, facts };
 }
 
+/** Runs `fn` on an empty database in memory, which belongs to no store, and closes it. */
+export function withMemoryDb<T>(fn: (db: DatabaseSyncLike) => T): T {
+  const db = new DatabaseSync(':memory:');
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+
 // A read-only open never makes a store, so a missing one reads as an empty one held in memory.
 function emptyReadOnlyStore(busyWaitMs: number): OpenedDb {
   const db = new DatabaseSync(':memory:');
@@ -209,6 +219,13 @@ const READ_WRITE_GATE = 'read-only-via-read-write';
 const SEALED_BEHIND =
   'has a schema older than this hippo, and a read-only request does not migrate it; run any hippo command there once';
 const sealedHandles = new WeakSet<DatabaseSyncLike>();
+
+/** A read-only connection to a database file that is no store's own, such as a backup. It leaves no
+ * new file beside one that has no `-wal`. */
+export const openFileReadOnly = (file: string): DatabaseSyncLike =>
+  new DatabaseSync(fs.existsSync(`${file}-wal`) ? file : immutableFileUri(file), {
+    readOnly: true,
+  });
 
 export function isSealedHandle(db: DatabaseSyncLike): boolean {
   return sealedHandles.has(db);

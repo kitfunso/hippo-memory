@@ -67,7 +67,7 @@ Shows total memories, average strength, at-risk entries, and last consolidation 
 
 ## Tool definitions (JSON format)
 
-For agents that accept structured tool definitions:
+For agents that accept structured tool definitions, pass each placeholder as one argument. For example, `REST API` is one pattern for `hippo invalidate`. When an optional value is missing, omit the whole bracketed group, including its flag.
 
 ```json
 [
@@ -148,7 +148,7 @@ For agents that accept structured tool definitions:
         "description": "What replaced it (optional)"
       }
     },
-    "command": "hippo invalidate {pattern} [--reason {reason}]"
+    "command": "hippo invalidate \"{pattern}\" [--reason \"{reason}\"]"
   },
   {
     "name": "memory_decide",

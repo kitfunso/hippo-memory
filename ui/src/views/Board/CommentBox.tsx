@@ -2,6 +2,9 @@ import type { CardComment } from "../../types.js";
 import { postCardComment } from "../../api/client.js";
 import { MessageBox } from "./MessageBox.js";
 
+// The server's cap on a card comment.
+const COMMENT_MAX = 10_000;
+
 interface CommentBoxProps {
   cardId: string;
   touch: boolean;
@@ -19,5 +22,5 @@ export function CommentBox({ cardId, touch, onSent, onPosted }: CommentBoxProps)
     onPosted();
   }
 
-  return <MessageBox draftKey={cardId} label="Message on this card" placeholder="Write to the agent on this card" touch={touch} send={send} />;
+  return <MessageBox draftKey={cardId} label="Message on this card" placeholder="Write to the agent on this card" touch={touch} max={COMMENT_MAX} send={send} />;
 }

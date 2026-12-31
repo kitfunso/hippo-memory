@@ -64,8 +64,7 @@ export interface RankRecallEngine {
   mmrLambda?: number;
   localBump?: number;
   minResults?: number;
-  /** Score breakdowns for `hippo explain`; explain's physics call also leaves out minResults and
-   * includeSuperseded. */
+  /** Score breakdowns for `hippo explain`; the rows and their order stay the same. */
   explain: boolean;
 }
 

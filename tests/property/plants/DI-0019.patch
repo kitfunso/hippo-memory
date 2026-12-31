@@ -1,11 +1,11 @@
 diff --git a/src/base/scope/project-identity.ts b/src/base/scope/project-identity.ts
-index 0162c5702..e06846368 100644
+index d7f30f36e..2f8676d29 100644
 --- a/src/base/scope/project-identity.ts
 +++ b/src/base/scope/project-identity.ts
-@@ -88,7 +88,7 @@ export function inGlobalStore(project: ProjectRef): ProjectRef {
+@@ -102,7 +102,7 @@ export function inGlobalStore(project: ProjectRef): ProjectRef {
    const own = sharedId(project);
    const shared = namesakeNames(project);
-   const aliases = projectNames(project).filter((n) => !shared.includes(n));
+   const aliases = typedNames(project).filter((n) => !shared.includes(n));
 -  return { name: own, legacyName: own, aliases };
 +  return { name: own, legacyName: project.legacyName, aliases };
  }

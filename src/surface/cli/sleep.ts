@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import { isGitRepo } from '../../base/ports/git.js';
 import { processGit } from '../../infra/git-runner.js';
 import { importForStore } from '../../api/agent-memories.js';
-import { cliGlobalRoot } from './cli-global.js';
+import { cliGlobalRoot, dropOldUndos } from './cli-global.js';
 import { replayCompactions } from '../capture/compaction-record.js';
 import type { Log } from '../../infra/spool-files.js';
 import { pruneSessionFiles } from '../capture/session-worker.js';
@@ -21,7 +21,6 @@ import { type CliFlags, boolFlag, stringFlag, type CommandContext } from './flag
 import {
   requireInit,
   learnFromRepo,
-  refuseWords,
   runChurnStaleForRepo,
   skipLearnOnSharedStore,
 } from './shared.js';
@@ -42,7 +41,6 @@ export async function handleSleep({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  refuseWords('sleep', args);
   const root = boolFlag(flags, 'global') ? cliGlobalRoot() : hippoRoot;
   // An older session-end hook runs this verb with a log file, and an agent's extension with the flag.
   const byHook = stringFlag(flags, 'log-file') !== undefined || envSessionHook();
@@ -55,6 +53,7 @@ export async function sleepStore(
   { hippoRoot, tenantId, flags }: CommandContext,
   opts: Pick<api.SleepOptions, 'rewriteFile'> = {},
 ): Promise<boolean> {
+  if (!boolFlag(flags, 'dry-run')) await dropOldUndos();
   // Tee stdout/stderr to a log file when --log-file is set; the SessionEnd hook uses it so the
   // SessionStart hook can re-display the output.
   const logFile = stringFlag(flags, 'log-file') ?? null;

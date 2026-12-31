@@ -6,13 +6,13 @@ import {
 } from '../../../base/session/capture-contract.js';
 import { envCaptureScripted } from '../../../base/util/env.js';
 import { isInitialized } from '../../../host/project-identity.js';
-import { codexCompactionSkip } from '../../capture/codex-rollout.js';
+import { codexChatSkip } from '../../capture/codex-rollout.js';
 import { appendPreCompactLog } from '../../capture/compact.js';
 import { resolveJsonHookPaths } from '../../hooks-install/json-hooks.js';
 import type { BoundedStdin } from '../stdin.js';
 import { startTurnCapture } from './turn-capture.js';
 
-/** Starts the save for a compaction that `codexCompactionSkip` let through, and logs it. */
+/** Starts the save for a compaction that `codexChatSkip` let through, and logs it. */
 export function saveCodexCompaction(
   event: 'PreCompact' | 'PostCompact',
   { sessionId, transcriptPath }: CaptureInput,
@@ -29,7 +29,7 @@ export function codexPostCompact(store: string, stdin: BoundedStdin, hookLog: st
   let skip: string | null;
   if (!isInitialized(store)) skip = 'store not initialized';
   else if (receipt.status !== 'received') skip = receipt.reason;
-  else skip = codexCompactionSkip(receipt.input, envCaptureScripted());
+  else skip = codexChatSkip(receipt.input, envCaptureScripted());
   if (receipt.status === 'received' && skip === null) {
     saveCodexCompaction('PostCompact', receipt.input, hookLog);
   } else {

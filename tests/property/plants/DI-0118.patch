@@ -1,0 +1,13 @@
+diff --git a/src/domain/search/finalize.ts b/src/domain/search/finalize.ts
+index 811d29a..e02ef6e 100644
+--- a/src/domain/search/finalize.ts
++++ b/src/domain/search/finalize.ts
+@@ -14,7 +14,7 @@ import {
+  * fact); `scored` is best first. */
+ export function dedupeExtracted(scored: SearchResult[]): SearchResult[] {
+   const kept = new Set<string>();
+-  const sourcesOfKept = new Set<string>();
++  const sourcesOfKept = new Set<string>(scored.flatMap((r) => r.entry.extractedFrom ?? []));
+   return scored.filter(({ entry }) => {
+     const source = entry.extractedFrom;
+     if (source ? kept.has(source) : sourcesOfKept.has(entry.id)) return false;

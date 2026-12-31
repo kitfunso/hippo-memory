@@ -3,6 +3,6 @@
   "timedOut": false,
   "expect": {
     "status": "skipped",
-    "reason": "Stop payload names no .jsonl transcript_path"
+    "reason": "the payload names no .jsonl transcript"
   }
 }

@@ -13,6 +13,7 @@ import {
 import { isQuarantineScope, isSuperseded } from './liveness.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from './stale-mark.js';
 import { calculateStrength, type StrengthModel } from './strength.js';
+import { searchTags } from '../util/trust-tags.js';
 
 /** An imported agent memory is kept for good: the agent's note file is its record. It needs its
  * tool's tag and a source with that tool's prefix, since merge copies source tags onto rows
@@ -104,7 +105,8 @@ export function takenOver(
   kept: Inherited,
   gone: Inherited,
 ): Required<Pick<MemoryEntry, 'tags' | 'outcomePositive' | 'outcomeNegative'>> | null {
-  const added = gone.tags.filter((t) => !OWN_ROW_TAGS.has(t) && !kept.tags.includes(t));
+  // A person's copy of a line that a file holds too stays their own words.
+  const added = searchTags(gone.tags).filter((t) => !OWN_ROW_TAGS.has(t) && !kept.tags.includes(t));
   const good = Math.max(kept.outcomePositive ?? 0, gone.outcomePositive ?? 0);
   const bad = Math.max(kept.outcomeNegative ?? 0, gone.outcomeNegative ?? 0);
   const same = good === (kept.outcomePositive ?? 0) && bad === (kept.outcomeNegative ?? 0);

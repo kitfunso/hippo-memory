@@ -1,4 +1,5 @@
 // hippo.db's Dormant group: the memories sleep set aside, listed, restored or forgotten for good.
+import { markForgotten } from '../review/forgotten.js';
 import { withWriteScope, withWriteScopeOr, type DatabaseSyncLike } from '../../../db/index.js';
 import type { Handles, StoreFiles } from '../runtime/open.js';
 import { touchableScopeSql } from '../runtime/rule-sql.js';
@@ -174,12 +175,14 @@ interface DormantForget {
   readonly actor: string;
   /** The caller's personal scope: another person's row reads as missing. */
   readonly ownScope: string | null;
+  /** Set when a person named the row, so its words leave marks. */
+  readonly named: true | undefined;
 }
 
 /** Deletes a tenant's dormant memory for good and writes its `forget` audit row, on a single
  * handle; null when it holds none in reach. */
 function forgetDormantMemory(db: DatabaseSyncLike, forget: DormantForget): RemovedRows | null {
-  const { tenantId, id, actor, ownScope } = forget;
+  const { tenantId, id, actor, ownScope, named } = forget;
   return withWriteScope(db, 'forget_dormant', () => {
     if (!hasDormantRow(db, tenantId, id, touchableScopeSql('', ownScope))) return null;
     const asleep = [...dormantSnapshotsByIds(db, tenantId, [id]).values()];
@@ -187,16 +190,18 @@ function forgetDormantMemory(db: DatabaseSyncLike, forget: DormantForget): Remov
     if (!deleteDormantRow(db, tenantId, id)) return null;
     // Best-effort, like every other forget audit row: the delete stands.
     audit(db, 'forget', { tenantId, actor, targetId: id, metadata: { dormant: true } });
-    return { whole: asleep.map(({ entry }) => entry), alongside };
+    const whole = asleep.map(({ entry }) => entry);
+    const marked = named && whole.some((row) => markForgotten(db, { tenantId, row }));
+    return { whole, alongside, ...(marked && { marked }) };
   });
 }
 
 function forgetAndCount(
   db: DatabaseSyncLike,
   files: StoreFiles,
-  ...[tenantId, ownScope, id, actor]: Parameters<Dormant['forget']>
+  ...[tenantId, ownScope, id, actor, named]: Parameters<NonNullable<Dormant['forgetNaming']>>
 ): RemovedRows | null {
-  const rows = forgetDormantMemory(db, { tenantId, id, actor, ownScope });
+  const rows = forgetDormantMemory(db, { tenantId, id, actor, ownScope, named });
   if (rows === null) return null;
   deferDueMirrors(files);
   // Counted like every other permanent removal (forget, archiveRaw).

@@ -141,10 +141,10 @@ export interface CliCoreRecall extends CliCoreRanking {
   ) => ShownCliCore | Promise<ShownCliCore>;
 }
 
-/** A read-only look at the ranking (`hippo explain`): no hint is evaluated and nothing is
- * written. */
+/** A read-only look at the ranking and the plan hint a recall would print (`hippo explain`):
+ * nothing is written. */
 export interface CliCoreInspection extends CliCoreRanking {
-  inspect: (ranking: RankRecallResult) => void;
+  inspect: (ranking: RankRecallResult, planning: PlanningFallacyOutput) => void;
 }
 
 /** The CLI ranking core (`rankRecall`), run by `retrieveWithCliCore`: host admin only, on
@@ -185,6 +185,8 @@ export interface RecallResultItem {
   content: string;
   /** The conversation text that led into the memory; absent when unset. */
   leadIn?: string;
+  /** The local day its words were saved, YYYY-MM-DD; absent when hippo does not know it. */
+  savedOn?: string;
   score: number;
   layer: string;
   strength: number;

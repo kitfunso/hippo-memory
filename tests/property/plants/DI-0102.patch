@@ -1,0 +1,22 @@
+diff --git a/src/domain/agent-memories/markdown.ts b/src/domain/agent-memories/markdown.ts
+index 21134d5ca..e17931c33 100644
+--- a/src/domain/agent-memories/markdown.ts
++++ b/src/domain/agent-memories/markdown.ts
+@@ -18,7 +18,7 @@ interface Block {
+ 
+ const HEADING = /^#{1,6}\s+/;
+ // Column 0 only: an indented marker is a sub-bullet and stays inside its item.
+-const BULLET = /^(?:[-*+]|\d+[.)]) /;
++const BULLET = /^\s*(?:[-*+]|\d+[.)]) /;
+ const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
+ // A backtick fence's info string holds no backtick, so inline code at line start is not a fence.
+ const FENCE = /^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/;
+@@ -152,7 +152,7 @@ function blockEnd(lines: readonly string[], start: number, isBullet: boolean): n
+       const resume = isBullet ? resumeAfterBlank(lines, i) : -1;
+       if (resume < 0) return i;
+       i = resume;
+-    } else if (!isIndented(line) && startsBlock(line)) {
++    } else if (startsBlock(line)) {
+       return i;
+     } else {
+       i = afterLine(lines, i);

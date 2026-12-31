@@ -81,3 +81,24 @@ export const TAIL_MAX_LINES = 200;
 export const DEFAULT_MAX_NEIGHBORS = 25;
 export const JEV_DEFAULT_TOP_K = 40;
 export const DEFAULT_RERANK_TOP_K = 50;
+
+// The cuts stand here because every command loads this file: one of their own is a module more at each start.
+
+/** Cut to `maxChars` UTF-16 units, backing off one unit rather than leave half a surrogate pair
+ * in a stored field. */
+export function truncateCodePointSafe(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  let end = maxChars;
+  if (end > 0) {
+    const code = text.charCodeAt(end - 1);
+    if (code >= 0xd800 && code <= 0xdbff) end -= 1;
+  }
+  return text.slice(0, end);
+}
+
+/** The last `maxChars` UTF-16 units, one fewer rather than start on the second half of a pair. */
+export function lastCodePointSafe(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const tail = text.slice(text.length - maxChars);
+  return /^[\uDC00-\uDFFF]/.test(tail) ? tail.slice(1) : tail;
+}

@@ -63,7 +63,7 @@
         "session_id": null,
         "surface": "recall",
         "tenant_id": "default",
-        "tokens": 139,
+        "tokens": 151,
       },
     ],
     "retrieved": [
@@ -122,7 +122,7 @@
     "status": 0,
     "stderr": "[note] physics ranks one store only; global memories were loaded too, so the classic ranking was used.
 ",
-    "stdout": "{"query":"deploy","budget":4000,"results":[{"id":"mem_p_plain","score":0.9104453098338096,"strength":1,"tokens":13,"tags":["deploy"],"content":"deploy pipeline uses blue green rollout for the api","layer":"episodic"},{"id":"mem_p_global","score":0.5587244771010269,"strength":1,"tokens":13,"tags":[],"content":"deploy notes from the global store about rollbacks","layer":"episodic"}],"total":2,"suppressionSummary":{"totalCandidates":17,"droppedPreRank":0,"droppedByBudget":15,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}
+    "stdout": "{"query":"deploy","budget":4000,"results":[{"id":"mem_p_plain","score":0.9104453098338096,"strength":1,"tokens":13,"tags":["deploy"],"content":"deploy pipeline uses blue green rollout for the api","savedOn":"2026-01-20","layer":"episodic"},{"id":"mem_p_global","score":0.5587244771010269,"strength":1,"tokens":13,"tags":[],"content":"deploy notes from the global store about rollbacks","savedOn":"2026-01-12","layer":"episodic"}],"total":2,"suppressionSummary":{"totalCandidates":17,"droppedPreRank":0,"droppedByBudget":15,"summarySubstitutionsAdded":0,"freshTailAdded":0,"suppressedByInterference":0}}
 ",
   },
 }

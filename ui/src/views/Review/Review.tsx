@@ -77,7 +77,7 @@ interface Said {
 function saidOf(id: string, verb: ReviewVerb, body: ReviewBody, done: ReviewDone): Said {
   const notes = (done.warnings ?? []).map((warning) => `Warning: ${warning}`);
   if (verb === "approve") return { line: `Approved ${id}.`, notes };
-  if (verb === "reject") return { line: `Rejected ${id}.`, notes };
+  if (verb === "reject") return { line: `Rejected ${id}.`, notes: [...(done.refusedText ?? []), ...notes] };
   if (verb === "edit") return { line: `Approved ${id} with your text.`, notes };
   if (done.droppedLeadIn) notes.unshift(`Dropped lead-in of ${body.into}: ${done.droppedLeadIn}`);
   return { line: `Merged ${id} into ${body.into}.`, notes };

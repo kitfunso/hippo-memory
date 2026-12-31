@@ -137,8 +137,8 @@ export const isImported = (e) => String(e.source ?? '').startsWith(IMPORTED);
 // The tool stays in an imported row's prefix (agent-memory:claude-code); other sources keep their first part.
 const prefixOf = (e) => String(e.source ?? '').split(':').slice(0, isImported(e) ? 2 : 1).join(':');
 export const collapse = (s) => s.replace(/\s+/g, ' ').trim();
-// One context-render.ts contextLine bullet, as scripts/z1-replay.mjs parses it.
-const BULLET = /^- \*\*\[[^\]]+\](?: ⚠️)? (?:Previously observed \(\d{4}-\d{2}-\d{2}\): |Consider checking: )?(?:\[global\] )?([\s\S]*)\*\*(?: \[[^\]]*\])?(?: \(\d+%\))?$/;
+// One context-render.ts contextLine bullet.
+export const BULLET = /^- \*\*\[[^\]]+\](?: ⚠️)? (?:Previously observed(?: \(\d{4}-\d{2}-\d{2}\))?: |Consider checking: )?(?:\[global\] )?([\s\S]*)\*\*(?: \d+[A-Z][a-z]{2}\d\d)?(?: \[[^\]]*\])?(?: \(\d+%\))?$/;
 
 /** Store entries whose content a bullet printed; a `[truncated]` bullet matches by prefix (z1-replay.mjs). */
 function bulletEntries(byContent, bullet) {

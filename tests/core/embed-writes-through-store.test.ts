@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { closeHippoDb, getMeta, openHippoDb } from '../../src/db/index.js';
 import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
 import { embeddingIndexIdentity, embeddingInputText } from '../../src/base/embeddings/index-identity.js';
-import { embedAll, embedMemoryInto, type EmbedTarget } from '../../src/domain/search/embed-memories.js';
+import { embedAll, embedMemoryInto, embedMissing, type EmbedTarget } from '../../src/domain/search/embed-memories.js';
 import { warnEmbedFailureOnce } from '../../src/domain/search/embed-failures.js';
 import { errorMessage, log } from '../../src/base/util/log.js';
 import { embedTurns } from '../../src/domain/search/embed-turns.js';
@@ -380,6 +380,55 @@ describe('embedMemory with a store', () => {
       });
     },
   );
+});
+
+describe.each([
+  { name: "the folder's own index", target: (root: string): EmbedTarget => localIndex(root) },
+  {
+    name: 'a store with vector groups',
+    target: (root: string): EmbedTarget => on(markedFolder(), portOnlySide(root, VECTOR_GROUPS).store),
+  },
+])('embedMissing on $name', ({ target }) => {
+  const run = (over = {}) => ({ wanted: () => true, startId: seeded[2]!.id, until: Number.MAX_VALUE, ...over });
+  const withProvider = (root: string, embed?: EmbeddingProvider['embed']): EmbedTarget => ({
+    ...target(root),
+    embedderFor: () => provider('fake-a', embed),
+  });
+
+  it('embeds each wanted row one time, also with two runs at once, and an empty vector is no success', async () => {
+    const root = copyOf();
+    const texts: string[] = [];
+    const on = withProvider(root, async (batch) => {
+      texts.push(...batch);
+      return vectorsFor('fake-a', batch);
+    });
+    const wanted = (row: MemoryEntry) => row.id !== seeded[0]!.id;
+
+    const [one, two] = await Promise.all([embedMissing(on, run({ wanted })), embedMissing(on, run({ wanted }))]);
+
+    expect(one.notes + two.notes).toBe(3);
+    expect([one.more, two.more]).toEqual([false, false]);
+    expect([...new Set(texts)].sort()).toEqual(seeded.filter(wanted).map(embeddingInputText).sort());
+    expect(texts.filter((text) => !text.includes('unembeddable'))).toHaveLength(3);
+    expect(indexOn(root).vectors).toHaveLength(3);
+    expect(indexOn(root).particles).toHaveLength(3);
+  });
+
+  it('starts no other row once its time is over, and says that some can be left', async () => {
+    const root = copyOf();
+    let now = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const slow = withProvider(root, async (texts) => {
+      now += 40_000;
+      return vectorsFor('fake-a', texts);
+    });
+
+    const limited = run({ until: 61_000, wanted: (row: MemoryEntry) => !row.content.includes('unembeddable') });
+
+    expect(await embedMissing(slow, limited)).toEqual({ notes: 2, more: true });
+    expect(await embedMissing(slow, limited)).toEqual({ notes: 0, more: true });
+    expect(indexOn(root).vectors).toHaveLength(2);
+  });
 });
 
 describe('an embed run beside another hippo process on one folder', () => {

@@ -7,7 +7,8 @@ import {
   type JsonValue,
 } from '../../../base/util/json.js';
 import {
-  HOOK_LONG_TIMEOUT_SECONDS,
+  HOOK_TIMEOUT_SECONDS,
+  PROMPT_HOOK_TIMEOUT_SECONDS,
   ensureHooksObject,
   nothingInstalled,
   type HookInstallPlan,
@@ -23,28 +24,25 @@ interface CursorHook {
   readonly field: 'installedUserPromptSubmit' | 'installedSessionEnd' | 'installedPreCompact';
 }
 
-// On Windows a host may wait for the detached save too, so the limit leaves room for it.
-const PROMPT_TIMEOUT_SECONDS = 15;
-
 const TURN_COMMAND = `${HIPPO_SESSION_END_MARKER} --turn --runtime cursor`;
 
 const CURSOR_HOOKS: readonly CursorHook[] = [
   {
     event: 'beforeSubmitPrompt',
     command: TURN_COMMAND,
-    timeout: PROMPT_TIMEOUT_SECONDS,
+    timeout: PROMPT_HOOK_TIMEOUT_SECONDS,
     field: 'installedUserPromptSubmit',
   },
   {
     event: 'afterAgentResponse',
     command: TURN_COMMAND,
-    timeout: HOOK_LONG_TIMEOUT_SECONDS,
+    timeout: HOOK_TIMEOUT_SECONDS,
     field: 'installedSessionEnd',
   },
   {
     event: 'preCompact',
     command: `${HIPPO_PRE_COMPACT_MARKER} --runtime cursor`,
-    timeout: HOOK_LONG_TIMEOUT_SECONDS,
+    timeout: HOOK_TIMEOUT_SECONDS,
     field: 'installedPreCompact',
   },
 ];

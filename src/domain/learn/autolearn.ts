@@ -10,6 +10,7 @@ import { markZeroBytes } from '../../base/util/zero-byte.js';
 import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { GitRunner } from '../../base/ports/git.js';
 import { GIT_CALL_TIMEOUT_MS } from '../../base/util/time.js';
+import { lastCodePointSafe, truncateCodePointSafe } from '../../base/util/limits.js';
 
 const AUTOLEARN_TEXT_CHARS = 500;
 const AUTOLEARN_TAG_CHARS = 30;
@@ -40,10 +41,11 @@ function tellingPart(output: string): string {
   if (clean.length <= AUTOLEARN_TEXT_CHARS) return clean;
   const text = clean.replace(LATER_STACK_FRAMES, '');
   const first = Math.max(0, text.search(TELLS_ERROR));
+  const opening = truncateCodePointSafe(text.slice(first), FIRST_ERROR_CHARS);
   const kept =
     first < text.length - AUTOLEARN_TEXT_CHARS
-      ? `${text.slice(first, first + FIRST_ERROR_CHARS)}\n...\n${text.slice(-LAST_WORDS_CHARS)}`
-      : text.slice(-AUTOLEARN_TEXT_CHARS);
+      ? `${opening}\n...\n${lastCodePointSafe(text, LAST_WORDS_CHARS)}`
+      : lastCodePointSafe(text, AUTOLEARN_TEXT_CHARS);
   return `[truncated] ${kept.trim()}`;
 }
 

@@ -20,11 +20,13 @@ export const MACHINE_FILES = [
   'embeddings.json.imported-*',
   'embeddings.lock.db*',
   'hippo-folder.json',
+  'import.lock.db*',
   'rule-page.json*',
   'server.pid',
   'sessions/',
   'sleep.lock.db*',
   'stats.json',
+  'undo/',
   'vector-graph-*.bin',
 ] as const;
 

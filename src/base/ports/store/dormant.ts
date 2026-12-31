@@ -79,8 +79,11 @@ export interface Dormant {
   restore(tenantId: string, request: DormantRestoreRequest): Promise<DormantRestoreOutcome>;
   /** Deletes for good, writes the `forget` audit row and counts it; false when no row in reach. */
   forget(tenantId: string, ownScope: string | null, id: string, actor: string): Promise<boolean>;
-  /** `forget` that answers the rows that went, or null when no row is in reach. */
-  forgetNaming?(...forget: Parameters<Dormant['forget']>): Promise<RemovedRows | null>;
+  /** `forget` that answers the rows that went, or null when no row is in reach. With `named` its marks
+   * commit with the delete, or neither does. */
+  forgetNaming?(
+    ...forget: [...Parameters<Dormant['forget']>, named?: true]
+  ): Promise<RemovedRows | null>;
 }
 
 /** What each Dormant method does to the store; every adapter honours it. */

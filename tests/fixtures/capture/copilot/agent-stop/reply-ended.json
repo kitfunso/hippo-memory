@@ -1,0 +1,17 @@
+{
+  "stdin": "{\"sessionId\": \"019a0000-1111-7222-8333-444455556666\", \"timestamp\": 1791374550000, \"cwd\": \"/work/repo\", \"transcriptPath\": \"/home/u/.copilot/session-state/019a0000-1111-7222-8333-444455556666/events.jsonl\", \"stopReason\": \"end_turn\"}",
+  "timedOut": false,
+  "expect": {
+    "status": "received",
+    "input": {
+      "runtime": "copilot",
+      "event": "turn-end",
+      "manual": false,
+      "sessionId": "019a0000-1111-7222-8333-444455556666",
+      "cwd": "/work/repo",
+      "transcriptPath": "/home/u/.copilot/session-state/019a0000-1111-7222-8333-444455556666/events.jsonl",
+      "trigger": null,
+      "close": "notes"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+diff --git a/src/base/util/tokenize.ts b/src/base/util/tokenize.ts
+index 3cde761..1cf0b58 100644
+--- a/src/base/util/tokenize.ts
++++ b/src/base/util/tokenize.ts
+@@ -63,7 +63,7 @@ export function foldLatinAccents(text: string): string {
+  * and the parts of a `snake_case` word next to the whole word. */
+ export function queryTokenize(text: string): string[] {
+   return tokenize(foldLatinAccents(text)).flatMap((t) =>
+-    t.includes('_') ? [t, ...tokenize(t.replaceAll('_', ' '))] : [t],
++    [t],
+   );
+ }
+ 

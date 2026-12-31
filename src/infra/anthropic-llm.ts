@@ -8,7 +8,7 @@ import { envLlmTimeoutMs } from '../base/util/env.js';
 import { fetchWithRetry, isRetryableStatus, llmTimeoutMs, llmTotalMs } from './http-retry.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { readCappedJson, readCappedText } from '../base/util/capped-json.js';
-import { MAX_REPLY_BYTES } from '../base/util/limits.js';
+import { MAX_REPLY_BYTES, truncateCodePointSafe } from '../base/util/limits.js';
 import { type JsonValue, isJsonObject, isJsonString } from '../base/util/json.js';
 import { redactSecretsStrict } from '../base/util/secret-detect.js';
 
@@ -75,7 +75,10 @@ async function errorSnippet(res: Response): Promise<string> {
     },
   );
   // Masked before the cut, so a key that straddles the cut is never left half shown.
-  return redactSecretsStrict(body.replace(/\s+/g, ' ').trim()).slice(0, ERROR_SNIPPET_CHARS);
+  return truncateCodePointSafe(
+    redactSecretsStrict(body.replace(/\s+/g, ' ').trim()),
+    ERROR_SNIPPET_CHARS,
+  );
 }
 
 /** The reply's first text block, trimmed; a reply with no text or a cut one is a failure. Never

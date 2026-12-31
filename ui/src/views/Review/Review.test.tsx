@@ -89,6 +89,13 @@ describe("review view", () => {
     expect(await screen.findByText("Nothing waits for review.")).toBeTruthy();
   });
 
+  it("shows what the server says about the text of a rejected item", async () => {
+    openReview([makeItem("m1")], () => json({ refusedText: ["hippo refuses this text from now on."], warnings: ["a copy stays"] }));
+    fireEvent.click(button(await row("m1"), "Reject"));
+    await gone("m1");
+    expect(screen.getByRole("status").textContent).toBe("Rejected m1.hippo refuses this text from now on.Warning: a copy stays");
+  });
+
   it("merge sends the id and text, and shows the dropped lead-in", async () => {
     const { bodies } = openReview([makeItem("m1")], () => json({ into: "m9", droppedLeadIn: "Before a deploy:" }));
     const li = await row("m1");

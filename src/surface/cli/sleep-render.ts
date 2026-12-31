@@ -23,7 +23,17 @@ export function sleepResultLines(result: api.SleepResult, globalFlag = ''): stri
     ...(result.dryRun ? ['\n(dry run  - nothing written)'] : []),
     ...sleepDedupeAndAuditLines(result),
     ...sleepShareAndGraphLines(result),
+    ...embeddedLines(result, globalFlag),
   ];
+}
+
+function embeddedLines({ embedded }: api.SleepResult, globalFlag: string): string[] {
+  if (!embedded) return [];
+  const { notes, more } = embedded;
+  const had = `\nEmbedded ${plural(notes, 'note')} that had no search vector.`;
+  if (!more) return [had];
+  const now = `\`hippo embed${globalFlag}\` embeds every memory now`;
+  return [had, `There can be more: the next sleep goes on, or ${now}.`];
 }
 
 function heldLine({ held, dryRun }: api.SleepResult, globalFlag: string): string[] {

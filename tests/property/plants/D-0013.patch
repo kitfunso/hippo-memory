@@ -1,11 +1,10 @@
 diff --git a/src/base/scope/recall-scope.ts b/src/base/scope/recall-scope.ts
-index f86461351..bf552bac8 100644
 --- a/src/base/scope/recall-scope.ts
 +++ b/src/base/scope/recall-scope.ts
-@@ -323,7 +323,7 @@ export function readerMayChange(reader: ScopeReader, row: WrittenRow): boolean {
+@@ -339,7 +339,7 @@ export function readerMayChange(reader: ScopeReader, row: WrittenRow): boolean {
    if (!readerReaches(reader, row.scope)) return false;
    if (isPersonalScope(row.scope) || reader.role === 'admin') return true;
-   if (reader.localKey && row.owner === null) return true;
+   if (reader.localKey && (row.owner === null || row.owner === LOCAL_MESSAGE_OWNER)) return true;
 -  return Boolean(reader.owner) && row.owner === reader.owner;
 +  return true;
  }

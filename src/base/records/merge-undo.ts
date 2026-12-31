@@ -1,6 +1,7 @@
 // What a store does to its sleep-merged rows when a person or a connector removes one of their
 // sources: one rule for hippo.db and an add-on store.
 import { ERROR_TAG, generateId, REFINED_TAG, type MemoryEntry } from '../memory/entry.js';
+import { savedAtWithout } from '../memory/saved-day.js';
 import { isQuarantineScope, isSuperseded } from '../memory/liveness.js';
 import {
   derivationPartitionKey,
@@ -88,6 +89,8 @@ export function undoMerges(removal: SourceRemoval): MergeUndo[] {
     removal.gone.filter((row) => row.source !== 'consolidation').map((row) => [row.id, row]),
   );
   const merged = new Map(removal.merged.map((row) => [row.id, row]));
+  // Read for each merged row, so worked out once.
+  const keyOf = new Map([...gone.values()].map((row) => [row, duplicateKey(row.content)]));
   const settled = new Map<string, Settled>();
   const settle = (row: MemoryEntry): Settled => {
     const known = settled.get(row.id);
@@ -98,7 +101,7 @@ export function undoMerges(removal: SourceRemoval): MergeUndo[] {
       const under = parent && settle(parent);
       return under?.undo ? under.sources : [id];
     });
-    const undo = undoMerge(row, new Set(sources), gone, removal);
+    const undo = undoMerge(row, new Set(sources), { gone, keyOf }, removal);
     const stays = undo !== null && removal.unasked === true && isPersonsRow(row);
     if (stays) removal.keptRows?.push(row);
     const result = { undo: stays ? null : undo, sources };
@@ -114,10 +117,16 @@ interface Settled {
   readonly sources: readonly string[];
 }
 
+interface GoneSources {
+  readonly gone: ReadonlyMap<string, MemoryEntry>;
+  /** What each one's text is compared by. */
+  readonly keyOf: ReadonlyMap<MemoryEntry, string>;
+}
+
 function undoMerge(
   row: MemoryEntry,
   sources: ReadonlySet<string>,
-  gone: ReadonlyMap<string, MemoryEntry>,
+  { gone, keyOf }: GoneSources,
   removal: SourceRemoval,
 ): MergeUndo | null {
   const { live, dormant, rejected } = removal;
@@ -127,7 +136,7 @@ function undoMerge(
   const named = [...sources].flatMap((id) => gone.get(id) ?? []);
   // Sleep's dedupe can leave a source's equal under an id the merged row does not name.
   const equals = [...gone.values()].filter((source) => !source.leadIn && canMergeInto(row, source));
-  const goneKeys = new Set([...named, ...equals].map((source) => duplicateKey(source.content)));
+  const goneKeys = new Set([...named, ...equals].map((source) => keyOf.get(source)));
   const texts = heldTexts(row);
   const own = texts.filter((text) => !leftKeys.has(duplicateKey(text)));
   const cut = texts.filter(
@@ -182,15 +191,18 @@ function successorOf(
   // The full-text index holds the tags too. A tag that frames the text stays.
   const goneTags = new Set(gone.flatMap((source) => source.tags));
   const leftTags = new Set([...left.flatMap((source) => source.tags), ...UNTRUSTED_TAGS]);
+  // A live source it does not name can merge again at the next sleep, and its text is not here.
+  const parents = leftIds.filter((id) => row.pinned || !live.has(id));
+  const freed = left.filter((source) => !parents.includes(source.id));
   // A source that is gone cannot say whether the error was its own.
   if (left.length < leftIds.length) leftTags.add(ERROR_TAG);
   return {
     ...row,
+    earliestAt: savedAtWithout(row, [...gone, ...freed], parents, left),
     id: generateId('sem'),
     content: mergedText(mergedHeader(texts.length), texts),
     tags: row.tags.filter((tag) => leftTags.has(tag) || !goneTags.has(tag)),
-    // A live source it does not name can merge again at the next sleep.
-    parents: leftIds.filter((id) => row.pinned || !live.has(id)),
+    parents,
     conflictsWith: [],
   };
 }

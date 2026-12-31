@@ -1,0 +1,13 @@
+diff --git a/src/api/memories/removal.ts b/src/api/memories/removal.ts
+index 48d084ddd..4dbb9d7f5 100644
+--- a/src/api/memories/removal.ts
++++ b/src/api/memories/removal.ts
+@@ -263,7 +263,7 @@ export async function removeSharedCopies(
+   gone: readonly MemoryEntry[],
+   { promoted, replaced, unasked }: CopyRemoval,
+ ): Promise<RemovedCopies> {
+-  const sources = gone.filter((row) => !isSharedCopy(row));
++  const sources = replaced ? gone.filter((row) => !isSharedCopy(row)) : [];
+   const store = globalBeside(ctx);
+   const done: RemovedCopies = { copies: [], kept: [] };
+   if (store === undefined || sources.length === 0) return done;

@@ -1,0 +1,13 @@
+diff --git a/src/surface/importers/core.ts b/src/surface/importers/core.ts
+index 565803830..41c34e41d 100644
+--- a/src/surface/importers/core.ts
++++ b/src/surface/importers/core.ts
+@@ -226,7 +226,7 @@ function importChunks(
+   }
+ 
+   warnLeftOut(prepared);
+-  return { total: chunks.length, imported, skipped, rejected, redacted, entries };
++  return { total: prepared.filter((n) => n.chunk.length >= MIN_IMPORT_CHARS).length, imported, skipped, rejected, redacted, entries };
+ }
+ 
+ function warnLeftOut(notes: readonly PreparedChunk[]): void {
