@@ -291,7 +291,7 @@ describe('the rule page of one project', () => {
     const both = ['- Heron one rule.', '- Otter one rule.'];
     expect(await lines(second.below)).toEqual(both);
     expect(await lines(first.below)).toEqual([...both, '- Walrus one rule.']);
-    expect(await hippo(first.below, ['rules'])).toContain('has 2 pages');
+    expect(await hippo(first.below, ['rules'])).toContain('These lines are from 2 pages');
 
     chat(first.below, 'Stoat one rule.');
     await hippo(first.below, ['rules', 'build']);
@@ -314,6 +314,12 @@ describe('the rule page of one project', () => {
     expect(await atStart(own.below)).toContain('Otter one rule.');
     expect(await atStart(own.below)).toContain('Walrus one rule.');
     expect(await atStart(main.below)).not.toContain('Otter one rule.');
+    const shown = await hippo(own.below, ['rules']);
+    expect(shown).toContain('These lines are from 2 pages');
+    const [walrus] = numbered(shown).find(([, text]) => text === 'Walrus one rule.') ?? [];
+    await hippo(own.below, ['rules', 'drop', String(walrus)]);
+    // A page with no line left is not counted.
+    expect(await hippo(own.below, ['rules'])).not.toContain('pages');
   });
 
   it('keeps the number of a line only while its words stay', async () => {
