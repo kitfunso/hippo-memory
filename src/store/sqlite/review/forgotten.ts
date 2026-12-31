@@ -11,6 +11,7 @@ import {
   placesOf,
   wordCount,
   wordRuns,
+  wrongForms,
   type ForgottenPlace,
 } from '../../../base/records/forgotten-value.js';
 import { chunked } from '../../../base/util/chunked.js';
@@ -32,6 +33,8 @@ interface NewMarks {
   /** The digest of the tombstone that lifts these marks; unset for a delete. */
   readonly root?: string;
   readonly places?: readonly ForgottenPlace[];
+  /** A text that stays right: its words get no mark. */
+  readonly right?: Parameters<typeof wrongForms>[1];
 }
 
 function storeKey(db: DatabaseSyncLike): string {
@@ -46,9 +49,9 @@ function storeKey(db: DatabaseSyncLike): string {
  * word, so nothing keeps it out. */
 export function markForgotten(
   db: DatabaseSyncLike,
-  { tenantId, row, root = '', places = [placeOf(row)] }: NewMarks,
+  { tenantId, row, root = '', places = [placeOf(row)], right }: NewMarks,
 ): boolean {
-  const forms = deletedForms(row).map((form) => ({ form, words: wordCount(form) }));
+  const forms = wrongForms(row, right).map((form) => ({ form, words: wordCount(form) }));
   putMarks(db, { tenantId, root, places }, forms);
   return forms.length > 0;
 }
@@ -72,7 +75,7 @@ export function markNames(
 
 function putMarks(
   db: DatabaseSyncLike,
-  { tenantId, root, places }: Required<Omit<NewMarks, 'row'>>,
+  { tenantId, root, places }: Required<Omit<NewMarks, 'row' | 'right'>>,
   forms: readonly { readonly form: string; readonly words: number }[],
 ): void {
   if (forms.length === 0) return;

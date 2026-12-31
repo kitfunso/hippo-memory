@@ -268,7 +268,14 @@ function fadeMergedSources(
   ).all(tenantId, JSON.stringify(held.parents)) as Array<{ id: string }>;
   appendAuditEvents(
     db,
-    faded.map(({ id }) => ({ tenantId, actor, op: 'remember', targetId: id })),
+    // The mark tells an undo that this is no edit of the source.
+    faded.map(({ id }) => ({
+      tenantId,
+      actor,
+      op: 'remember',
+      targetId: id,
+      metadata: { approvedMerge: held.id },
+    })),
   );
   return faded.map((row) => row.id);
 }

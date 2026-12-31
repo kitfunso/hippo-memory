@@ -50,7 +50,7 @@ export function undoReplacement(db: Db, files: StoreFiles, target: Target): Undo
       const metadata = { reason: `undo: ${action} ${oldIds.join()}` };
       appendAuditEvents(db, [{ tenantId, actor, op: 'forget', targetId: newId, metadata }]);
       // The words of a merge are those of its sources, which stay, so only a wrong text is marked.
-      if (!merge) markForgotten(db, { tenantId, row: removed });
+      if (!merge) markForgotten(db, { tenantId, row: removed, right: change.restored });
     }
     return { ...change, alongside };
   });
@@ -87,13 +87,11 @@ function laterMerge(db: Db, target: Target, id: string): string | undefined {
   if (later) return `Sleep merged ${id} into ${later.id}. Please run ${undo(later.id)} first.`;
 }
 
-function checkDormant(db: Db, target: Target, ids: string[]): void {
-  const { tenantId } = target;
-  const faded = dormantSnapshotsByIds(db, tenantId, ids);
-  checkRights(
-    target,
-    [...faded.values()].map((row) => row.entry),
-  );
+const fadedRows = (db: Db, tenantId: string, ids: string[]) =>
+  [...dormantSnapshotsByIds(db, tenantId, ids).values()].map((row) => row.entry);
+
+/** The caller has checked the rights on these rows. */
+function refuseFaded(db: Db, tenantId: string, ids: string[]): void {
   const id = ids.find((one) => hasDormantRow(db, tenantId, one));
   if (id) refuse(`${id} faded since. Run \`hippo dormant restore ${id}\` first.`);
 }
@@ -113,7 +111,7 @@ function refuseHeld(db: Db, { id, tenantId }: Note): never {
 function undoMerge(db: Db, target: Target, row: Note) {
   const { id, tenantId, parents } = row;
   const sources = readEntriesByIds(db, parents, tenantId);
-  checkRights(target, [row, ...sources.values()]);
+  checkRights(target, [row, ...sources.values(), ...fadedRows(db, tenantId, parents)]);
   if (isQuarantineScope(row.scope)) refuseHeld(db, row);
   const later = laterMerge(db, target, id);
   const pin = "SELECT 1 FROM audit_log WHERE tenant_id = ? AND target_id = ? AND op = 'pin'";
@@ -123,13 +121,17 @@ function undoMerge(db: Db, target: Target, row: Note) {
     refuse(`Someone pinned or edited ${id}, or it was marked out of date. ${way}`);
   }
   if (later) refuse(later);
-  checkDormant(db, target, parents);
+  refuseFaded(db, tenantId, parents);
+  const lost = parents.find((one) => !sources.has(one) && !heldByTwin(db, tenantId, one));
+  if (lost) {
+    refuse(`${lost} is gone for good and no memory holds its text, so ${id} may be the only copy.`);
+  }
   for (const source of sources.values()) {
     const days = Math.ceil((source.halfLifeDays + 1) / MERGE_SOURCE_HALF_LIFE_FACTOR);
     restore(db, target, { ...source, halfLifeDays: Math.max(days, row.halfLifeDays) });
   }
   const oldIds = parents.filter((id) => sources.has(id));
-  return { kind: 'merge' as const, oldIds, newId: id, removed: row };
+  return { kind: 'merge' as const, oldIds, newId: id, removed: row, restored: undefined };
 }
 
 function restore(db: Db, { tenantId, actor }: Target, row: Note): void {
@@ -144,8 +146,9 @@ function replacement(db: Db, target: Target, asked: Note | null) {
     .prepare(`SELECT id, target_id, metadata_json FROM audit_log
     WHERE tenant_id = ? AND op = 'supersede' AND target_id IS NOT NULL
       AND (target_id = ? OR json_extract(metadata_json, '$.newId') = ?)
-    ORDER BY id IN (SELECT metadata_json ->> 'reversed' FROM audit_log
-      WHERE tenant_id = ? AND op = 'remember' AND metadata_json ->> 'reversed' IS NOT NULL), id DESC LIMIT 1`)
+      AND id NOT IN (SELECT metadata_json ->> 'reversed' FROM audit_log
+        WHERE tenant_id = ? AND op = 'remember' AND metadata_json ->> 'reversed' IS NOT NULL)
+    ORDER BY id DESC LIMIT 1`)
     .get(tenantId, id, id, tenantId) as
     | { id: number; target_id: string; metadata_json: string }
     | undefined;
@@ -153,39 +156,41 @@ function replacement(db: Db, target: Target, asked: Note | null) {
   const log = latest && parseStoredObject(site, latest.metadata_json);
   const newId = isJsonString(log?.newId) ? log.newId : undefined;
   const facts = isJsonObject(log?.facts) ? log.facts : {};
-  const ids = [id, latest?.target_id ?? id, newId ?? id, ...Object.keys(facts)];
-  const live = readEntriesByIds(db, ids, tenantId);
-  checkRights(target, live.values());
+  const ids = latest ? [latest.target_id, newId ?? id, ...Object.keys(facts)] : [];
+  const live = readEntriesByIds(db, [id, ...ids], tenantId);
+  checkRights(target, [...live.values(), ...fadedRows(db, tenantId, ids)]);
   const old = latest && live.get(latest.target_id);
+  if (latest && log && newId && old?.supersededBy === newId) {
+    return { old, removed: live.get(newId) ?? null, newId, facts, live, log, at: latest.id };
+  }
   // Bringing back a text that was forgotten under the new id is no way out.
-  const forgotten = log?.sameText && !live.has(newId ?? id);
-  const faded = latest && !old && hasDormantRow(db, tenantId, latest.target_id);
-  if (faded && log?.byPerson === true && !forgotten) {
-    checkDormant(db, target, [newId ?? id, latest.target_id]);
+  const forgotten =
+    log?.sameText && !live.has(newId ?? id) && !hasDormantRow(db, tenantId, newId ?? id);
+  if (
+    latest &&
+    !old &&
+    log?.byPerson === true &&
+    !forgotten &&
+    hasDormantRow(db, tenantId, latest.target_id)
+  ) {
+    // The new note first: a restore of the old one drops its link to a note that is still faded.
+    refuseFaded(db, tenantId, [newId ?? id, latest.target_id]);
   }
   if (!asked && !old) throw notFound(id);
-  if (!latest || !log || !old || !newId || old.supersededBy !== newId) {
-    if (asked && isReplacedByDecision(asked)) {
-      const why = `${id} was replaced by a decision or another record, and this command cannot take that back.`;
-      refuse(why, id);
-    }
-    if (asked?.supersededBy != null) refuse(NO_RECORD, id);
-    refuse(`Nothing to take back: ${id} was not replaced, and no memory that it replaced is left.`);
+  if (asked && isReplacedByDecision(asked)) {
+    refuse(
+      `${id} was replaced by a decision or another record, and this command cannot take that back.`,
+      id,
+    );
   }
-  return { old, removed: live.get(newId) ?? null, newId, facts, live, log, at: latest.id };
+  if (asked?.supersededBy != null) refuse(NO_RECORD, id);
+  refuse(`Nothing to take back: ${id} was not replaced, and no memory that it replaced is left.`);
 }
 
 function undoNote(db: Db, target: Target, asked: Note | null) {
   const change = replacement(db, target, asked);
-  checkChange(db, target, change);
-  const { old, removed, newId, facts, live, at } = change;
-  const held = Object.keys(facts).flatMap((key) => live.get(key) ?? []);
-  try {
-    for (const row of [old, ...held]) refuseRejectedText(db, { ...row, entryId: row.id });
-  } catch (err) {
-    if (err instanceof RejectedValueError) refuse(`${err.entryId} was rejected.`, old.id);
-    throw err;
-  }
+  const held = checkChange(db, target, change);
+  const { old, removed, newId, facts, at } = change;
   restore(db, target, { ...old, supersededBy: null });
   for (const fact of held) {
     const pair = facts[fact.id];
@@ -202,30 +207,42 @@ function undoNote(db: Db, target: Target, asked: Note | null) {
   return { kind: 'replacement' as const, oldIds: [old.id], newId, removed, restored: old };
 }
 
-function checkChange(db: Db, target: Target, change: ReturnType<typeof replacement>) {
+/** The old note and its facts come first: a forget of the new note cannot help with what stands there. */
+function checkChange(db: Db, target: Target, change: ReturnType<typeof replacement>): Note[] {
   const { old, removed, newId, facts, live, log, at } = change;
+  const { tenantId } = target;
   const later = laterMerge(db, target, newId);
   if (log.byPerson !== true) refuse(NO_RECORD, old.id);
   if (log.again) {
     refuse(`${old.id} had been replaced once before that, so it would not be current.`, old.id);
   }
-  const changes = changedSince(db, old.tenantId, at, [newId, ...live.keys()]);
-  const replaced = changes.some((r) => r.target_id === newId && r.op === 'supersede');
-  if (removed?.supersededBy != null || replaced) {
+  const changes = changedSince(db, tenantId, at, [newId, ...live.keys()]);
+  const changed = changes.find((r) => r.target_id !== newId)?.target_id;
+  if (changed) refuse(`${changed} was changed since.`, old.id);
+  const held = Object.keys(facts).flatMap((key) => live.get(key) ?? []);
+  try {
+    for (const row of [old, ...held]) refuseRejectedText(db, { ...row, entryId: row.id });
+  } catch (err) {
+    if (err instanceof RejectedValueError) refuse(`${err.entryId} was rejected.`, old.id);
+    throw err;
+  }
+  refuseFaded(db, tenantId, Object.keys(facts));
+  if (removed?.supersededBy != null || changes.some((r) => r.op === 'supersede')) {
     const why = `${newId} was replaced again.`;
     if (removed) refuse(`${why} To go on, run ${undo(newId)} first.`);
     refuse(why, old.id);
   }
   if (later) refuse(later);
-  const changed = changes.find((r) => removed || r.target_id !== newId)?.target_id;
   // With the same text in both, forgetting the new row also bars the old one, so that is no way out.
   const spare = log.sameText ? null : removed;
-  if (changed) refuse(`${changed} was changed since.`, old.id, changed === newId ? spare : null);
-  checkDormant(db, target, [newId, ...Object.keys(facts)]);
-  if (!removed && log.sameText) refuse('That would restore the text you forgot.', old.id);
-  if (removed && holdsLastCopy(db, old.tenantId, newId)) {
-    refuse(`Sleep kept ${newId} in place of a duplicate.`, old.id, spare);
+  const lastCopy = removed !== null && holdsLastCopy(db, tenantId, newId);
+  if (removed && changes.length) {
+    refuse(`${newId} was changed since.`, old.id, lastCopy ? null : spare);
   }
+  refuseFaded(db, tenantId, [newId]);
+  if (!removed && log.sameText) refuse('That would restore the text you forgot.', old.id);
+  if (lastCopy) refuse(`Sleep kept ${newId} in place of a duplicate.`, old.id, spare);
+  return held;
 }
 
 // Cancel only the exact supersede its remember row reversed. An earlier edit still counts.
@@ -239,7 +256,8 @@ function changedSince(db: Db, tenantId: string, at: number, ids: string[]) {
       AND op NOT IN ('outcome','promote','summary_marked_dirty','summary_marked_clean','summary_rebuilt')
   )
   SELECT target_id, op FROM later WHERE
-    (op <> 'remember' OR (metadata_json ->> 'reversed' IS NULL AND metadata_json ->> 'outcome' IS NULL))
+    (op <> 'remember' OR coalesce(metadata_json ->> 'reversed', metadata_json ->> 'outcome',
+      metadata_json ->> 'approvedMerge') IS NULL)
     AND id NOT IN (SELECT metadata_json ->> 'reversed' FROM later
       WHERE op = 'remember' AND metadata_json ->> 'reversed' IS NOT NULL)
     AND op <> 'dormant_restore'
@@ -253,4 +271,14 @@ function holdsLastCopy(db: Db, tenantId: string, id: string): boolean {
   const reason = JSON.stringify({ reason: `dedup: duplicate of ${id}` });
   const sql = "SELECT 1 FROM audit_log WHERE tenant_id = ? AND op = 'forget' AND metadata_json = ?";
   return db.prepare(sql).get(tenantId, reason) !== undefined;
+}
+
+/** Whether a live note took this id's text when sleep dropped it as a duplicate, directly or in turn. */
+function heldByTwin(db: Db, tenantId: string, id: string): boolean {
+  const sql = `WITH RECURSIVE kept(id) AS (VALUES (?) UNION
+      SELECT substr(a.metadata_json ->> 'reason', length('dedup: duplicate of ') + 1)
+      FROM audit_log a JOIN kept ON a.target_id = kept.id
+      WHERE a.tenant_id = ? AND a.op = 'forget' AND a.metadata_json ->> 'reason' LIKE 'dedup: duplicate of %')
+    SELECT 1 FROM kept JOIN memories m ON m.id = kept.id WHERE m.tenant_id = ?`;
+  return db.prepare(sql).get(id, tenantId, tenantId) !== undefined;
 }

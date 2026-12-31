@@ -9,6 +9,7 @@ import { parseMemoryId } from '../../src/base/memory/memory-id.js';
 import { SUPERSEDED_TAG } from '../../src/base/memory/stale-mark.js';
 import { quarantineScopeFor } from '../../src/base/scope/recall-scope.js';
 import { recordQuarantine } from '../../src/store/sqlite/connectors/quarantine.js';
+import { forgottenAmong } from '../../src/store/sqlite/review/forgotten.js';
 import { runCapture } from '../../src/surface/capture/command.js';
 import { toolRecallText } from '../../src/surface/mcp/tool-recall.js';
 import { auditRowsOn } from '../_helpers/audit-rows.js';
@@ -476,6 +477,89 @@ describe('hippo supersede --undo', () => {
     const { status, stderr } = await undo(next);
     expect(status).toBe(1);
     expect(stderr).not.toContain('dormant restore');
+  });
+
+  it('hides a faded new note of another member that was replaced again', async () => {
+    const old = add(OLD).id;
+    const next = await replace(old, NEW);
+    await replace(next, 'the gate is closed');
+    writeEntry(root, { ...readEntry(root, next)!, owner: 'birch' });
+    fade(next);
+    const member = apiCtx(root, 'default', { subject: 'api_key:m1', role: 'member', localKey: true });
+    await expect(undoReplacement(member, old)).rejects.toMatchObject({
+      status: 404,
+      message: `memory not found: ${old}`,
+    });
+  });
+
+  it('names no forget when the old note was changed after the new one', async () => {
+    const old = add(OLD).id;
+    const next = await replace(old, NEW);
+    await memoryPin(apiCtx(root), next, true);
+    expect((await cli(['decide', 'the gate stays shut', '--supersedes', old])).status).toBe(0);
+    const { stderr } = await undo(next);
+    expect(stderr).toContain(`${old} was changed since.`);
+    expect(stderr).not.toContain('hippo forget');
+  });
+
+  it('names no forget when the old text was rejected and the new note was changed', async () => {
+    const old = add(OLD).id;
+    const next = await replace(old, NEW);
+    const memoryId = parseMemoryId(add(OLD, { scope: quarantineScopeFor(null) }).id);
+    onHandle(root, (db) =>
+      recordQuarantine(db, {
+        tenantId: 'default',
+        memoryId,
+        originalScope: null,
+        reason: 'pattern:test',
+        actor: 'test',
+      }),
+    );
+    expect((await cli(['quarantine', 'reject', memoryId])).status).toBe(0);
+    await memoryPin(apiCtx(root), next, true);
+    const { stderr } = await undo(next);
+    expect(stderr).toContain(`${old} was rejected.`);
+    expect(stderr).not.toContain('hippo forget');
+  });
+
+  it('names no restore on a second undo of a note that faded since', async () => {
+    const old = add(OLD).id;
+    await undo(await replace(old, NEW));
+    fade(old);
+    const { status, stderr } = await undo(old);
+    expect(status).toBe(1);
+    expect(stderr).not.toContain('dormant restore');
+  });
+
+  it('names the restore when both notes with the same text faded', async () => {
+    const old = add(OLD).id;
+    const next = await replace(old, OLD);
+    fade(old);
+    fade(next);
+    expect((await undo(old)).stderr).toContain(`Run \`hippo dormant restore ${next}\` first.`);
+  });
+
+  it('marks no words that the restored note says too', async () => {
+    const shared = 'the keeper holds the brass key';
+    const old = add(`${OLD}. ${shared}.`).id;
+    const newId = await replace(old, `${NEW}. ${shared}.`);
+    expect((await undo(newId)).status).toBe(0);
+    const { originProject } = readEntry(root, old)!;
+    const checks = [NEW, shared].map((content) => ({
+      row: { content, originProject },
+      projectNames: [],
+      saidAt: undefined,
+    }));
+    expect(onHandle(root, (db) => forgottenAmong(db, 'default', checks))).toEqual([true, false]);
+  });
+
+  it('names no forget for a chat note with the words of a new note that said the same', async () => {
+    const old = add(OLD).id;
+    const next = await replace(old, OLD);
+    add(`we heard today that ${OLD} on sundays`, CHAT);
+    const done = await undo(next);
+    expect(done.status).toBe(0);
+    expect(done.stdout).not.toContain('hippo forget');
   });
 
   it.each(['old', 'fact'])('hides a faded %s of another member', async (part) => {

@@ -895,7 +895,7 @@ Made a mistake with `hippo supersede`? Run `hippo supersede --undo <id>` with ei
 
 Take back the newest replacement first. If someone edited, pinned or invalidated a memory since the replacement, hippo leaves it alone and says why. A later decision can also block undo. Hippo cannot undo automatic replacements or replacements made with an older version.
 
-To undo a merge by `hippo sleep`, give the merged memory's id. Hippo removes the merge and gives the remaining sources at least their earlier half-lives. This works for older merges and ones you approved in review. A merge that waits for review, or that you rejected, changed nothing, so there is nothing to undo. If someone pinned, edited or invalidated the merge, or a decision replaced it, hippo leaves it alone. Keep the merged memory until you undo it. Once you forget it, there is nothing to undo.
+To undo a merge by `hippo sleep`, give the merged memory's id. Hippo removes the merge and gives the remaining sources at least their earlier half-lives. This works for older merges and ones you approved in review. A merge that waits for review, or that you rejected, changed nothing, so there is nothing to undo. If someone pinned, edited or invalidated the merge, or a decision replaced it, hippo leaves it alone. Hippo also leaves the merge alone when a source is gone for good and no memory holds its text, since the merge may be the only copy. Keep the merged memory until you undo it. Once you forget it, there is nothing to undo.
 
 ```bash
 hippo sleep       # refreshes open conflicts

@@ -352,3 +352,31 @@ it('asks to restore a dormant source first', async () => {
   expect((await undo(joined)).stderr).toContain(`hippo dormant restore ${source}`);
   expect(state()).toEqual(before);
 });
+
+/** What the clean-up leaves of a source that faded 180 days ago: no row at all. */
+const purge = (ids: readonly string[]) =>
+  onHandle(root, (db) => ids.forEach((id) => db.prepare('DELETE FROM memories WHERE id = ?').run(id)));
+
+it.each([3, 1])('keeps a merge when %s of its sources are gone for good', async (gone) => {
+  const ids = QUEUE.map((text) => add(text));
+  await sleep();
+  const { id } = merged()[0]!;
+  purge(ids.slice(0, gone));
+  const before = state();
+  const refused = await undo(id);
+  expect([refused.status, refused.stderr]).toEqual([1, expect.stringContaining('may be the only copy')]);
+  expect(state()).toEqual(before);
+});
+
+it('takes a replacement back after an approved merge of the new note was undone', async () => {
+  ({ base, root } = makeStore('undo-approved', REVIEW));
+  const old = add('the queue check is on fridays');
+  const { stdout } = await cli(['supersede', old, QUEUE[0]!]);
+  const newId = /→ (\S+)/.exec(stdout)![1]!;
+  QUEUE.slice(1).forEach((text) => add(text));
+  await sleep();
+  const { id } = merged()[0]!;
+  expect((await cli(['quarantine', 'approve', id])).status).toBe(0);
+  expect((await undo(id)).status).toBe(0);
+  expect(await undo(newId)).toMatchObject({ status: 0, stderr: '' });
+});

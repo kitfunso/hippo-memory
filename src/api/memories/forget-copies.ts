@@ -8,7 +8,7 @@ import {
 } from '../../base/memory/entry.js';
 import type { EntryNarrowing } from '../../base/ports/store/reports.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
-import { copyTest, deletedForms, holdsForm, placeOf } from '../../base/records/forgotten-value.js';
+import { copyTest, holdsForm, placeOf, wrongForms } from '../../base/records/forgotten-value.js';
 import { homeProjectNames } from '../../base/scope/project-identity.js';
 import { readerMayChange, readerReaches, scopeReaderOf } from '../../base/scope/recall-scope.js';
 import { SESSION_DIGEST_TAG } from '../../base/session/session-digest-row.js';
@@ -62,7 +62,7 @@ export async function chatCopiesOf(
   const place = placeOf(note);
   const names = place.project === '' ? undefined : await namesOf(ctx, place.project);
   const reader = scopeReaderOf(ctx.actor);
-  const forms = deletedForms(note);
+  const forms = wrongForms(note, restored);
   const isCopy = copyTest(note);
   const isOldText = restored && copyTest(restored);
   const copies: MemoryEntry[] = [];
