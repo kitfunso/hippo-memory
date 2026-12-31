@@ -218,12 +218,12 @@ describe('a store kept in git', () => {
 const GOOD = 'Always write the release notes before the tag';
 const BAD = 'Always run the billing export on the old cluster';
 
-/** A typed rule as another machine's hippo wrote it: the file, with no project of its own. Returns its id. */
-function ruleFile(person: Person, text: string, name?: string): string {
+/** A typed rule as another machine's hippo wrote it: the file, with no project unless given. Returns its id. */
+function ruleFile(person: Person, text: string, name?: string, originProject?: string): string {
   const typed = { tags: [USER_RULE_TAG], pinned: true, source: 'capture', confidence: 'observed' } as const;
   const entry = createMemory(text, { ...typed, tags: [...typed.tags] });
   fs.mkdirSync(person.file(entry.layer), { recursive: true });
-  fs.writeFileSync(person.file(entry.layer, name ?? `${entry.id}.md`), serializeEntry(entry));
+  fs.writeFileSync(person.file(entry.layer, name ?? `${entry.id}.md`), serializeEntry({ ...entry, originProject }));
   return entry.id;
 }
 
@@ -276,9 +276,9 @@ function reword(person: Person, id: string): Pulled {
   return { id, text };
 }
 
-async function deletedThenPulled(ana: Person, ben: Person, said: string): Promise<Pulled> {
+async function deletedThenPulled(ana: Person, ben: Person, said: string, project?: string): Promise<Pulled> {
   await ben.hippo('forget', await typeRule(ben, `From now on: ${BAD}`));
-  const id = ruleFile(ana, said);
+  const id = ruleFile(ana, said, undefined, project);
   pullFromAna(ana, ben);
   return { id, text: BAD };
 }
@@ -290,7 +290,15 @@ async function rejected(ana: Person, ben: Person): Promise<Pulled> {
   return { id, text: BAD };
 }
 
-const LEFT_OUT: ReadonlyArray<{ name: string; initReads: boolean; arrange: Arrange }> = [
+interface LeftOut {
+  readonly name: string;
+  readonly initReads: boolean;
+  /** `hippo init` reads it in, and the rules of this project still do not show it. */
+  readonly hidden?: true;
+  readonly arrange: Arrange;
+}
+
+const LEFT_OUT: readonly LeftOut[] = [
   {
     name: 'a file on a checked-out branch only',
     initReads: true,
@@ -351,6 +359,18 @@ const LEFT_OUT: ReadonlyArray<{ name: string; initReads: boolean; arrange: Arran
     arrange: (ana, ben) => deletedThenPulled(ana, ben, BAD),
   },
   {
+    name: 'the text of a rule deleted here, in a file that names another project',
+    initReads: true,
+    hidden: true,
+    arrange: (ana, ben) => deletedThenPulled(ana, ben, BAD, 'github.com/teammate/shop'),
+  },
+  {
+    name: 'the text of a rule deleted here, in a file with an empty project',
+    initReads: true,
+    hidden: true,
+    arrange: (ana, ben) => deletedThenPulled(ana, ben, BAD, ''),
+  },
+  {
     name: 'the words of a rule deleted here, inside a longer note',
     initReads: true,
     arrange: (ana, ben) => deletedThenPulled(ana, ben, `Also for each team. ${BAD}. Ask before a change.`),
@@ -390,7 +410,8 @@ describe('a chat start after a pull', () => {
     expect(project(ben)).toBe(project(ana));
   });
 
-  it.each(LEFT_OUT)('leaves out $name, and reads the merged rule beside it', async ({ arrange, initReads }) => {
+  it.each(LEFT_OUT)('leaves out $name, and reads the merged rule beside it', async (row) => {
+    const { arrange, initReads, hidden } = row;
     const { ana, ben } = await team();
     const good = ruleFile(ana, GOOD);
     const bad = await arrange(ana, ben);
@@ -404,7 +425,7 @@ describe('a chat start after a pull', () => {
 
     await ben.hippo(...INIT);
     expect(ids(ben).includes(bad.id)).toBe(initReads);
-    if (initReads) expect(await chatStart(ben)).toContain(bad.text);
+    if (initReads) expect((await chatStart(ben)).includes(bad.text)).toBe(!hidden);
   });
 
   it('starts no git when nothing is new, and does when a file is', async () => {

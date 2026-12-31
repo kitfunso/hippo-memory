@@ -48,7 +48,10 @@ function unsaidHere(db: DatabaseSyncLike, files: StoreFiles) {
     const projectNames = homeProjectNames(homeOf(files));
     return entries.filter((entry) => {
       const row = stampOriginProjectForImport(host, hippoRoot, entry);
-      const [forgotten] = forgottenAmong(db, row.tenantId, [{ row, projectNames }]);
+      // A delete here marked this store's names, and the file may name another project or none.
+      const names = row.originProject ? [...projectNames, row.originProject] : projectNames;
+      const asked = { row: { ...row, originProject: null }, projectNames: names };
+      const [forgotten] = forgottenAmong(db, row.tenantId, [asked]);
       return !forgotten && !isRejected(db, row);
     });
   };

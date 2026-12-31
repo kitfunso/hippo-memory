@@ -14,14 +14,16 @@ A team keeps the Markdown copies of `.hippo` in Git. One person types a correcti
 - A branch that somebody checks out to review it holds text that no one accepted. A row stays in the database after the person leaves that branch.
 - A chat start must not be slow when nothing is new.
 - A person who deleted or rejected a rule must not get it back from a pull.
+- The check against deleted words is slow for long files. With 38 deleted notes, 400 new files of 200 words took 38 s in one write transaction. The start hook has 30 s, and 5 s on old installs.
 
 ## Decision
 
 - The start hook of Claude Code reads in new memory files before it prints the rules. It does this only for the folder's own store. It does not do it for the global store, a shared store, a read-only store or the pilot holdout.
 - It asks Git only when a layer folder holds a file whose id the store does not know.
 - It reads in a file only if Git tracks it and the working file is the same as on `origin/HEAD`.
+- A chat start reads for about 2 seconds. The next chat start reads the rest. Each group of 10 files is one write transaction.
 - Each Git call gets 2 seconds. A Git call that fails means that no file counts as merged.
-- It leaves out a file whose text holds the words of a note that a person deleted or rejected here. It asks with no time, so the text counts as said before the delete.
+- It leaves out a file whose text holds the words of a note that a person deleted or rejected here. It asks with no time, so the text counts as said before the delete. It asks the marks under every name of this store's project and under the name in the file.
 - It leaves out a rejected value before the import. So a chat start adds no audit row and no warning for it.
 
 This replaces one sentence of the record on deleted notes: "`hippo remember`, an edit, an import and a sync never ask." The import of a chat start now asks the marks. `hippo init` still does not ask, and no other import asks.
@@ -38,11 +40,13 @@ This replaces one sentence of the record on deleted notes: "`hippo remember`, an
 - Only the start hook of Claude Code does this. Other agents get the files at `hippo init`, as before.
 - A clone with no `origin/HEAD` gets nothing at a chat start. A clone made by `git init` and `git remote add` with a Git before 2.48 has none.
 - "Main branch" means `origin/HEAD`. If `origin` is your own fork, or the remote has another name, a chat start gets nothing until that branch holds the file. `hippo init` still reads it in.
-- A file that the store keeps refusing, such as a deleted rule that is still in Git, makes each chat start ask Git again. This takes about 70 ms.
+- A file that the store keeps refusing, such as a deleted rule that is still in Git, makes each chat start ask Git again. This takes about 70 ms. The chat start also checks the file again. If such files alone take 2 seconds, the files after them wait for `hippo init`.
 - A newer rule of a teammate that holds words which you deleted stays out at a chat start. `hippo init` reads it in.
 - A store with no memory row reads each file at its first open, also the files of a checked-out branch, as before.
-- A mark counts for the project names of this store. A rule that you deleted under another name of the project can come back.
-- A file that you edit under `git update-index --assume-unchanged` counts as merged, because Git does not report it.
+- A rule that you deleted under another name of the project (a clone in another folder without a remote, a renamed remote) can come back, if the file does not carry that name.
+- A rule that a teammate typed in a fork keeps the name of the fork. The store reads it in but does not show it in this project, also after `hippo init`, as before.
+- A linked worktree or a clone where nobody ran `hippo init` has no store, so a chat start reads nothing there, as before.
+- A file that you edit under `git update-index --assume-unchanged` or `--skip-worktree` counts as merged, because Git does not report it.
 
 ## Reconsider when
 
