@@ -1,7 +1,7 @@
 ### Added
 
 - **`hippo forget --person "<name>"` deletes the notes about a person in one command.** It looks in each project and in the home store, shows what goes, and asks you to type the name. A note that names the person goes, with the facts, summaries and shared copies made from it. A decision, a task or another record stays and loses only the name. Add an e-mail address, a second spelling or a user id (`user:<id>`) with `--also`, and keep a note with `--keep <id>`. An agent can look, but only a person can delete. If more about the person comes in after the list, the delete stops and changes nothing in that store.
-  A chat that is still open brings nothing back: no text that it said before the delete and that names the person is saved again.
+  A chat that is still open brings nothing back: no text that it said before the delete and that names the person is saved again, also not in its handoff.
 - **`hippo forget --undo` brings the last of these deletes back, for 7 days.** It asks for the name again.
   It writes over nothing that changed since, and the reply names what did not come back.
   A note that the delete shortened stays beside its old form if you changed it, for example with a pin, a tag or a bad mark.
@@ -26,6 +26,8 @@
 - A sleep or `hippo share` between the delete and the undo can leave an extra copy with `[removed]` in the global store.
 - In a project where hippo held nothing about the person, a chat that is still open can save the name.
 - If an open chat gives its messages no time, words about the person count as said before the delete.
+- `hippo capture --file` and `--stdin` have no time either, so they save no text with the name. `hippo remember` saves it.
+- If hippo finishes a chat summary more than 10 minutes late, it leaves out each line with the name, also when the chat began after the delete.
 - If the name is also a common word, such as Will, an open chat saves no text from before the delete that has this word in it.
 - An undo brings a note back though one of its tags was rejected after the delete. A reject also leaves such a note.
 - An undo also makes a deleted key work again. It does not bring back an old copy of the store, an old log, or the name in your rule page.

@@ -167,9 +167,10 @@ interface Asked {
 function marksToAsk(
   { key, lengths }: MarksState,
   tenantId: string,
-  { row, projectNames, saidAt }: ForgottenCheck,
+  { row, projectNames, saidAt, onlyNames }: ForgottenCheck,
 ): Asked {
-  const tried = lengths.filter(({ newest }) => !saidAfter(saidAt, newest));
+  const asked = onlyNames ? lengths.filter(({ words }) => words < 0) : lengths;
+  const tried = asked.filter(({ newest }) => !saidAfter(saidAt, newest));
   if (tried.length === 0) return { marks: [], saidAt };
   const places = placesOf(row, projectNames);
   const sizes = tried.map(({ words }) => words);

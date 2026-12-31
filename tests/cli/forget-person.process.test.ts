@@ -85,7 +85,7 @@ it.each([
 describe('a person deleted while a chat is open', () => {
   const ask = 'Please ask @ before deploying the Cedar service.';
   const long = `Before you deploy ${'the Cedar service and '.repeat(12)}the site, ask @.`;
-  const not = `I checked ${'the Cedar service and '.repeat(4)}told them not ${'to wait for the site and '.repeat(5)}@.`;
+  const not = `I checked ${'the Cedar service and '.repeat(4)}said not ${'to wait for the site and '.repeat(5)}@.`;
   it.each([
     ['J. Zindle', 'J. Zindle', ask],
     ['Dr. J. Zindle', 'Dr. J. Zindle', ask],
@@ -115,6 +115,38 @@ describe('a person deleted while a chat is open', () => {
     w.say('user', `${NAME} is back and leads the orchard team.`, 5);
     await w.end();
     expect(w.holding(NAME)).toEqual([`user-message: ${NAME} is back and leads the orchard team.`]);
+  });
+
+  it.each(['a close', 'a reply', 'a compaction'])('leaves the name out of the state that %s writes', async (event) => {
+    const w = chatWorld();
+    w.say('user', 'The orchard gates open at dawn.', -6);
+    w.say('user', `Please delete all about ${NAME}.`, -5);
+    w.say('assistant', `Run: hippo forget --person "${NAME}"`, -4);
+    add(w.root, NAMED);
+    expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+    if (event === 'a compaction') {
+      const payload = { session_id: 's1', transcript_path: join(w.home, 'chat.jsonl'), cwd: w.folder };
+      await w.hippo(['pre-compact'], { input: JSON.stringify(payload) });
+    } else {
+      await w.end(...(event === 'a reply' ? ['--turn'] : []));
+    }
+    const { session_handoffs, task_snapshots } = dump(w.root);
+    const state = JSON.stringify([session_handoffs, task_snapshots]);
+    expect(state).toContain('The orchard gates open at dawn.');
+    expect(state).not.toContain(NAME);
+  });
+
+  it('keeps the name out of a captured file, which has no time, and saves what you remember', async () => {
+    const w = chatWorld();
+    const said = `We decided that ${NAME} leads the orchard team`;
+    const file = join(w.home, 'chat.txt');
+    writeFileSync(file, `${said}.\n`);
+    add(w.root, NAMED);
+    expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+    const { stdout } = await w.hippo(['capture', '--file', file]);
+    expect(stdout).toMatch(/Captured 0 items \(.* 1 rejected\)/);
+    await w.hippo(['remember', said]);
+    expect(w.holding(NAME)).toEqual([`cli: ${said}`]);
   });
 
   it('keeps the first forty words free when the name comes later in the same sentence', async () => {
