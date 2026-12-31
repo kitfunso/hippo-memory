@@ -348,13 +348,14 @@ export interface WrittenRow {
   readonly owner: string | null;
 }
 
-/** Forget, archive, supersede and pin need more than reach: a personal row is its owner's, as
- * readerReaches says; a team row changes for an admin or the person who owns it, and a row with
- * no owner for an admin or the local key. */
+/** Owner stamped on typed messages when the CLI saves a chat without an actor. */
+export const LOCAL_MESSAGE_OWNER = 'user:local';
+
+/** Within reach, the local key may also change rows saved locally with or without a writer. */
 export function readerMayChange(reader: ScopeReader, row: WrittenRow): boolean {
   if (!readerReaches(reader, row.scope)) return false;
   if (isPersonalScope(row.scope) || reader.role === 'admin') return true;
-  if (reader.localKey && row.owner === null) return true;
+  if (reader.localKey && (row.owner === null || row.owner === LOCAL_MESSAGE_OWNER)) return true;
   return Boolean(reader.owner) && row.owner === reader.owner;
 }
 

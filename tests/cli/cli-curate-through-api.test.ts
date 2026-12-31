@@ -11,7 +11,8 @@ import { handleInspect } from '../../src/surface/cli/status.js';
 import { handleReject } from '../../src/surface/cli/rejections.js';
 import { listRejectionsForTenant } from '../../src/domain/trust/reject-flow.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
-import { makeRoot } from '../_helpers/make-root.js';
+import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import type { CommandContext } from '../../src/surface/cli/flag-values.js';
@@ -112,24 +113,29 @@ describe('the CLI curate verbs go through src/api', () => {
   });
 
   it('refuses a word it would drop and changes no memory', async () => {
+    const { base: cwd, root } = makeStore('curate-words', { config: { embeddings: { enabled: false } } });
+    vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
+    vi.stubEnv('HIPPO_TENANT', 'default');
+    const ctx = apiCtx(root, 'default', adminActor('cli'));
     const [first, second] = [
-      (await remember(cli(), { content: 'jenkins is named after a butler' })).id,
-      (await remember(cli(), { content: 'the staging database is reset each night' })).id,
+      (await remember(ctx, { content: 'jenkins is named after a butler' })).id,
+      (await remember(ctx, { content: 'the staging database is reset each night' })).id,
     ];
     const before = [first, second].map((id) => readEntry(root, id, 'default'));
-    const run = (handler: (c: CommandContext) => Promise<void>, args: string[], flags: CommandContext['flags'] = {}) =>
-      runInProcess(() => handler({ hippoRoot: root, tenantId: 'default', args, flags }));
-
-    const refused = [
-      [await run(handleForget, [first, second]), 'one ID at a time'],
-      [await run(handleReject, [first, second], { reason: 'wrong' }), 'one ID at a time'],
-      [await run(handleOutcome, [first], { bad: true }), `--id ${first}`],
-      [await run(handleInvalidate, ['jenkins', 'build', 'server']), 'Put the whole pattern in quotes.'],
-    ] as const;
-
-    for (const [result, advice] of refused) {
-      expect([result.status, result.stderr]).toEqual([1, expect.stringContaining(advice)]);
+    for (const [args, extra] of [
+      [['forget', first, second], `word "${second}"`],
+      [['reject', first, second, '--reason', 'wrong'], `word "${second}"`],
+      [['invalidate', 'jenkins', 'build', 'server'], 'words "build server"'],
+    ] as const) {
+      const result = await runCliAs(args, { cwd });
+      expect([result.status, result.stderr]).toEqual([
+        2,
+        `Unexpected ${extra} for hippo ${args[0]}. Nothing was changed. ` +
+          'Put a text of several words in quotes; an option starts with --.\n',
+      ]);
     }
+    const outcome = await runCliAs(['outcome', first, '--bad'], { cwd });
+    expect([outcome.status, outcome.stderr]).toEqual([1, expect.stringContaining(`--id ${first}`)]);
     expect([first, second].map((id) => readEntry(root, id, 'default'))).toEqual(before);
   });
 

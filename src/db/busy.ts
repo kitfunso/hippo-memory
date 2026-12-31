@@ -175,7 +175,7 @@ export function withTrialScope<T>(db: DatabaseSyncLike, name: string, fn: () => 
 
 /** What `withWriteScopeOr` hands its callback's `rollback(value)`; a class so no stored value
  * can pass for one. */
-class RolledBack<V> {
+export class RolledBack<V> {
   readonly value: V;
   constructor(value: V) {
     this.value = value;

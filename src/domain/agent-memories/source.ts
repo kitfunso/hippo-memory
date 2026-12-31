@@ -3,7 +3,12 @@ import type { Machine } from '../../base/util/agent-homes.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { maskEmails } from '../../base/util/secret-detect.js';
 import { itemHash, sha256Hex } from './keys.js';
-import { toolSourcePrefix, type Scope, type ToolId } from '../../base/memory/agent-memory-tools.js';
+import {
+  AGENT_MEMORY_TOOLS,
+  toolSourcePrefix,
+  type Scope,
+  type ToolId,
+} from '../../base/memory/agent-memory-tools.js';
 import { ID_SUFFIX_CHARS } from '../../base/util/token-text.js';
 
 export const CONTENT_CAP = 1500;
@@ -65,6 +70,21 @@ export function splitSource(
   const rest = source.slice(prefix.length);
   const cut = rest.lastIndexOf('#');
   return cut < 0 ? { key: rest, hash: '' } : { key: rest.slice(0, cut), hash: rest.slice(cut + 1) };
+}
+
+// What textItemKeys writes for an item of a tool that keeps all its notes in one file.
+const TEXT_KEY = new RegExp(`(?:^|/)[0-9a-f]{${ID_SUFFIX_CHARS}}(?:~\\d+)?$`);
+
+/** The agent and the memory file an imported row came from, or null for a tool hippo does not know. The
+ * file is null for a tool with one file, whose keys do not name it. */
+export function memoryFileOf(
+  source: string,
+): { readonly tool: string; readonly file: string | null } | null {
+  const tool = AGENT_MEMORY_TOOLS.find(({ id }) => source.startsWith(toolSourcePrefix(id)));
+  if (tool === undefined) return null;
+  const { key } = splitSource(source, toolSourcePrefix(tool.id));
+  const file = fileOfKey(key.slice(key.indexOf('/') + 1));
+  return { tool: tool.label, file: TEXT_KEY.test(file) ? null : file };
 }
 
 /**

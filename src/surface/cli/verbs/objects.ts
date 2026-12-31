@@ -127,6 +127,7 @@ export const OBJECT_VERBS = {
     ],
   }),
   brief: verb(() => import('../briefs.js'), 'handleProjectBrief', {
+    words: { refresh: 2 },
     needs: ['objects'],
     aliases: ['project-brief'],
     dryRun: { form: 'refresh', honoured: (args) => args[0] === 'refresh' },
@@ -185,6 +186,8 @@ export const OBJECT_VERBS = {
     ],
   }),
   invalidate: verb(() => import('../curate.js'), 'handleInvalidate', {
+    words: { '': 1 },
+    strictFor: { '': ['churn', 'id', 'reason'] },
     readOnly: 'refuse',
     destructive: true,
     flags: { switches: ['churn', 'dry-run'], values: ['id', 'reason'] },
@@ -208,6 +211,8 @@ export const OBJECT_VERBS = {
     ],
   }),
   wm: verb(() => import('../continuity.js'), 'handleWm', {
+    words: { '': 1 },
+    strictFor: { clear: ['scope', 'session'], flush: ['scope', 'session'] },
     needs: ['sessions'],
     flags: {
       switches: ['json'],
@@ -282,6 +287,8 @@ export const OBJECT_VERBS = {
     ],
   }),
   goal: verb(() => import('../goals.js'), 'handleGoal', {
+    words: { complete: 2 },
+    strictFor: { complete: ['no-propagate', 'outcome', 'session-id', 'tenant-id'] },
     needs: ['goals'],
     scoped: true,
     flags: {

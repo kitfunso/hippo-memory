@@ -30,7 +30,7 @@ import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.j
 import { errorFields, errorMessage, reportCompactionFailure } from '../../base/util/log.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { markZeroBytes } from '../../base/util/zero-byte.js';
-import { readTranscriptTail } from '../../infra/transcript-tail.js';
+import { chatStart, readTranscriptTail } from '../../infra/transcript-tail.js';
 import { type JsonValue, tryParseJson } from '../../base/util/json.js';
 
 /** Tested verbatim: Claude Code hands PreCompact stdout to the summarizer as instructions. */
@@ -143,6 +143,7 @@ export async function saveCompaction(
     text,
     at,
     baseHalfLifeDays: defaultHalfLifeDays,
+    chatStartedAt: chatStart(meta.transcriptPath),
   });
   writeNotes(log, notes);
   if (spoolReason !== null) {
@@ -156,7 +157,7 @@ export function postCompactLine(result: CompactionSaveResult): string | null {
   if (result.deferred) return 'Hippo will finish saving this compaction at the next sleep.';
   if (result.written === null) return null;
   if (result.written === 0) {
-    return "Hippo kept this compaction's summary; it listed no new memories.";
+    return 'Hippo found no new memories in this compaction.';
   }
   const noun = result.written === 1 ? 'memory' : 'memories';
   const restored = result.snapshotSaved ? ' and restored your task snapshot' : '';
@@ -243,7 +244,9 @@ async function importSpooled(
   const record = await run.hooks.recordSpooled(spooled, run.items);
   // The record holds the items now, so the file is done even if the write below fails.
   recorded();
-  const saved = await run.hooks.saveRecordItems(spooled.tenantId, record, run.items);
+  const chatStartedAt = chatStart(spooled.payload.transcriptPath);
+  const items = { ...run.items, chatStartedAt };
+  const saved = await run.hooks.saveRecordItems(spooled.tenantId, record, items);
   writeNotes(run.log, saved.notes);
   return saved.failure;
 }
@@ -275,7 +278,8 @@ async function fillFromTranscript(run: Replay, record: OpenCompaction): Promise<
     if (!listed) run.log(`no memories section in the transcript summary for ${record.id}`);
     text = read;
   }
-  const filled = await run.hooks.fill(run.tenantId, record, text, run.items);
+  const items = { ...run.items, chatStartedAt: chatStart(record.transcriptPath) };
+  const filled = await run.hooks.fill(run.tenantId, record, text, items);
   writeNotes(run.log, filled.notes);
   return filled.saved;
 }

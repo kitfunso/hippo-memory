@@ -121,6 +121,13 @@ a row whose source is `consolidation`. `canAutoDelete` (`src/base/memory/keep-ru
 `hippo forget` and `hippo supersede` still work on a kept memory.
 _Avoid_: pin (a person sets that), retention policy, allowlist
 
+**Forgotten mark**:
+What the delete of a memory by a person leaves: a keyed hash (HMAC) of the words of the memory and
+of each of its sentences, with the time of the delete, in one tenant, scope and project. A save from
+a chat leaves out a text that was said before that time and holds those words. A mark holds no text,
+and `hippo remember`, an edit, an import and a sync never ask about it.
+_Avoid_: tombstone (the exact digest that `hippo reject` leaves), block list
+
 **Imported agent memory**:
 A memory hippo copied from another coding agent's own memory: a Claude Code auto memory note, a Codex memory, and the
 like. It follows its source item: kept while the item exists, superseded when the item changes, set aside as dormant

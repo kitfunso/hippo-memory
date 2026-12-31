@@ -20,10 +20,13 @@ import { maskEmails, redactSecretsStrict } from '../../base/util/secret-detect.j
 import type { HippoConfig } from '../../base/config/config.js';
 import {
   inGlobalStore,
+  homeProjectNames,
   projectId,
   projectNames,
   type ProjectRef,
 } from '../../base/scope/project-identity.js';
+import { captureQuestion } from '../../base/records/forgotten-value.js';
+import { LOCAL_MESSAGE_OWNER } from '../../base/scope/recall-scope.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { readTextFile } from '../../host/json-file.js';
@@ -54,6 +57,7 @@ import type { HippoStore, StoreGroups } from '../../base/ports/store.js';
 import type { Llm } from '../../base/ports/llm.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { evalClock } from '../../infra/eval-switches.js';
+import { chatStart } from '../../infra/transcript-tail.js';
 import { messageRef, userMessageItems } from './user-messages.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 
@@ -192,7 +196,8 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
   const dedup = await captureDedup(target, options);
   const rules = await modelRules(target, dedup, followUps);
   const patterned = extractFromTexts(scrubbed, userTexts, firstFollowUp);
-  const named = { ...options, sessionId: captureSession(options, read.transcriptPath) };
+  const transcriptPath = read.transcriptPath ?? options.transcriptPath;
+  const named = { ...options, transcriptPath, sessionId: captureSession(options, transcriptPath) };
   const messages = typedMessages(target, named, turns, scrub);
   const extracted = [
     ...scrubbedItems(withFollowUpRules(patterned, rules, scrub), scrub).map((item) =>
@@ -229,6 +234,8 @@ async function replaceJoinedPins(
     const reader = { tenantId, actor: CLI_ACTOR, ownScope: null, role: 'admin' } as const;
     try {
       const { entries } = await store.entriesWhere(filter, { limit: READ_PAGE_ROWS, newest: true });
+      // A correction from another chat may have retired it on the save; the write below would undo that.
+      if (!entries.some((e) => e.id === successor.id)) continue;
       for (const old of entries.filter((e) => e.pinned && parts.has(duplicateKey(e.content)))) {
         await store.entryWrites.supersede({ ...reader, oldId: old.id, successor });
       }
@@ -327,6 +334,7 @@ async function captureFromCli(
     sessionId: options.sessionId,
     lean: false,
     dedup,
+    chatStartedAt: chatStart(options.transcriptPath),
     now: evalClock()(),
   };
   if (options.dryRun) {
@@ -451,16 +459,9 @@ async function captureDedup(
     const names = projectNames(origin);
     return { tenantId, everyScope: true, project: names, ruleProject: names };
   }
-  const ruleProject = origin === undefined ? await stampedProject(store.folderFiles) : [];
+  const ruleProject = origin === undefined ? homeProjectNames(await store.folderFiles.home()) : [];
   const noRuleHome = isGlobalStoreRoot(root) && ruleProject.length === 0;
   return { tenantId, everyScope: true, ruleProject, noRuleHome };
-}
-
-/** The names of the project the store stamps on a row that names none: none for a shared or a
- * user-global store. */
-async function stampedProject(folderFiles: StoreGroups['folderFiles']): Promise<readonly string[]> {
-  const { shared, project } = await folderFiles.home();
-  return shared || projectId(project) === '' ? [] : projectNames(project);
 }
 
 function printCaptureTally(
@@ -584,6 +585,8 @@ export interface CaptureWriteOptions {
   readonly lean: boolean;
   /** The rows the dedup read; the store's write reads them again before it writes. */
   readonly dedup: CaptureDedup;
+  /** When the chat began, for an item with no time of its own. */
+  readonly chatStartedAt?: string;
   /** The restricted scope each row is saved in; absent or null saves it open. */
   readonly scope?: string | null;
   /** The instant each captured memory is stamped with. */
@@ -609,28 +612,37 @@ interface CapturePlan {
   readonly slots: number[];
 }
 
-/** One entry per new text: building can throw, so a held text or a repeat within the batch is
- * never built. */
+const saidLater = (item: ExtractedItem, previous: ExtractedItem): boolean =>
+  item.saidAt !== undefined &&
+  (previous.saidAt === undefined || Date.parse(item.saidAt) > Date.parse(previous.saidAt));
+
+/** Building can throw, so build only the latest occurrence of each new text. */
 function planCapture(
   extracted: readonly ExtractedItem[],
   isHeld: (item: ExtractedItem, key: string) => boolean,
   build: (item: ExtractedItem) => MemoryEntry,
 ): CapturePlan {
-  const plan: CapturePlan = { entries: [], turns: [], saidAt: [], keys: [], slots: [] };
+  const chosen: ExtractedItem[] = [];
+  const slots: number[] = [];
   const firstSlot = new Map<string, number>();
   for (const item of extracted) {
     const key = laneKey(item);
     let slot = isHeld(item, key) ? -1 : firstSlot.get(key);
     if (slot === undefined) {
-      slot = plan.entries.push(build(item)) - 1;
-      plan.turns.push(item.turnsFromEnd);
-      plan.saidAt.push(item.saidAt);
-      plan.keys.push(key);
+      slot = chosen.push(item) - 1;
       firstSlot.set(key, slot);
+    } else if (slot >= 0 && saidLater(item, chosen[slot])) {
+      chosen[slot] = item;
     }
-    plan.slots.push(slot);
+    slots.push(slot);
   }
-  return plan;
+  return {
+    entries: chosen.map(build),
+    turns: chosen.map((item) => item.turnsFromEnd),
+    saidAt: chosen.map((item) => item.saidAt),
+    keys: [...firstSlot.keys()],
+    slots,
+  };
 }
 
 /** Whether a held text stops `item`: any copy stops a note, only a `ruleKeys` copy a stated rule. */
@@ -653,9 +665,9 @@ export async function captureExtractedItems(
   const plan = planCapture(extracted, heldCheck(keys, ruleKeys), (item) =>
     captureEntry(item, options, config.defaultHalfLifeDays),
   );
-  const { actor, lean, dedup } = options;
+  const { actor, lean, dedup, chatStartedAt } = options;
   const { turns: turnsFromEnd, saidAt } = plan;
-  const order = { turnsFromEnd, saidAt };
+  const order = { turnsFromEnd, saidAt, chatStartedAt };
   const outcomes = await store.captures.write(plan.entries, { actor, lean, dedup, ...order });
   const tally: CaptureTally = { captured: 0, skipped: 0, rejected: 0 };
   const counted = new Set<number>();
@@ -687,29 +699,37 @@ async function previewCapture(
   ruleKeys: ReadonlySet<string>,
 ): Promise<CaptureTally> {
   const tally: CaptureTally = { captured: 0, skipped: 0, rejected: 0 };
-  const held = heldCheck(keys, ruleKeys);
-  const fresh = extracted.filter((item) => !held(item, laneKey(item)));
-  const refused = await rejections.refusedAmong(
-    fresh.map((item) => {
-      const entry = captureEntry(item, options, config.defaultHalfLifeDays);
-      return { tenantId: entry.tenantId, entryId: entry.id, content: entry.content };
-    }),
+  const plan = planCapture(extracted, heldCheck(keys, ruleKeys), (item) =>
+    captureEntry(item, options, config.defaultHalfLifeDays),
   );
-  let next = 0;
-  for (const item of extracted) {
-    if (held(item, laneKey(item))) {
+  const refused = await rejections.refusedAmong(
+    plan.entries.map(({ tenantId, id: entryId, content }) => ({ tenantId, entryId, content })),
+  );
+  const question =
+    plan.entries.length &&
+    captureQuestion(plan.entries, {
+      dedup: options.dedup,
+      saidAt: plan.saidAt,
+      chatStartedAt: options.chatStartedAt,
+    });
+  const forgotten = question
+    ? ((await rejections.forgottenAmong?.(question.tenantId, question.checks())) ?? [])
+    : [];
+  extracted.forEach((item, i) => {
+    const slot = plan.slots[i];
+    const start = truncateCodePointSafe(item.content, 80);
+    if (slot === -1) {
       tally.skipped++;
-      console.log(`  [skip] (${item.category}) ${truncateCodePointSafe(item.content, 80)}`);
-    } else if (refused[next++] === true) {
-      console.log(
-        `  [reject] (${item.category}) ${truncateCodePointSafe(item.content, 80)} - matches a rejected value`,
-      );
+      console.log(`  [skip] (${item.category}) ${start}`);
+    } else if (refused[slot] || forgotten[slot]) {
+      const cause = refused[slot] ? 'a rejected value' : 'a deleted note';
+      console.log(`  [reject] (${item.category}) ${start} - matches ${cause}`);
       tally.rejected++;
     } else {
       console.log(`  [capture] (${item.category}) ${item.content}`);
       tally.captured++;
     }
-  }
+  });
   return tally;
 }
 
@@ -720,13 +740,16 @@ function captureEntry(
 ): MemoryEntry {
   if (isUserMessage(item)) return userMessageEntry(item, options, baseHalfLifeDays);
   // SHORTCUT: every stated rule with a home project pins; cap or age these pins if pins outgrow the hook budget.
-  const pinned = isStatedRule(item) && options.dedup.noRuleHome !== true;
+  const stated = isStatedRule(item);
+  const pinned = stated && options.dedup.noRuleHome !== true;
+  const said = stated ? Date.parse(item.saidAt ?? '') : Number.NaN;
   const created = createMemory(
     item.content,
     {
       layer: Layer.Episodic,
       tags: pinned ? [...item.tags, USER_RULE_TAG] : item.tags,
       source: 'capture',
+      validFrom: said <= options.now.getTime() ? new Date(said).toISOString() : undefined,
       confidence: 'observed',
       pinned,
       tenantId: options.tenantId,
@@ -756,7 +779,7 @@ function userMessageEntry(
       tags: [USER_MESSAGE_TAG],
       source: USER_MESSAGE_TAG,
       confidence: 'observed',
-      owner: `user:${options.actor ?? 'local'}`,
+      owner: options.actor === undefined ? LOCAL_MESSAGE_OWNER : `user:${options.actor}`,
       artifactRef: item.artifactRef,
       tenantId: options.tenantId,
       scope: options.scope,

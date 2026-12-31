@@ -36,6 +36,7 @@ import {
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { removeRow } from '../../domain/trust/reject-flow.js';
+import { removeChatCopies } from './forget-copies.js';
 import { reportRemoval, type RemovalReport } from './removal.js';
 import {
   assertNoSourceMarks,
@@ -372,13 +373,19 @@ export async function rawArchive(
   reason: string,
   { unasked = false }: { readonly unasked?: boolean } = {},
 ): Promise<ArchiveRawResult> {
+  const started = ctx.infra.clock().getTime();
   await admitRowWrite(ctx, id);
   const [row] = await ctx.store.entriesByIds([id], ctx.tenantId);
-  const removal = { ...archiveOf(ctx, id, reason), unasked };
+  const asked = unasked ? { unasked } : { named: true as const };
+  const removal = { ...archiveOf(ctx, id, reason), ...asked };
   const done = await removeRow(ctx.store, removal, row?.dagParentId);
-  const { archivedAt, alongside, keptRows = [] } = done;
+  const { archivedAt, alongside, marked, keptRows = [] } = done;
   if (archivedAt === undefined) throw new Error(`the store gave no archive time for ${id}`);
   if (unasked) return { ok: true, archivedAt, keptRows: keptRows.map((kept) => kept.id) };
-  const report = await reportRemoval(ctx, row ? [row] : [], alongside, { promoted: 'keep' });
+  const report = await reportRemoval(ctx, row ? [row] : [], alongside, {
+    promoted: 'keep',
+    marked: marked && row,
+    chat: await removeChatCopies(ctx, row, started),
+  });
   return { ok: true, archivedAt, ...report };
 }

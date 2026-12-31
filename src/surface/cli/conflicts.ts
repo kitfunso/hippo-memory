@@ -11,8 +11,8 @@ import { cliApiContext } from './api-context.js';
 import {
   type CommandContext,
   boolFlag,
+  nonEmptyStringFlag,
   parsePositiveId,
-  stringFlag,
   stringFlagOrExit,
 } from './flag-values.js';
 import { requireInit } from './shared.js';
@@ -150,7 +150,7 @@ export async function handleResolve({
   // it. --reason is optional here, unlike `hippo reject`: resolve already has the conflict id and
   // keepId.
   const rejectLoser = boolFlag(flags, 'reject-loser');
-  const reasonFlag = stringFlag(flags, 'reason');
+  const reasonFlag = nonEmptyStringFlag(flags, 'reason');
   const result = await api.conflictResolve(cliApiContext(hippoRoot, tenantId), conflictId, {
     keepId,
     forget: forgetLoser,

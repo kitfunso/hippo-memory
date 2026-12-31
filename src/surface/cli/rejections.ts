@@ -35,7 +35,7 @@ export async function handleReject({
   }
 
   const valueFlag = stringFlag(flags, 'value');
-  const memoryId = oneIdArg(args);
+  const memoryId = args[0] ?? '';
 
   if (!memoryId && valueFlag === undefined) {
     printError('Usage: hippo reject <memory-id> --reason "<why>"');

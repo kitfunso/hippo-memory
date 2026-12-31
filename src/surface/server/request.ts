@@ -177,10 +177,22 @@ interface ParsedRoute {
   query: URLSearchParams;
 }
 
+const DOT_SEGMENT = /\/(?:\.|%2e){1,2}(?:\/|$)/i;
+
+/** Refuses a path that the URL parser would change: a proxy in front applies its rules to the path as
+ * sent, so both must read the same one. */
+function refuseOddPath(target: string): void {
+  const [path = ''] = target.split(/[?#]/, 1);
+  if (/^\/(?!\/)/.test(path) && !path.includes('\\') && !DOT_SEGMENT.test(path)) return;
+  throw new HttpError(400, 'a path must start with one slash and hold no backslash or dot segment');
+}
+
 export function parseRequest(req: IncomingMessage): ParsedRoute {
+  const target = req.url ?? '/';
+  refuseOddPath(target);
   let url: URL;
   try {
-    url = new URL(req.url ?? '/', 'http://placeholder');
+    url = new URL(target, 'http://placeholder');
   } catch (e) {
     // A request target the URL parser rejects is the caller's fault, not a server failure.
     if (e instanceof TypeError) throw new HttpError(400, e.message);

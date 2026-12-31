@@ -1710,6 +1710,15 @@
     "build": "none"
   },
   {
+    "id": "DI-0051",
+    "patch": "tests/property/plants/DI-0051.patch",
+    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "owner": "tests/capture/forgotten-note.process.test.ts",
+    "assertion": "stays deleted, note and typed message",
+    "failure": "to deeply equal []",
+    "build": "dist"
+  },
+  {
     "id": "DI-0050",
     "patch": "tests/property/plants/DI-0050.patch",
     "files": ["src/surface/hooks-install/rules/install-plan.ts"],
@@ -1991,7 +2000,7 @@
   {
     "id": "DI-0082",
     "patch": "tests/property/plants/DI-0082.patch",
-    "files": ["src/surface/cli/flag-values.ts"],
+    "files": ["src/cli.ts", "src/surface/cli/flag-values.ts"],
     "owner": "tests/cli/cli-flag-values-sites.test.ts",
     "assertion": "a word or a value that a command cannot use is named, and no store changes",
     "failure": "tables that a refused line changed",
@@ -2009,7 +2018,7 @@
   {
     "id": "DI-0084",
     "patch": "tests/property/plants/DI-0084.patch",
-    "files": ["src/surface/cli/curate.ts"],
+    "files": ["src/surface/cli/verbs/sessions.ts"],
     "owner": "tests/cli/cli-flag-values-sites.test.ts",
     "assertion": "a word or a value that a command cannot use is named, and no store changes",
     "failure": "tables that a refused line changed",
@@ -2063,7 +2072,7 @@
   {
     "id": "DI-0090",
     "patch": "tests/property/plants/DI-0090.patch",
-    "files": ["src/surface/cli/audit.ts"],
+    "files": ["src/surface/cli/verbs/health.ts"],
     "owner": "tests/cli/cli-flag-values-sites.test.ts",
     "assertion": "a word or a value that a command cannot use is named, and no store changes",
     "failure": "tables that a refused line changed",
@@ -2238,6 +2247,24 @@
     "owner": "tests/store/recall-cross-store-determinism.test.ts",
     "assertion": "a search over two stores puts the note that answers first, and shows none that was replaced",
     "failure": "the first note of a search over two stores",
+    "build": "none"
+  },
+  {
+    "id": "DI-0119",
+    "patch": "tests/property/plants/DI-0119.patch",
+    "files": ["src/surface/capture/command.ts"],
+    "owner": "tests/capture/rules-in-order-of-saying.test.ts",
+    "assertion": "an earlier correction leaves the later rule live on capture and replay",
+    "failure": "live pinned rule: Use `yarn` instead of `npm`",
+    "build": "none"
+  },
+  {
+    "id": "DI-1103",
+    "patch": "tests/property/plants/DI-1103.patch",
+    "files": ["src/cli.ts"],
+    "owner": "tests/cli/cli-flag-values-sites.test.ts",
+    "assertion": "a word or a value that a command cannot use is named, and no store changes",
+    "failure": "tables that a refused line changed",
     "build": "none"
   }
 ]

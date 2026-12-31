@@ -1,12 +1,6 @@
 // Follow-up rules: a model picks which sentences of the person's later turns state a lasting rule,
 // by number only, so capture stores the person's own words.
-import {
-  describeLlmFailure,
-  llmFailureFields,
-  type Llm,
-  type LlmReply,
-  type LlmUsage,
-} from '../../base/ports/llm.js';
+import type { Llm, LlmUsage } from '../../base/ports/llm.js';
 import {
   isJsonNumber,
   isJsonObject,
@@ -14,8 +8,9 @@ import {
   tryParseJsonList,
   type JsonValue,
 } from '../../base/util/json.js';
-import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js';
+import type { LineLog } from '../../base/util/log.js';
 import { duplicateKey } from '../../base/util/same-text.js';
+import { askModel } from '../../domain/llm/ask-model.js';
 import {
   isLogLine,
   latestCopies,
@@ -141,31 +136,6 @@ function rulesOf(turns: readonly (readonly string[])[], picks: readonly Pick[]):
     });
 }
 
-interface Asked {
-  readonly text: string | null;
-  readonly usage: LlmUsage | undefined;
-}
-
-async function ask(llm: Llm, prompt: string, log: LineLog): Promise<Asked> {
-  const signal = AbortSignal.timeout(CALL_MS);
-  let reply: LlmReply;
-  try {
-    reply = await llm.send({ model: MODEL, maxTokens: MAX_TOKENS, prompt, signal });
-  } catch (err) {
-    // The port never throws, but capture must outlive an adapter that does.
-    log(`follow-up rules skipped: the model call threw: ${errorMessage(err)}`, {
-      fields: errorFields(err),
-    });
-    return { text: null, usage: undefined };
-  }
-  if (reply.ok) return { text: reply.text, usage: reply.usage };
-  const cause = signal.aborted
-    ? `the model call passed ${CALL_MS / 1000} s`
-    : describeLlmFailure(reply.failure);
-  log(`follow-up rules skipped: ${cause}`, { fields: llmFailureFields(reply.failure) });
-  return { text: null, usage: reply.usage };
-}
-
 export interface FollowUpRules {
   readonly rules: FollowUpRule[];
   /** What the model call was billed; undefined when no call ran or the reply named none. */
@@ -181,9 +151,16 @@ export async function followUpRules(
 ): Promise<FollowUpRules> {
   const messages = turns.slice(-FOLLOW_UP_TURNS).map(sentencesOf);
   if (messages.every((sentences) => sentences.length === 0)) return { rules: [], usage: undefined };
-  const { text, usage } = await ask(llm, promptOf(messages), log);
-  if (text === null) return { rules: [], usage };
-  const read = readPicks(text);
+  const reply = await askModel(llm, promptOf(messages), {
+    what: 'follow-up rules',
+    model: MODEL,
+    maxTokens: MAX_TOKENS,
+    timeoutMs: CALL_MS,
+    log,
+  });
+  const { usage } = reply;
+  if (!reply.ok) return { rules: [], usage };
+  const read = readPicks(reply.text);
   if ('problem' in read) {
     log(`follow-up rules skipped: ${read.problem}`);
     return { rules: [], usage };
