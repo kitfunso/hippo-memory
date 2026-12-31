@@ -521,8 +521,8 @@ function evictOverCapacity(db: DatabaseSyncLike, scope: string, tenantId: string
 /** The WHERE clause and arguments that narrow working memory to one tenant and, when set, a
  * scope and a session. */
 function wmWhere(tenantId: string, filter: WorkingMemoryFilter) {
-  const clauses = ['tenant_id = ?', 'scope <> ?'];
-  const params = [tenantId, STOPPED_SCOPE];
+  const clauses = ['tenant_id = ?'];
+  const params = [tenantId];
   if (filter.scope) {
     clauses.push('scope = ?');
     params.push(filter.scope);
@@ -531,6 +531,9 @@ function wmWhere(tenantId: string, filter: WorkingMemoryFilter) {
     clauses.push('session_id = ?');
     params.push(filter.sessionId);
   }
+  // A mark of a stopped session is not a working-memory entry.
+  clauses.push('scope <> ?');
+  params.push(STOPPED_SCOPE);
   return { sql: `WHERE ${clauses.join(' AND ')}`, params };
 }
 

@@ -345,7 +345,7 @@ describe('the commands that raise old limits', () => {
     const hook = { type: 'command', command: 'hippo session-end', timeout: 5 };
     writeSettings(claudeFile(), { hooks: { SessionEnd: [{ hooks: [hook] }] } });
     const r = await runCliAs(['setup', '--no-schedule', '--no-learn'], { cwd: env.home, env: process.env });
-    expect(r.stdout).toMatch(/PostToolUse \(note-written\) -> .*\n\s*claude-code\s+Raised the time limits/);
+    expect(r.stdout).toMatch(/StopFailure \(stop-failure\) -> .*\n\s*claude-code\s+Raised the time limits/);
   });
 
   it.each([
