@@ -1,5 +1,6 @@
 // Text printers for recall results, agent imports, task snapshots, session trails and handoffs.
 
+import { shownEntry } from '../../api/recall/pieces.js';
 import { confidenceLabel } from '../../base/memory/strength.js';
 import { isUntrustedSource, printedTags } from '../../domain/trust/instruction-detect.js';
 import type { TaskSnapshot, SessionEvent } from '../../base/ports/store/sessions.js';
@@ -74,7 +75,7 @@ export function recallEntryText({
     if (r.rerankTrace && r.rerankTrace.length > 0) lines.push(rankingLine(r.rerankTrace));
   }
   const inside = printedTags(e.tags) + (untrusted && showWhy ? whyFields(e) : '');
-  lines.push('', tailBehind(shownContent(e, inside), savedText(e)), '');
+  lines.push('', tailBehind(shownContent(shownEntry(r), inside), savedText(e)), '');
   return lines.join('\n');
 }
 

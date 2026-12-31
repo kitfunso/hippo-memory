@@ -51,6 +51,7 @@ import {
   type RankRecallOptions,
   type RankRecallResult,
 } from './pipeline.js';
+import { cutAnswer, cutsLongNotes } from './pieces.js';
 import { withMissing } from './rank-search.js';
 import { POSITION_BAND, BAND_RANKED } from './profiles.js';
 import type { ActiveGoals, ContinuityKey } from '../../base/ports/store/types.js';
@@ -180,6 +181,9 @@ async function recallFromWindow(
   // Before the write, so a recall that cannot record leaves no trace of rows nobody saw.
   await noteShownRecall(ctx, shownIds, candidates, reads, composed.result);
   await finishRecall(ctx, opts, composed.writes, shownIds);
+  if (cutsLongNotes(ctx.config)) {
+    cutAnswer(composed.result, candidates, opts.query, ctx.config.defaultBudget);
+  }
   return composed.result;
 }
 

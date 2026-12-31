@@ -1,6 +1,7 @@
 // What the `hippo recall` verb reads beside its ranking core: the stores it searches, the resume
 // packet and the JSON rows.
 
+import { shownEntry } from './pieces.js';
 import { confidenceFacets } from '../../base/memory/strength.js';
 import { isPersonalScope } from '../../base/scope/recall-scope.js';
 import { Layer } from '../../base/memory/entry.js';
@@ -194,6 +195,8 @@ export interface RecallJsonRow {
   tokens: number;
   tags: SearchResult['entry']['tags'];
   content: string;
+  /** The length of the whole note, when `content` holds pieces of it. */
+  whole_chars?: number;
   leadIn?: string;
   savedOn?: string;
   layer: SearchResult['entry']['layer'];
@@ -233,7 +236,8 @@ export function recallJsonRow({
     strength: r.entry.strength,
     tokens: r.tokens,
     tags: r.entry.tags,
-    content: r.entry.content,
+    content: shownEntry(r).content,
+    ...(r.pieces && { whole_chars: r.pieces.wholeChars }),
     ...leadInField(r.entry),
     ...savedOnField(r.entry),
     ...(isPersonalScope(r.entry.scope) && { only_you: true as const }),

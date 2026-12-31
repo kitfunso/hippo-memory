@@ -1,5 +1,6 @@
 // Text the MCP recall and context tools print, and what each printed piece costs the token budget.
 
+import { shownEntry } from '../../api/recall/pieces.js';
 import { truncateWithEllipsis } from '../../base/util/ellipsize.js';
 import type { SearchResult } from '../../base/rank/search-types.js';
 import type { SessionEvent, TaskSnapshot } from '../../base/ports/store/sessions.js';
@@ -78,9 +79,11 @@ function memoriesHeading(count: number): string {
   return `Found ${count} memories:\n`;
 }
 
-function formatMemory(r: Pick<SearchResult, 'entry'>, now: Date): string {
+type FoundMemory = Pick<SearchResult, 'entry' | 'pieces'>;
+
+function formatMemory(r: FoundMemory, now: Date): string {
   const conf = confidenceLabel(r.entry, now).text;
-  const e = r.entry;
+  const e = shownEntry(r);
   const link = sourceLink(e.artifactRef);
   const from = link === null ? '' : ` from=${link}`;
   const day = bracketedDay(savedDay(e));
@@ -94,10 +97,7 @@ function formatMemory(r: Pick<SearchResult, 'entry'>, now: Date): string {
   return `[${conf}]${ownerMark(e)}${tags} (${facts}${source})\n${tailBehind(shownText(e), day)}\n`;
 }
 
-export function formatMemories(
-  results: ReadonlyArray<Pick<SearchResult, 'entry'>>,
-  now: Date,
-): string {
+export function formatMemories(results: readonly FoundMemory[], now: Date): string {
   if (results.length === 0) return NO_MEMORIES;
   return [memoriesHeading(results.length), ...results.map((r) => formatMemory(r, now))].join('\n');
 }
@@ -120,7 +120,7 @@ export interface RenderSlot {
 /** What a memory costs the budget at `now`: the text formatMemories prints for it. */
 export const memoryCostAt =
   (now: Date) =>
-  (r: Pick<SearchResult, 'entry'>): number =>
+  (r: FoundMemory): number =>
     printedTokens(formatMemory(r, now));
 
 // The widest heading or the empty-list line, whichever costs more, so either prints inside the
