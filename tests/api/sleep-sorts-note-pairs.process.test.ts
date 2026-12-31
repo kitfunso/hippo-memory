@@ -267,6 +267,17 @@ describe('which notes are paired', () => {
     ).toEqual([OLDER, imported].sort());
   });
 
+  it('pairs the older note when a later typed message holds the same text', async () => {
+    // Less recently used than the message, so the ranking shows the message and drops the note as a copy.
+    save('mem_old', 1, OLDER, { lastRetrieved: at(-2880) });
+    save('mem_typed', 2, OLDER, { kind: 'raw', tags: ['user-message'] });
+    save('mem_new', 3, NEWER);
+
+    await sleep();
+
+    expect(await rows()).toEqual(['mem_old > mem_new REPLACED']);
+  });
+
   it('masks each note alone, puts it on one line and keeps a `$` as written', async () => {
     const key = 'AKIA' + 'Q7'.repeat(8);
     const newer = `${NEWER} The fee is $& or $$ at the door.`;

@@ -6,9 +6,10 @@ import { isKeptForGood } from '../../base/memory/keep-rules.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { isLiveMemory } from '../../base/scope/live-memory.js';
 import { CLOSED_SCOPE } from '../../base/scope/recall-scope.js';
+import { answerKey } from '../../base/util/same-text.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
 import { detectInstruction } from '../../domain/trust/instruction-detect.js';
-import { rankCtxOf, rankRecall } from '../recall/pipeline.js';
+import { rankCtxOf, rankRecall, type RankRecallResult } from '../recall/pipeline.js';
 import { BAND_RANKED } from '../recall/profiles.js';
 import type { SleepContext } from '../types.js';
 
@@ -105,6 +106,39 @@ const sameHome = (a: MemoryEntry, b: MemoryEntry): boolean =>
   (a.scope ?? null) === (b.scope ?? null) &&
   (a.originProject ?? null) === (b.originProject ?? null);
 
+/** The first `limit` finds of `note` in rank order. The ranker keeps one of a note and its extracted
+ * fact, and one of two copies of a text, so a row that is no find gives its place to the one it hid. */
+async function firstFinds(
+  ctx: SleepContext,
+  { results, localEntries }: RankRecallResult,
+  note: MemoryEntry,
+  limit: number,
+): Promise<MemoryEntry[]> {
+  const isFind = (find: MemoryEntry): boolean =>
+    sameHome(find, note) && savedAfter(note, find) && isSortable(find);
+  const ranked = results.map((result) => result.entry);
+  // By id, as a search by meaning can rank a fact whose note the words alone did not load.
+  const sourceIds = ranked.flatMap((row) => row.extractedFrom ?? []);
+  const loaded = await ctx.store.entriesByIds(sourceIds, note.tenantId);
+  const sources = new Map(loaded.map((entry) => [entry.id, entry]));
+  const copies = new Map<string, MemoryEntry[]>();
+  for (const entry of localEntries) {
+    const key = answerKey(entry);
+    const held = copies.get(key);
+    if (held) held.push(entry);
+    else copies.set(key, [entry]);
+  }
+  const finds = new Map<string, MemoryEntry>();
+  for (const row of ranked) {
+    if (finds.size >= limit) break;
+    const source = sources.get(row.extractedFrom ?? '');
+    const hidden = [source, ...(copies.get(answerKey(row)) ?? [])];
+    const find = isFind(row) ? row : hidden.find((entry) => entry !== undefined && isFind(entry));
+    if (find) finds.set(find.id, find);
+  }
+  return [...finds.values()];
+}
+
 /** Up to `limit` older notes of the note's own tenant, scope and project, best match first. */
 export async function findsFor(
   ctx: SleepContext,
@@ -127,8 +161,5 @@ export async function findsFor(
     },
     BAND_RANKED,
   );
-  return ranking.results
-    .map((result) => result.entry)
-    .filter((find) => sameHome(find, note) && savedAfter(note, find) && isSortable(find))
-    .slice(0, limit);
+  return firstFinds(ctx, ranking, note, limit);
 }
