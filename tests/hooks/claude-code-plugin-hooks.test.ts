@@ -57,6 +57,13 @@ describe('Claude Code plugin hook manifest', () => {
     expect(commands('StopFailure', 'rate_limit')).toEqual(['hippo stop-failure']);
   });
 
+  it('ships StopFailure as a version past 0.9.0, or an installed plugin never updates to it', () => {
+    const file = path.join(PLUGIN, '.claude-plugin', 'plugin.json');
+    // SAFETY: a checked-in file; a missing version fails the assertion below.
+    const { version } = JSON.parse(fs.readFileSync(file, 'utf8')) as { version: string };
+    expect(version.localeCompare('0.9.0', 'en', { numeric: true })).toBeGreaterThan(0);
+  });
+
   it('imports a memory note on a Write and on an Edit, each with its own if rule', () => {
     const group = (manifest.hooks.PostToolUse ?? []).find((g) => g.matcher === 'Edit|Write|MultiEdit');
     expect(group?.hooks.map((h) => hippoLine(h).startsWith('hippo note-written'))).toEqual([true, true]);
