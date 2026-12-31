@@ -533,7 +533,7 @@ describe('what the user is shown', () => {
     const block = blockOf(await hippo('conflicts'));
 
     expect(slept).toContain('Sorted pairs: 1 replaced, 1 clash, 1 same (hippo conflicts)');
-    expect(block).toContain('Sorted by a small model (a report, nothing was changed)');
+    expect(block).toContain('Sorted by a small model (no note was changed)');
     expect(block).toContain('--- REPLACED\n    older: mem_old  ');
     expect(block).toContain(OLDER);
     expect(block).toContain(NEWER);

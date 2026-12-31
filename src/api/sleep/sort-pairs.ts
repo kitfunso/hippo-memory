@@ -1,5 +1,5 @@
 // The last step of a sleep with `smallModel.sortPairs` on: the model set for hippo says how each new
-// note stands to an older one. It only reports: no note and no search result changes.
+// note stands to an older one. No note changes; the context block reads the pairs of two typed rules.
 
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { Llm } from '../../base/ports/llm.js';

@@ -21,12 +21,14 @@ import {
   PUBLIC_CONNECTOR_SCOPE_PREFIXES,
   CONNECTOR_SOURCE_TAGS,
 } from '../../../base/scope/recall-scope.js';
+import { isLiveUserRule } from '../../../base/memory/rule-replaces.js';
 import { placeholders, type SqlFragment } from '../../../db/sql.js';
-import { notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
+import { liveIn, notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { rewardFactorAt } from '../../../db/decay-key.js';
 import { SPACE_CODES } from '../../rules/copies.js';
+import { parseJsonArray } from './rows.js';
 
 const UNIX_EPOCH_JULIAN_DAY = 2440587.5;
 
@@ -210,4 +212,52 @@ export function readableScopes(db: DatabaseSyncLike, tenantId: string, reader: S
     'SELECT DISTINCT scope FROM memories WHERE +tenant_id = ? AND scope IS NOT NULL',
   ).all(tenantId) as Array<{ scope: string }>;
   return JSON.stringify(rows.map((r) => r.scope).filter((scope) => canReadScope(reader, scope)));
+}
+
+// The `meta` rows of the pairs a small model sorted after a sleep.
+export const PAIR_KEY = 'small_model_pair:';
+// The first key past every pair key, as ';' follows ':'.
+export const PAIR_END = 'small_model_pair;';
+
+// CASE keeps json_extract off a value that is not JSON.
+export const jsonField = (value: string, name: string): string =>
+  `CASE WHEN json_valid(${value}) THEN json_extract(${value}, '$.${name}') END`;
+
+const ruleColumns = (t: 'o' | 'n'): string =>
+  ['id', 'pinned', 'source', 'tags_json', 'confidence', 'superseded_by', 'scope']
+    .map((column) => `${t}.${column} AS ${t}_${column}`)
+    .join(', ');
+
+// Oldest replacement first, so a Map keeps the latest one of each older rule.
+const REPLACED_SQL = `SELECT n.valid_from AS at, ${ruleColumns('o')}, ${ruleColumns('n')}
+  FROM meta p
+ CROSS JOIN memories o ON o.id = ${jsonField('p.value', 'older')}
+ CROSS JOIN memories n ON n.id = ${jsonField('p.value', 'newer')}
+ WHERE p.key > '${PAIR_KEY}' AND p.key < '${PAIR_END}'
+   AND ${jsonField('p.value', 'label')} = 'REPLACED' AND ${liveIn('o.')} AND ${liveIn('n.')}
+ ORDER BY n.valid_from`;
+
+type ReplacedRow = Record<string, string | number | null>;
+
+function isTypedRule(row: ReplacedRow, t: 'o' | 'n'): boolean {
+  const text = (column: string): string => String(row[`${t}_${column}`]);
+  const optional = (column: string): string | null =>
+    row[`${t}_${column}`] === null ? null : text(column);
+  return isLiveUserRule({
+    pinned: row[`${t}_pinned`] === 1,
+    source: text('source'),
+    tags: parseJsonArray(text('tags_json')),
+    confidence: text('confidence'),
+    supersededBy: optional('superseded_by'),
+    scope: optional('scope'),
+  });
+}
+
+/** When the person typed the rule that replaced each older typed rule, by the older one's id. It stops
+ * no rule said after that, so the person can go back to the old one. */
+export function replacedRulesAt(db: DatabaseSyncLike): ReadonlyMap<string, string> {
+  // SAFETY: the SQL names `at` and the columns isTypedRule reads.
+  const rows = cachedStatement(db, REPLACED_SQL).all() as ReplacedRow[];
+  const typed = rows.filter((row) => isTypedRule(row, 'o') && isTypedRule(row, 'n'));
+  return new Map(typed.map((row) => [String(row.o_id), String(row.at)]));
 }

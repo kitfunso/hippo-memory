@@ -302,7 +302,47 @@ export async function loadPools(
     ?.take()
     .then((read) => withoutHandoffDigest(read, admission.rule));
   const global = await keptOrEmpty(globalTaken, ctx.tenantId, globalRead);
-  return { local, global };
+  return withoutReplacedRules(ctx, plan, { local, global });
+}
+
+/** With `smallModel.sortPairs` on, the pools without the typed rules that a newer one replaced. */
+async function withoutReplacedRules(
+  ctx: Context,
+  plan: ContextPlan,
+  { local, global }: ContextPools,
+): Promise<ContextPools> {
+  if (!plan.config.smallModel.sortPairs) return { local, global };
+  const isLocalRule = (e: MemoryEntry): boolean => plan.isUserRule(e, plan.primaryIsGlobal);
+  const isGlobalRule = (e: MemoryEntry): boolean => plan.isUserRule(e, true);
+  return {
+    local: await poolWithoutReplaced(() => plan.local, local, isLocalRule),
+    // Asked for only with rules to judge: with no global store in reach its pool is empty.
+    global: await poolWithoutReplaced(() => globalSource(ctx), global, isGlobalRule),
+  };
+}
+
+/** All pairs are judged on the pool as loaded, so of a chain only the newest stays. */
+async function poolWithoutReplaced(
+  source: () => ContextSource,
+  pool: AmbientLoadResult,
+  isRule: (e: MemoryEntry) => boolean,
+): Promise<AmbientLoadResult> {
+  const rules = new Set(pool.entries.filter(isRule).map((e) => e.id));
+  if (rules.size < 2) return pool;
+  const { consolidation } = source().store;
+  const replaced = new Set<string>();
+  let after: string | undefined;
+  do {
+    const page = await consolidation?.sortedPairs?.({ limit: 1000, after });
+    for (const { older, newer, label } of page?.pairs ?? []) {
+      // The newer rule must be here too, so no rule is hidden without the one that replaced it.
+      if (label === 'REPLACED' && rules.has(older) && rules.has(newer)) replaced.add(older);
+    }
+    after = page?.next ?? undefined;
+  } while (after);
+  const stays = (e: MemoryEntry): boolean => !replaced.has(e.id);
+  const { entries, recall } = pool;
+  return { entries: entries.filter(stays), ...(recall && { recall: recall.filter(stays) }) };
 }
 
 async function keptOrEmpty(
