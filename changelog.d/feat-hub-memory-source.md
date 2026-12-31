@@ -5,3 +5,6 @@
 ### Changed
 
 - **A saved tool error keeps the id of its chat.** Hippo knows now in which chat the command failed. Only new errors have the id.
+- **The Lessons view names a failure under `hippo watch` as such.** It said "learned from git history" before.
+
+No ledger row: the wrong words of the Lessons view harmed no data, and a table row in the test of the hub now covers them.
