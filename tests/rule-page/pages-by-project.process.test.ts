@@ -145,6 +145,16 @@ function joinSays(rows: object[]): void {
 const numbered = (out: string): [number, string][] =>
   [...out.matchAll(/^ *(\d+) {2}(.+)$/gm)].map((m) => [Number(m[1]), m[2]]);
 
+/** A repo with no remote yet. This process knows `at` by its first name for good, so a test works in
+ * `below` once the remote is there. */
+function localRepo(name: string) {
+  const config = path.join(folder(`${name}/.git`), 'config');
+  fs.writeFileSync(config, '');
+  const url = 'https://example.invalid/walrus/works.git';
+  const getsRemote = (): void => fs.writeFileSync(config, `[remote "origin"]\n\turl = ${url}\n`);
+  return { at: path.join(dir, name), below: folder(`${name}/src`), getsRemote };
+}
+
 describe('the rule page of one project', () => {
   it('shows a rule typed in A at both hooks in A and its worktree, and in no other place', async () => {
     const places = [
@@ -246,18 +256,14 @@ describe('the rule page of one project', () => {
     expect([...first, ...others].map(([n]) => n)).not.toContain(after[1][0]);
   });
 
-  it('goes on from the page that a project had before it got its remote', async () => {
-    const early = folder('early');
-    const config = path.join(folder('early/.git'), 'config');
-    fs.writeFileSync(config, '');
+  it('goes on from the page that a folder had before it got its remote', async () => {
+    const { at: early, below, getsRemote } = localRepo('early');
     chat(early, 'Walrus one rule.', 'Walrus two rule.', 'Walrus three rule.');
     await hippo(early, ['rules', 'build']);
-    const [, , [three]] = numbered(await hippo(early, ['rules']));
+    const [, [two], [three]] = numbered(await hippo(early, ['rules']));
     await hippo(early, ['rules', 'drop', String(three)]);
     expect(await atStart(early)).toContain('Walrus one rule.');
-    fs.writeFileSync(config, '[remote "origin"]\n\turl = https://example.invalid/walrus/early.git\n');
-    // This process still knows `early` without its remote; a folder below it is read now.
-    const below = folder('early/src');
+    getsRemote();
     expect(await atStart(below)).toContain('Walrus one rule.');
 
     const before = prompts().length;
@@ -267,7 +273,47 @@ describe('the rule page of one project', () => {
     await hippo(below, ['rules', 'build']);
     expect(prompts().slice(before).join('\n')).toContain('Walrus one rule.');
     expect((await atStart(below)).match(/^- .+$/gm)).toEqual(['- Walrus two rule.']);
-    expect(numbered(await hippo(below, ['rules'])).map(([, text]) => text)).toEqual(['Walrus two rule.']);
+    expect(numbered(await hippo(below, ['rules']))).toEqual([[two, 'Walrus two rule.']]);
+  });
+
+  it('shows the rules of a folder beside those of a second checkout, and joins them with no loss', async () => {
+    const [first, second] = [localRepo('first'), localRepo('second')];
+    chat(first.at, 'Walrus one rule.');
+    chat(second.at, 'Heron one rule.');
+    await hippo(first.at, ['rules', 'build']);
+    for (const { at } of [first, second]) await atStart(at);
+    const [[walrus]] = numbered(await hippo(first.at, ['rules']));
+    for (const { getsRemote } of [first, second]) getsRemote();
+    chat(second.below, 'Otter one rule.');
+    // Only the second checkout has a new message, so the page of the first folder waits.
+    await hippo(second.below, ['rules', 'build']);
+    const lines = async (cwd: string) => ((await atStart(cwd)).match(/^- .+$/gm) ?? []).sort();
+    const both = ['- Heron one rule.', '- Otter one rule.'];
+    expect(await lines(second.below)).toEqual(both);
+    expect(await lines(first.below)).toEqual([...both, '- Walrus one rule.']);
+    expect(await hippo(first.below, ['rules'])).toContain('has 2 pages');
+
+    chat(first.below, 'Stoat one rule.');
+    await hippo(first.below, ['rules', 'build']);
+    const all = [...both, '- Stoat one rule.', '- Walrus one rule.'];
+    for (const { below } of [first, second]) expect(await lines(below)).toEqual(all);
+    await hippo(first.below, ['rules', 'drop', String(walrus)]);
+    expect(await lines(first.below)).toEqual(all.slice(0, 3));
+  });
+
+  it('shows the page of a shared remote to a checkout with its own project file, and joins none of it', async () => {
+    const [main, own] = [localRepo('main'), localRepo('own')];
+    for (const { getsRemote } of [main, own]) getsRemote();
+    named(own.at, 'otter-office');
+    chat(main.below, 'Walrus one rule.');
+    await hippo(main.below, ['rules', 'build']);
+    const before = prompts().length;
+    chat(own.below, 'Otter one rule.');
+    await hippo(own.below, ['rules', 'build']);
+    expect(prompts().slice(before).join('\n')).not.toMatch(/walrus/i);
+    expect(await atStart(own.below)).toContain('Otter one rule.');
+    expect(await atStart(own.below)).toContain('Walrus one rule.');
+    expect(await atStart(main.below)).not.toContain('Otter one rule.');
   });
 
   it('keeps the number of a line only while its words stay', async () => {

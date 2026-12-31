@@ -19,7 +19,8 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 
 - A line shows only in the project where the person typed its rule, and in the worktrees of that project. A worktree with a hippo store of its own, in a repo with no remote and no `.hippo-project.json`, is a project of its own. Home and folders with no project share one page, and it shows only there.
 - `rule-pages.json` in the global store holds one page for each project id, the next line number and the read time of typed builds.
-- A project shows one page: the one under its id, else the one under an id it had before it got a remote or a project file. A build copies that page to the new id and goes on from it, so a rule that the person takes back goes. The earlier page stays, because another checkout can still go by the earlier id.
+- A project shows the page under its id, and beside it each page under another id that its folder has: the id of its remote, and the folder's own. So a new name hides no rule, and a checkout with a project file of its own also shows the rules typed in another checkout of its remote.
+- An id of a folder belongs to that folder and its worktrees only. A build moves the page under such an id into the page of the project and joins the two, so a rule that the person takes back goes. The id of a remote can belong to another checkout too, so its page stays where it is, and no build of another id reads it.
 - A typed build runs the builder one time for each project, with the messages of that project only. A stop keeps the finished pages. The read time of a page moves as its project is read.
 - Line numbers are unique over all pages, so `hippo rules drop <n>` needs no project name. A line keeps its number only while its words stay the same.
 - The one page of an older hippo is in `rule-page.json`. hippo does not read it for any page or prompt, and does not move it. Only `hippo rules forget` and `hippo forget --person` touch it, so a person who goes back finds it as it was.
@@ -34,6 +35,7 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 
 - One page for all, with a list of words that finds "for all projects". It failed the test above.
 - Take the old page apart by the project of its notes. The old file does not say for each note where it was typed. Released versions wrote three forms of a project name, `null` stands both for home and for two projects, and a deleted folder has a label. Each guess could hide a rule or show it in the wrong project.
+- Show only one page of a project, and copy the earlier page to the new id. When a second checkout built first, its page hid the rules of the first folder.
 - `hippo rules build --deleted-folders` makes pages for deleted folders. With one page for each project such a page shows in no chat.
 
 ## Consequences
@@ -50,7 +52,9 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 - A build leaves out a project whose settings hippo cannot read, and no later build reads the messages that it left out. The one page of 3.46.0 did the same.
 - A build that runs at the same moment as `hippo forget --person` can still write the name.
 - When `hippo forget --person` finds nothing to delete, it changes no file. The next build then reads the last 30 days.
-- When the remote address of a project changes, its page stays under the old name, and `hippo projects merge` does not move it.
+- When a project loses its project file, or its remote address changes or goes away, its page stays under that name, and `hippo projects merge` does not move it.
+- hippo knows the earlier id of a folder from the marker that a chat start writes once the folder has notes. With no marker the earlier page shows only in `hippo rules --all`.
+- A page under a remote's id beside a project file keeps a rule that the person took back, until `hippo rules drop <n>`.
 - The folder of each message picks its page, also when a chat changes its folder.
 - The limit of the 30 newest parts holds for each project. A first build can therefore make more calls than before.
 - A sentence that the person typed at home can still match a prompt in a project, when hippo saved it as a plain note. This decision does not change that.

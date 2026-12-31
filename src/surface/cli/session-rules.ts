@@ -10,7 +10,7 @@ import {
   isBuilt,
   latest,
   linesOf,
-  pageFor,
+  pagesFor,
   switchedOn,
   type RuleBook,
 } from '../../domain/rule-page/book.js';
@@ -138,7 +138,7 @@ async function sessionPage(
     });
   }
   if (file.kind === 'unreadable') return NO_PAGE;
-  const lines = book === null ? [] : linesOf([pageFor(book, inGlobalStore(current))]);
+  const lines = book === null ? [] : linesOf(pagesFor(book, inGlobalStore(current)));
   const text = pageText(lines, PAGE_TOKENS);
   const news = await newsFor(book, notice, ctx.infra.clock().getTime());
   return { text, lines: linesIn(text), ...news };
