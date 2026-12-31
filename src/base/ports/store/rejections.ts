@@ -19,6 +19,8 @@ export interface ForgottenCheck {
   readonly projectNames: readonly string[];
   /** When it was said, or when its chat began; unset counts as before every delete. */
   readonly saidAt?: string;
+  /** Asks only about the names of deleted people, for a text that is no note. */
+  readonly onlyNames?: true;
 }
 
 export interface Rejections {

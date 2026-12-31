@@ -22,6 +22,14 @@ it.each<[keyof typeof COMMANDS, string[], string]>([
   ['goal', ['complete', 'goal_1', '--outcome='], '--outcome requires a value'],
   ['refine', ['--model=', ' '], '--model requires a value'],
   ['audit', ['--fix', '--tenant', '', ' '], '--tenant requires a value'],
+  ['forget', ['--person', 'Anouk', 'mem_1'], 'Unexpected word "mem_1" for hippo forget'],
+  ['forget', ['--undo', 'mem_1'], 'Unexpected word "mem_1" for hippo forget'],
+  ['forget', ['--person', 'Anouk', '--scope', 'team'], 'Unknown flag --scope for hippo forget --person'],
+  ['forget', ['--person', 'Anouk', '--archive'], 'Unknown flag --archive for hippo forget --person'],
+  ['forget', ['--person', 'Anouk', '--undo'], 'Unknown flag --undo for hippo forget --person'],
+  ['forget', ['--undo', '--also', 'Anouk'], 'Unknown flag --also for hippo forget --undo'],
+  ['forget', ['--person', 'Anouk', '--keep'], '--keep requires a value'],
+  ['forget', ['--person', 'Anouk', '--also', ' '], '--also requires a value'],
 ])('%s %j stops before the verb loads', async (verb, rest, says) => {
   vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
   const run = vi.spyOn(COMMANDS[verb], 'run').mockResolvedValue(undefined);

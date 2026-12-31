@@ -442,6 +442,14 @@ html.gl .cap.on :is(h2,h3){animation:breathe 3.4s ease-in-out infinite}
 .setup .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .install .ctas{display:flex;gap:12px;justify-content:center;margin-top:32px;flex-wrap:wrap}
 
+/* link groups above the footer (PageLinks.astro), in the footer's own tones */
+.lp-links{background:#080a0b;border-top:1px solid var(--line);padding:48px 0 32px;font-size:14.5px;color:var(--mute)}
+.lp-links .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:36px 24px}
+.lp-links nav{display:flex;flex-direction:column;align-items:flex-start}
+.lp-links p{margin-bottom:6px;font-weight:500;color:var(--fg)}
+.lp-links a{display:inline-flex;align-items:center;min-height:36px;line-height:1.35;text-decoration:none}
+.lp-links a:hover{color:var(--fg)}
+
 footer{background:#080a0b;color:var(--mute);padding:44px 0 40px;font-size:14.5px;border-top:1px solid var(--line)}
 footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:20px 40px;flex-wrap:wrap}
 footer .logo{color:var(--fg);border-right:0}

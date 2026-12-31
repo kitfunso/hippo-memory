@@ -232,15 +232,22 @@ export function markSnapshotSavedRow(
   ).run(tenantId, recordId);
 }
 
+interface Progress {
+  readonly status: CompactionStatus;
+  readonly items_written: number;
+  readonly summary: string | null;
+}
+
 export function compactionProgress(
   db: DatabaseSyncLike,
   tenantId: string,
   id: string,
-): { status: CompactionStatus; items_written: number } | undefined {
+): Progress | undefined {
+  // SAFETY: the SELECT names each column of Progress.
   return cachedStatement(
     db,
-    `SELECT status, items_written FROM compactions WHERE tenant_id = ? AND id = ?`,
-  ).get(tenantId, id) as { status: CompactionStatus; items_written: number } | undefined;
+    `SELECT status, items_written, summary FROM compactions WHERE tenant_id = ? AND id = ?`,
+  ).get(tenantId, id) as Progress | undefined;
 }
 
 export function markCompactionDone(

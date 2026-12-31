@@ -172,14 +172,6 @@ path.dc-alone{stroke:var(--mute)}
 .lp-qa h2 a:hover{color:var(--amber)}
 .lp-qa .lp-body{margin-top:12px}
 
-/* link groups above the footer (PageLinks.astro), in the footer's own tones */
-.lp-links{background:#080a0b;border-top:1px solid var(--line);padding:48px 0 32px;font-size:14.5px;color:var(--mute)}
-.lp-links .wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:36px 24px}
-.lp-links nav{display:flex;flex-direction:column;align-items:flex-start}
-.lp-links p{margin-bottom:6px;font-weight:500;color:var(--fg)}
-.lp-links a{display:inline-flex;align-items:center;min-height:36px;line-height:1.35;text-decoration:none}
-.lp-links a:hover{color:var(--fg)}
-
 /* the card cabinet on dark: home.css-matched tones in the figure's own variables (CardCabinet.astro keeps the paper set) */
 .lp-fig .cab-frame{padding:20px 20px 56px;background:var(--card);border:1px solid var(--line2);border-radius:20px}
 .lp .cab{--anatomy-paper:#1b2730;--anatomy-top:#2b3a44;--anatomy-face:#3a4c58;

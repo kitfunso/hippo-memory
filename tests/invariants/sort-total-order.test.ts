@@ -28,6 +28,7 @@ type Relation = { created_at: string; id: number };
 type Stamped = { ts: string; id: number };
 type Picked = { top_ord: number };
 type Scored = { score: number; rowid: number };
+type KeyColumn = { pk: number };
 type Said = { turnsFromEnd: number; reverses: number; index: number };
 type Order<T> = (a: T, b: T) => number;
 type Tuple = readonly number[];
@@ -39,6 +40,7 @@ const positioned = ([c, i]: Tuple): Positioned => ({ at: { at: CREATED[c!]!, id:
 const relation = ([c, i]: Tuple): Relation => ({ created_at: CREATED[c!]!, id: NUMBERS[i!]! });
 const stamped = ([t, i]: Tuple): Stamped => ({ ts: STAMPS[t!]!, id: NUMBERS[i!]! });
 const picked = ([o]: Tuple): Picked => ({ top_ord: NUMBERS[o!]! });
+const keyColumn = ([p]: Tuple): KeyColumn => ({ pk: NUMBERS[p!]! });
 const scored = ([s, r]: Tuple): Scored => ({ score: SCORES[s!]!, rowid: NUMBERS[r!]! });
 const said = ([t, r, i]: Tuple): Said => ({ turnsFromEnd: NUMBERS[t!]!, reverses: r!, index: NUMBERS[i!]! });
 const show = <T>(item: T): string => JSON.stringify(item);
@@ -75,6 +77,7 @@ const SEARCH_ROWS = 'src/store/sqlite/recall/search-rows.ts';
 const FTS_PHRASE = 'src/store/sqlite/recall/fts-phrase.ts';
 const CONFLICTS = 'src/store/sqlite/review/conflicts.ts';
 const CAPTURES = 'src/store/sqlite/capture/captures.ts';
+const PERSON = 'src/store/sqlite/maintenance/person.ts';
 
 const SITES = new Map(
   [
@@ -88,6 +91,7 @@ const SITES = new Map(
     FTS_PHRASE,
     CONFLICTS,
     CAPTURES,
+    PERSON,
   ]
     .flatMap(sortsIn)
     .map((site) => [site.key, site]),
@@ -155,6 +159,8 @@ const CASES = {
     everyRow(await comparatorAt<Scored>(key, 'byScoreThenRowid'), scored, TWO, SIX_OF_TWO_KEYS),
   'sort:src/store/sqlite/capture/captures.ts:saidRanks#1': async (key: string) =>
     everyRow(await comparatorAt<Said>(key, 'bySaidOrder'), said, THREE, SIX_OF_THREE_KEYS),
+  'sort:src/store/sqlite/maintenance/person.ts:tablesOf#1': async (key: string) =>
+    everyRow(await comparatorAt<KeyColumn>(key, '(a, b) => a.pk - b.pk'), keyColumn, ONE, product(ONE)),
 } satisfies Record<string, (key: string) => Promise<string[]>>;
 
 describe('every sort comparator in src/store and src/entry is a total order on its grid', () => {
