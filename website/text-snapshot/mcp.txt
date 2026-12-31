@@ -35,7 +35,7 @@ All N questions →
 Can I use hippo as an MCP memory server? +
 Yes. hippo mcp runs the server over stdio. Add it to the MCP config of Cursor, Claude Desktop, Windsurf (now Devin Desktop), Cline or any other client, or in Claude Code run claude mcp add hippo-memory -- hippo mcp.
 Agents
-Claude CodeCursorCodexShared memoryMCP server Compare
+Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
 QuickstartHow it worksBenchmarksFAQ
 hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso

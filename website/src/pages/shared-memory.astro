@@ -31,12 +31,12 @@ const agents = [
   {
     name: 'Claude Code',
     href: '/claude-code/',
-    gets: 'A block in `CLAUDE.md` and ' + site.hooks.claudeCode + ' hooks. Your pinned rules load at session start, and each prompt gets up to 5 memories that fit it, by shared words or by meaning. The hooks also save your task before compaction, store failed tool calls and capture lessons when the session ends.',
+    gets: 'A block in `CLAUDE.md` and ' + site.hooks.claudeCode + ' hooks. Rules you typed load at session start. Your pinned rules come with your first prompt, and each prompt gets up to 5 memories that fit it, by shared words or by meaning. The hooks also save your task before compaction, store failed tool calls and capture lessons when the session ends.',
   },
   {
     name: 'Codex',
     href: '/codex/',
-    gets: 'A block in `AGENTS.md` and ' + site.hooks.codex + ' hooks, which Codex runs once you trust them in `/hooks`. The prompt hook sends your pinned rules and up to 5 matching memories with each prompt. Capturing Codex sessions is opt-in, with `hippo hook install codex`.',
+    gets: 'A block in `AGENTS.md` and ' + site.hooks.codex + ' hooks, which Codex runs once you trust them in `/hooks`. The prompt hook sends up to 5 matching memories with each prompt, and your pinned rules with the first one. The hooks save what you type, and decisions before a compaction. Capturing lessons from the whole session when Codex exits is opt-in, with `hippo hook install codex`.',
   },
   {
     name: 'Cursor',

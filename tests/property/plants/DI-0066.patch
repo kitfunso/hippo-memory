@@ -1,13 +1,13 @@
 diff --git a/src/store/sqlite/entries/merge-sources.ts b/src/store/sqlite/entries/merge-sources.ts
-index 72f0082e1..a0011bb92 100644
+index 155187848..d85b1b813 100644
 --- a/src/store/sqlite/entries/merge-sources.ts
 +++ b/src/store/sqlite/entries/merge-sources.ts
-@@ -79,7 +79,7 @@ interface DerivedRemoval {
- /** Call it before the rows go, in their transaction, and `deferDueMirrors` after the commit. An
-  * automatic delete does not call it: a faded source keeps its text in the merged row and facts. */
- export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving): DerivedRemoval {
+@@ -98,7 +98,7 @@ export function removeDerivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving)
+ 
+ /** What `removeDerivedRows` takes with the rows that leave; reads only. */
+ export function derivedRows(db: DatabaseSyncLike, leaving: SourcesLeaving) {
 -  const old = importedFormsOf(db, leaving);
 +  const old: MemoryEntry[] = [];
    const ids = [...leaving.ids, ...old.map((row) => row.id)];
    const facts = factsOf(db, { ...leaving, ids });
-   const done = undoMergesOf(db, {
+   const merges = mergeUndosOf(db, { ...leaving, ids: [...ids, ...facts.map((fact) => fact.id)] });

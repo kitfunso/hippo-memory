@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { runCli } from '../../src/cli.js';
 import { HOOK_AUDIENCE } from '../../src/base/scope/api-key.js';
+import { isReservedActor } from '../../src/surface/server/auth.js';
 import { runInProcess, type InProcessResult } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
 
@@ -67,4 +68,8 @@ describe('hippo auth CLI', () => {
     expect(both.status).not.toBe(0);
     expect(both.stderr).toContain('--hook mints a member key that opens only the prompt hook route; drop --role');
   });
+});
+
+it('no sign-in can use the name that stands for a removed person', () => {
+  expect([isReservedActor('removed'), isReservedActor('user:anouk')]).toEqual([true, false]);
 });

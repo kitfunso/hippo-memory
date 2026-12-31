@@ -71,3 +71,33 @@ export function tryParseJsonList(reply: string): JsonValue[] | undefined {
   const parsed = tryParseJson(reply.slice(reply.indexOf('['), reply.lastIndexOf(']') + 1));
   return Array.isArray(parsed) ? parsed : undefined;
 }
+
+/** The strings a value holds: its own text, or every string and key when it is a JSON document. */
+export function textsIn(value: string): string[] {
+  const parsed = /^\s*[[{]/.test(value) ? tryParseJson(value) : undefined;
+  if (parsed === undefined) return [value];
+  const texts: string[] = [];
+  const left: JsonValue[] = [parsed];
+  while (left.length > 0) {
+    const next = left.pop()!;
+    if (isJsonString(next)) texts.push(next);
+    if (isJsonObject(next)) texts.push(...Object.keys(next));
+    if (isJsonObject(next) || Array.isArray(next)) {
+      for (const child of Object.values(next)) left.push(child);
+    }
+  }
+  return texts;
+}
+
+const JSON_STRING = /"(?:[^"\\]|\\.)*"/g;
+
+/** `raw` with `change` made to each JSON string and key in it and every other byte kept; a text
+ * that is not JSON has no structure to keep, so it is changed whole. */
+export function mapJsonStrings(raw: string, change: (text: string) => string): string {
+  if (tryParseJson(raw) === undefined) return change(raw);
+  return raw.replace(JSON_STRING, (literal) => {
+    const text: string = JSON.parse(literal);
+    const next = change(text);
+    return next === text ? literal : JSON.stringify(next);
+  });
+}

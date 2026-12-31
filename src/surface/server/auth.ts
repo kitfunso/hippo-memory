@@ -7,6 +7,7 @@ import { LOCAL_KEY_SUBJECT } from './local-key.js';
 import { API_KEY_PREFIX, type VerifiedApiKey } from '../../base/scope/api-key.js';
 import { type Actor, type Context, contextReach, ownerOrSubject } from '../../api/index.js';
 import { HttpError } from '../../base/errors/http-errors.js';
+import { REMOVED_ID } from '../../base/scope/actor.js';
 import { roleOrViewer } from '../../base/scope/role.js';
 import { isCrossSite, isHeaderString, LOOPBACK_HOST_HEADER } from '../http/http-util.js';
 import { MAX_ID_LEN } from '../../base/util/limits.js';
@@ -161,6 +162,7 @@ const RESERVED_ACTOR_NAMES = [
   'quality-repair',
   'builddag',
   'buildentityprofiles',
+  REMOVED_ID,
 ] as const;
 
 /** Add-ons call this to refuse a subject that would collide with a built-in actor. */

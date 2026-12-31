@@ -79,6 +79,8 @@ export const AUDIT_OPS = [
   'card_comment',
   'card_ask_answer',
   'card_ask_close',
+  'forget_person',
+  'undo',
   'admin_signin',
   'admin_signin_refused',
   'admin_session_end',

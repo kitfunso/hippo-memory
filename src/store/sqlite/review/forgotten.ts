@@ -6,6 +6,7 @@ import type { ForgottenCheck } from '../../../base/ports/store/rejections.js';
 import {
   deletedForms,
   markOf,
+  nameRuns,
   placeOf,
   placesOf,
   wordCount,
@@ -13,6 +14,7 @@ import {
   type ForgottenPlace,
 } from '../../../base/records/forgotten-value.js';
 import { chunked } from '../../../base/util/chunked.js';
+import { identityText } from '../../../base/util/same-text.js';
 import { withWriteScopeOr, type RolledBack } from '../../../db/busy.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
 import { getMeta, META_KEY } from '../../../db/meta.js';
@@ -46,8 +48,34 @@ export function markForgotten(
   db: DatabaseSyncLike,
   { tenantId, row, root = '', places = [placeOf(row)] }: NewMarks,
 ): boolean {
-  const forms = deletedForms(row);
-  if (forms.length === 0) return false;
+  const forms = deletedForms(row).map((form) => ({ form, words: wordCount(form) }));
+  putMarks(db, { tenantId, root, places }, forms);
+  return forms.length > 0;
+}
+
+// No text gives a form with a line end in it, so a name and a text of the same words stay apart.
+const nameForm = (words: readonly string[]): string => `name\n${words.join(' ')}`;
+
+/** Marks the names of a deleted person, each as its words: no text said before now that holds one is
+ * saved again. A length below zero says that the mark is of a name. */
+export function markNames(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  names: readonly (readonly string[])[],
+): void {
+  putMarks(
+    db,
+    { tenantId, root: '', places: [EVERYWHERE] },
+    names.map((words) => ({ form: nameForm(words), words: -words.length })),
+  );
+}
+
+function putMarks(
+  db: DatabaseSyncLike,
+  { tenantId, root, places }: Required<Omit<NewMarks, 'row'>>,
+  forms: readonly { readonly form: string; readonly words: number }[],
+): void {
+  if (forms.length === 0) return;
   const key = storeKey(db);
   const now = handleStamp(db);
   const insert = cachedStatement(
@@ -56,12 +84,11 @@ export function markForgotten(
      ON CONFLICT(tenant_id, mark, root) DO UPDATE SET
        forgotten_at = MAX(forgotten_at, excluded.forgotten_at)`,
   );
-  for (const form of forms) {
+  for (const { form, words } of forms) {
     for (const place of places) {
-      insert.run(tenantId, markOf(key, { tenantId, place, form }), root, wordCount(form), now);
+      insert.run(tenantId, markOf(key, { tenantId, place, form }), root, words, now);
     }
   }
-  return true;
 }
 
 /** Marks the words of a row that a person named, and tells it. */
@@ -129,7 +156,7 @@ function marksState(db: DatabaseSyncLike, tenantId: string): MarksState {
 }
 
 /** An unknown time counts as said before the delete. */
-const saidAfter = (saidAt: string | undefined, forgottenAt: string): boolean =>
+export const saidAfter = (saidAt: string | undefined, forgottenAt: string): boolean =>
   Date.parse(saidAt ?? '') > Date.parse(forgottenAt);
 
 interface Asked {
@@ -140,15 +167,21 @@ interface Asked {
 function marksToAsk(
   { key, lengths }: MarksState,
   tenantId: string,
-  { row, projectNames, saidAt }: ForgottenCheck,
+  { row, projectNames, saidAt, onlyNames }: ForgottenCheck,
 ): Asked {
-  const tried = lengths.filter(({ newest }) => !saidAfter(saidAt, newest));
+  const asked = onlyNames ? lengths.filter(({ words }) => words < 0) : lengths;
+  const tried = asked.filter(({ newest }) => !saidAfter(saidAt, newest));
   if (tried.length === 0) return { marks: [], saidAt };
   const places = placesOf(row, projectNames);
-  const runs = wordRuns(
-    row,
-    tried.map(({ words }) => words),
-  );
+  const sizes = tried.map(({ words }) => words);
+  const ofNames = sizes.filter((n) => n < 0).map((n) => -n);
+  const runs = [
+    ...wordRuns(
+      row,
+      sizes.filter((n) => n > 0),
+    ),
+    ...nameRuns(identityText(row), ofNames).map(nameForm),
+  ];
   const marks = runs.flatMap((form) =>
     places.map((place) => markOf(key, { tenantId, place, form })),
   );

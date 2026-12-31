@@ -27,7 +27,7 @@ import { errorMessage } from '../../base/util/log.js';
 import { CONTENT_PREVIEW_CHARS } from '../../base/util/token-text.js';
 import { CliExit, fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
-import { cliGlobalRoot } from './cli-global.js';
+import { cliGlobalRoot, dropOldUndos } from './cli-global.js';
 import { hostSessionId } from '../../base/util/env.js';
 
 function outcomeIds(flags: CliFlags): string[] {
@@ -132,12 +132,14 @@ async function previewForget({
   for (const line of chatCopyLines(await api.chatCopiesOf(ctx, entry))) console.log(line);
 }
 
-export async function handleForget({
-  hippoRoot,
-  tenantId,
-  args,
-  flags,
-}: CommandContext): Promise<void> {
+export async function handleForget(command: CommandContext): Promise<void> {
+  const { hippoRoot, tenantId, args, flags } = command;
+  if (hasFlag(flags, 'person') || hasFlag(flags, 'undo')) {
+    const { forgetPersonCommand } = await import('./forget-person.js');
+    return forgetPersonCommand(command);
+  }
+  const stray = ['also', 'keep', 'all'].find((name) => hasFlag(flags, name));
+  if (stray) fail(`hippo forget: --${stray} goes only with --person. Nothing was changed.`);
   const id = args[0] ?? '';
   if (!id) {
     fail('Please provide a memory ID.');
@@ -152,6 +154,7 @@ export async function handleForget({
     await previewForget({ hippoRoot, tenantId, id, archive });
     return;
   }
+  await dropOldUndos();
   const writes = await pickWrites(hippoRoot, tenantId, { removesNote: true });
   if (archive) {
     const report = await writes.archive(id, reason);

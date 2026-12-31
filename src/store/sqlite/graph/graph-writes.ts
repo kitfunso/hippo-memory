@@ -244,6 +244,17 @@ export function updateEntityRow(
   return { ...entity, name, memoryId: resolved.memoryId, sourceKind: resolved.sourceKind };
 }
 
+/** Changes the name alone, so a node of a closed record can lose a person's name too. */
+export function renameEntity(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  id: number,
+  name: string,
+): void {
+  const sql = 'UPDATE entities SET name = ? WHERE id = ? AND tenant_id = ?';
+  cachedStatement(db, sql).run(name, id, tenantId);
+}
+
 function assertEndpointsInTenant(
   db: DatabaseSyncLike,
   tenantId: string,
