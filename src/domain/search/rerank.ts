@@ -9,9 +9,9 @@ export { DEFAULT_RERANK_TOP_K };
 const MMR_CANDIDATE_CAP = 100;
 
 /** MMR: repeatedly picks the candidate maximising lambda * relevance - (1 - lambda) * max(cos(cand,
- * picked)). A candidate with less than (2 * lambda - 1) / lambda of the best relevance left cannot
- * be picked. Input must be sorted by relevance; strict `>` keeps ties first-wins, so a
- * deterministic input stays deterministic.
+ * picked)). A candidate with a vector and less than (2 * lambda - 1) / lambda of the best relevance
+ * left cannot be picked yet. Input must be sorted by relevance; strict `>` keeps ties first-wins, so
+ * a deterministic input stays deterministic.
  */
 export function mmrRerank(
   scored: SearchResult[],
@@ -38,7 +38,8 @@ export function mmrRerank(
     for (const i of remaining) {
       // The set keeps the sorted order, so the first one left has the best score.
       floor ??= leastShare * normScore[i];
-      if (normScore[i] < floor) break;
+      // A score from words alone reads low beside a score with meaning, so it is not held back.
+      if (normScore[i] < floor && vectors[i]) continue;
       const maxSim = maxSimilarityToPicked(vectors[i], picked, embeddingIndex);
       const mmr = lambda * normScore[i] - (1 - lambda) * maxSim;
       if (mmr > bestMmr) {

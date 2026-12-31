@@ -6,12 +6,14 @@ import { resetAllPhysicsState } from '../../src/db/physics-state.js';
 import { embedAll } from '../../src/domain/search/embed-memories.js';
 import { hybridSearch, vectorSourceOf, type HybridRankOptions } from '../../src/domain/search/hybrid.js';
 import { rankPhysics } from '../../src/domain/search/physics-search.js';
+import { searchBothHybrid } from '../../src/domain/sharing/search-both.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { loadAllEntries, loadEmbeddingIndex } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
+import { sharingStores } from '../_helpers/sharing-stores.js';
 
 const { writeEntry, sqliteStore, sessionDb } = sessionPerTest();
 const NOW = new Date('2026-01-15T00:00:00.000Z');
@@ -72,12 +74,40 @@ describe('a question in other words', () => {
   });
 
   it('variety does not lift an unrelated note above notes that match', async () => {
-    const cafe = 'café opening hours for the team lunch';
-    const logs: Notes = [0, 1, 2, 3, 4, 5].map((n) => [`deploy log line ${n} for the nightly batch`, 0.33, 'log']);
-    const notes: Notes = [['deploy target is the new staging cluster in eu west', 0.8], ...logs, [cafe, 0.06]];
-    const results = await search('deploy rollout to the new staging cluster', notes);
+    const notes: Notes = [...target, [cafe, 0.06]];
+    const results = await search(question, notes);
     expect(textsOf(results)).toHaveLength(notes.length);
     expect(textsOf(results).at(-1), 'the last note of the list').toBe(cafe);
+  });
+
+  const question = 'deploy rollout to the new staging cluster';
+  const cafe = 'café opening hours for the team lunch';
+  const waiting = 'deploy keys are kept by Birch';
+  const logs: Notes = [0, 1, 2, 3, 4, 5].map((n) => [`deploy log line ${n} for the nightly batch`, 0.33, 'log']);
+  const target: Notes = [['deploy target is the new staging cluster in eu west', 0.8], ...logs];
+
+  it('a weak match without a vector stands no lower than the variety step alone puts it', async () => {
+    const texts = textsOf(await search(question, [...target, [waiting], [cafe, 0.06]]));
+    expect(texts).toHaveLength(target.length + 2);
+    expect(texts.indexOf(waiting), 'the place of the note without a vector').toBeLessThanOrEqual(3);
+    expect(texts.at(-1), 'the last note of the list').toBe(cafe);
+  });
+
+  it('a weak match of a global store that was never embedded is not held under the rest', async () => {
+    const source = await seed([...target, [cafe, 0.06]]);
+    const global = makeRoot('reworded-question-global');
+    writeEntry(global, { ...createMemory(waiting), created: NOW.toISOString(), lastRetrieved: NOW.toISOString() });
+    const model = await source?.provider();
+    const results = await searchBothHybrid(question, ...sharingStores(root, global), {
+      tenantId: 'default',
+      embedderFor: () => model!,
+      now: NOW,
+      scope: null,
+    });
+    const texts = textsOf(results);
+    expect(texts).toHaveLength(target.length + 2);
+    expect(texts.indexOf(waiting), 'the place of the never embedded note').toBeLessThanOrEqual(3);
+    expect(texts.at(-1), 'the last note of the list').toBe(cafe);
   });
 
   it('one rare word outweighs several common ones', async () => {
@@ -118,7 +148,6 @@ describe('a question in other words', () => {
     const entries = loadAllEntries(root, 'default');
     const particles = entries.filter((e) => withState.includes(e.content));
     resetAllPhysicsState(sessionDb(root), particles, loadEmbeddingIndex(root), { now: NOW });
-    const question = 'deploy rollout to the new staging cluster';
     const results = await rankPhysics(question, entries, { source, now: NOW, scope: null });
     expect(textsOf(results)).toHaveLength(notes.length);
     expect(textsOf(results).at(-1), 'the last note of a physics search').toBe(lunch);
