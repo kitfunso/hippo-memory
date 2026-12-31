@@ -87,6 +87,7 @@ export const AUDIT_OPS = [
   'admin_grant',
   'admin_ungrant',
   'held_text_shown',
+  'auth_list',
 ] as const;
 
 export type AuditOp = (typeof AUDIT_OPS)[number];

@@ -130,7 +130,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 ### src/api/auth/auth.ts
 - `AuthCreateOptions.role`: v1.12.3: authorization role for the new key. A key with no named role is a member key now; it defaulted to `'admin'` then, for back-compat with v1.12.0-v1.12.2 (the api_keys.role column DEFAULT also resolves to 'admin' if omitted from the INSERT).
 - `AuthCreateResult.role`: v1.12.3: the role bound to the new key (admin | member).
-- `authList`: Read-only — no audit emit (matches A5).
+- `authListRows` and `authListAllTenants`: each listing writes one `auth_list` audit row in the caller's tenant, with the count and the filter, never a key or a hash. As for a recall, a failed write is logged and counted and the caller still gets the list; a held write lock can make that answer wait for the lock timeout first.
 - `authGrant`: Grant `keyId` read access to one restricted `scope` (ROADMAP Part VIII EI2). Admin only.
 
 ### src/api/context/context-types.ts

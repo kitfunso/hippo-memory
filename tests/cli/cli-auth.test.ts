@@ -70,6 +70,16 @@ describe('hippo auth CLI', () => {
   });
 });
 
+it('hippo auth list writes one audit row, readable with hippo audit list', async () => {
+  await hippo('init', '--global');
+  await hippo('auth', 'create', '--label', 'listed', '--global');
+  await hippo('auth', 'list', '--global');
+  const rows: Array<{ actor: string; metadata: unknown }> = JSON.parse(
+    await hippo('audit', 'list', '--op', 'auth_list', '--global', '--json'),
+  );
+  expect(rows.map((r) => [r.actor, r.metadata])).toEqual([['cli', { rows: 1, active: true, allTenants: true }]]);
+});
+
 it('no sign-in can use the name that stands for a removed person', () => {
   expect([isReservedActor('removed'), isReservedActor('user:anouk')]).toEqual([true, false]);
 });

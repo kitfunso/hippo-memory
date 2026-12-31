@@ -22,7 +22,7 @@ Each runs in ci.yml, directly or through an `npm run` script that ci.yml runs, u
 - `check-manifest-versions.mjs`: every JSON manifest declares the version about to be published.
 - `check-migration-clash.mjs`: a migration file a branch adds is not already on origin/master or in an older open PR, so two PRs never claim one version; it skips when gh is missing, not logged in or offline.
 - `check-migration-line.mjs`: each migration version is the previous plus one, except the gaps listed for next/3.0. Publish-only: `prepublishOnly` runs it, ci.yml does not.
-- `check-open-core.mjs`: a change adds no commercial-only file or identifier to the MIT repo.
+- `check-open-core.mjs`: a change adds no commercial-only file or identifier to the MIT repo, and no new or changed line anywhere with a path into a person's home folder (`scripts/lib/home-paths.mjs` holds the forms and the allowed names). Its CI job is `open-core`, not `checks`, and the pre-push hook does not run it.
 - `check-openclaw-dist.mjs`: each `.ts` openclaw.extensions entry has a compiled dist twin Node imports as ESM.
 - `check-readme-npm-window.mjs`: README.md's Comparison and Benchmarks sections end inside the first 64 KB, the part npm keeps and npmjs.com shows.
 - `check-repo-size.mjs`: tracked files stay under 200 MiB, since Anthropic's plugin directory refuses a repo over 256 MiB.
