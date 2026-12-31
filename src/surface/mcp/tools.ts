@@ -28,28 +28,28 @@ const FRESH_TAIL_DESCRIPTION =
   `${DEFAULT_FRESH_TAIL_COUNT}). Use 0 or more; 0 keeps none.`;
 const MAX_BUDGET_TOKENS = 25 * DEFAULT_RECALL_BUDGET;
 
-interface McpToolAnnotations {
+export interface McpToolAnnotations {
   readonly readOnlyHint: boolean;
   readonly destructiveHint: boolean;
   readonly idempotentHint: boolean;
   readonly openWorldHint: boolean;
 }
 
-interface McpToolDefinition {
+export interface McpToolDefinition {
   name: string;
   description: string;
   inputSchema: ToolInputSchema;
   annotations: McpToolAnnotations;
 }
 
-const READS_ONLY: McpToolAnnotations = {
+export const READS_ONLY: McpToolAnnotations = {
   readOnlyHint: true,
   destructiveHint: false,
   idempotentHint: true,
   openWorldHint: false,
 };
 
-const ADDS_EACH_CALL: McpToolAnnotations = {
+export const ADDS_EACH_CALL: McpToolAnnotations = {
   readOnlyHint: false,
   destructiveHint: false,
   idempotentHint: false,

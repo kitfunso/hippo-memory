@@ -511,3 +511,7 @@ _Avoid_: ambiguous write, unknown failure
 **Give-up line**:
 The one line a session worker writes to the session log when it stops after five idle rounds with a request still queued: the queued file, the request kind and the last take error. The request stays queued for the next worker.
 _Avoid_: timeout line, abandon message
+
+**Chat app**:
+Claude chat or Grok Bot, connected to this PC's memory over MCP. It sees only its own four tools and the notes chat apps saved.
+_Avoid_: external client, connector (a connector brings Slack or GitHub in)
