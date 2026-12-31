@@ -30,7 +30,7 @@ import {
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { earlyRead, type EarlyRead } from '../../base/util/early-read.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { duplicateKey, identityText } from '../../base/util/same-text.js';
+import { duplicateKey } from '../../base/util/same-text.js';
 
 /** The ambient admit rules. */
 export interface ContextAdmission {
@@ -210,9 +210,11 @@ export async function replacedTest(
     ...(global?.config.smallModel.sortPairs ? await replacedIn(ctx, global.store) : []),
   ];
   const ids = new Set(rules.map((rule) => rule.id));
-  const texts = new Set(rules.map((rule) => duplicateKey(rule.content)));
+  // A typed rule is saved without its last full stop, the chat message with it.
+  const said = (text: string): string => duplicateKey(text).replace(/[.!?]+$/, '');
+  const texts = new Set(rules.map((rule) => said(rule.content)));
   // The saved chat message that only says the rule would bring it back at a prompt with its words.
-  return (e) => ids.has(e.id) || (isUserMessage(e) && texts.has(duplicateKey(identityText(e))));
+  return (e) => ids.has(e.id) || (isUserMessage(e) && texts.has(said(e.content)));
 }
 
 export function ambientAdmission(

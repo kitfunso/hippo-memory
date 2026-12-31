@@ -96,7 +96,7 @@ const TYPED: Partial<MemoryEntry> = {
   confidence: 'observed',
   tags: [USER_RULE_TAG],
 };
-const setConfig = (store: string, config: object): void =>
+const setConfig = (store: string, config: typeof OFF): void =>
   writeFileSync(join(store, 'config.json'), JSON.stringify(config));
 
 async function sorted(older: string, newer: string, store = root): Promise<void> {
@@ -209,7 +209,7 @@ describe('what hides nothing', () => {
   it('a pair in a store whose own switch is off', async () => {
     await say(A, '10:00');
     const [french, german] = ['French', 'German'].map((l) => `Always write the release notes in ${l}`);
-    const typed = { ...TYPED, originProject: null };
+    const typed = { ...TYPED, originProject: '' };
     writeEntry(home, noteAt('mem_french', 1, french!, typed));
     writeEntry(home, noteAt('mem_german', 2, german!, typed));
     await sorted('mem_french', 'mem_german', home);
