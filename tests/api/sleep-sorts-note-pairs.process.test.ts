@@ -356,9 +356,22 @@ describe('which notes are new', () => {
 });
 
 describe('a question that fails', () => {
-  it('asks the same notes again, gives them up after the third sleep, and logs no words of a note', async () => {
+  it.each([401, 500])('keeps the notes through three sleeps of HTTP %i', async (status) => {
     saveStandup();
-    answer = () => ({ status: 500 });
+    answer = () => ({ status });
+    await sleep();
+    await sleep();
+    await sleep();
+
+    answer = labelEvery('REPLACED');
+    await sleep();
+
+    expect(await rows()).toEqual(['mem_old > mem_new REPLACED']);
+  });
+
+  it('asks a refused question again, gives it up after the third sleep, and logs no words of a note', async () => {
+    saveStandup();
+    answer = () => ({ status: 400 });
     const warn = warnings();
 
     await sleep();
@@ -371,8 +384,8 @@ describe('a question that fails', () => {
     expect(asked).toHaveLength(paid);
     expect(new Set(asked.map((one) => one.prompt)).size).toBe(1);
     expect(await rows()).toEqual([]);
-    expect(linesOf(warn)).toContainEqual(expect.stringMatching(/^sleep: pair sorting skipped: .*500/));
-    expect(linesOf(warn)).toContain('sleep: a pair question failed in 3 sleeps in a row; new notes given up: 1');
+    expect(linesOf(warn)).toContainEqual(expect.stringMatching(/^sleep: pair sorting skipped: .*400/));
+    expect(linesOf(warn)).toContain('sleep: a pair question was refused in 3 sleeps in a row; new notes given up: 1');
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/Aspen|Birch|standup/);
 
     answer = labelEvery('SAME');
@@ -390,7 +403,7 @@ describe('a question that fails', () => {
     for (const { id, minute, content } of saved) {
       save(id, minute, content, id.startsWith('mem_search') ? { scope: 'team:a' } : {});
     }
-    answer = () => ({ status: 500 });
+    answer = () => ({ status: 400 });
     const warn = warnings();
 
     await sleep();
@@ -402,7 +415,7 @@ describe('a question that fails', () => {
     const passed = order.indexOf((await mark())!.id) - order.indexOf(before);
     expect(passed).toBe(1);
     expect(linesOf(warn)).toContain(
-      `sleep: a pair question failed in 3 sleeps in a row; new notes given up: ${passed}`,
+      `sleep: a pair question was refused in 3 sleeps in a row; new notes given up: ${passed}`,
     );
   });
 

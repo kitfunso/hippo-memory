@@ -65,7 +65,7 @@ interface Pair {
 
 interface Question {
   readonly pairs: Pair[];
-  outcome: 'waiting' | 'answered' | 'failed';
+  outcome: 'waiting' | 'answered' | 'failed' | 'refused';
 }
 
 /** A new note the sleep took, with the question its pairs are in; null when it needs none. */
@@ -190,9 +190,13 @@ async function askQuestions(
       timeoutMs: ASK_TIMEOUT_MS,
       log: (line, opts) => log.warn(`sleep: ${line}`, opts?.fields),
     });
-    question.outcome = reply.ok ? 'answered' : 'failed';
-    if (reply.ok) sorted.push(...labelled(question.pairs, reply.text, at));
-    else if (reply.stop) break;
+    if (reply.ok) {
+      question.outcome = 'answered';
+      sorted.push(...labelled(question.pairs, reply.text, at));
+      continue;
+    }
+    question.outcome = reply.refused ? 'refused' : 'failed';
+    if (reply.stop) break;
   }
   return sorted;
 }
@@ -211,11 +215,11 @@ function lastDone(
   return { created: last.created, id: last.id };
 }
 
-// A question that always fails must not be paid for at every sleep.
+// A question the provider always refuses must not be asked for ever.
 function nextMark(queued: readonly Queued[], from: SmallModelMark): SmallModelMark {
   const at = lastDone(queued, answered, from);
-  const failed = queued.find((item) => item.question?.outcome === 'failed')?.question;
-  if (!failed) return { ...at, failures: 0 };
+  const failed = queued.find((item) => !answered(item))?.question;
+  if (failed?.outcome !== 'refused') return { ...at, failures: 0 };
   const moved = at.id !== from.id || at.created !== from.created;
   const failures = moved ? 1 : from.failures + 1;
   if (failures < GIVE_UP_AFTER) return { ...at, failures };
@@ -224,7 +228,7 @@ function nextMark(queued: readonly Queued[], from: SmallModelMark): SmallModelMa
   const reached = queued.findIndex((item) => item.note.id === past.id) + 1;
   const given = queued.slice(0, reached).filter((item) => item.question === failed).length;
   log.warn(
-    `sleep: a pair question failed in ${failures} sleeps in a row; new notes given up: ${given}`,
+    `sleep: a pair question was refused in ${failures} sleeps in a row; new notes given up: ${given}`,
   );
   return { ...past, failures: 0 };
 }
