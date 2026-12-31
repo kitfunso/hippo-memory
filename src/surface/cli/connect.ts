@@ -21,7 +21,7 @@ import { connectedText } from './connect-steps.js';
 import { CliExit, fail } from './exit.js';
 import { boolFlag, repeatedFlag, stringFlagOrExit, type CommandContext } from './flag-values.js';
 import { spawnDetachedWorker } from './hook-runtime.js';
-import { skipsUnderNpx } from './install-steps.js';
+import { skipsUnderNpx, startAtSignIn } from './install-steps.js';
 import {
   closeFunnel,
   funnelOf,
@@ -162,6 +162,10 @@ async function giveKey(home: string, name: string): Promise<string | undefined> 
   return given;
 }
 
+const sayIfAny = (text: string): void => {
+  if (text !== '') console.log(text);
+};
+
 async function connect(wish: Wish, { programs, startServer: start }: Outside): Promise<void> {
   const again = `hippo connect ${wish.name}`;
   const home = cliGlobalRoot();
@@ -190,6 +194,7 @@ async function connect(wish: Wish, { programs, startServer: start }: Outside): P
   if (before?.url !== undefined && before.url !== way.url) {
     console.log('Apps that you connected before need the new address too.');
   }
+  sayIfAny(startAtSignIn(home, true, programs.run, programs.platform));
   const key = await giveKey(home, wish.name);
   const stores = chat.chatConnectionOf(file, wish.name)?.projects ?? [];
   const projects = stores.map((store) => path.basename(path.dirname(store)));
@@ -223,4 +228,5 @@ async function disconnect(name: string, programs: Programs): Promise<void> {
   const closed = (now: File | undefined): File | undefined =>
     now && Object.keys(now.apps).length === 0 ? { id: now.id, port: now.port, apps: {} } : now;
   await chat.changeChatConnections(home, closed, closeToOthers);
+  sayIfAny(startAtSignIn(home, false, programs.run, programs.platform));
 }

@@ -1,10 +1,11 @@
-// `hippo connect`, with a stand-in for tailscale and the real chat server in this process.
+// `hippo connect`, with stand-ins for tailscale and crontab and the real chat server in this process.
 import { existsSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatConnectionsPath, readChatConnections } from '../../src/host/chat-connections.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
 import { handleConnect } from '../../src/surface/cli/connect.js';
 import type { CliFlags } from '../../src/surface/cli/flag-values.js';
+import { startAtSignIn, type RunProgram } from '../../src/surface/cli/install-steps.js';
 import { closeFunnel, moveFunnel, type Programs } from '../../src/surface/cli/way-in.js';
 import { serveChat as serve, type ChatServer } from '../../src/surface/server/chat-server.js';
 import { makeRoot, makeStore } from '../_helpers/make-root.js';
@@ -22,12 +23,14 @@ let running: ChatServer[];
 /** Every program call and printed line, in order. */
 let events: string[];
 let tailscale: Tailscale;
+let crontab: string;
 
 const programs: Programs = {
   platform: 'linux',
   tailscale: () => (tailscale.state === 'none' ? null : '/opt/tailscale'),
-  run: (exe, args) => {
+  run: (exe, args, opts) => {
     events.push([exe, ...args].join(' '));
+    if (exe === 'crontab') return args[0] === '-l' ? crontab : (crontab = String(opts.input));
     if (args[0] === 'status') {
       return JSON.stringify({ BackendState: tailscale.state, Self: { DNSName: 'pc.ts.test.' } });
     }
@@ -59,7 +62,8 @@ const keyIn = (text: string): string | undefined => /hc_[\w-]{43}/.exec(text)?.[
 beforeEach(() => {
   home = makeRoot('connect');
   vi.stubEnv('HIPPO_HOME', home);
-  [running, events] = [[], []];
+  [running, events, crontab] = [[], [], ''];
+  vi.stubEnv('HIPPO_SKIP_SCHEDULE', undefined);
   tailscale = { state: 'Running', funnel: false, broken: false };
   for (const to of ['log', 'error'] as const) vi.spyOn(console, to).mockImplementation((text) => events.push(text));
 });
@@ -143,8 +147,14 @@ describe('hippo connect', () => {
   });
 
   it('ends one app at a time, and all it opened with the last', async () => {
+    crontab = '0 1 * * * backup # mine';
     await connect('alder');
     await connect('birch');
+    expect(crontab.split('\n')).toEqual([
+      '0 1 * * * backup # mine',
+      expect.stringMatching(/^@reboot cd ".*" && .* hippo connect --serve >> connect.log 2>&1 # hippo:hippo-connect$/),
+      '',
+    ]);
     await connect('alder', { off: true });
     expect([tailscale.funnel, Object.keys(file()!.apps)]).toEqual([true, ['birch']]);
     tailscale.broken = true;
@@ -152,7 +162,27 @@ describe('hippo connect', () => {
     await Promise.all(running.map((server) => server.ended));
     tailscale.broken = false;
     await connect('birch', { off: true });
-    expect([tailscale.funnel, file()!.url]).toEqual([false, undefined]);
+    expect([tailscale.funnel, file()!.url, crontab]).toEqual([false, undefined, '0 1 * * * backup # mine\n']);
     expect(await connect('cedar', { off: true })).toContain('cedar is not connected');
+  });
+
+  it('sets a Run value on Windows, and says so when the connection cannot come back by itself', () => {
+    const calls: string[][] = [];
+    const run: RunProgram = (exe, args) => (calls.push([exe, ...args]), '');
+    vi.stubEnv('SystemRoot', 'C:\\Windows');
+    expect(startAtSignIn('C:/hippo', true, run, 'win32')).toBe('');
+    startAtSignIn('C:/hippo', false, run, 'win32');
+    const value = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'hippo-connect'];
+    const command = expect.stringMatching(/^conhost.exe --headless cmd \/c cd \/d "C:\/hippo" .* >> connect.log 2>&1$/);
+    expect(calls).toEqual([
+      ['C:\\Windows\\System32\\reg.exe', 'add', ...value, '/t', 'REG_SZ', '/d', command, '/f'],
+      ['C:\\Windows\\System32\\reg.exe', 'delete', ...value, '/f'],
+    ]);
+    const says = /does not come back by itself/;
+    expect(startAtSignIn('C:/a"b', true, run, 'win32')).toMatch(says);
+    expect(startAtSignIn(`C:/${'long/'.repeat(50)}`, true, run, 'win32')).toMatch(says);
+    vi.stubEnv('HIPPO_SKIP_SCHEDULE', '1');
+    expect(startAtSignIn('/home/a', true, run, 'linux')).toMatch(says);
+    expect(calls).toHaveLength(2);
   });
 });

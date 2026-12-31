@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import type { InstallResult } from '../hooks-install/rules/json-hooks.js';
 import { CODEX_TRUST_LINE, installJsonHooks } from '../hooks-install/json-hooks.js';
-import { envPathDirs, envSkipSchedule } from '../../base/util/env.js';
+import { envPathDirs, envSkipSchedule, envSystemRoot } from '../../base/util/env.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { packageRoot } from '../../host/package-root.js';
 import { processHomes } from '../../host/agent-homes.js';
@@ -402,5 +402,61 @@ function scheduleOnCrontab(taskName: string, cmd: string, run: RunProgram): void
     // No permission or no crontab program: print the line for the user to add by hand.
     console.log(`   To schedule the machine-level daily runner, add to crontab (crontab -e):`);
     console.log(`   ${dailyCronLine(cmd, marker)}`);
+  }
+}
+
+const CONNECT_MARKER = '# hippo:hippo-connect';
+const RUN_VALUE = [
+  'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+  '/v',
+  'hippo-connect',
+];
+// Windows does not run a longer value.
+const RUN_VALUE_MAX = 260;
+
+/** Starts the chat server of `home` at each sign-in, or with `on` false no longer. Returns what the person must know
+ * when that did not work, else ''. */
+export function startAtSignIn(
+  home: string,
+  on: boolean,
+  run: RunProgram,
+  platform: NodeJS.Platform,
+): string {
+  const failed = on
+    ? 'After a restart of this PC the connection does not come back by itself: run the same command again.'
+    : 'The start at sign-in could not be taken away. It does nothing while no app is connected.';
+  if (envSkipSchedule()) return `HIPPO_SKIP_SCHEDULE=1. ${failed}`;
+  const command = buildDailyRunnerCommand(home, platform, undefined, 'connect --serve');
+  const line = `${command} >> connect.log 2>&1`;
+  const value = buildWindowsTaskRun(line);
+  const isWindows = platform === 'win32';
+  const tooLong = isWindows && value.length > RUN_VALUE_MAX;
+  if (hasUnsafeRunnerPathChars(home, platform) || tooLong) return failed;
+  try {
+    if (isWindows) {
+      const args = on
+        ? ['add', ...RUN_VALUE, '/t', 'REG_SZ', '/d', value, '/f']
+        : ['delete', ...RUN_VALUE, '/f'];
+      run(
+        path.win32.join(envSystemRoot() ?? 'C:\\Windows', 'System32', 'reg.exe'),
+        args,
+        SCHEDULER_CALL,
+      );
+      return '';
+    }
+    const old = readCrontab(run);
+    const isOurs = (text: string): boolean =>
+      !/^\s*#/.test(text) && markerAt(text, CONNECT_MARKER) >= 0;
+    const others = old
+      .split('\n')
+      .filter((text) => !isOurs(text))
+      .join('\n');
+    const kept = others === '' || others.endsWith('\n') ? others : `${others}\n`;
+    const input = on ? `${kept}@reboot ${line} ${CONNECT_MARKER}\n` : kept;
+    if (input !== old) run('crontab', ['-'], { ...SCHEDULER_CALL, input });
+    return '';
+  } catch (err) {
+    log.debug(`the start at sign-in: ${errorMessage(err)}`, errorFields(err));
+    return failed;
   }
 }
