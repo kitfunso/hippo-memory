@@ -1023,7 +1023,8 @@ hippo projects remove github.com/acme/old-shop --undo --apply  # brings it back
 ```
 
 Hippo writes one private undo file for each store under `~/.hippo/undo/` (or `$HIPPO_HOME/undo/`). `--undo` takes back
-every removal of that name from the last 7 days, in each store, newest first. The notes come back with their ids, dates,
+every removal of that name from the last 7 days, in each store, newest first. Run it in the folder where you removed
+them: elsewhere it stops and names that folder. If that folder is gone, hippo cannot take the removal back. The notes come back with their ids, dates,
 links, tags and pins, and so do chat summaries and record links.
 
 - After 7 days there is no way back. To keep the notes longer, run `hippo export` first.

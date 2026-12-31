@@ -227,7 +227,8 @@ including notes hippo made from them and copies it shared to the global store.
 _Avoid_: purge, project delete
 
 **Project undo**:
-`hippo projects remove <name> --undo --apply` takes back every removal of that name from the last 7 days,
+`hippo projects remove <name> --undo --apply`, run in the folder of the removal, takes back every removal of
+that name from the last 7 days,
 from one private file for each store under the home store's `undo/` folder. If a text of the removal was
 rejected since, nothing comes back. `hippo forget --person` deletes these files.
 

@@ -47,9 +47,9 @@ type Takes = Extract<Removal, { state: 'takes' }>;
 
 /** What went or would go, in counts only. */
 export type ProjectNotesRemoval = { readonly project: string } &
-  /** `inGlobal` counts the live notes of that name in the global store, seen from a project. */
+  /** `inGlobal` counts the live notes of this project in the global store, under `globalName` there. */
   (
-    | { readonly state: 'none'; readonly inGlobal: number }
+    | { readonly state: 'none'; readonly inGlobal: number; readonly globalName: string }
     | { readonly state: 'stays'; readonly stays: StayingNotes }
     | (Omit<Takes, 'store' | 'rows' | 'left'> & {
         readonly notes: number;
@@ -215,7 +215,7 @@ export async function projectNotesRemove(
   const name = await globalName(ctx, project);
   if (done.state === 'none') {
     const inGlobal = global ? await liveNotes(ctx, global, name) : 0;
-    return { project, state: 'none', inGlobal };
+    return { project, state: 'none', inGlobal, globalName: name };
   }
   const copies = await copiesStep(ctx, opts, { ...done, name });
   const { rows, store: _store, left: _left, ...counts } = done;

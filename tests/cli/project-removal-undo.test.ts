@@ -1,9 +1,11 @@
 /** `hippo projects remove <name> --undo`: what comes back, and when nothing may. */
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { expect, it } from 'vitest';
 import { copyOf, projectWorld } from '../_helpers/project-removal-world.js';
+import { makeRoot } from '../_helpers/make-root.js';
 import { storeTables } from '../_helpers/store-contents.js';
+import { initTestStore } from '../_helpers/store-template.js';
 import { onHandle } from '../_helpers/test-session.js';
 
 const { at, hippo, note, state, settled, readEntry } = projectWorld();
@@ -108,6 +110,43 @@ it.each([
   const root = flags.length > 0 ? at.shared : at.local;
   const digest = onHandle(root, (db) => String(db.prepare('SELECT digest FROM rejected_values').get()?.digest));
   await ok(hippo('unreject', digest, ...flags));
+  await ok(undo());
+  expect(await settled()).toEqual(before);
+});
+
+/** Makes another project folder with a store of its own and moves there. */
+function goElsewhere(): string {
+  const other = makeRoot('project-removal-other', { init: false });
+  initTestStore(join(other, '.hippo'));
+  process.chdir(other);
+  return join(other, '.hippo');
+}
+
+it('runs an undo only in the folder of the removal, and names that folder elsewhere', async () => {
+  sharedNote('the printer needs a badge');
+  note(at.shared, 'the queue uses port 7002', { source: 'promoted:alder' });
+  const before = await settled();
+  await ok(remove('--apply'));
+  await ok(remove('--global', '--apply'));
+  const gone = await settled();
+  const other = goElsewhere();
+  for (const flags of [['--undo'], ['--undo', '--apply']]) {
+    const done = await remove(...flags);
+    expect([done.status, done.stdout]).toEqual([1, '']);
+    expect(done.stderr).toContain('hippo projects remove alder --undo --apply');
+    expect(done.stderr).toContain(basename(at.cwd));
+  }
+  expect(state()).toEqual(gone);
+
+  // With a removal of its own, this folder takes that one back and says what it left.
+  note(other, 'a note of the other folder');
+  await ok(remove('--apply'));
+  const partly = await undo();
+  expect([partly.status, partly.stderr]).toEqual([1, expect.stringContaining(basename(at.cwd))]);
+  expect(storeTables(other).memories).toHaveLength(1);
+  expect(storeTables(at.local).memories).toEqual([]);
+
+  process.chdir(at.cwd);
   await ok(undo());
   expect(await settled()).toEqual(before);
 });

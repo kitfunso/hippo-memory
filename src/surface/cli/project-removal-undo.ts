@@ -1,10 +1,10 @@
 // `hippo projects remove <name> --undo`: every removal of that name from the last 7 days, newest first.
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { globalName, projectNotesUndo } from '../../api/objects/project-removal.js';
 import { isStoreBusy } from '../../base/ports/store.js';
 import type { Change, UndoResult } from '../../base/ports/store/undo.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { realpathOfNearest } from '../../host/real-path.js';
 import { dropUndoFile, projectUndoFiles, type ProjectUndo } from '../../host/undo-file.js';
 import { cliApiContext, type CliContext } from './api-context.js';
 import { cliGlobalRoot, dropOldUndos } from './cli-global.js';
@@ -12,6 +12,8 @@ import { printError } from './output.js';
 
 interface Asked {
   readonly project: string;
+  /** The name as it can be pasted into a command. */
+  readonly shown: string;
   readonly apply: boolean;
   readonly json: boolean;
 }
@@ -20,8 +22,6 @@ const BUSY = 'A store is busy. Run the same command again.';
 
 const storeName = (store: string): string =>
   store === cliGlobalRoot() ? 'the global store' : path.dirname(store);
-
-const hasStore = (store: string): boolean => fs.existsSync(path.join(store, 'hippo.db'));
 
 function ask(
   { tenantId }: CliContext,
@@ -57,14 +57,11 @@ async function look(
   one: ProjectUndo,
   all: readonly ProjectUndo[],
 ): Promise<Looked> {
-  const name = storeName(one.undo.store);
-  if (!hasStore(one.undo.store)) {
-    return { one, barred: false, skip: `! ${name} has no hippo store now. Its undo file stays.` };
-  }
   const run = all.filter(({ undo }) => undo.run === one.undo.run).reverse();
   const changes = run.flatMap(({ undo }) => undo.changes);
   const found = await ask(ctx, one, { changes, deletedAt: run[0]?.undo.deletedAt, look: true });
   if (!found) {
+    const name = storeName(one.undo.store);
     const skip = `! ${name} has no record of that removal, so ${one.file} brings nothing back.`;
     return { one, barred: false, skip };
   }
@@ -128,17 +125,63 @@ const REJECTED = [
   'Add --global to both for a text rejected in the global store.',
 ];
 
+/** The dry run: counts per store, and what this folder cannot take back. */
+function preview(
+  { project, json }: Pick<Asked, 'project' | 'json'>,
+  usable: readonly Looked[],
+  skipped: readonly string[],
+  elsewhere: readonly string[],
+): void {
+  if (elsewhere.length > 0) process.exitCode = 1;
+  const counts = usable.map(
+    ({ one }) => [storeName(one.undo.store), notesIn(one.undo.changes)] as const,
+  );
+  if (json) {
+    const notes = counts.reduce((sum, [, n]) => sum + n, 0);
+    return console.log(JSON.stringify({ project, applied: false, notes, elsewhere }, null, 2));
+  }
+  const lines = counts.map(
+    ([name, n]) => `Would bring back ${plural(n)} of ${project} in ${name}.`,
+  );
+  const end = 'Nothing was changed. Add --apply to bring them back.';
+  console.log([...lines, ...skipped, end].join('\n'));
+  if (elsewhere.length > 0) printError(elsewhere.join('\n'));
+}
+
+/** A run that removed from another folder's store is taken back there only: from outside, its name
+ * in the global store is not known. A run with --global alone belongs to no folder. */
+function byFolder(files: readonly ProjectUndo[], hippoRoot: string) {
+  const here = realpathOfNearest(hippoRoot);
+  const global = realpathOfNearest(cliGlobalRoot());
+  const away = new Map<string, string>();
+  let ofHere = false;
+  for (const { undo } of files) {
+    const store = realpathOfNearest(undo.store);
+    if (store === global) continue;
+    if (store === here) ofHere = true;
+    else away.set(undo.run, path.dirname(undo.store));
+  }
+  const mine = files.filter(({ undo }) => !away.has(undo.run));
+  return { mine, folders: [...new Set(away.values())], ofHere };
+}
+
 /** Shows what an undo would bring back, or brings it back. */
 export async function projectsUndoRemove(
   ctx: CliContext,
-  { project, apply, json }: Asked,
+  { project, shown, apply, json }: Asked,
 ): Promise<void> {
   await dropOldUndos();
   const { files, unread } = projectUndoFiles(cliGlobalRoot(), ctx.tenantId, new Date());
   for (const file of unread) printError(`! ${file} cannot be read, so it is left out.`);
   // A removal with --global is recorded under the name the global store has for this folder.
   const names = [project, await globalName(ctx, project)];
-  const mine = files.filter(({ undo }) => names.includes(undo.project));
+  const named = files.filter(({ undo }) => names.includes(undo.project));
+  const { mine, folders, ofHere } = byFolder(named, ctx.hippoRoot);
+  const elsewhere = folders.map(
+    (folder) =>
+      `! To take back the removal made there, run hippo projects remove ${shown} --undo --apply in ${folder}.`,
+  );
+  if (folders.length > 0 && !ofHere) return fail([...elsewhere, 'Nothing was changed.']);
   if (mine.length === 0) {
     return fail([
       `No removal of ${project} to take back: undo files stay for 7 days. Nothing was changed.`,
@@ -157,23 +200,13 @@ export async function projectsUndoRemove(
   if (looked.some(({ barred }) => barred)) return fail([...REJECTED, ...skipped]);
   const usable = looked.filter(({ skip }) => skip === undefined);
   if (usable.length === 0) return fail([...skipped, 'Nothing was changed.']);
-  if (!apply) {
-    const lines = usable.map(({ one }) => {
-      const n = notesIn(one.undo.changes);
-      return `Would bring back ${plural(n)} of ${project} in ${storeName(one.undo.store)}.`;
-    });
-    const notes = usable.reduce((sum, { one }) => sum + notesIn(one.undo.changes), 0);
-    if (json) return console.log(JSON.stringify({ project, applied: false, notes }, null, 2));
-    console.log(
-      [...lines, ...skipped, 'Nothing was changed. Add --apply to bring them back.'].join('\n'),
-    );
-    return;
-  }
+  if (!apply) return preview({ project, json }, usable, skipped, elsewhere);
   const done = await takeBack(ctx, project, looked);
-  if (done.failed) process.exitCode = 1;
-  const lines = [...done.lines, ...skipped];
+  const partial = done.failed || elsewhere.length > 0;
+  if (partial) process.exitCode = 1;
+  const lines = [...done.lines, ...skipped, ...elsewhere];
   if (json) {
     console.log(JSON.stringify({ project, applied: true, notes: done.notes, lines }, null, 2));
-  } else if (done.failed) printError(lines.join('\n'));
+  } else if (partial) printError(lines.join('\n'));
   else console.log(lines.join('\n'));
 }

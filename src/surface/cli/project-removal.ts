@@ -21,6 +21,7 @@ const some = (n: number, one: string, many?: string) => n > 0 && count(n, one, m
 
 type Removal = Extract<api.ProjectNotesRemoval, { state: 'takes' }>;
 type Staying = Removal['stays'];
+type Missing = Extract<api.ProjectNotesRemoval, { state: 'none' }>;
 
 function stayLines({ record, reader }: Staying, one: string, many?: string): string[] {
   return told([
@@ -98,13 +99,12 @@ interface Asked {
   readonly command?: string;
 }
 
-function noneLines(project: string, inGlobal: number): string[] {
-  const them_ = them(inGlobal);
+function noneLines({ project, inGlobal, globalName }: Missing): string[] {
   return told([
     `No notes of ${project} here. ${NOTHING}`,
     inGlobal > 0 &&
-      `${count(inGlobal, 'note')} of that name ${inGlobal === 1 ? 'is' : 'are'} in the global store: ` +
-        `hippo projects remove ${pasteable(project)} --global shows ${them_}.`,
+      `${count(inGlobal, 'note')} of ${globalName} ${inGlobal === 1 ? 'is' : 'are'} in the global store: ` +
+        `hippo projects remove ${pasteable(globalName)} --global shows ${them(inGlobal)}.`,
   ]);
 }
 
@@ -118,7 +118,7 @@ function wayBack({ apply, command }: Asked): string[] {
 }
 
 function removeLines(r: api.ProjectNotesRemoval, asked: Asked): string[] {
-  if (r.state === 'none') return noneLines(r.project, r.inGlobal);
+  if (r.state === 'none') return noneLines(r);
   if (r.state === 'stays') {
     return [`No note of ${r.project} can be removed. ${NOTHING}`, ...stayLines(r.stays, 'note')];
   }
@@ -167,14 +167,14 @@ export async function projectsRemove(
   const apply = boolFlag(flags, 'apply');
   const json = boolFlag(flags, 'json');
   if (boolFlag(flags, 'undo')) {
-    // Only the project's folder knows both names, and the undo takes back both stores by itself.
+    // The undo takes back both stores by itself, and --global would look under one name only.
     if (boolFlag(flags, 'global')) {
       printError(`--undo takes back both stores: run it without --global. ${NOTHING}`);
       process.exitCode = 1;
       return;
     }
     const { projectsUndoRemove } = await import('./project-removal-undo.js');
-    return projectsUndoRemove(ctx, { project, apply, json });
+    return projectsUndoRemove(ctx, { project, shown: pasteable(project), apply, json });
   }
   const global = boolFlag(flags, 'global');
   const folder = undoFolder(cliGlobalRoot(), new Date());

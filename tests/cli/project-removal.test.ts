@@ -554,6 +554,25 @@ describe('hippo projects remove and hippo sync', () => {
     expect(copies()).toEqual(before);
   });
 
+  it('names a --global command that finds the notes of a plain folder', async () => {
+    const home = makeRoot('project-removal-home');
+    vi.stubEnv('HIPPO_HOME', home);
+    await hippo('remember', 'the deploy failed on a stale lock file', '--error');
+    await hippo('sleep');
+    const name = ownName();
+    // A removal whose global step fails leaves the copy there and no note here.
+    onHandle(home, (db) =>
+      db.exec(`CREATE TRIGGER full BEFORE INSERT ON audit_log WHEN NEW.op = 'project_remove'
+        BEGIN SELECT RAISE(ABORT, 'disk full'); END`),
+    );
+    expect((await hippo('projects', 'remove', name, '--apply')).stderr).toContain('copies in the global store stay');
+    onHandle(home, (db) => db.exec('DROP TRIGGER full'));
+    const none = await hippo('projects', 'remove', name);
+    expect([none.status, none.stderr]).toEqual([1, expect.stringContaining('No notes of')]);
+    const named = /hippo projects remove (\S+) --global/.exec(none.stderr)?.[1] ?? '';
+    expect((await hippo('projects', 'remove', named, '--global')).stdout).toContain('Would remove 1 note');
+  });
+
   it('says that a sleep in the project shares its notes again, as it does', async () => {
     await hippo('remember', 'the deploy failed on a stale lock file', '--error');
     await hippo('sleep');
