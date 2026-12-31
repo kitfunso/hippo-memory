@@ -171,6 +171,8 @@ async function rankByParticles(
           vectorCandidates: undefined,
           budget: Infinity,
           explain: scoring.explain,
+          // Scaled by its own best beside physics scores, this list is too small to say how rare a word is.
+          wholeWordWeight: true,
         })
       : [];
   const merged = mergeScorePools(physicsResults, classicResults);

@@ -2,16 +2,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
 import type { SearchResult } from '../../src/base/rank/search-types.js';
+import { resetAllPhysicsState } from '../../src/db/physics-state.js';
 import { embedAll } from '../../src/domain/search/embed-memories.js';
 import { hybridSearch, vectorSourceOf, type HybridRankOptions } from '../../src/domain/search/hybrid.js';
+import { rankPhysics } from '../../src/domain/search/physics-search.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries } from '../_helpers/root-forms.js';
+import { loadAllEntries, loadEmbeddingIndex } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 
-const { writeEntry, sqliteStore } = sessionPerTest();
+const { writeEntry, sqliteStore, sessionDb } = sessionPerTest();
 const NOW = new Date('2026-01-15T00:00:00.000Z');
 
 /** Text, closeness to the question by meaning (none: no vector yet) and the axis it shares with its near-copies. */
@@ -46,13 +48,18 @@ describe('a question in other words', () => {
     root = makeRoot('reworded-question');
   });
 
-  async function search(question: string, notes: Notes, options: HybridRankOptions = {}): Promise<SearchResult[]> {
+  /** Writes the notes with their vectors and answers where a search reads them. */
+  async function seed(notes: Notes) {
     for (const [text] of notes) {
       writeEntry(root, { ...createMemory(text), created: NOW.toISOString(), lastRetrieved: NOW.toISOString() });
     }
     const model = standIn(notes);
     await embedAll(localIndex(root), undefined, model);
-    const source = vectorSourceOf({ store: sqliteStore(root), config: loadConfig(root), embedderFor: () => model });
+    return vectorSourceOf({ store: sqliteStore(root), config: loadConfig(root), embedderFor: () => model });
+  }
+
+  async function search(question: string, notes: Notes, options: HybridRankOptions = {}): Promise<SearchResult[]> {
+    const source = await seed(notes);
     return hybridSearch(question, loadAllEntries(root, 'default'), { source, now: NOW, scope: null, ...options });
   }
 
@@ -93,6 +100,28 @@ describe('a question in other words', () => {
   it('a question of filler words keeps the whole word weight', async () => {
     const results = await search('what do I do when it is out', SMALL_TALK, { explain: true });
     expect(results.map((r) => r.breakdown?.bm25Weight)).toEqual(SMALL_TALK.map(() => 0.4));
+  });
+
+  it('physics search keeps an unrelated note under the notes that match', async () => {
+    const lunch = 'lunch options near my office';
+    const withState = [
+      'deploy target is the new staging cluster in eu west',
+      'the billing service is frozen on fridays',
+    ];
+    const notes: Notes = [
+      [withState[0], 0.6],
+      [withState[1], 0.46],
+      ['deploy log line 0 for the nightly batch', 0.5],
+      [lunch, 0.5],
+    ];
+    const source = await seed(notes);
+    const entries = loadAllEntries(root, 'default');
+    const particles = entries.filter((e) => withState.includes(e.content));
+    resetAllPhysicsState(sessionDb(root), particles, loadEmbeddingIndex(root), { now: NOW });
+    const question = 'deploy rollout to the new staging cluster';
+    const results = await rankPhysics(question, entries, { source, now: NOW, scope: null });
+    expect(textsOf(results)).toHaveLength(notes.length);
+    expect(textsOf(results).at(-1), 'the last note of a physics search').toBe(lunch);
   });
 
   it('rank fusion reports the word weight that it ranked with', async () => {
