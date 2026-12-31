@@ -351,9 +351,12 @@ describe('the check in the command the hosts run', () => {
 
   it('a model that never answers: exits 0, prints its pins and the notes of today, and drops the request', async () => {
     script = () => ({ kind: 'hang' });
+    const startedAt = Date.now();
 
     const { status, stdout, stderr } = await command();
 
+    // An older install kills the hook at 5 s, and the pins go with it.
+    expect(Date.now() - startedAt).toBeLessThan(4500);
     expect(status, stderr).toBe(0);
     expect(sentIn(stdout)).toEqual([PIN, GATED]);
     expect(asked).toHaveLength(1);
