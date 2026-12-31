@@ -79,13 +79,15 @@ for (const [name, text] of [['README.md', readme], ['llms.txt', llms], ['index.a
   if (OLD_ROUTE.test(text)) missing.push(`pilot route: ${name} names the old pilot route; use /teams`);
 }
 
-// /llms-full.txt must not name a command or a flag that the last release does not have.
+// /llms-full.txt must not name a command or a flag that the last release does not have. A README inside that release cannot.
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 24 });
-const release = git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*').trim();
-const known = git('grep', '-hoE', '-e', 'hippo [a-z][a-z-]*', '-e', '--[a-z][a-z-]*', release, '--', ':/README.md', ':/src').split('\n');
-const named = git('show', `${LLMS_README}:README.md`).match(/(?<=^|`)hippo [a-z][a-z-]*|--[a-z][a-z-]*/gm);
-const early = [...new Set(named)].filter((name) => !known.includes(name));
-if (early.length) missing.push(`llms-full.txt: ${early.join(', ')} is not in ${release}; set LLMS_README in readme-parse.mjs to an older commit`);
+const release = git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*', '--exclude', '*-*').trim();
+if (git('rev-list', '-1', LLMS_README, `^${release}`)) {
+  const known = git('grep', '-hoE', '-e', 'hippo [a-z][a-z-]*', '-e', '--[a-z][a-z-]*', release, '--', ':/README.md', ':/src').split('\n');
+  const code = git('show', `${LLMS_README}:README.md`).match(/```[^]*?```|`[^`\n]+`/g).join('\n');
+  const early = [...new Set(code.match(/\bhippo [a-z][a-z-]*|--[a-z][a-z-]*/g))].filter((name) => !known.includes(name));
+  if (early.length) missing.push(`llms-full.txt: ${early.join(', ')} is not in ${release}; set LLMS_README in readme-parse.mjs to an older commit`);
+}
 
 if (missing.length) {
   console.error('[readme-sync] DRIFT: website copy no longer matches README.md:');
