@@ -262,21 +262,18 @@ function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
   };
 }
 
-/** Undefined while every guard could look at all the work of the last 7 days. */
-async function guardsCheck(globalRoot: string, now: Date): Promise<DoctorCheck | undefined> {
+/** Empty while every guard could look at all the work of the last 7 days. */
+async function guardsCheck(globalRoot: string, now: Date): Promise<DoctorCheck[]> {
   // Lazy: `status` loads this file and must not pay for the guard modules.
   const { unreadTurns } = await import('../../base/guards/guard-log.js');
   const { guardFiles } = await import('../../infra/guards/guard-files.js');
   const since = new Date(now.getTime() - 7 * 86_400_000).toISOString();
   const turns = unreadTurns(guardFiles(globalRoot).events(), since);
-  if (turns === 0) return undefined;
-  return {
-    id: 'guards',
-    status: 'warn',
-    detail:
-      `guards: in ${turns} turn${turns === 1 ? '' : 's'} of the last 7 days a guard could not look at ` +
-      'all the work (a file with no readable text, or a guard that did not finish)',
-  };
+  if (turns === 0) return [];
+  const detail =
+    `guards: in ${turns} turn${turns === 1 ? '' : 's'} of the last 7 days a guard could not look at ` +
+    'all the work (a file with no readable text, or a guard that did not finish)';
+  return [{ id: 'guards', status: 'warn', detail }];
 }
 
 /** Run every check. Never throws for a broken install; broken parts become failed checks. */
@@ -320,10 +317,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
     checks.push(...(await folderNameChecks(global, cwd, opts.tenantId)));
   }
 
-  checks.push(claudeCodeCheck(home));
-
-  const guards = await guardsCheck(globalRoot, now);
-  if (guards) checks.push(guards);
+  checks.push(claudeCodeCheck(home), ...(await guardsCheck(globalRoot, now)));
 
   if (isCodexPresent(home)) checks.push(codexCheck(home));
 
