@@ -342,6 +342,28 @@ describe('hippo supersede --undo', () => {
       ],
     });
 
+  it('says that the record is gone after an audit prune, not that nothing was replaced', async () => {
+    const old = add(OLD).id;
+    await replace(old, NEW);
+    onHandle(root, (db) => db.exec("DELETE FROM audit_log WHERE op = 'supersede'"));
+    const refused = await undo(old);
+    expect(refused.stderr).toBe(
+      `hippo has no record of that replacement. \`hippo inspect ${old}\` shows the old text. Nothing was changed.\n`,
+    );
+  });
+
+  it('names no forget for a changed successor with the same text, which would lose that text', async () => {
+    const old = add(OLD).id;
+    const next = await replace(old, OLD);
+    await memoryPin(apiCtx(root), next, true);
+    const held = state();
+    const refused = await undo(next);
+    expect(refused.stderr).toBe(
+      `${next} was changed since. \`hippo inspect ${old}\` shows the old text. Nothing was changed.\n`,
+    );
+    expect(state()).toEqual(held);
+  });
+
   it.each(['pinned', 'edited', 'refined', 'invalidated', 'decision', 'conflict'])(
     'refuses a changed successor (%s) and the printed commands work',
     async (action) => {

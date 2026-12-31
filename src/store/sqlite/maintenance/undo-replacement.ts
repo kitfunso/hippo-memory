@@ -72,6 +72,8 @@ function refuse(text: string, old?: string, next?: Note | null): never {
   throw new ConflictError(old ? `${text} \`hippo inspect ${old}\` shows the old text.` : text);
 }
 
+const NO_RECORD = 'hippo has no record of that replacement.';
+
 const undo = (id: string) => `\`hippo supersede --undo ${id}\``;
 
 function laterMerge(db: Db, target: Target, id: string): string | undefined {
@@ -79,6 +81,9 @@ function laterMerge(db: Db, target: Target, id: string): string | undefined {
   checkRights(target, merges.values());
   // A held merge goes with the note, unless a reviewer reworded it and so superseded it.
   const later = [...merges.values()].find((m) => !isQuarantineScope(m.scope) || isSuperseded(m));
+  if (later && isQuarantineScope(later.scope)) {
+    return `Sleep merged ${id} into ${later.id}, and a reviewer put other words in its place.`;
+  }
   if (later) return `Sleep merged ${id} into ${later.id}. Please run ${undo(later.id)} first.`;
 }
 
@@ -164,6 +169,7 @@ function replacement(db: Db, target: Target, asked: Note | null) {
       const why = `${id} was replaced by a decision or another record, and this command cannot take that back.`;
       refuse(why, id);
     }
+    if (asked?.supersededBy != null) refuse(NO_RECORD, id);
     refuse(`Nothing to take back: ${id} was not replaced, and no memory that it replaced is left.`);
   }
   return { old, removed: live.get(newId) ?? null, newId, facts, live, log, at: latest.id };
@@ -199,7 +205,7 @@ function undoNote(db: Db, target: Target, asked: Note | null) {
 function checkChange(db: Db, target: Target, change: ReturnType<typeof replacement>) {
   const { old, removed, newId, facts, live, log, at } = change;
   const later = laterMerge(db, target, newId);
-  if (log.byPerson !== true) refuse('hippo has no record of that replacement.', old.id);
+  if (log.byPerson !== true) refuse(NO_RECORD, old.id);
   if (log.again) {
     refuse(`${old.id} had been replaced once before that, so it would not be current.`, old.id);
   }
@@ -212,11 +218,13 @@ function checkChange(db: Db, target: Target, change: ReturnType<typeof replaceme
   }
   if (later) refuse(later);
   const changed = changes.find((r) => removed || r.target_id !== newId)?.target_id;
-  if (changed) refuse(`${changed} was changed since.`, old.id, changed === newId ? removed : null);
+  // With the same text in both, forgetting the new row also bars the old one, so that is no way out.
+  const spare = log.sameText ? null : removed;
+  if (changed) refuse(`${changed} was changed since.`, old.id, changed === newId ? spare : null);
   checkDormant(db, target, [newId, ...Object.keys(facts)]);
   if (!removed && log.sameText) refuse('That would restore the text you forgot.', old.id);
   if (removed && holdsLastCopy(db, old.tenantId, newId)) {
-    refuse(`Sleep kept ${newId} in place of a duplicate.`, old.id, removed);
+    refuse(`Sleep kept ${newId} in place of a duplicate.`, old.id, spare);
   }
 }
 

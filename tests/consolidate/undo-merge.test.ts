@@ -311,8 +311,8 @@ it('leaves the words of a reviewer who reworded a held merge', async () => {
   expect((await cli(['quarantine', 'edit', id, 'line one is checked on mondays'])).status).toBe(0);
   const before = state();
   const refused = await undo(newId);
-  expect(refused.stderr).toContain(id);
-  expect(refused.stderr).not.toContain('hippo forget');
+  expect(refused.stderr).toContain(`${id}, and a reviewer put other words in its place.`);
+  expect(refused.stderr).not.toContain('hippo');
   expect(state()).toEqual(before);
 });
 
