@@ -35,6 +35,7 @@ import {
 } from '../../base/util/json.js';
 import { identityText } from '../../base/util/same-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
+import { ownLeadIn } from '../../base/util/beside-line.js';
 import { FILE_MARKS } from '../../base/util/trust-tags.js';
 import { RECALL_ONLY_TAGS } from '../../base/memory/entry.js';
 import { detectInstructionIn } from '../../domain/trust/instruction-detect.js';
@@ -146,7 +147,7 @@ function exportWarning(
 function noteOf(row: JsonValue, options: TargetedImport): ImportChunk {
   const content = extractMemoryText(row);
   if (content === '' || !isExportRow(row)) return { text: content };
-  const leadIn = isJsonString(row.lead_in) ? row.lead_in : '';
+  const leadIn = (isJsonString(row.lead_in) && ownLeadIn({ leadIn: row.lead_in })) || '';
   const answer = { content, leadIn };
   const text = leadIn === '' ? content : shownText(answer);
   const note = { text, held: heldBack(row), kept: keptOf(row, answer, options) };

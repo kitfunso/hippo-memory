@@ -34,6 +34,7 @@ import { listLiveOwnedKeyIds } from '../keys/auth.js';
 import { handleNow } from '../runtime/handle-clock.js';
 import { MEMORY_SELECT_COLUMNS, rowToEntry, type MemoryRow } from '../runtime/rows.js';
 import { COPY_STAYS, isFolderTag, isNoteTable, placeOf } from './person-places.js';
+import { ownLeadIn } from '../../../base/util/beside-line.js';
 
 const jsonKey = (column: string, key: string): string =>
   `CASE WHEN json_valid(${column}) THEN json_extract(${column}, '$.${key}') END`;
@@ -470,7 +471,7 @@ function holdOf(row: MemoryEntry, { named, alsoGo }: Wanted): 'whole' | 'merged'
   if (texts.length > 0) return texts.some(named) ? 'merged' : undefined;
   if (alsoGo.has(row.id)) return 'whole';
   const tags = row.tags.filter((tag) => !isFolderTag(tag));
-  const fields = [row.content, row.leadIn, row.artifactRef, ...tags];
+  const fields = [row.content, ownLeadIn(row), row.artifactRef, ...tags];
   return fields.some((text) => !!text && named(text)) ? 'whole' : undefined;
 }
 
@@ -539,7 +540,8 @@ function takenWith(
  * texts when only the lead-in does, and none for a tag or a reference. */
 function refusedText(row: MemoryEntry, named: Wanted['named']) {
   if (named(row.content)) return { digest: rejectionDigest(row.content), text: row.content };
-  if (!row.leadIn || !named(row.leadIn)) return undefined;
+  const leadIn = ownLeadIn(row);
+  if (!leadIn || !named(leadIn)) return undefined;
   return { digest: tombstoneDigest(row), text: identityText(row) };
 }
 

@@ -20,6 +20,7 @@ import type { DatabaseSyncLike } from '../../../db/index.js';
 import { getMeta, META_KEY } from '../../../db/meta.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import { clearNeighbours } from './neighbour-cleanup.js';
 
 /** Where a rejected value counts: as its tombstone does, in every project. */
 export const EVERYWHERE: ForgottenPlace = { scope: '', project: '' };
@@ -42,14 +43,15 @@ function storeKey(db: DatabaseSyncLike): string {
   return getMeta(db, META_KEY.forgottenValuesKey);
 }
 
-/** Marks the words of a deleted row, in the transaction of its delete. False when the row says no
- * word, so nothing keeps it out. */
+/** Marks the words of a deleted row and takes them out of the neighbours of other rows, in the
+ * transaction of its delete. False when the row says no word, so nothing keeps it out. */
 export function markForgotten(
   db: DatabaseSyncLike,
   { tenantId, row, root = '', places = [placeOf(row)] }: NewMarks,
 ): boolean {
   const forms = deletedForms(row).map((form) => ({ form, words: wordCount(form) }));
   putMarks(db, { tenantId, root, places }, forms);
+  clearNeighbours(db, tenantId, [row], places);
   return forms.length > 0;
 }
 

@@ -62,6 +62,9 @@ import { handleNow, handleStamp } from '../runtime/handle-clock.js';
 import { moveOneStatus } from '../runtime/status-transitions.js';
 import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
 import { storedMemoryId } from '../../rules/stored-memory-id.js';
+import { ownLeadIn } from '../../../base/util/beside-line.js';
+import { EVERYWHERE } from '../review/forgotten.js';
+import { clearNeighbours } from '../review/neighbour-cleanup.js';
 
 export { QUARANTINE_SCOPE_PREFIX };
 
@@ -372,7 +375,8 @@ function markRejectedText(
       normalizedChars: normalizeValueForRejection(identityText(held)).length,
     });
   }
-  return { digest, tenantId, leadInOnly: Boolean(held.leadIn) };
+  clearNeighbours(db, tenantId, [held], [EVERYWHERE]);
+  return { digest, tenantId, leadInOnly: Boolean(ownLeadIn(held)) };
 }
 
 /** Marks the record rejected and its text refused; the memory row is left as stored. */
@@ -449,7 +453,8 @@ function editQuarantined(
       parents: [id],
       leadIn: edit.leadIn,
     });
-    if (!supersedeInTx(db, { tenantId, id, newId: successor.id, actor })) {
+    const claim = { tenantId, newId: successor.id, says: successor.content, actor };
+    if (!supersedeInTx(db, { ...claim, id })) {
       return rollback({ outcome: 'scope_moved' });
     }
     writeEntryDbOnly(db, successor, { actor });
@@ -539,10 +544,11 @@ function mergeQuarantined(
       parents: [id],
       leadIn: edit.leadIn,
     });
-    if (!supersedeInTx(db, { tenantId, id, newId: successor.id, actor })) {
+    const claim = { tenantId, newId: successor.id, says: successor.content, actor };
+    if (!supersedeInTx(db, { ...claim, id })) {
       return rollback({ outcome: 'scope_moved' });
     }
-    if (!supersedeInTx(db, { tenantId, id: into, newId: successor.id, actor })) {
+    if (!supersedeInTx(db, { ...claim, id: into })) {
       return rollback(intoRefused('superseded'));
     }
     writeEntryDbOnly(db, successor, { actor });

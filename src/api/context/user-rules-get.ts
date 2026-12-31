@@ -5,6 +5,7 @@ import type { Context } from '../types.js';
 import type { ContextOptions } from './context-types.js';
 import { planContext, sourceOf } from './context-plan.js';
 import { ambientAdmission, loadPools } from './context-pools.js';
+import { inPrompt } from '../../base/util/beside-line.js';
 
 /** What a user-rules read needs to know of its caller. */
 export type UserRulesOptions = Pick<ContextOptions, 'currentProject' | 'currentSessionId'>;
@@ -28,7 +29,9 @@ export async function userRulesGet(ctx: Context, opts: UserRulesOptions): Promis
   };
   keep(pools.local.entries, plan.primaryIsGlobal);
   keep(pools.global.entries, true);
-  return [...rules.values()].sort(
-    (a, b) => Date.parse(a.validFrom) - Date.parse(b.validFrom) || compareEntryIdentity(a, b),
-  );
+  return [...rules.values()]
+    .map(inPrompt)
+    .sort(
+      (a, b) => Date.parse(a.validFrom) - Date.parse(b.validFrom) || compareEntryIdentity(a, b),
+    );
 }

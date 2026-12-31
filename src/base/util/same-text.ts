@@ -2,6 +2,7 @@
 // from spacing and from how an accent is spelled. A digit, sign or word that differs is a different
 // value, so nothing looser may count as a copy.
 import type { MemoryEntry } from '../memory/entry.js';
+import { besideParts, ownLeadIn } from './beside-line.js';
 import { markZeroBytes } from './zero-byte.js';
 
 type Text = Pick<MemoryEntry, 'content' | 'leadIn'> & {
@@ -40,12 +41,13 @@ export const LEAD_IN_MARK = '\u001f';
 const part = (text: string): string =>
   foldSpaces(markZeroBytes(text).replaceAll(LEAD_IN_MARK, ' '));
 
-/** What "the same memory" compares: the content, plus the lead-in when one is set. Each part is
+/** What "the same memory" compares: the content, plus its own lead-in when one is set. Each part is
  * folded first, so spacing variants still fold ("Yes.\n" + L equals "Yes." + L). An accent keeps its
  * spelling, since a store is searched for this text; compare two by `duplicateKey`. */
 export function identityText(e: Pick<MemoryEntry, 'content' | 'leadIn'>): string {
   // SHORTCUT: only a no-lead-in content with a literal U+001F can equal a lead-in identity; a rehash fixes it.
-  return e.leadIn ? `${part(e.content)}${LEAD_IN_MARK}${part(e.leadIn)}` : e.content;
+  const leadIn = ownLeadIn(e);
+  return leadIn ? `${part(e.content)}${LEAD_IN_MARK}${part(leadIn)}` : e.content;
 }
 
 /** A 53-bit hash (cyrb53) of the text with every space removed: texts duplicateKey calls equal
@@ -151,7 +153,9 @@ export function dropHeldCopies<T>(rows: readonly T[], textOf: (row: T) => Text):
   const seen = new Set<string>();
   return rows.filter((r) => {
     const keys = answerKeys(textOf(r));
-    const hidden = seen.has(keys[0]) || (keys.length === 1 && held.has(keys[0]));
+    // A merged row does not hold the sentences beside a line, so the line that has some still shows.
+    const merged = keys.length === 1 && held.has(keys[0]) && !besideParts(textOf(r).leadIn);
+    const hidden = seen.has(keys[0]) || merged;
     if (hidden && !textOf(r).pinned) return false; // rows merged by older releases can hold a pin's text
     seen.add(keys[0]);
     return true;

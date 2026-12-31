@@ -19,6 +19,7 @@ import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import { unlinkDormantChildrenInTx } from '../entries/summary-dirty.js';
 import { revokeApiKey } from '../keys/auth.js';
 import { EVERYWHERE, markForgotten, markNames } from '../review/forgotten.js';
+import { clearNeighbours, clearNeighboursOf } from '../review/neighbour-cleanup.js';
 import { insertRejectedValue } from '../review/rejection.js';
 import { purgeRemovedMirrors, removeRows, type Removal } from '../review/rejections.js';
 import { handleStamp } from '../runtime/handle-clock.js';
@@ -126,6 +127,7 @@ function applyPlan(
   const recording = recordChanges(db);
   try {
     const keys = revokeKeys(db, tenantId, plan.search.ids);
+    dropNeighbours(db, tenantId, plan);
     const removal = removeNotes(db, leaving, plan);
     refuseTexts(db, leaving, plan);
     const changed = cutNotesAndRecords(db, leaving, plan, removal);
@@ -152,6 +154,20 @@ function applyPlan(
   } finally {
     recording.stop();
   }
+}
+
+/** Takes out the sentences beside other lines that name the person, whole, and those that hold a text
+ * that goes. Run before the names are cut, since a sentence without the name still tells of them. */
+function dropNeighbours(db: DatabaseSyncLike, tenantId: string, plan: Plan): void {
+  const named = hitsThatStay(plan).filter(
+    (hit) => hit.table === 'memories' && hit.column === 'lead_in',
+  );
+  clearNeighboursOf(
+    db,
+    tenantId,
+    named.map((hit) => hit.id),
+  );
+  clearNeighbours(db, tenantId, plan.rows.whole, [EVERYWHERE]);
 }
 
 /** Whether the delete would take or change more than the person saw. */

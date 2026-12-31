@@ -17,6 +17,6 @@ index 99a8fed00..0afadef8d 100644
 -  if (holder !== undefined && holder.tenant_id !== (entry.tenantId ?? DEFAULT_TENANT_ID)) {
 -    throw new CrossTenantIdError(entry.id);
 -  }
-   raiseFloorForLeadIn(db, [entry]);
+   noteLeadIns(db, [entry]);
    db.prepare(UPSERT_MEMORY_SQL).run(...memoryRowValues(entry), handleSqlStamp(db));
    return holder === undefined;

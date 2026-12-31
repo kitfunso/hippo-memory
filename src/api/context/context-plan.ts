@@ -9,6 +9,7 @@ import type { DeliveryObserver } from '../delivery/delivery-recorder.js';
 import type { ContextCost, ContextOptions } from './context-types.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
+import { inPrompt } from '../../base/util/beside-line.js';
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import { log } from '../../base/util/log.js';
 import {
@@ -126,8 +127,9 @@ function entryPricer(
   projectIn: ContextPlan['projectIn'],
   userRule: ContextPlan['isUserRule'],
 ): ContextPlan['price'] {
-  return (entry: MemoryEntry, isGlobal: boolean, promptRecall?: boolean): number =>
-    cost
+  return (row: MemoryEntry, isGlobal: boolean, promptRecall?: boolean): number => {
+    const entry = inPrompt(row);
+    return cost
       ? cost.entry({
           entry,
           isGlobal,
@@ -137,6 +139,7 @@ function entryPricer(
           userRule: userRule(entry, isGlobal),
         })
       : estimateTokens(shownText(entry));
+  };
 }
 
 type StoreReach = ReturnType<typeof storesInReach>;

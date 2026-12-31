@@ -27,6 +27,7 @@ import { isSuperseded } from '../../base/memory/liveness.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
 import { oldestSavedAt } from '../../base/memory/saved-day.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
+import { ownLeadIn } from '../../base/util/beside-line.js';
 
 const MERGE_OVERLAP_THRESHOLD = 0.35; // Jaccard similarity for "related"
 const MERGE_MIN_CLUSTER = 2; // minimum cluster size to merge
@@ -165,7 +166,7 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
       !keptAsWritten(e) &&
       !alreadyMergedIds.has(e.id) &&
       !e.pinned && // a pin merged with a look-alike would read as one of two values
-      !e.leadIn && // a merged row holds content only, so merging would drop the lead-in
+      !ownLeadIn(e) && // a merged row holds content only, so merging would drop the lead-in
       !staysForReview(e) &&
       isReusable(e);
     const tokens = candidate ? tokenize(e.content) : [];

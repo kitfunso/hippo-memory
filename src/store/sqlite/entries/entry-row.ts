@@ -18,10 +18,11 @@ import type { StoreFiles } from '../runtime/open.js';
 import { chunked } from '../../../base/util/chunked.js';
 import { MEMORY_ROW_COLUMNS } from '../runtime/rows.js';
 import { placeholders, rowsPerStatement, valuesRows } from '../../../db/sql.js';
-import { raiseMinBinary } from '../../../db/meta.js';
+import { getMeta, META_KEY, raiseMinBinary, setMeta } from '../../../db/meta.js';
 import { duplicateHash, identityText } from '../../../base/util/same-text.js';
 import { LEAD_IN_MIN_BINARY } from '../../../base/util/version.js';
 import { findableText } from '../../../base/memory/lead-in.js';
+import { besideParts, ownLeadIn } from '../../../base/util/beside-line.js';
 import { searchTags } from '../../../base/util/trust-tags.js';
 import { handleSqlStamp } from '../runtime/handle-clock.js';
 import { hasZeroByte, markZeroBytes } from '../../../base/util/zero-byte.js';
@@ -63,7 +64,7 @@ export function upsertMemoryRow(db: DatabaseSyncLike, entry: MemoryEntry): boole
   if (holder !== undefined && holder.tenant_id !== (entry.tenantId ?? DEFAULT_TENANT_ID)) {
     throw new CrossTenantIdError(entry.id);
   }
-  raiseFloorForLeadIn(db, [entry]);
+  noteLeadIns(db, [entry]);
   db.prepare(UPSERT_MEMORY_SQL).run(...memoryRowValues(entry), handleSqlStamp(db));
   return holder === undefined;
 }
@@ -82,7 +83,7 @@ const UPSERT_MEMORY_SQL =
 /** Rewrites rows already in `memories` as the upsert's update arm does, one UPDATE per chunk of
  * rows. The caller owns the transaction, the rejection guard and the full-text rows. */
 export function updateMemoryRows(db: DatabaseSyncLike, entries: readonly MemoryEntry[]): void {
-  raiseFloorForLeadIn(db, entries);
+  noteLeadIns(db, entries);
   const set = UPDATED_COLUMNS.map((c) => `${c} = v.${c}`).join(', ');
   const stamp = handleSqlStamp(db);
   for (const chunk of chunked(entries, rowsPerStatement(WRITTEN_COLUMNS.length))) {
@@ -95,9 +96,12 @@ export function updateMemoryRows(db: DatabaseSyncLike, entries: readonly MemoryE
 }
 
 // An older sleep groups rows by content alone and would fold two lead-in rows, so the first one
-// shuts it out.
-function raiseFloorForLeadIn(db: DatabaseSyncLike, entries: readonly MemoryEntry[]): void {
-  if (entries.some((entry) => entry.leadIn)) raiseMinBinary(db, LEAD_IN_MIN_BINARY);
+// shuts it out. Neighbours are only context, so they shut out nothing and leave a sign for the
+// removals that must look into them.
+function noteLeadIns(db: DatabaseSyncLike, entries: readonly MemoryEntry[]): void {
+  if (entries.some(ownLeadIn)) raiseMinBinary(db, LEAD_IN_MIN_BINARY);
+  if (!entries.some(({ leadIn }) => besideParts(leadIn))) return;
+  if (getMeta(db, META_KEY.neighboursKept) === '') setMeta(db, META_KEY.neighboursKept, '1');
 }
 
 // Storage spells "no successor" one way: a blank link is stored as none. Whitespace stays a link.

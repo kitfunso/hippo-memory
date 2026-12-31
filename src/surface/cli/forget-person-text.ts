@@ -176,12 +176,23 @@ export function placesToClean(look: Searched, stopped = false): number {
 export const isToDo = (look: Searched, stopped: boolean): boolean =>
   (stopped && look.found.rewriteDue) || placesToClean(look, stopped) > 0;
 
-/** Rows by table over all stores, without the notes. */
+/** The notes that stay and lose only a sentence beside them. */
+function losesBeside(found: PersonFound): number {
+  const known = new Set([...found.goes, ...found.recorded, ...found.mergedIds]);
+  const hits = found.hits.filter(
+    ({ table, column, id }) => table === 'memories' && column === 'lead_in' && !known.has(id),
+  );
+  return new Set(hits.map(({ id }) => id)).size;
+}
+
+/** Rows by table over all stores; of the notes, those that lose only a sentence beside them. */
 function recordsOf(looks: readonly FolderLook[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const [table, ids] of looks.flatMap(({ found }) => [...changing(found)])) {
     if (!isNote(table)) counts.set(table, (counts.get(table) ?? 0) + ids.size);
   }
+  const notes = sum(looks, ({ found }) => losesBeside(found));
+  if (notes > 0) counts.set('memories', notes);
   return counts;
 }
 

@@ -17,6 +17,7 @@ import {
   mergedHeader,
   mergedText,
 } from '../util/same-text.js';
+import { ownLeadIn } from '../util/beside-line.js';
 
 /** True for the row a person's edit of the fact `old` wrote. A stated rule can replace a fact too,
  * and is the person's own row. */
@@ -135,7 +136,9 @@ function undoMerge(
   const leftKeys = new Set(left.flatMap(heldTextKeys));
   const named = [...sources].flatMap((id) => gone.get(id) ?? []);
   // Sleep's dedupe can leave a source's equal under an id the merged row does not name.
-  const equals = [...gone.values()].filter((source) => !source.leadIn && canMergeInto(row, source));
+  const equals = [...gone.values()].filter(
+    (source) => !ownLeadIn(source) && canMergeInto(row, source),
+  );
   const goneKeys = new Set([...named, ...equals].map((source) => keyOf.get(source)));
   const texts = heldTexts(row);
   const own = texts.filter((text) => !leftKeys.has(duplicateKey(text)));

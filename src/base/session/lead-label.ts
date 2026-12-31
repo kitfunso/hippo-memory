@@ -8,3 +8,11 @@ export const LEAD_LABEL = new RegExp(
     String.raw`watch out|careful|warning|caveat|trap|don't forget|easy to miss):\s*`,
   'i',
 );
+
+/** A sentence as capture stores it: its lead label and closing marks trimmed. */
+export function statedText(sentence: string): string {
+  return sentence
+    .replace(LEAD_LABEL, '')
+    .replace(/[.!?\s]+$/, '')
+    .trim();
+}

@@ -113,6 +113,15 @@ export const LOCAL_GROUP_READS: readonly Read[] = [
     'scripts/wipe.sh before every commit',
   ),
   read('captures.textsHolding', (s) => s.captures.textsHolding(TENANT, [PLAIN], {}), PLAIN),
+  read(
+    'captures.allowedNeighbours',
+    async (s) => {
+      const row = { ...createMemory(PLAIN, { tenantId: TENANT }), leadIn: `(beside this line: ${REFUSED} [...])` };
+      const kept = await s.captures.allowedNeighbours!([row], { dedup: { tenantId: TENANT } });
+      return kept.map(({ leadIn }) => leadIn);
+    },
+    '[ null ]',
+  ),
   read('compactionHooks.openRecords', (s) => s.compactionHooks.openRecords(TENANT, {}), TRANSCRIPT),
   read('consolidation.entryIdsPage', (s) => s.consolidation.entryIdsPage({ limit: 3 }), /ids: \[ 'mem_/),
   read(

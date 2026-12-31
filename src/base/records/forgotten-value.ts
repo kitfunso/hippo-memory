@@ -3,6 +3,7 @@
 // the words or the forms makes stored marks useless: tests/store/forgotten-values.test.ts pins them.
 import { createHmac } from 'node:crypto';
 import type { MemoryEntry } from '../memory/entry.js';
+import { ownLeadIn } from '../util/beside-line.js';
 import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.js';
 import type { CaptureWriteOptions } from '../ports/store/capture.js';
 import { derivationScope, quarantineScopeFor } from '../scope/recall-scope.js';
@@ -152,7 +153,7 @@ function spellings(text: string): string[] {
  * lead-in, and one sleep made, counts as a whole only; a session digest leaves its files out. */
 export function deletedForms(row: Named): string[] {
   const text = withoutChangedFiles({ ...row, content: saidText(row) });
-  const wholeOnly = Boolean(row.leadIn) || row.source === 'consolidation';
+  const wholeOnly = Boolean(ownLeadIn(row)) || row.source === 'consolidation';
   const out = new Set<string>();
   for (const said of spellings(text)) {
     const bare = plain(said);
@@ -178,14 +179,18 @@ export function copyTest(note: Said): (row: MemoryEntry) => boolean {
     same.has(wholeWords(saidText(row)));
 }
 
-/** Whether the words of one of these forms stand in the row, as for a text said before the delete. */
-export function holdsForm(row: Said, forms: readonly string[]): boolean {
+/** The forms whose words stand in the row, as for a text said before the delete. */
+export function heldForms(row: Said, forms: readonly string[]): string[] {
   const text = ` ${joined(wordsOf(saidText(row)))} `;
   const near = forms.filter((f) => text.includes(` ${f} `));
-  if (near.length === 0) return false;
+  if (near.length === 0) return [];
   const runs = new Set(wordRuns(row, [...new Set(near.map(wordCount))]));
-  return near.some((f) => runs.has(f));
+  return near.filter((f) => runs.has(f));
 }
+
+/** Whether the words of one of these forms stand in the row. */
+export const holdsForm = (row: Said, forms: readonly string[]): boolean =>
+  heldForms(row, forms).length > 0;
 
 /** For each word, whether a "not" word stands right before it, small words between them skipped.
  * "no use pnpm" is an answer and then the rule; "no need to use pnpm" is a "not". */

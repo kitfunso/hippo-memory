@@ -45,6 +45,7 @@ import {
   QuarantineMergeOutcome,
   QuarantineStatus,
 } from '../../base/ports/store/quarantine.js';
+import { ownLeadIn } from '../../base/util/beside-line.js';
 
 export interface QuarantineListItem {
   id: string;
@@ -406,7 +407,7 @@ export async function quarantineEdit(
   const vetted = vetSecrets(content.trim());
   const [held] = await ctx.store.entriesByIds([id], ctx.tenantId);
   const tags = screenEditText(id, vetted.content, held, record);
-  const leadIn = held?.leadIn ?? null;
+  const leadIn = (held && ownLeadIn(held)) ?? null;
   // The session holds the new text, so what hippo saves from it keeps the scope.
   await notePrivateRead(ctx, [{ scope: record ? record.originalScope : (held?.scope ?? null) }]);
   const result = await edit(

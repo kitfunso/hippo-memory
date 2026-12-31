@@ -23,6 +23,7 @@ import { DORMANT_ORDER, orderSql } from '../../rules/order.js';
 import type { DormantSnapshot } from '../../../base/ports/store/types.js';
 import { narrowingAnd, type FilterColumn } from '../entries/entry-filter.js';
 import { tenantAnd } from '../runtime/tenant.js';
+import { withoutNeighbours } from '../../../base/util/beside-line.js';
 
 // SAFETY: every read cast to this row selects DORMANT_COLUMNS; scripts/checks/check-row-casts.mjs proves
 // it.
@@ -56,7 +57,7 @@ export function insertDormantRow(db: DatabaseSyncLike, move: DormantMove): void 
     move.entry.tenantId,
     move.entry.id,
     move.entry.content,
-    JSON.stringify(toWire(move.entry)),
+    JSON.stringify(toWire(withoutNeighbours(move.entry))),
     move.reason,
     move.strength,
     move.dormantAt,

@@ -64,6 +64,7 @@ import type { EntryCursor, HeldText } from '../../base/ports/store/types.js';
 import type { Captures, TextsHoldingOptions } from '../../base/ports/store/capture.js';
 import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 import { AUTO_SHARE_MIN_SCORE } from '../../base/util/limits.js';
+import { withoutNeighbours } from '../../base/util/beside-line.js';
 
 /** Tags that indicate project-specific memories (poor transfer candidates) */
 const PROJECT_SPECIFIC_TAGS = new Set([
@@ -255,7 +256,7 @@ function toGlobalEntry(local: StoreHome, entry: MemoryEntry, now: Date): MemoryE
   const originName = sharedOrigin(local, entry);
   const label = originName === '' ? fallbackName : (originName ?? '');
   return {
-    ...entry,
+    ...withoutNeighbours(entry),
     id: generateId('g'),
     source: `shared:${label}:${now.toISOString()}`,
     originProject: originName,

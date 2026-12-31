@@ -18,6 +18,7 @@ import { removeDormantRow, removeRow } from '../../domain/trust/reject-flow.js';
 import { globalTargetOf } from '../infra.js';
 import type { Context, ContextWith } from '../types.js';
 import type { HoldingRow, RemovedChatCopies } from './forget-copies.js';
+import { ownLeadIn } from '../../base/util/beside-line.js';
 
 /** A row that went with the memory: a merged memory or a fact made from it, the row that an import
  * replaced with it, a copy that hippo saved from the chat, or one in the operator's global store. */
@@ -208,7 +209,7 @@ function isCopyOf(copy: CopyFields, row: CopiedRow): boolean {
     isSharedCopy(copy) &&
     copy.created === row.created &&
     copy.content === row.content &&
-    (copy.leadIn ?? null) === (row.leadIn ?? null)
+    (ownLeadIn(copy) ?? null) === (ownLeadIn(row) ?? null)
   );
 }
 

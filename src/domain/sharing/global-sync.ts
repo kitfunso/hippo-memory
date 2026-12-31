@@ -26,6 +26,7 @@ import type { AuditEvent, EntryCursor } from '../../base/ports/store/types.js';
 import { READ_PAGE_ROWS, readAll } from '../../base/util/pages.js';
 import { logEmbedAllFailure } from './search-both.js';
 import { textKeyPages, type SharingStore } from './text-keys.js';
+import { ownLeadIn, withoutNeighbours } from '../../base/util/beside-line.js';
 
 /**
  * Copy all global memories into the local store, skipping entries that already exist locally by
@@ -223,7 +224,7 @@ function copiesOf(
     if (
       !entry ||
       entry.content !== key.content ||
-      (entry.leadIn || null) !== (key.leadIn || null)
+      (ownLeadIn(entry) || null) !== (ownLeadIn(key) || null)
     ) {
       continue;
     }
@@ -240,7 +241,7 @@ function copiesOf(
     ) {
       continue;
     }
-    copies.push(entry);
+    copies.push(withoutNeighbours(entry));
     // A refused text is no copy, so its twin is tried too and leaves its own refusal row.
     if (!refused.has(textKey(entry))) copied.add(textKey(entry));
   }

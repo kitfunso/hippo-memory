@@ -10,6 +10,7 @@ import type { RejectedValueRow, RejectionCheck } from '../../../base/ports/store
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { chunked } from '../../../base/util/chunked.js';
 import { orderSql, REJECTED_ORDER } from '../../rules/order.js';
+import { ownLeadIn } from '../../../base/util/beside-line.js';
 
 // SAFETY: every read cast to this row selects REJECTED_VALUE_COLUMNS; scripts/checks/check-row-casts.mjs
 // proves it.
@@ -139,7 +140,7 @@ function tombstoneHits(
   db: DatabaseSyncLike,
   { tenantId, content, leadIn }: Omit<RejectionCheck, 'entryId'>,
 ): TombstoneHit[] {
-  const identity = leadIn ? tombstoneDigest({ content, leadIn }) : null;
+  const identity = ownLeadIn({ leadIn }) ? tombstoneDigest({ content, leadIn }) : null;
   return rowDigests({ content, leadIn }).flatMap((digest) => {
     const tombstone = readRejectedValue(db, tenantId, digest);
     return tombstone ? [{ tombstone, leadInScoped: digest === identity }] : [];
