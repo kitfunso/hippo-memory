@@ -15,6 +15,10 @@ export function markRewriteDue(db: DatabaseSyncLike): void {
   ).run(META_KEY.fileRewrite);
 }
 
+/** False while a removal's rewrite of the store's file waits, or was stopped. */
+export const isFileRewritten = (db: DatabaseSyncLike): boolean =>
+  ['', 'done'].includes(getMeta(db, META_KEY.fileRewrite));
+
 function rowNumbers(db: DatabaseSyncLike): string {
   return String(
     db.prepare('SELECT group_concat(rowid || id) AS numbers FROM memories').get()?.numbers,

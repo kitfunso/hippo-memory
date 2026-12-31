@@ -115,9 +115,8 @@ function deleteMemoryRow(db: DatabaseSyncLike, sql: string, params: SqlFragment[
   }
 }
 
-/** db-scoped delete core, composable inside a caller's transaction; NO filesystem I/O, mirrors
- * are written post-commit. `suppressForgetAudit` is set by rejectValue and resolveConflict (own
- * audit row). Returns `{tenantId, dagParentId}`, or null if the tenant holds no such row or
+/** The delete core inside a caller's transaction; mirrors are written after the commit. A caller
+ * with its own audit row sets `suppressForgetAudit`. Null when the tenant holds no such row or
  * `automatic` refused it. */
 export function deleteEntryCore(
   db: DatabaseSyncLike,
@@ -125,7 +124,7 @@ export function deleteEntryCore(
   tenantId: string,
   opts?: DeleteOptions & RowRemoval,
 ): { tenantId: string; dagParentId: string | null } | null {
-  if (!opts?.automatic) {
+  if (!opts?.automatic && !opts?.derivedDone) {
     removeDerivedRows(db, { ...opts, tenantId, ids: [id], actor: opts?.actor ?? CLI_ACTOR });
   }
   const row = cachedStatement(
@@ -133,7 +132,7 @@ export function deleteEntryCore(
     `SELECT ${DELETE_TARGET_COLUMNS} FROM memories WHERE id = ? AND tenant_id = ?`,
   ).get(id, tenantId) as DeleteTarget | undefined;
   const gone = row?.id ? deleteTargetRow(db, row, opts) : null;
-  if (gone) deleteFtsRow(db, id);
+  if (gone && !opts?.derivedDone) deleteFtsRow(db, id);
   return gone;
 }
 
@@ -158,7 +157,7 @@ const DELETE_TARGET_COLUMNS = 'id, tenant_id, dag_parent_id, dag_level';
 function deleteTargetRow(
   db: DatabaseSyncLike,
   row: DeleteTarget,
-  opts?: DeleteOptions,
+  opts?: DeleteOptions & Pick<RowRemoval, 'derivedDone'>,
 ): { tenantId: string; dagParentId: string | null } | null {
   const { id, tenant_id: tenantId } = row;
   const guard = opts?.automatic ? AUTOMATIC_DELETE : null;
@@ -169,7 +168,8 @@ function deleteTargetRow(
   deleteMemoryOnlyGraphRows(db, { sql: `SELECT id FROM memories WHERE ${where}`, params });
   if (deleteMemoryRow(db, `DELETE FROM memories WHERE ${where}`, params) === 0) return null;
   unlinkChildrenInTx(db, tenantId, [id]);
-  if ((row.dag_level ?? 0) >= DAG_LEVEL.topic) unlinkDormantChildrenInTx(db, tenantId, [id]);
+  const isSummary = (row.dag_level ?? 0) >= DAG_LEVEL.topic;
+  if (isSummary && !opts?.derivedDone) unlinkDormantChildrenInTx(db, tenantId, [id]);
   if (!opts?.suppressForgetAudit) {
     audit(db, 'forget', {
       targetId: id,

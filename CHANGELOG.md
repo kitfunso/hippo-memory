@@ -1,5 +1,32 @@
 # Changelog
 
+## 3.46.0 - 2026-12-31
+
+### Changed
+
+- **A card comment can hold 10,000 characters.** The limit was 1,000, so a longer note was refused. A typed reply to a question stays at 1,000.
+- **The server refuses a request path that is not in its plain form.** A path must start with one slash and hold no backslash and no `.` or `..` part, or the answer is a 400. Before, the server cleaned such a path and went on. No hippo client sends one.
+- **Follow-up capture now uses a shared model call.** Its model, time limit and log messages stay the same.
+
+### Fixed
+
+- **In your own store, a note that you delete stays deleted when its chat ends.** Since at least 1.15.0 (28 May 2026) the end of a chat read the deleted text in the chat file and saved it again. Now `hippo forget`, `hippo reject`, a forget of a faded note and a settled conflict leave keyed marks of the words, and the saves from a chat leave out what was said before the delete. A sentence of three words or more from a deleted note counts too. A path or an option counts with its sign, so a deleted `tmp/logs` does not hold back `/tmp/logs`. What you say after the delete is saved, when the chat file of your agent has times. A chat that you start after the delete is saved as before. In a chat that was open at the delete, a reply or a chat summary with the deleted words stays out. Such a chat with no message yet counts from its first message when its file has no opening time. Other words for the same thing are not found. The same words under another label, such as `Staging: never reset the schema` and `Production: never reset the schema`, count as one text when both were said before the delete. `hippo remember` always saves. The marks hold no text. If a delete holds back an item of a chat summary, the finished record drops that item and the summary.
+- **For servers that call hippo.** `captureSessionTexts` and `saveCompactionItemsForCaller` take an optional `chatStartedAt`. Without it, a text with the words of a deleted note is never saved.
+- **`hippo forget` removes chat copies your key can change.** It looks in every chat of the project. The local server key covers both the captured note and the message you typed. Open scopes such as `backend` count as shared. Private and restricted notes match only their own scope. Hippo lists readable chat rows that still hold the words, including questions, longer messages and copies your key cannot remove. It warns if the search fails. `--dry-run` previews the local store with your local permissions.
+- **What a delete does not reach.** The first point above covers your own store, not yet a store that a team shares. `hippo reject` removes only rows with the same text; use `hippo forget` for the copies from the chat. The hand-over note of that chat keeps its last typed messages. A note that you delete in the global store can come back in a project whose chat said it. The marks stay in their store, so an export into a new store does not carry them. A chat copy that has faded into the dormant store stays there; `hippo dormant <words>` finds it.
+- **Every hippo that shares a store needs this version.** Hippo 3.45 and older can open the store, but they do not know the marks, so a deleted note can come back through them. A running `hippo serve` that is older no longer deletes a note alone. Notes that you deleted before this update have no marks.
+- **For store authors:** a store keeps a deleted note away only when it leaves marks at a delete and has `rejections.forgottenAmong`. `runStoreConformance` checks both.
+- **Hippo stops before changing notes if you type an extra word or leave an option without a value.** Typing `dry-run` without the dashes could delete a note during `resolve` or merge projects for real. Hippo now names the unexpected word. The same check protects `import --vault`, `import --agents`, `learn`, `setup`, `capture`, `share --auto`, `brief refresh`, `goal complete`, `sync` and `init` (`hippo init .` now stops too: `hippo init` always takes the folder you are in). A `--tenant` with no value or an empty one also stops `audit prune` before it can prune your own log. An option that belongs to another command, such as `hippo dedup --scope team` or `hippo wm clear --limit 1`, now stops the commands that change many notes at once; before, they ignored it and changed them all.
+- **A correction takes effect when you say it, even if hippo saves the two chats in reverse order.** It retires a rule you gave earlier and leaves a later rule alone. If either time is missing, hippo still goes by save order.
+
+### Documentation
+
+- **The website's hook numbers now come from the code.** Each release counts the hooks that hippo adds to Claude Code (10 now) and Codex (5 now) and writes the numbers for the website, so a page and a release cannot disagree.
+
+### Internal
+
+- **A version tag now needs a green dry run of the publish.** The pre-push check refuses a `v<x.y.z>` tag until the "Release rehearsal" workflow is green on the same files, so a test that only the publish runs can no longer stop a release after its tag.
+
 ## 3.45.1 - 2026-12-30
 
 hippo now saves what you type each time a reply ends, so a chat that dies keeps it.
