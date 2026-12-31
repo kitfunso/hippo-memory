@@ -54,18 +54,27 @@ export function readOpenTranscriptTail(
   return nl === -1 ? '' : text.slice(nl + 1);
 }
 
+function earliestTime(head: string): string | undefined {
+  const times = head
+    .split('\n')
+    .map(tryParseJson)
+    .map((line) => (isJsonObjectLiteral(line) ? line.timestamp : undefined))
+    .map((at) => (isJsonString(at) ? Date.parse(at) : Number.NaN))
+    .filter((time) => !Number.isNaN(time));
+  return times.length > 0 ? new Date(Math.min(...times)).toISOString() : undefined;
+}
+
+/** {@link chatStart} of a chat whose bytes the caller holds. */
+export function chatStartIn(chat: Buffer): string | undefined {
+  return earliestTime(chat.toString('utf8', 0, HEAD_BYTES));
+}
+
 /** The earliest time at the head of a chat file, so when the chat began; a forked chat's copied lines
  * keep theirs. Unset when the file names none. */
 export function chatStart(transcriptPath: string | null | undefined): string | undefined {
   if (!transcriptPath) return undefined;
   try {
-    const times = (diskAgentFiles.readHead(transcriptPath, HEAD_BYTES) ?? '')
-      .split('\n')
-      .map(tryParseJson)
-      .map((line) => (isJsonObjectLiteral(line) ? line.timestamp : undefined))
-      .map((at) => (isJsonString(at) ? Date.parse(at) : Number.NaN))
-      .filter((time) => !Number.isNaN(time));
-    return times.length > 0 ? new Date(Math.min(...times)).toISOString() : undefined;
+    return earliestTime(diskAgentFiles.readHead(transcriptPath, HEAD_BYTES) ?? '');
   } catch (err) {
     log.warn(`cannot read when the chat began: ${errorMessage(err)}`, errorFields(err));
     return undefined;

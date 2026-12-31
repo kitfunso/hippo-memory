@@ -159,7 +159,10 @@ async function captureCodexRollout(
   };
   try {
     if (scan === null) await runCapture(captureTarget(store, 'full'), captureOpts);
-    else await captureFreshTurns(store, scan.turns, transcriptPath, captureOpts, digestLog);
+    else {
+      const read = { ...captureOpts, chatStartedAt: scan.chatStartedAt };
+      await captureFreshTurns(store, scan.turns, transcriptPath, read, digestLog);
+    }
   } catch (err) {
     reportSessionEndFailure(logFile, 'codex session-end: capture', err);
   }

@@ -122,4 +122,16 @@ describe('what the worker after a Codex session reads', () => {
     expect(closeWindow(['theirs']).bytes['theirs.jsonl']).toBeLessThanOrEqual(40 * KB + SPARE);
     expect(saved().join()).toContain('Alder');
   });
+
+  it('is its own chat once, apart from the first line', () => {
+    const output = line('response_item', { type: 'function_call_output', output: 'cedar '.repeat(8 * KB) });
+    const turns = Array.from({ length: 60 }, (_, i) => said(`Always use Alder tool ${i} for Birch part ${i}`) + output);
+    writeOwnChat(turns.join(''));
+    const { size } = fs.statSync(path.join(sessions, OWN));
+    const read = closeWindow(['own']).bytes[OWN];
+    expect(size).toBeGreaterThan(2 * MB);
+    expect(read).toBeGreaterThanOrEqual(size);
+    expect(read).toBeLessThanOrEqual(size + 22 * KB + SPARE);
+    expect(saved().join()).toContain('Alder tool 59');
+  });
 });
