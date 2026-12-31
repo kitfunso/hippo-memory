@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // README <-> site drift guard. The site reads the comparison table and the FAQ out of README.md at build,
 // so here they only have to parse; the checks after that cover copy that is still hand-written.
+import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mdText, parseComparison, parseFaq, parseWorksWith, withoutComments } from '../src/content/readme-parse.mjs';
+import { LLMS_README, mdText, parseComparison, parseFaq, parseWorksWith, withoutComments } from '../src/content/readme-parse.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -77,6 +78,14 @@ const OLD_ROUTE = /open an issue for a holdout pilot|Pilot%20request|planned com
 for (const [name, text] of [['README.md', readme], ['llms.txt', llms], ['index.astro', home], ['site.ts', site]]) {
   if (OLD_ROUTE.test(text)) missing.push(`pilot route: ${name} names the old pilot route; use /teams`);
 }
+
+// /llms-full.txt must not name a command or a flag that the last release does not have.
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 24 });
+const release = git('describe', '--tags', '--abbrev=0', '--match', 'v[0-9]*').trim();
+const known = git('grep', '-hoE', '-e', 'hippo [a-z][a-z-]*', '-e', '--[a-z][a-z-]*', release, '--', ':/README.md', ':/src').split('\n');
+const named = git('show', `${LLMS_README}:README.md`).match(/(?<=^|`)hippo [a-z][a-z-]*|--[a-z][a-z-]*/gm);
+const early = [...new Set(named)].filter((name) => !known.includes(name));
+if (early.length) missing.push(`llms-full.txt: ${early.join(', ')} is not in ${release}; set LLMS_README in readme-parse.mjs to an older commit`);
 
 if (missing.length) {
   console.error('[readme-sync] DRIFT: website copy no longer matches README.md:');
