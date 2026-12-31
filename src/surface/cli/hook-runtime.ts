@@ -73,6 +73,15 @@ export async function logSessionEndImport(
 }
 
 const FAILED = '[hippo] sleep failed: ';
+const LOST = '[hippo] session not saved: ';
+
+const readLog = (logFile: string): string =>
+  fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+
+function textsAfter(mark: string, logText: string): string[] {
+  const lines = logText.split(/\r?\n/).filter((line) => line.startsWith(mark));
+  return lines.map((line) => line.slice(mark.length).trim());
+}
 
 /** The line of a failed sleep; it names the store, since the next session may be another project's. */
 export function sleepFailedLine(hippoRoot: string, reason: string): string {
@@ -81,8 +90,28 @@ export function sleepFailedLine(hippoRoot: string, reason: string): string {
 
 /** What each failed sleep in the log says went wrong. */
 export function sleepFailures(logText: string): string[] {
-  const lines = logText.split(/\r?\n/).filter((line) => line.startsWith(FAILED));
-  return lines.map((line) => line.slice(FAILED.length).trim());
+  return textsAfter(FAILED, logText);
+}
+
+/** The store and the reason of each session in the log that was not saved at its end. */
+export function lostSessions(logText: string): string[] {
+  return textsAfter(LOST, logText);
+}
+
+/** Logs a session that was not saved, each text once, in place of the failed sleep of the same
+ * store: an end sleeps before it saves, so both have one cause. */
+export function logLostSession(logFile: string | null, store: string, reason: string): void {
+  if (!logFile) return;
+  const lost = sanitizeLogMessage(`${LOST}${store}: ${reason}`).trim();
+  try {
+    const kept = readLog(logFile)
+      .split(/\r?\n/)
+      .filter((line) => line !== lost && !line.startsWith(`${FAILED}${store}: `));
+    // First in the file, so a write that a full disk cuts short keeps it.
+    fs.writeFileSync(logFile, [lost, ...kept].join('\n'), 'utf8');
+  } catch (err) {
+    log.warn(`session-end log not written: ${errorMessage(err)}`, errorFields(err));
+  }
 }
 
 const CAPTURE_FAILED = 'session-end: capture failed: ';
@@ -91,10 +120,11 @@ const KEPT_CAPTURE_FAILURES = 20;
 /** Starts the log again with `line`, but keeps the newest failed captures and the failed sleeps no
  * session has shown yet; a new sleep of `sleeping` replaces that store's own. */
 export function startSleepLog(logFile: string, line: string, sleeping?: string): void {
-  const before = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
-  const kept = sleepFailures(before)
+  const before = readLog(logFile);
+  const failed = sleepFailures(before)
     .filter((failure) => sleeping === undefined || !failure.startsWith(`${sleeping}: `))
     .map((failure) => `${FAILED}${failure}\n`);
+  const kept = [...lostSessions(before).map((lost) => `${LOST}${lost}\n`), ...failed];
   const captures = before
     .split(/\r?\n/)
     .filter((old) => old.includes(CAPTURE_FAILED))
