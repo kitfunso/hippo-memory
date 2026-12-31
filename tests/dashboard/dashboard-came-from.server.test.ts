@@ -97,6 +97,7 @@ const ROWS: readonly (readonly [string, Partial<MemoryEntry>, MemorySource])[] =
   ['a promoted copy', { source: 'promoted:/made/up/alder/.hippo' }, words("Copied from a project's own store")],
   ['a typed object', { source: 'decision' }, words('A saved decision')],
   ['a note from git', { source: 'git' }, words('Learned from git history')],
+  ['a failure under watch', { source: 'autolearn' }, words('A command that failed under hippo watch')],
   ['a digest with no chat', { source: 'session-digest' }, words('Session digest')],
   ['an unknown word', { source: 'zebra-feed' }, words('zebra-feed')],
   ['nothing', { source: '' }, words('Hippo did not note where this came from')],
@@ -202,8 +203,9 @@ describe("whether the chat's file is still here", () => {
   });
 
   it('does not say with no home folder set', async () => {
-    vi.stubEnv('HOME', '');
-    vi.stubEnv('USERPROFILE', '');
+    // Empty makes os.homedir() throw on Windows.
+    vi.stubEnv('HOME', undefined);
+    vi.stubEnv('USERPROFILE', undefined);
     expect(await here('mem_f_claude')).toBeNull();
   });
 });

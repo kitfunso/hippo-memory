@@ -1,6 +1,6 @@
 ### Added
 
-- **The hub shows where each memory came from.** The page of one memory has a new row, "Came from". It names the chat and says whether hippo found the chat's file on the computer that runs the hub. It can also name an agent's memory file, an address, or the memories that the memory was made from. A shared store shows no chat id.
+- **The hub shows where each memory came from.** The page of one memory has a new row, "Came from". It names the chat and says whether hippo found the chat's file on the computer that runs the hub. It can also name an agent's memory file, an address, or the memories that the memory was made from. The hub of a shared store shows no chat id.
 
 ### Changed
 

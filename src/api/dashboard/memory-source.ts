@@ -21,7 +21,7 @@ const SOURCE_WORDS = new Map([
   ['consolidation', 'merge of related memories'],
   ['session-digest', 'session digest'],
   ['capture', 'captured from a session'],
-  ['autolearn', 'learned from git history'],
+  ['autolearn', 'a command that failed under hippo watch'],
   ['git-learn', 'learned from git history'],
   ['auto-promote', 'promoted automatically'],
 ]);
