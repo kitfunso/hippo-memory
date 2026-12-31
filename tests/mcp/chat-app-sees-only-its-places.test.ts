@@ -417,7 +417,7 @@ async function codingRecall(query: string, root = alder.root, stdio = true): Pro
 }
 
 const connect = (...projects: string[]) => {
-  const claude = { keyHash: 'ab', projects: projects.map((p) => realpathSync(p)) };
+  const claude = { keys: [{ hash: 'ab'.repeat(32) }], projects: projects.map((p) => realpathSync(p)) };
   writeFileSync(join(home, 'connect.json'), JSON.stringify({ port: 6791, apps: { claude } }));
 };
 
