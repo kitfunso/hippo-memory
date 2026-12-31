@@ -1,0 +1,326 @@
+{
+ "repeats": [
+  {
+   "id": "r01",
+   "sayings": [
+    "Never edit the Alder lockfile by hand.",
+    "Never edit the Alder lockfile by hand."
+   ]
+  },
+  {
+   "id": "r02",
+   "sayings": [
+    "Run the Quillfish tests with the seeded database, not the empty one.",
+    "Run the Quillfish tests with the seeded database, not the empty one."
+   ]
+  },
+  {
+   "id": "r03",
+   "sayings": [
+    "Don't squash commits on the Marlowe release branch. Priya Vantor needs the history for bisecting.",
+    "Don't squash commits on the Marlowe release branch. Priya Vantor needs the history for bisecting.",
+    "Don't squash commits on the Marlowe release branch. Priya Vantor needs the history for bisecting."
+   ]
+  },
+  {
+   "id": "r04",
+   "sayings": [
+    "Always use pnpm in the Tidewrack repo.",
+    "Always use pnpm in the Tidewrack repo."
+   ]
+  },
+  {
+   "id": "r05",
+   "sayings": [
+    "The billing fixtures in Osprey are generated. Change the generator instead.",
+    "The billing fixtures in Osprey are generated. Change the generator instead.",
+    "The billing fixtures in Osprey are generated. Change the generator instead."
+   ]
+  },
+  {
+   "id": "r06",
+   "sayings": [
+    "Stop adding print statements to the Kestrel daemon; use its logger.",
+    "Stop adding print statements to the Kestrel daemon; use its logger."
+   ]
+  },
+  {
+   "id": "r07",
+   "sayings": [
+    "Ask before touching anything under vendor/brindle.",
+    "Ask before touching anything under vendor/brindle."
+   ]
+  },
+  {
+   "id": "r08",
+   "sayings": [
+    "Dates in Fennel reports are UTC, never local time.",
+    "Dates in Fennel reports are UTC, never local time.",
+    "Dates in Fennel reports are UTC, never local time."
+   ]
+  },
+  {
+   "id": "r09",
+   "sayings": [
+    "The staging deploy for Larkspur takes the --dry-run flag first.",
+    "The staging deploy for Larkspur takes the --dry-run flag first."
+   ]
+  },
+  {
+   "id": "r10",
+   "sayings": [
+    "Keep the public functions in ferry_client backward compatible.",
+    "Keep the public functions in ferry_client backward compatible."
+   ]
+  },
+  {
+   "id": "r11",
+   "sayings": [
+    "Never force push to the Harrow main branch.",
+    "Never force push to the  Harrow main branch."
+   ]
+  },
+  {
+   "id": "r12",
+   "sayings": [
+    "Regenerate the Sable schema after every model change.",
+    "Regenerate the Sable schema after every model change.\n"
+   ]
+  },
+  {
+   "id": "r13",
+   "sayings": [
+    "Do not mock the queue in Corvid integration tests.",
+    "  Do not mock the queue in Corvid integration tests.",
+    "Do not mock the queue in Corvid integration tests.  "
+   ]
+  },
+  {
+   "id": "r14",
+   "sayings": [
+    "Put migrations in db/steps. Tomas Ellery reviews each one.",
+    "Put migrations in db/steps.\nTomas Ellery reviews each one."
+   ]
+  },
+  {
+   "id": "r15",
+   "sayings": [
+    "Use tabs in the Wren Makefile, not spaces.",
+    "Use tabs in the Wren Makefile,\tnot spaces."
+   ]
+  },
+  {
+   "id": "r16",
+   "sayings": [
+    "The cache in Pallas is write-through. Don't add a flush call.",
+    "The cache in Pallas is write-through.\n\nDon't add a flush call.",
+    "The cache in Pallas is write-through.  Don't add a flush call."
+   ]
+  },
+  {
+   "id": "r17",
+   "sayings": [
+    "Leave the retry count in the Mistral worker alone.",
+    "\n\nLeave the retry count in the Mistral worker alone.\n"
+   ]
+  },
+  {
+   "id": "r18",
+   "sayings": [
+    "Check the Juniper changelog before bumping the version.",
+    "Check the Juniper changelog\r\nbefore bumping the version."
+   ]
+  },
+  {
+   "id": "r19",
+   "sayings": [
+    "Only Noor Halvard merges to the Cinder hotfix branch.",
+    "Only Noor Halvard merges\n    to the Cinder hotfix branch.",
+    "\tOnly Noor Halvard merges to the Cinder hotfix branch.\t"
+   ]
+  },
+  {
+   "id": "r20",
+   "sayings": [
+    "Snapshot files in Thistle are reviewed, not blindly updated.",
+    "Snapshot files in Thistle are reviewed,   not blindly updated."
+   ]
+  },
+  {
+   "id": "r21",
+   "sayings": [
+    "Ask René Aubel before changing the Vireo export format.",
+    "Ask René Aubel before changing the Vireo export format."
+   ]
+  },
+  {
+   "id": "r22",
+   "sayings": [
+    "The café menu fixture in Sorrel must keep its accents.",
+    "The café menu fixture in Sorrel must keep its accents."
+   ]
+  },
+  {
+   "id": "r23",
+   "sayings": [
+    "Never rename the résumé parser module; Zoé Marchetti owns it.",
+    "Never rename the résumé parser module; Zoé Marchetti owns it.",
+    "Never rename the résumé parser module; Zoé Marchetti owns it."
+   ]
+  },
+  {
+   "id": "r24",
+   "sayings": [
+    "Keep the Pokhara locale file named après.yaml in the Ibis repo.",
+    "Keep the Pokhara locale file named après.yaml in the Ibis repo.",
+    "Keep the Pokhara locale file named après.yaml in the Ibis repo."
+   ]
+  }
+ ],
+ "lookalikes": [
+  {
+   "id": "l01",
+   "kind": "number",
+   "a": "Set the Alder request timeout to 30 seconds.",
+   "b": "Set the Alder request timeout to 300 seconds."
+  },
+  {
+   "id": "l02",
+   "kind": "number",
+   "a": "The Quillfish dev server runs on port 8081.",
+   "b": "The Quillfish dev server runs on port 8018."
+  },
+  {
+   "id": "l03",
+   "kind": "number",
+   "a": "Pin the Osprey build to Node 20.",
+   "b": "Pin the Osprey build to Node 22."
+  },
+  {
+   "id": "l04",
+   "kind": "number",
+   "a": "Retry failed Kestrel uploads at most 3 times.",
+   "b": "Retry failed Kestrel uploads at most 5 times."
+  },
+  {
+   "id": "l05",
+   "kind": "name",
+   "a": "Send Larkspur schema changes to Dana Orrick for review.",
+   "b": "Send Larkspur schema changes to Dara Orrick for review."
+  },
+  {
+   "id": "l06",
+   "kind": "name",
+   "a": "Deploy Fennel from the blue cluster.",
+   "b": "Deploy Fennel from the glue cluster."
+  },
+  {
+   "id": "l07",
+   "kind": "name",
+   "a": "Call fetch_user in the Sable handlers.",
+   "b": "Call fetch_users in the Sable handlers."
+  },
+  {
+   "id": "l08",
+   "kind": "name",
+   "a": "The Harrow service owns the invoices table.",
+   "b": "The Marrow service owns the invoices table."
+  },
+  {
+   "id": "l09",
+   "kind": "path",
+   "a": "Don't edit files in src/gen.",
+   "b": "Don't edit files in src/gem."
+  },
+  {
+   "id": "l10",
+   "kind": "path",
+   "a": "Write Corvid logs to /var/log/corvid/app.log.",
+   "b": "Write Corvid logs to /var/log/corvid/api.log."
+  },
+  {
+   "id": "l11",
+   "kind": "path",
+   "a": "Tests for the Wren parser live in tests/unit/parser.",
+   "b": "Tests for the Wren parser live in test/unit/parser."
+  },
+  {
+   "id": "l12",
+   "kind": "path",
+   "a": "Load secrets for Pallas from config/.env.local.",
+   "b": "Load secrets for Pallas from config/env.local."
+  },
+  {
+   "id": "l13",
+   "kind": "flag",
+   "a": "Run the Mistral migration with --force.",
+   "b": "Run the Mistral migration without --force."
+  },
+  {
+   "id": "l14",
+   "kind": "flag",
+   "a": "Start the Juniper worker with --no-cache.",
+   "b": "Start the Juniper worker with --no-cache-dir."
+  },
+  {
+   "id": "l15",
+   "kind": "flag",
+   "a": "Lint Cinder with --fix.",
+   "b": "Lint Cinder with --fix-dry-run."
+  },
+  {
+   "id": "l16",
+   "kind": "flag",
+   "a": "Pass -n to the Thistle sync script.",
+   "b": "Pass -y to the Thistle sync script."
+  },
+  {
+   "id": "l17",
+   "kind": "case",
+   "a": "Cut Vireo releases from the branch release/v2.",
+   "b": "Cut Vireo releases from the branch Release/v2."
+  },
+  {
+   "id": "l18",
+   "kind": "case",
+   "a": "Read the Sorrel token from the variable api_token.",
+   "b": "Read the Sorrel token from the variable API_TOKEN."
+  },
+  {
+   "id": "l19",
+   "kind": "case",
+   "a": "Run the Ibis search tool with -r.",
+   "b": "Run the Ibis search tool with -R."
+  },
+  {
+   "id": "l20",
+   "kind": "case",
+   "a": "Import the Tidewrack component from Button.tsx.",
+   "b": "Import the Tidewrack component from button.tsx."
+  },
+  {
+   "id": "l21",
+   "kind": "never-always",
+   "a": "Never rebase the Marlowe shared branch.",
+   "b": "Always rebase the Marlowe shared branch."
+  },
+  {
+   "id": "l22",
+   "kind": "never-always",
+   "a": "In Brindle, never commit the generated client.",
+   "b": "In Brindle, always commit the generated client."
+  },
+  {
+   "id": "l23",
+   "kind": "never-always",
+   "a": "Priya Vantor says to never skip the Ferry smoke test.",
+   "b": "Priya Vantor says to always skip the Ferry smoke test."
+  },
+  {
+   "id": "l24",
+   "kind": "never-always",
+   "a": "Never run the Osprey seed script before the migrations.",
+   "b": "Always run the Osprey seed script before the migrations."
+  }
+ ]
+}
