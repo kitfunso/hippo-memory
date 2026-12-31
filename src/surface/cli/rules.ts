@@ -257,17 +257,14 @@ function sayBuilt(book: RuleBook, read: readonly string[], hookIsOn: boolean): v
   const shown = fresh.length > 0 ? fresh : withLines(Object.keys(book.pages));
   const last = linesOf(shown.map((key) => pageAt(book, key))).at(-1);
   if (last === undefined) return say('No lasting rules found.');
-  // With pages of several projects, a page without its name could be taken for this project's.
-  const many = Object.keys(book.pages).length > 1;
   for (const key of shown) {
-    if (many) say(`\n${pageName(key)}`);
+    // A build reads every project, so a page without its name could be taken for this folder's.
+    say(`\n${pageName(key)}`);
     const lines = linesOf([pageAt(book, key)]);
     const tokens = estimateTokens(pageText(lines, Number.MAX_SAFE_INTEGER));
     sayLines(lines, count(tokens, 'token'));
   }
-  if (hookIsOn) {
-    say(`New sessions start with ${many ? 'the page of their project' : 'this page'}.`);
-  }
+  if (hookIsOn) say('New sessions start with the page of their project.');
   say(`Wrong line? hippo rules drop ${last.n}`);
 }
 

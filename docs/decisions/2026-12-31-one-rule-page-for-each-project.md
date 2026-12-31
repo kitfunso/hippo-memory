@@ -17,7 +17,7 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 
 ## Decision
 
-- A line shows only in the project where the person typed its rule, and in the worktrees of that project. Home and folders with no project share one page, and it shows only there.
+- A line shows only in the project where the person typed its rule, and in the worktrees of that project. A worktree with a hippo store of its own, in a repo with no remote, is a project of its own. Home and folders with no project share one page, and it shows only there.
 - `rule-pages.json` in the global store holds one page for each project id, the next line number and the read time of typed builds.
 - A typed build runs the builder one time for each project, with the messages of that project only. A stop keeps the finished pages. The read time of a page moves as its project is read.
 - Line numbers are unique over all pages, so `hippo rules drop <n>` needs no project name. A line keeps its number only while its words stay the same.

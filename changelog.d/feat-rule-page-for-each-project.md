@@ -14,6 +14,7 @@
 ### Known limitations
 
 - When the remote address of a project changes, its page stays under the old name. `hippo rules --all` shows it, and `hippo projects merge` moves the notes only.
+- A worktree with a hippo store of its own, in a repo with no remote, counts as a project of its own.
 - When a chat changes its folder, each message goes to the page of the folder it was typed in.
 
 No ledger row: these faults came with the pages for each project, which no release holds yet.

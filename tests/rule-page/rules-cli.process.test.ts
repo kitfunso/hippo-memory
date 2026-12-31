@@ -161,10 +161,10 @@ describe('hippo rules', () => {
     expect(built).toContain('Looking through your Claude Code sessions.\n2 messages from 1 project since 1 Dec.');
     expect(built).toContain('Runs on your Claude plan or key, as Claude Code is set up.');
     expect(built).toContain('--dry-run');
-    expect(built).toMatch(/Your rules {4}2 lines, \d+ tokens\n {2}1 {2}Give the answer/);
+    expect(built).toMatch(/\nbare\nYour rules {4}2 lines, \d+ tokens\n {2}1 {2}Give the answer/);
     expect(built).toContain('Wrong line? hippo rules drop 2');
     expect(built).toContain('run hippo hook install claude-code');
-    expect(built).not.toContain('New sessions start with this page.');
+    expect(built).not.toContain('New sessions start with');
     expect(starts()).toBe(3);
 
     expect(await ok()).toContain(`  1  ${FIRST}\n  2  ${SECOND}`);
