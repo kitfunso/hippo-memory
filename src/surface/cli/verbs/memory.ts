@@ -107,7 +107,8 @@ export const MEMORY_VERBS = {
                            Hippo restores the old memory and removes the new one and its facts.
                            Later edits, pins or decisions can block undo. Take back newer changes first.
                            For a sleep merge, give the merged memory's id. Its sources last longer.
-                           Undo does not share the old memory again by itself. It prints the command.`,
+                           Undo does not share the old memory again by itself. It prints the command.
+                           For a note the small model closed, give the old id. The newer one stays.`,
     ],
   }),
   recall: verb(() => import('../recall.js'), 'handleRecall', {
@@ -382,6 +383,8 @@ export const MEMORY_VERBS = {
                            {"extraction":{"enabled":false}} turns that off
                            With {"smallModel":{"sortPairs":true}} it also sends pairs of notes to that
                            model, which {"extraction":{"enabled":false}} does not turn off
+                           With {"smallModel":{"closeOldNote":true}} it asks that model which old notes a
+                           new note makes untrue, and closes them (project stores only)
     --dry-run              Preview without writing
     --no-learn             Skip auto git-learn and the agent memory import before consolidation
     --no-share             Skip auto-sharing to global store in this run;

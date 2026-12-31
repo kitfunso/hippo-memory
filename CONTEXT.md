@@ -65,6 +65,7 @@ replacement. Context never injects it; recall and explain skip it unless asked
 (`--include-superseded`, `--as-of`).
 An explicit supersede sets it (`hippo supersede`, `POST /v1/memories/:id/supersede`). Capture also sets it
 when a stated rule replaces a copy of its own text, or says a code span in backticks "is no longer" the one in use (a lost role, not a fixed fault).
+With `smallModel.closeOldNote` on, a sleep sets it too: a small model names the old note a new one makes untrue, and hippo's rules decide. That close is undone by the old id only, and the newer note stays.
 Use `hippo supersede --undo <id>` with either id to take back the latest explicit replacement.
 Hippo checks the old memory, its remaining facts and the new memory for changes first.
 It leaves later edits and decisions alone. It never restores rejected text.
