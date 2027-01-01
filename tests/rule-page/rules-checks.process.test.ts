@@ -1,5 +1,6 @@
 // The check that `hippo rules build` writes beside a rule line: who gets one, and what keeps it.
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { CHECK_GUIDE } from '../../src/domain/rule-page/check-guide.js';
@@ -62,6 +63,13 @@ describe('the check writer', () => {
     expect(writerCalls()[0]).toContain(CHECK_GUIDE);
     expect(writerCalls()[0]).toContain(`[1] ${PUSH_RULE} (applies: always; the user's words: "${PUSH_QUOTE}")`);
     expect(writerCalls()[0]).toContain(`[2] ${DONE_RULE} (applies: always; the user's words: "${DONE_QUOTE}")`);
+  });
+
+  it('builds the page when the guard log cannot be read', async () => {
+    fs.mkdirSync(path.join(h.global, 'guards', 'log.jsonl'), { recursive: true });
+    h.answers(claudeSays([pushCheck(1), noCheck(2)]));
+    await build();
+    expect(checks()).toEqual([pushCheck(1).check, null]);
   });
 
   it.each<[string, Record<string, JsonValue>]>([

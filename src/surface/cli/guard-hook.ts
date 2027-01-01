@@ -1,7 +1,7 @@
 // The one decision about the Stop entry of `hippo guard-check`: a code guard or a rule check to run.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { errorMessage } from '../../base/util/log.js';
+import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import type { RuleCheck } from '../../domain/rule-page/checks.js';
 import { waitForFileLock } from '../../host/file-lock.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
@@ -83,5 +83,11 @@ export async function syncAfter(before: ReadonlySet<string>, mayRemove = false):
 /** The ids of the checks that ask now, read before a command changes them. */
 export function liveCheckIds(): ReadonlySet<string> {
   const root = cliGlobalRoot();
-  return new Set(runnableChecks(root, guardFiles(root).events()).map((check) => check.id));
+  try {
+    return new Set(runnableChecks(root, guardFiles(root).events()).map((check) => check.id));
+  } catch (err) {
+    // A build must not stop here; the sync after it names the same fault in one line.
+    log.debug('the guard log cannot be read', errorFields(err));
+    return new Set();
+  }
 }
