@@ -53,7 +53,42 @@ const buyerQa = [
       </p>
     </Section>
 
-    <Section title="One store for every agent">
+    <Section title="Carry a lesson into the next Cursor chat" id="next-chat">
+      <p>
+        When you correct Cursor, ask it to save the lesson with <code>hippo_remember</code> and to set
+        <code>error</code> to true. An error memory lasts twice as long as a normal one. You can also save it from the
+        terminal:
+      </p>
+      <Cmd lines={['hippo remember "Add a new migration for each schema change; the old ones already ran in production" --error']} />
+      <p>
+        Then check that it comes back. <code>--why</code> shows what made each memory match:
+      </p>
+      <Cmd lines={['hippo recall "change the database schema" --why']} />
+      <p>
+        Open a new chat and ask Cursor to call <code>hippo_recall</code> for the same topic before it edits anything.
+        To have it look at the start of every task, save this rule as <code>.cursor/rules/hippo-memory.mdc</code>:
+      </p>
+      <Cmd
+        lines={[
+          '---',
+          'description: Read and write the project memory with the hippo-memory MCP tools',
+          'alwaysApply: true',
+          '---',
+          '',
+          '- At the start of a task, call hippo_context. Read the result before you start.',
+          '- When something fails unexpectedly, call hippo_remember with what failed and why, and set error to true.',
+          '- After the task, call hippo_outcome. Set good to true if the recalled memories helped, or to false if they were wrong.',
+        ]}
+        prompt={false}
+        copy
+      />
+      <p>
+        If a recalled lesson sent Cursor the wrong way, <code>hippo outcome --bad</code> weakens the memories from that
+        recall. The <a class="link" href="/repeat-mistakes/">repeat mistakes guide</a> covers pinned rules and failed builds.
+      </p>
+    </Section>
+
+    <Section title="One store for every agent" alt>
       <p>
         Use Claude Code on Monday, Cursor on Tuesday and Codex on Wednesday, and they all read the same
         <code>.hippo/</code> store. Keep Cursor's rules for standing instructions. Hippo holds what comes up as the agent
