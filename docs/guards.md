@@ -120,10 +120,18 @@ processes, no environment variables of yours, and no `import()`.
 - A session outside a project gets the checks of every line, as it is shown every line.
 - `hippo forget --person` changes the words of a rule, so a rule answered "Not broken" can ask again.
 - A check made from a rule you typed runs on turns that start after that message.
+- "Not broken" counts when it is the agent's last message. When the agent goes on working after it,
+  the check can ask again in a later turn.
+- A block of code moved from one file to another counts as added lines.
+- `hippo setup` and `hippo init` do not add the hook for checks. The next build, `hippo guard on` or
+  `hippo hook install claude-code` does.
+- When you delete `rule-page.json` by hand, the hook can stay. `hippo rules forget` removes it.
+- A build still writes checks after `hippo guard off`, so that `hippo guard on` has them.
 - With the hippo plugin on, the next build adds the hook again unless you typed `hippo guard off`.
 - After `pinnedInject.enabled` goes back to true, the hook returns at the next build or `hippo guard on`.
 - No check runs in agents other than Claude Code.
-- The limits below about turns, files and git apply to rule checks too.
+- The limits below about turns, files and git apply to rule checks too. When a check and a guard both
+  read git at one stop, each has its own 5 seconds.
 
 ## Known limits of code guards
 
