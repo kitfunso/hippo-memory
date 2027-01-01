@@ -159,10 +159,11 @@ const OFF_BEFORE_ANY =
 const hasLiveOrChangedGuard = (guards: readonly GuardEntry[]) =>
   guards.some((g) => g.state === 'live' || g.state === 'changed');
 
-function checkLines({ rule, state, answered, asked, wrong }: CheckState): string[] {
+function checkLines({ n, rule, state, answered, stopped, asked, wrong }: CheckState): string[] {
+  const why = stopped ? 'you stopped it' : 'its last answer said Not broken';
   return [
-    `${state}  ${rule}`,
-    ...(answered ? ['  does not ask: its last answer said Not broken'] : []),
+    `${state}  rule ${n}: ${rule}`,
+    ...(stopped || answered ? [`  does not ask: ${why}`] : []),
     `  questions: ${asked}, answered "Not broken": ${wrong}`,
   ];
 }
@@ -243,11 +244,26 @@ async function switchGuards(on: boolean): Promise<void> {
   if (on) warnMissingNoteHook();
 }
 
+/** Stops the check of line `n` of the rule page and no other. */
+async function stopCheck(n: number): Promise<void> {
+  const { checkStates } = await import('./checks-live.js');
+  const files = guardFiles(cliGlobalRoot());
+  const check = checkStates(cliGlobalRoot(), files.events()).find((state) => state.n === n);
+  if (check === undefined) {
+    fail(`Nothing was changed: rule ${n} has no check. hippo guard list shows the numbers.`);
+  }
+  const at = new Date().toISOString();
+  files.append({ at, guard: check.id, session: '', turn: '', kind: 'off' });
+  await (await guardHook()).syncGuardHook();
+  console.log(`hippo no longer checks rule ${n}: ${check.rule}`);
+}
+
 /** Runs one `hippo guard` subcommand; a refusal exits with a message that says what to do next. */
 export async function handleGuard({ args }: CommandContext): Promise<void> {
   const [sub, file] = args;
   const takesNote = sub === 'add' || sub === 'remove';
-  const spare = args.slice(takesNote ? 2 : 1);
+  const stopsOne = sub === 'off' && file !== undefined && /^\d+$/.test(file);
+  const spare = args.slice(takesNote || stopsOne ? 2 : 1);
   if (spare.length > 0 && (takesNote || sub === 'list' || sub === 'on' || sub === 'off')) {
     fail(`hippo guard ${sub} got too many words, so nothing was changed: ${spare.join(', ')}`);
   }
@@ -258,9 +274,10 @@ export async function handleGuard({ args }: CommandContext): Promise<void> {
     if (skipsUnderNpx('no guard hook was added')) return;
   }
   if (sub === 'on' || sub === 'off' || (takesNote && file)) guardSettings();
+  if (stopsOne) return stopCheck(Number(file));
   if (sub === 'on' || sub === 'off') return switchGuards(sub === 'on');
   if (takesNote && file) {
     return sub === 'add' ? addGuard(path.resolve(file)) : removeGuard(path.resolve(file));
   }
-  fail('Usage: hippo guard add "<note file>" | list | remove "<note file>" | on | off');
+  fail('Usage: hippo guard add "<note file>" | list | remove "<note file>" | on | off | off <n>');
 }

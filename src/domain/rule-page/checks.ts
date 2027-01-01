@@ -25,6 +25,8 @@ const CALL_TOKENS = { in: 1_000, inPerLine: 60, outPerLine: 180 };
 export interface RuleCheck {
   /** The same for as long as the newest note behind the line is. */
   readonly id: string;
+  /** The number of its line on the page. */
+  readonly n: number;
   readonly rule: string;
   /** The user's own words, from that note. */
   readonly words: string;
@@ -47,7 +49,7 @@ export function checksOf(page: RulePage, lines: readonly Line[]): RuleCheck[] {
     const rule = pageLine(line.text);
     if (forms === null || note === undefined || rule === null) return [];
     const id = `check-${blockHash(`${note.at}\n${note.quote}`)}`;
-    return [{ id, rule, words: note.quote, forms, since: note.at }];
+    return [{ id, n: line.n, rule, words: note.quote, forms, since: note.at }];
   });
 }
 

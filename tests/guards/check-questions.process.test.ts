@@ -31,6 +31,8 @@ import {
 // Seconds from the transcript clock's zero to 3 December 2026, after every typed rule.
 const LATER = 29_100_000;
 const TYPED_AT = '2026-12-01T10:00:00.000Z';
+// `ruleHome` leaves only the system folders on PATH, and git is in none of them on Windows.
+const REAL_PATH = process.env.PATH ?? '';
 
 let h: RuleHome;
 
@@ -269,6 +271,7 @@ describe('what a check may see', () => {
 
   it('not the commit of another repo', async () => {
     seed([{ in: 'title', find: '^wip' }]);
+    vi.stubEnv('PATH', REAL_PATH);
     const other = path.join(h.dir, 'cedar');
     const turn = (repo: string): Lines => {
       fs.mkdirSync(repo, { recursive: true });
@@ -320,9 +323,9 @@ describe('what the user can see', () => {
     await stop(push(), 'Not broken: the user asked for it.');
     const out = (await h.hippo('guard', 'list')).stdout;
     expect(out).toContain(
-      'off  Rule 1.\n  does not ask: its last answer said Not broken\n  questions: 1, answered "Not broken": 1',
+      'off  rule 1: Rule 1.\n  does not ask: its last answer said Not broken\n  questions: 1, answered "Not broken": 1',
     );
-    expect(out).toContain('live  Rule 2.\n  questions: 0, answered "Not broken": 0');
+    expect(out).toContain('live  rule 2: Rule 2.\n  questions: 0, answered "Not broken": 0');
     expect(out).toContain('Code guards are off for this computer');
   });
 
@@ -330,7 +333,7 @@ describe('what the user can see', () => {
     seed([PUSHES]);
     await h.hippo('guard', 'off');
     const out = (await h.hippo('guard', 'list')).stdout;
-    expect(out).toContain('off  Rule 1.');
+    expect(out).toContain('off  rule 1: Rule 1.');
     expect(out).toContain('Guards are off for this computer: hippo guard on');
   });
 

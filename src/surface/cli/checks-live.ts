@@ -1,6 +1,6 @@
 // Which rule checks may still ask. The sync of the Stop entry and the Stop hook both count these.
 import { parseCheckForms } from '../../base/guards/check-form.js';
-import { guardCounts, type GuardEvent } from '../../base/guards/guard-log.js';
+import { guardCounts, hasEvent, type GuardEvent } from '../../base/guards/guard-log.js';
 import { errorFields, log } from '../../base/util/log.js';
 import { checksOf, type RuleCheck } from '../../domain/rule-page/checks.js';
 import type { Line, RulePage } from '../../domain/rule-page/page.js';
@@ -12,7 +12,7 @@ const allLines = (page: RulePage): readonly Line[] => page.page?.lines ?? [];
 
 /** The checks of the lines `linesOf` gives. Only the switches of the whole computer are read here:
  * a tenant or one project's settings differ per process and per folder. A check answered "Not
- * broken" is off. */
+ * broken", or stopped by the user, is off. */
 export function runnableChecks(
   globalRoot: string,
   events: readonly GuardEvent[],
@@ -24,7 +24,7 @@ export function runnableChecks(
     const file = readRulePage(globalRoot);
     if (file.kind !== 'page') return [];
     return checksOf(file.page, linesOf(file.page)).filter(
-      (check) => guardCounts(events, check.id, check.since).wrong === 0,
+      ({ id, since }) => guardCounts(events, id, since).wrong === 0 && !hasEvent(events, id, 'off'),
     );
   } catch (err) {
     log.debug('the rule checks cannot be read', errorFields(err));
@@ -33,10 +33,15 @@ export function runnableChecks(
 }
 
 export interface CheckState {
+  readonly id: string;
+  /** The number of its line on the page. */
+  readonly n: number;
   readonly rule: string;
   readonly state: 'live' | 'off';
   /** True when its last answer said "Not broken". */
   readonly answered: boolean;
+  /** True after `hippo guard off <n>`. */
+  readonly stopped: boolean;
   readonly asked: number;
   readonly wrong: number;
 }
@@ -46,10 +51,11 @@ export function checkStates(globalRoot: string, events: readonly GuardEvent[]): 
   const file = readRulePage(globalRoot);
   if (file.kind !== 'page') return [];
   const live = new Set(runnableChecks(globalRoot, events).map((check) => check.id));
-  return checksOf(file.page, allLines(file.page)).map(({ id, rule, since }) => {
+  return checksOf(file.page, allLines(file.page)).map(({ id, n, rule, since }) => {
     const counts = guardCounts(events, id, since);
     const state = live.has(id) ? 'live' : 'off';
-    return { rule, state, answered: counts.wrong > 0, ...counts };
+    const stopped = hasEvent(events, id, 'off');
+    return { id, n, rule, state, answered: counts.wrong > 0, stopped, ...counts };
   });
 }
 

@@ -19,8 +19,11 @@ interface EventBase {
 
 export type GuardEvent =
   /** `unread`: a stop at which a guard could not see all the work; it names no guard. `failed`: a
-   * rule check threw or took too long; `guard` holds its id. */
-  | (EventBase & { readonly kind: 'asked' | 'wrong' | 'kept' | 'unread' | 'failed' })
+   * rule check threw or took too long; `guard` holds its id. `told`: a chat start named the rule
+   * check to the user. `off`: the user stopped it. These two belong to no session and no turn. */
+  | (EventBase & {
+      readonly kind: 'asked' | 'wrong' | 'kept' | 'unread' | 'failed' | 'told' | 'off';
+    })
   | (EventBase & { readonly kind: 'request'; readonly hash: string });
 
 const sameQuestion = (a: GuardEvent, b: GuardEvent): boolean =>
@@ -33,6 +36,13 @@ export function guardCounts(events: readonly GuardEvent[], guard: string, create
   const wrong = events.filter((e) => e.kind === 'wrong' && asked.some((q) => sameQuestion(q, e)));
   return { asked: asked.length, wrong: wrong.length };
 }
+
+/** Whether the log holds `kind` for this rule check. A rule that is typed again gets a new id. */
+export const hasEvent = (
+  events: readonly GuardEvent[],
+  guard: string,
+  kind: 'told' | 'off',
+): boolean => events.some((e) => e.kind === kind && e.guard === guard);
 
 /** How many turns since `since` (ISO) had work that a guard could not look at. */
 export function unreadTurns(events: readonly GuardEvent[], since: string): number {

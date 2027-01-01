@@ -12,6 +12,7 @@ import {
   ruleHome,
   type RuleHome,
 } from '../_helpers/rule-home.js';
+import { runCliAs } from '../_helpers/run-cli-as.js';
 
 let h: RuleHome;
 
@@ -26,8 +27,7 @@ afterEach(() => {
 });
 
 const LINE =
-  'hippo now checks 1 of your rules at the end of each reply: "Never push straight to main". ' +
-  'Stop it: hippo guard off';
+  'hippo now checks rule 1 at the end of each reply: "Never push straight to main". Stop it: hippo guard off 1';
 
 const hasCheck = (): boolean => h.stopCommands().some((c) => c.includes('hippo guard-check'));
 
@@ -145,5 +145,121 @@ describe('the Stop entry of the checks', () => {
     fs.writeFileSync(settingsFile(), JSON.stringify(settings));
     const out = await build();
     expect(out).toContain('The check at the end of each reply was not updated');
+  });
+});
+
+describe('the line about a new check at a chat start', () => {
+  /** What the user sees when a chat starts in `cwd`. The rules for the agent come every time. */
+  async function start(cwd = h.project): Promise<string | undefined> {
+    const input = JSON.stringify({ session_id: 's9', hook_event_name: 'SessionStart' });
+    const r = await runCliAs(['session-rules'], { cwd, input });
+    expect([r.status, r.stderr]).toEqual([0, '']);
+    const out: { systemMessage?: string; hookSpecificOutput: { additionalContext: string } } = JSON.parse(r.stdout);
+    expect(out.hookSpecificOutput.additionalContext).toContain('Be careful before saying work is done.');
+    return out.systemMessage;
+  }
+
+  it('names the rule and the command that stops it, once', async () => {
+    await install();
+    await build();
+    expect(await start()).toBe(LINE);
+    expect(await start()).toBeUndefined();
+  });
+
+  it('names only the check that a later build added', async () => {
+    await install();
+    await build();
+    await start();
+    h.typed('s2', ['run the tests before a push'], '2026-12-03');
+    h.answers(claudeSays([pushCheck(1)]));
+    await build();
+    expect(await start()).toBe(
+      'hippo now checks rule 3 at the end of each reply: "Rule: run the tests before a push". ' +
+        'Stop it: hippo guard off 3',
+    );
+    expect(await start()).toBeUndefined();
+  });
+
+  it('names three of five new checks in one line', async () => {
+    h.typed('s2', ['first more rule', 'second more rule', 'third more rule'], '2026-12-03');
+    h.answers(claudeSays([1, 2, 3, 4, 5].map((n) => pushCheck(n))));
+    await install();
+    await build();
+    expect(await start()).toBe(
+      'hippo now checks 5 of your rules at the end of each reply: 1 "Never push straight to main", ' +
+        '2 "Be careful before saying work is done", 3 "Rule: first more rule" and 2 more (hippo guard list). ' +
+        'Stop one: hippo guard off <its number>',
+    );
+    expect(await start()).toBeUndefined();
+  });
+
+  it('waits until the check runs', async () => {
+    await build();
+    expect(await start()).toBeUndefined();
+    await install();
+    expect(await start()).toBe(LINE);
+  });
+
+  it('waits for a chat that a person reads', async () => {
+    await install();
+    await build();
+    vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', 'sdk-cli');
+    expect(await start()).toBeUndefined();
+    vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', 'cli');
+    expect(await start()).toBe(LINE);
+  });
+
+  it('waits for a chat of the project that the rule belongs to', async () => {
+    h.answers(claudeSays([pushCheck(1), noCheck(2)]), {
+      join: claudeSays([
+        { rule: 'Never push straight to main.', from: [1], project: 'alder' },
+        { rule: 'Be careful before saying work is done.', from: [2], project: null },
+      ]),
+    });
+    await install();
+    await build();
+    const birch = path.join(h.dir, 'birch');
+    fs.mkdirSync(path.join(birch, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(birch, '.hippo-project.json'), JSON.stringify({ id: 'birch' }));
+    expect(await start(birch)).toBeUndefined();
+    expect(await start()).toBe(LINE);
+  });
+
+  it('is left out when the guard log cannot be written, and the rules still come', async () => {
+    await install();
+    await build();
+    fs.mkdirSync(path.join(h.global, 'guards', 'log.jsonl'), { recursive: true });
+    expect(await start()).toBeUndefined();
+  });
+});
+
+describe('hippo guard off with the number of a rule', () => {
+  const list = () => ok('guard', 'list');
+
+  beforeEach(async () => {
+    h.answers(claudeSays([pushCheck(1), pushCheck(2)]));
+    await install();
+    await build();
+  });
+
+  it('stops that check, also after the next build, and the last one takes the entry along', async () => {
+    expect(await ok('guard', 'off', '1')).toBe('hippo no longer checks rule 1: Never push straight to main.\n');
+    const states = 'off  rule 1: Never push straight to main.\n  does not ask: you stopped it';
+    expect(await list()).toContain(states);
+    expect(await list()).toContain('live  rule 2: ');
+    expect(hasCheck()).toBe(true);
+    h.typed('s2', ['first more rule'], '2026-12-03');
+    h.answers(claudeSays([noCheck(1)]));
+    await build();
+    expect(await list()).toContain(states);
+    await ok('guard', 'off', '2');
+    expect(hasCheck()).toBe(false);
+  });
+
+  it('changes nothing for a number with no check', async () => {
+    const before = await list();
+    const r = await h.hippo('guard', 'off', '7');
+    expect([r.status, r.stderr]).toEqual([1, expect.stringContaining('rule 7 has no check')]);
+    expect([await list(), hasCheck()]).toEqual([before, true]);
   });
 });

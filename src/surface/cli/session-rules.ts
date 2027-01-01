@@ -5,7 +5,13 @@ import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import { linesFor, linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
+import {
+  linesFor,
+  linesIn,
+  PAGE_TOKENS,
+  pageText,
+  type Line,
+} from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
 import { readRulePage, type RulePageFile } from '../../infra/rule-page-file.js';
@@ -43,10 +49,11 @@ export function noPageReason(tenantId: string): string | null {
 interface SessionPage {
   readonly text: string;
   readonly lines: number;
-  readonly reminder?: string;
+  /** What the user sees, one line each; the agent does not get it. */
+  readonly notices: readonly string[];
 }
 
-const NO_PAGE: SessionPage = { text: '', lines: 0 };
+const NO_PAGE: SessionPage = { text: '', lines: 0, notices: [] };
 
 /** The rule page file when this call may show its lines, else null. `ownRoot` is the folder's own
  * store, which can hold settings and no database. The rule checks ask under the same test. */
@@ -59,7 +66,19 @@ export function shownPage(tenantId: string, ownRoot: string): RulePageFile | nul
   return file;
 }
 
-function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): SessionPage {
+/** The line that names the new checks of these rules, when there are any. */
+async function checkNotice(lines: readonly Line[], project: ProjectRef): Promise<string[]> {
+  if (!lines.some((line) => line.check)) return [];
+  // Loaded only with a check, so that a session start without one is no slower.
+  const { untoldChecksLine } = await import('./guard-hook.js');
+  return [untoldChecksLine((page) => linesFor(page, project))].filter((l) => l !== undefined);
+}
+
+async function sessionPage(
+  ctx: CliContext,
+  ownRoot: string,
+  current: ProjectRef,
+): Promise<SessionPage> {
   const file = shownPage(ctx.tenantId, ownRoot);
   if (file === null) return NO_PAGE;
   if (file.kind === 'unreadable') {
@@ -69,19 +88,19 @@ function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): Ses
     });
   }
   if (file.kind !== 'page' || file.page.page === null) return NO_PAGE;
-  const text = pageText(linesFor(file.page, inGlobalStore(current)), PAGE_TOKENS);
+  const project = inGlobalStore(current);
+  const shown = linesFor(file.page, project);
+  const text = pageText(shown, PAGE_TOKENS);
   const lines = linesIn(text);
+  const notices = await checkNotice(shown, project);
   const days = Math.floor(daysBetween(file.page.page.builtAt, ctx.infra.clock().getTime()));
   const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
   // `rules build` is refused with either switch off, so nothing asks for one.
   if (days < REMIND_DAYS || !capture.userMessages || !pinnedInject.enabled) {
-    return { text, lines };
+    return { text, lines, notices };
   }
-  return {
-    text,
-    lines,
-    reminder: `hippo: your rule page is ${days} days old. Refresh it: hippo rules build`,
-  };
+  const old = `hippo: your rule page is ${days} days old. Refresh it: hippo rules build`;
+  return { text, lines, notices: [old, ...notices] };
 }
 
 /** The typed rules as text: `kept` of `total`, with a line for the rest. */
@@ -103,9 +122,9 @@ interface HookOutput {
   };
 }
 
-function printHookOutput(text: string, reminder: string | undefined): void {
+function printHookOutput(text: string, notices: readonly string[]): void {
   const output: HookOutput = {};
-  if (reminder !== undefined) output.systemMessage = reminder;
+  if (notices.length > 0) output.systemMessage = notices.join('\n');
   if (text !== '') {
     output.hookSpecificOutput = { hookEventName: 'SessionStart', additionalContext: text };
   }
@@ -128,7 +147,7 @@ async function printSessionRules(
 
   const ctx = cliApiContext(hippoRoot, tenantId);
   const current = ctx.infra.machine.projectIdentity(workingFolder(ctx));
-  const page = sessionPage(ctx, ownRoot, current);
+  const page = await sessionPage(ctx, ownRoot, current);
   const rules = await userRulesGet(ctx, { currentProject: current, currentSessionId });
   // A store with hundreds of rules would fill the first context, so the newest that fit are sent.
   let kept = newestWithin(rules, sessionRulesBudgetOf(ctx.config.pinnedInject), (e) =>
@@ -139,9 +158,9 @@ async function printSessionRules(
   const text = [page.text, typedText(kept, rules.length)]
     .filter((part) => part !== '')
     .join('\n\n');
-  if (text === '' && page.reminder === undefined) return;
+  if (text === '' && page.notices.length === 0) return;
 
-  printHookOutput(text, page.reminder);
+  printHookOutput(text, page.notices);
   if (text === '') return;
   await bookTokenUse(
     {

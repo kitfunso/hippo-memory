@@ -570,10 +570,11 @@ export const SESSION_VERBS = {
     usage: [
       `
   guard <sub>              Checks that run over each turn, made from your corrections (Claude Code).
-                           They are off until you turn them on
+                           Rule checks are on by themselves; code guards are off until guard on
     guard on                 Ask for guards on feedback edits. The first guard starts the end-of-turn check
-    guard off                Stop requests and remove the check
-    guard list               Each guard, why it does not run, and whether guards are on
+    guard off                Stop all guards and rule checks, and remove the end-of-turn hook
+    guard off <n>            Stop the check of rule <n> only
+    guard list               Each guard and rule check, its number, and why it does not run
     guard add "<note file>"  Read a guard function from stdin: hippo guard add "<note file>" < guard.js
                              PowerShell: Get-Content -Raw guard.js | hippo guard add "<note file>"
     guard remove "<note file>"

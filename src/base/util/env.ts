@@ -249,6 +249,8 @@ export const envModelCache = trimmedText('HIPPO_MODEL_CACHE');
 // Session, scope and tenant.
 export const envHippoSessionId = trimmedText('HIPPO_SESSION_ID');
 export const envClaudeCodeSessionId = trimmedText('CLAUDE_CODE_SESSION_ID');
+/** What started this Claude Code: `cli` for a person in a terminal, `sdk-cli` for `claude -p`. */
+export const envClaudeCodeEntrypoint = trimmedText('CLAUDE_CODE_ENTRYPOINT');
 /** Set for a hook; unlike the payload's `cwd` it stays put after the agent runs `cd`. */
 export const envClaudeProjectDir = trimmedText('CLAUDE_PROJECT_DIR');
 

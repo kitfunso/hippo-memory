@@ -20,8 +20,13 @@ about tone or judgement gets none. Each check comes with two made-up examples. h
 and drops a check that does not match the first and pass the second. A failed call keeps the page, and the
 next build asks again. A line that a new build leaves the same keeps its answer.
 
-The checks run from the next turn once Claude Code has hippo hooks. hippo says so in one line:
-`hippo now checks 5 of your rules at the end of each reply, such as "Never push straight to main". Stop it: hippo guard off`
+The checks run from the next turn once Claude Code has hippo hooks. hippo says so in one line, at the end
+of the build and once more when you start your next chat:
+`hippo now checks rule 3 at the end of each reply: "Never push straight to main". Stop it: hippo guard off 3`
+
+A chat start names each new check once. With more than three new checks, the line names three and counts
+the rest. A scripted chat (`claude -p`) does not show or use up the line. A check for one project is named
+in a chat of that project.
 
 **What a check reads.** The agent's last message without code, quoted words and quoted lines; the shell
 commands of the turn; the messages of its commits; and the files of this project that the turn changed.
@@ -34,7 +39,11 @@ the page: none with another tenant, a shared global store, or `pinnedInject.enab
 mends it, or "Not broken:" and why. One "Not broken" turns that check off for good. State the rule again
 and build again to start a new one.
 
-**To remove a check**, take its line off: `hippo rules drop <n>`, or `hippo rules forget` for all.
+**To stop one check** and keep its rule on the page: `hippo guard off <n>`. `hippo guard list` shows the
+numbers. It stays off through later builds. State the rule again and build again to start a new one. A
+build can change the numbers, so the command names the rule that it stopped.
+
+**To remove a check** with its line: `hippo rules drop <n>`, or `hippo rules forget` for all.
 
 A check runs under a time limit. A check that is too slow, or cannot be read, asks nothing, and
 `hippo doctor` names its rule. A check is never made or run from a file that Git brought, a shared store,
@@ -43,6 +52,7 @@ or a note: only from the page that a build on this computer wrote to your global
 ## On and off
 
 - `hippo guard off` stops both kinds and removes the check at the end of a turn. Later builds leave it off.
+- `hippo guard off <n>` stops the check of one rule.
 - `hippo guard on` turns both kinds on. Code guards run only after it.
 - `hippo guard list` shows each guard and each rule check, with its questions and answers.
 - With no guard to run and no check to run, hippo keeps no hook at the end of a turn and starts no process.
@@ -103,8 +113,8 @@ All of it is in the `guards` folder of your global hippo folder.
 - `<id>.js`: one file for each guard. The first line names the note.
 - `on` marks code guards as enabled, and `off` keeps both kinds off. `hook.lock` keeps two commands
   from changing the hook at once.
-- `log.jsonl`: one line for each question, answer, request and check that did not finish. It holds no
-  text of your work or your notes.
+- `log.jsonl`: one line for each question, answer, request, check that did not finish, check that a chat
+  start named and check that you stopped. It holds no text of your work or your notes.
 
 A rule check has no file of its own: it stands on its line in `rule-page.json`.
 
@@ -118,7 +128,7 @@ processes, no environment variables of yours, and no `import()`.
 - In a command, quoted text is read too: `echo "git push origin main"` can be asked about.
 - A turn with very much work, or several slow checks, can use up the time. Later checks then ask
   nothing for that turn, and `hippo doctor` counts the turn.
-- Two lines made from one sentence you typed share one "Not broken".
+- Two lines made from one sentence you typed share one "Not broken" and one `hippo guard off <n>`.
 - A session outside a project gets the checks of every line, as it is shown every line.
 - `hippo forget --person` changes the words of a rule, so a rule answered "Not broken" can ask again.
 - A check made from a rule you typed runs on turns that start after that message.
