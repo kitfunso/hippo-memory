@@ -38,7 +38,7 @@ A merged memory quotes its sources, so the close also cuts the old text out of e
 - Facts read out of a closed note still show in recall and context, marked stale, as after `hippo supersede`.
 - A fact of the old note that changed after the close stays marked.
 - An undo does not bring back a merged memory that was rewritten because its source was closed. The audit log shows that rewrite as `forget`, `merged from a removed memory`.
-- A merged memory that is pinned, in a person's words, behind an object or held for review keeps the closed text. One that `hippo refine` rewrote keeps it until the next sleep's check on merged memories, as after `hippo supersede`.
+- A merged memory that is pinned, in a person's words, behind an object or held for review keeps the closed text. One that `hippo refine` rewrote keeps it until the next sleep's check on merged memories, as after `hippo supersede`. That check does not give the old note back the life its merge took.
 - Shared copies of the old note's facts and merged memories go too. The share line names only the old note.
 - With `sortPairs` also on, the pair rows of a closed note are removed and do not come back.
 - A sleep that is killed after a close and before its print leaves a close that only `hippo audit list --op supersede` shows.
