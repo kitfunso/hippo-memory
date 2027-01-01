@@ -119,6 +119,15 @@ export function isSharedStore(hippoRoot: string): boolean {
   return fileStamp(configPath) !== null && readConfigFile(configPath).sharedStore === true;
 }
 
+/** True when the store's config.json sets `embeddings.enabled` to false; reads only this key, as
+ * isSharedStore does. */
+export function embeddingsSwitchedOff(hippoRoot: string): boolean {
+  const configPath = path.join(hippoRoot, 'config.json');
+  if (fileStamp(configPath) === null) return false;
+  const { embeddings } = readConfigFile(configPath);
+  return isJsonObject(embeddings) && embeddings['enabled'] === false;
+}
+
 /** An isSharedStore whose answers belong to its maker: a root read as shared stays shared, so a
  * broken edit while a server runs cannot turn it off, and an unchanged file read as not shared
  * is not parsed again. */

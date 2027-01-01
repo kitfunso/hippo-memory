@@ -21,7 +21,9 @@ import { readCappedJson, readCappedText } from '../base/util/capped-json.js';
 import { parseOutboundUrl } from '../base/util/net.js';
 
 import { ZERO_NORM, norm } from '../base/rank/cosine.js';
+import type { EarlyRead } from '../base/util/early-read.js';
 import { fetchWithRetry } from './http-retry.js';
+import { startOnThread } from './model-thread.js';
 import {
   createLocalEmbedder,
   type LocalEmbedder,
@@ -73,6 +75,9 @@ class LocalEmbeddingProvider implements EmbeddingProvider {
   }
   loadedStamp(): string | undefined {
     return this.embedder.loadedStamp(this.model);
+  }
+  startQuery(text: string, loadBy: number): EarlyRead<number[]> | undefined {
+    return this.model === DEFAULT_EMBEDDING_MODEL ? startOnThread(text, loadBy) : undefined;
   }
   async embed(
     texts: string[],

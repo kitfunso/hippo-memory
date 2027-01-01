@@ -6,7 +6,7 @@ import type { DeliveryRecorder } from '../../api/delivery/delivery-recorder.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { autoDetectContext } from '../../api/context/context-auto.js';
 import { bookLedgerTurn, ledgerReachOf } from '../../api/ledger-db.js';
-import { readHookStdin } from './stdin.js';
+import { takePromptInput } from './prompt-start.js';
 import { DEFAULT_CONTEXT_BUDGET, contextGet } from '../../api/context/context.js';
 import { NO_QUERY } from '../../api/context/context-plan.js';
 import type { ContextOptions, ContextResult } from '../../api/context/context-types.js';
@@ -381,7 +381,7 @@ export async function handleContext({
   args,
   flags,
 }: CommandContext): Promise<void> {
-  const { text: stdinText } = await readHookStdin();
+  const { text: stdinText } = await takePromptInput();
   const root = payloadCwdRoot(hippoRoot, stdinText, hookRuntime(flags));
   // Inside the request, so the look for old notes and the read share one open store.
   await cliHookRequest(() => {

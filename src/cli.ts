@@ -442,7 +442,6 @@ function answerWithoutStore(command: string, args: string[], flags: CliFlags): b
 
 async function main(command: string, args: string[], flags: CliFlags): Promise<void> {
   const spec = COMMAND_INDEX.get(command);
-  refuseBadFlags(command, args, flags, spec);
   await maybeRepairCodexWrapper(command, flags);
   if (!spec) {
     printError(`Unknown command: ${command}`);
@@ -536,6 +535,10 @@ export async function runCli(argv: string[] = process.argv): Promise<void> {
   warnShortFlag(argv, args);
   try {
     if (answerWithoutStore(command, args, flags)) return;
+    refuseBadFlags(command, args, flags, COMMAND_INDEX.get(command));
+    if (command === 'context' && boolFlag(flags, 'pinned-only')) {
+      await (await import('./surface/cli/prompt-start.js')).startPrompt();
+    }
     await runCliCommand(() => main(command, args, flags));
   } catch (err) {
     // The verb printed its own message. The process ends as a success does, never by process.exit,
