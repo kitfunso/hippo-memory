@@ -31,6 +31,7 @@ A merged memory quotes its sources, so the close also cuts the old text out of e
 ## Consequences
 
 - A wrong answer hides a true note until someone runs the undo. The sleep print and the next session name the command.
+- The bar on the real model is not met. It closed 9 true notes where at most 2 are allowed, mostly by taking a one-time exception or an addition for a change. Right answers rose from 24 to 32 of 40, and all 57 closes came back.
 - After the audit log is pruned, or the store is rebuilt from files, a close cannot be undone and can be made again.
 - The undo prints the share command and shares nothing itself. A pinned or promoted copy in the global store stays.
 - If the newer note is forgotten or fades, the old note stays closed.
