@@ -1,0 +1,31 @@
+name: checks
+on:
+  push:
+    branches: ['tmp/gd1-join-pages']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  suite:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        part: ['1/2', '2/2']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: e11ae20f0dfdbe35f6437eb889fceb85c0aa17a5, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: join the two heads
+        run: |
+          git fetch origin 2b7ed515a44bf7340f86f01fba200e2832909074
+          git -c user.name=test -c user.email=test@example.com merge --no-edit 2b7ed515a44bf7340f86f01fba200e2832909074
+          git rev-parse 'HEAD^{tree}'
+      - run: npm ci
+      - run: npm run build
+      - run: npx vitest run --shard=${{ matrix.part }}
