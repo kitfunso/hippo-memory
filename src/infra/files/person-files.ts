@@ -12,6 +12,7 @@ import {
 } from '../../base/util/json.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
+import { dropNamedChecks } from '../../domain/rule-page/page.js';
 import { removeFile } from '../../host/atomic-write.js';
 import { readRulePage, rulePagePath, takeRulePageLock, writeRulePage } from '../rule-page-file.js';
 import { SPOOL_DIR } from '../spool-files.js';
@@ -168,9 +169,10 @@ function cleanRulePage(folder: string, names: readonly string[]): void {
   try {
     const read = readRulePage(folder);
     if (read.kind !== 'page') return;
+    const page = dropNamedChecks(read.page, tester(namePatterns(names)));
     writeRulePage(
       folder,
-      mapPage(read.page, (text) => cutNames(text, names, MARK)),
+      mapPage(page, (text) => cutNames(text, names, MARK)),
     );
   } finally {
     lock.lock.release();

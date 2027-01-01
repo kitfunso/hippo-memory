@@ -1,6 +1,5 @@
 // Runs checks under hard time limits. A pattern is data: no code of its writer ever runs, but one
 // can take for ever, and only vm can stop a regular expression in this process.
-import * as vm from 'node:vm';
 import { wallMs } from '../util/deadline.js';
 import {
   findBreak,
@@ -37,6 +36,8 @@ export function runChecks(
   checks: readonly { readonly forms: readonly CheckForm[] }[],
   work: TurnWork,
 ): CheckOutcome[] {
+  // Asked for here, so that no command pays for it at start.
+  const vm = process.getBuiltinModule('node:vm');
   const job: Job = { run: () => undefined };
   const box = vm.createContext(job);
   const call = new vm.Script('run()');
