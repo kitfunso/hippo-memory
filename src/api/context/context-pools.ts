@@ -217,14 +217,25 @@ export async function replacedTest(
     ...(hasGlobal && !primaryIsGlobal ? await replacedIn(ctx, globalInReach(ctx)) : []),
   ];
   const ids = new Set(rules.map((rule) => rule.id));
-  // A typed rule is saved without its last full stop, the chat message with it. Another project's
-  // rule in the same words still holds, and the home store can name this project otherwise.
-  const said = (e: Pick<MemoryEntry, 'content' | 'originProject'>): string =>
-    `${classifyOriginProject(e.originProject, currentProject)}\n${duplicateKey(e.content).replace(/[.!?]+$/, '')}`;
-  const texts = new Set(rules.map(said));
-  // Else the saved chat message that says the rule, or its copy in the home store, brings it back.
-  const repeats = (e: MemoryEntry): boolean => isUserMessage(e) || isSharedCopy(e);
-  return (e) => ids.has(e.id) || (repeats(e) && texts.has(said(e)));
+  // Another project's rule in the same words still holds, and the home store can name this project
+  // otherwise.
+  const said = (e: Pick<MemoryEntry, 'content' | 'originProject'>) => ({
+    project: classifyOriginProject(e.originProject, currentProject),
+    text: duplicateKey(e.content).replace(/[.!?]+$/, ''),
+  });
+  const replaced = rules.map(said);
+  // Else its copy in the home store brings the rule back, or a saved chat message that holds its words,
+  // such as "No: <rule>". A rule that still holds prints from its own row, not from the message.
+  const repeats = (e: MemoryEntry): boolean => {
+    const message = isUserMessage(e);
+    if (replaced.length === 0 || !(message || isSharedCopy(e))) return false;
+    const { project, text } = said(e);
+    return replaced.some(
+      (rule) =>
+        rule.project === project && (message ? text.includes(rule.text) : text === rule.text),
+    );
+  };
+  return (e) => ids.has(e.id) || repeats(e);
 }
 
 export function ambientAdmission(

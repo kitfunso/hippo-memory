@@ -14,6 +14,9 @@ export interface InfraPorts {
   readonly machine: Machine;
   /** The model the LLM phases call; absent when none is configured, so they are skipped. */
   readonly llm?: Llm;
+  /** The person's own Claude plan, looked up only when there is a question to ask; undefined when no
+   * plan pays. Absent where the program serves more people than the one who runs it. */
+  readonly planLlm?: () => Promise<Llm | undefined>;
   /** Builds the provider that embeds a recall's query from a store's embeddings config. */
   readonly embedderFor: EmbedderFor;
   /** The rerankers a recall names, built once per root so the cross-encoder loads once; absent,

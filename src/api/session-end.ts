@@ -254,6 +254,8 @@ export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Tu
   digest: (scan: Scan | null, key: string, log: LineLog) => Promise<void>;
   workingState: (log: LineLog) => ReturnType<SessionClose['workingState']>;
   evidence: () => HandoffEvidence;
+  /** Asks how the typed rules this chat saved in `into` stand to older ones. */
+  sortRules: (into: Context) => Promise<void>;
   runtime: DeliveryRuntime;
   sessionEvidence?: (transcript: SessionTranscript) => Promise<SessionEvidence>;
 }
@@ -443,4 +445,6 @@ export async function sessionEndWork<
     evidence: w.evidence,
     log: closeLog,
   });
+  // Last, so that a slow model holds up no other step.
+  if (into.config.smallModel.sortPairs) await w.sortRules(into);
 }

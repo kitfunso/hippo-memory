@@ -28,6 +28,7 @@ import {
   type SessionEndWork,
 } from '../../../api/session-end.js';
 import { isPointerSafeId } from '../../../base/util/session-id.js';
+import type { Context } from '../../../api/types.js';
 import { cliApiContext, type CliContext } from '../api-context.js';
 import { workingFolder } from '../shared.js';
 import { type CliFlags, type CommandContext, boolFlag, stringFlag } from '../flag-values.js';
@@ -141,6 +142,8 @@ function runSessionEndWork({
   const sessionId = stringFlag(flags, 'session-id') ?? null;
   const logLine: LineLog = (line, opts) => appendSessionEndCloseLog(logFile, line, opts);
   const ctx = cliApiContext(hippoRoot, tenantId);
+  const rootOf = (into: Context): string | undefined =>
+    into === ctx ? hippoRoot : ctx.reach?.global?.root;
   return runSessionEnd<SessionTurn, SessionScan>(ctx, {
     mode,
     ifDue: boolFlag(flags, 'if-due'),
@@ -154,7 +157,7 @@ function runSessionEndWork({
     cursor: sessionCursor(flags, logLine),
     currentProject: () => ctx.infra.machine.projectIdentity(workingFolder(ctx)),
     capture: async (into, turns, originProject, fromStart) => {
-      const root = into === ctx ? hippoRoot : ctx.reach?.global?.root;
+      const root = rootOf(into);
       if (root === undefined) return false;
       const saveMessages = into === ctx;
       const ended = {
@@ -172,6 +175,7 @@ function runSessionEndWork({
     digest: (scan, key, log) =>
       recordSessionDigest(hippoRoot, ctx.store, scan, { key, tenantId, log, config: ctx.config }),
     evidence: () => collectHandoffEvidence(workingFolder(ctx), 'unknown'),
+    sortRules: (into) => sortRulesIn(rootOf(into) ?? hippoRoot, tenantId, logFile),
     runtime: workerRuntime(flags),
     sessionEvidence: readTranscriptEvidence,
   });
@@ -186,12 +190,18 @@ async function sleepFolderStore(
   closeLogFile: string | null,
 ): Promise<boolean> {
   try {
-    return await (await import('../sleep.js')).sleepStore({ hippoRoot, tenantId, args: [], flags });
+    const { sleepStore } = await import('../sleep.js');
+    return await sleepStore({ hippoRoot, tenantId, args: [], flags }, { noPairs: true });
   } catch (err) {
     // sleepStore writes its own failure line only once its log tee is open.
     reportSessionEndFailure(closeLogFile, 'session-end: sleep', err);
     return false;
   }
+}
+
+async function sortRulesIn(root: string, tenantId: string, logFile: string | null): Promise<void> {
+  const { sortTypedRules } = await import('./rule-pairs.js');
+  await sortTypedRules(root, tenantId, logFile);
 }
 
 interface EndedCapture {

@@ -18,6 +18,8 @@ export interface SleepOptions {
   /** Write the store's file anew when a text was removed since the last time, so no piece of it is
    * left in there. It can hold the write lock for seconds, so leave it out of a hook. Default false. */
   rewriteFile?: boolean;
+  /** Leave out the pair question: the end of a chat asks it after the chat is saved. Default false. */
+  noPairs?: boolean;
 }
 
 export interface SleepResult {

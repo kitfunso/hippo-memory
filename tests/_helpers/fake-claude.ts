@@ -41,7 +41,13 @@ export interface FakeAnswer {
   hangAfter?: number;
   /** The answer waits until this file is there. */
   waitFile?: string;
+  /** Answers from the prompt: a note for each message, then a line for each note. */
+  echo?: boolean;
+  /** Exits 1 for a prompt that holds this word. */
+  failOn?: string;
   join?: FakeAnswer;
+  /** The answer of `claude auth status`. */
+  auth?: FakeAnswer;
 }
 
 /** Sets what the fake under `dir` answers; a file, because Linux caps one variable at 128 KB. */

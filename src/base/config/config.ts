@@ -183,8 +183,8 @@ export interface HippoConfig {
     userMessages: boolean;
   };
   /** Checks a small model makes, each off by default. `sortPairs`: after a sleep the model set for
-   * hippo sorts new notes against older ones; `hippo conflicts` shows them, and a replaced typed
-   * rule leaves the chat start and the prompt block. */
+   * hippo sorts new notes against older ones, and typed rules at the end of each chat; `hippo
+   * conflicts` shows them, and a replaced typed rule leaves the chat start and the prompt block. */
   smallModel: {
     sortPairs: boolean;
   };

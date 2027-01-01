@@ -1,22 +1,32 @@
 // Stand-in for `claude -p`. FAKE_CLAUDE_RECORD names a file that gets one JSON line per start;
 // FAKE_CLAUDE_ANSWER names a JSON file: { stdout, stderr, exit, hang, readStdin }. A hang also starts one child.
 // `join` overrides them for the join call, `hangAfter` hangs from that start on, `waitFile` delays the answer.
+// `claude auth status` has an answer of its own, `auth`.
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 
 const file = process.env.FAKE_CLAUDE_ANSWER;
 const given = file && existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
 const system = process.argv[process.argv.indexOf('--system-prompt') + 1] ?? '';
-const answer = system.includes('editor') ? { ...given, ...given.join } : given;
+const printed = system.includes('editor') ? { ...given, ...given.join } : given;
+const answer = process.argv.includes('status') ? { ...given.auth } : printed;
 const log = process.env.FAKE_CLAUDE_RECORD;
 const before = log && existsSync(log) ? readFileSync(log, 'utf8').split('\n').length - 1 : 0;
 if (before >= (answer.hangAfter ?? Infinity)) answer.hang = true;
 const stdin = answer.readStdin === false ? null : readFileSync(0, 'utf8');
+if (answer.failOn && stdin?.includes(answer.failOn)) Object.assign(answer, { exit: 1, stderr: 'please log in' });
+const says = (items) => JSON.stringify({ type: 'result', is_error: false, result: JSON.stringify(items) });
+const found = (pattern) => [...(stdin ?? '').matchAll(pattern)];
 // The rule page's check needs an answer for each note that its prompt numbers.
 if (stdin?.startsWith("Below is one user's page") && !answer.exit) {
-  const notes = [...stdin.matchAll(/^\[(\d+)\] /gm)].map((m) => Number(m[1]));
-  const result = JSON.stringify([{ notes, line: 1 }]);
-  answer.stdout = JSON.stringify({ type: 'result', is_error: false, result });
+  const notes = found(/^\[(\d+)\] /gm).map((m) => Number(m[1]));
+  // With `echo` the lines of the join stay as they are.
+  answer.stdout = says([answer.echo ? { notes, drop: 'one job' } : { notes, line: 1 }]);
+} else if (answer.echo && !answer.exit) {
+  const items = system.includes('editor')
+    ? found(/^\[(\d+)\] \d{4}-\d\d-\d\d (.+) \(applies: /gm).map(([, n, rule]) => ({ rule, from: [Number(n)] }))
+    : found(/^\[\d{4}-\d\d-\d\d [^\]]*\] (.+)$/gm).map(([, text]) => ({ rule: text, applies: 'always', quote: text }));
+  answer.stdout = says(items);
 }
 // Both processes end by themselves, so a failed test leaves none behind.
 const LIFE_MS = 20_000;

@@ -17,6 +17,7 @@ import { serveAsAdmin } from '../_helpers/admin-server.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { boundPort } from '../_helpers/listen.js';
+import { noClaudeOnPath } from '../_helpers/fake-claude.js';
 import { makeRoot, makeStore, openStoreAt } from '../_helpers/make-root.js';
 import { captureWrites, fire, recordListeners, stubExit } from '../_helpers/process-stubs.js';
 import { deleteEntry, loadAllEntries, writeEntriesTogether, writeEntry } from '../_helpers/root-forms.js';
@@ -566,12 +567,15 @@ describe('what the user is shown', () => {
     vi.stubEnv('HIPPO_LLM_MODEL', undefined);
     const warn = warnings();
 
-    const result = await sleep();
-    const out = await sleepVerb();
+    noClaudeOnPath();
 
-    expect(out).toContain('smallModel.sortPairs is true');
+    const result = await sleep();
+    expect(linesOf(warn)).toEqual([]);
+    await sleepVerb();
+
     expect(result.sortedPairs).toBeUndefined();
-    expect(linesOf(warn).filter((line) => line.includes('pair'))).toEqual([]);
+    const told = linesOf(warn).filter((line) => line.includes('smallModel.sortPairs is true'));
+    expect(told).toEqual([expect.stringContaining('no Claude plan was found; pair sorting skipped')]);
     expect(asked).toEqual([]);
     expect(await mark()).toBeNull();
   });

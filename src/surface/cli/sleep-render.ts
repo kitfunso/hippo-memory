@@ -28,7 +28,7 @@ export function sleepResultLines(result: api.SleepResult, globalFlag = ''): stri
   ];
 }
 
-function sortedPairLines({ sortedPairs }: api.SleepResult): string[] {
+export function sortedPairLines({ sortedPairs }: Pick<api.SleepResult, 'sortedPairs'>): string[] {
   if (!sortedPairs) return [];
   const { replaced, clash, same } = sortedPairs;
   return [`\nSorted pairs: ${replaced} replaced, ${clash} clash, ${same} same (hippo conflicts)`];

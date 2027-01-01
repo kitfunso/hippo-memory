@@ -1,5 +1,6 @@
-// The last step of a sleep with `smallModel.sortPairs` on: the model set for hippo says how each new
-// note stands to an older one. No note changes; the context block reads the pairs of two typed rules.
+// With `smallModel.sortPairs` on, a model says how each new note stands to an older one: of every note
+// as the last step of a sleep, of the typed rules alone at the end of a chat. No note changes; the
+// context block reads the pairs of two typed rules.
 
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { Llm } from '../../base/ports/llm.js';
@@ -11,17 +12,22 @@ import {
   type SortedPair,
 } from '../../base/ports/store/consolidation.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
+import { isLiveUserRule } from '../../base/memory/rule-replaces.js';
 import { wallMs } from '../../base/util/deadline.js';
 import { plural } from '../../base/util/format.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
+import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { askModel } from '../../domain/llm/ask-model.js';
 import { readMarks } from '../../domain/llm/marks.js';
 import type { SleepContext } from '../types.js';
 import { findsFor, newNotesAfter } from './new-note-finds.js';
+import { oneSleepPerStore } from './one-sleep.js';
 import type { SleepResult } from './sleep.js';
 
-const STEP = 'sortPairs';
+const ALL_NOTES = 'sortPairs';
+/** Has a mark of its own, as the newest rule would wait behind a backlog of other notes. */
+const TYPED_RULES = 'sortRules';
 const MODEL = 'claude-sonnet-5-6';
 const MAX_ANSWER_TOKENS = 4096;
 const ASK_TIMEOUT_MS = 60_000;
@@ -140,6 +146,7 @@ async function planQuestions(
   ctx: SleepContext,
   notes: readonly MemoryEntry[],
   asked: ReadonlySet<string>,
+  takes: (note: MemoryEntry) => boolean,
 ): Promise<{ readonly queued: readonly Queued[]; readonly questions: readonly Question[] }> {
   const queued: Queued[] = [];
   const questions: Question[] = [];
@@ -147,7 +154,7 @@ async function planQuestions(
   const until = wallMs() + SEARCH_MS;
   for (const note of notes) {
     if (wallMs() > until) break;
-    const finds = await findsFor(ctx, note, FINDS_PER_NOTE);
+    const finds = takes(note) ? await findsFor(ctx, note, FINDS_PER_NOTE) : [];
     const pairs = finds.map((find) => pairOf(find, note)).filter((p) => !asked.has(pairKey(p)));
     if (pairs.length === 0) {
       queued.push({ note, question: null });
@@ -235,14 +242,38 @@ function nextMark(queued: readonly Queued[], from: SmallModelMark): SmallModelMa
   return { ...past, failures: 0 };
 }
 
-async function sortStep(ctx: SleepContext, llm: Llm, store: PairStore): Promise<SortedPair[]> {
-  const mark = await store.smallModelMark(STEP);
+/** The model the environment names, else the person's own plan; a plan is one person's, so a shared
+ * store and another tenant get none. */
+async function modelFor({ infra, config, tenantId }: SleepContext): Promise<Llm | undefined> {
+  if (infra.llm) return infra.llm;
+  if (config.sharedStore || tenantId !== DEFAULT_TENANT_ID) return undefined;
+  return infra.planLlm?.();
+}
+
+async function sortStep(
+  ctx: SleepContext,
+  store: PairStore,
+  step: typeof ALL_NOTES | typeof TYPED_RULES,
+): Promise<SortedPair[]> {
+  const rulesOnly = step === TYPED_RULES;
+  const mark = await store.smallModelMark(step);
   const { notes, after, skipped } = await newNotesAfter(ctx, mark);
-  if (skipped > 0) log.warn(`sleep: pair sorting skipped ${skipped} new notes of a long backlog`);
-  const { queued, questions } = await planQuestions(ctx, notes, await askedPairs(store));
-  const sorted = await askQuestions(llm, questions, ctx.infra.clock().toISOString());
+  if (skipped > 0 && !rulesOnly) {
+    log.warn(`sleep: pair sorting skipped ${skipped} new notes of a long backlog`);
+  }
+  const takes = rulesOnly ? isLiveUserRule : () => true;
+  const { queued, questions } = await planQuestions(ctx, notes, await askedPairs(store), takes);
+  const llm = questions.length > 0 ? await modelFor(ctx) : undefined;
+  if (questions.length > 0 && !llm) {
+    log.warn(
+      'smallModel.sortPairs is true but no model is set: ANTHROPIC_API_KEY is not set, neither is ' +
+        'HIPPO_LLM_BASE_URL, and no Claude plan was found; pair sorting skipped',
+    );
+    return [];
+  }
+  const sorted = llm ? await askQuestions(llm, questions, ctx.infra.clock().toISOString()) : [];
   const next = nextMark(queued, { ...after, failures: mark?.failures ?? 0 });
-  await store.noteSortedPairs({ step: STEP, mark: next, pairs: sorted });
+  await store.noteSortedPairs({ step, mark: next, pairs: sorted });
   return sorted;
 }
 
@@ -251,16 +282,32 @@ function countsOf(pairs: readonly SortedPair[]): NonNullable<SleepResult['sorted
   return { replaced: count('REPLACED'), clash: count('CLASH'), same: count('SAME') };
 }
 
-/** Sorts this sleep's new notes against older ones; a failure is logged and never fails the sleep.
- * With no model set, or a store that keeps no pairs, it does nothing. */
-export async function sortNewPairs(ctx: SleepContext, result: SleepResult): Promise<void> {
-  const { llm } = ctx.infra;
+async function sortInto(
+  ctx: SleepContext,
+  result: Pick<SleepResult, 'sortedPairs'>,
+  step: typeof ALL_NOTES | typeof TYPED_RULES,
+): Promise<void> {
   const store = pairStoreOf(ctx.store.consolidation);
-  if (!llm || !store) return;
-  try {
-    const sorted = await sortStep(ctx, llm, store);
-    if (sorted.length > 0) result.sortedPairs = countsOf(sorted);
-  } catch (err) {
-    log.warn(`sleep: no pairs were sorted: ${errorMessage(err)}`, errorFields(err));
-  }
+  if (!store || !(ctx.infra.llm ?? ctx.infra.planLlm)) return;
+  const sorted = await sortStep(ctx, store, step);
+  if (sorted.length > 0) result.sortedPairs = countsOf(sorted);
+}
+
+const sortFailed = <E>(err: E): void =>
+  log.warn(`sleep: no pairs were sorted: ${errorMessage(err)}`, errorFields(err));
+
+/** Sorts this sleep's new notes against older ones; a failure is logged and never fails the sleep.
+ * With no model to ask, or a store that keeps no pairs, it does nothing. */
+export async function sortNewPairs(ctx: SleepContext, result: SleepResult): Promise<void> {
+  await sortInto(ctx, result, ALL_NOTES).catch(sortFailed);
+}
+
+/** Sorts the typed rules a chat just saved. Never throws, and does nothing while a sleep holds the
+ * store: the chat end that started that sleep asks about these rules too. */
+export async function sortNewRules(ctx: SleepContext): Promise<Pick<SleepResult, 'sortedPairs'>> {
+  const result: Pick<SleepResult, 'sortedPairs'> = {};
+  if (!ctx.config.smallModel.sortPairs) return result;
+  const run = (): Promise<void> => sortInto(ctx, result, TYPED_RULES);
+  await oneSleepPerStore(ctx.store, false, run, () => undefined).catch(sortFailed);
+  return result;
 }
