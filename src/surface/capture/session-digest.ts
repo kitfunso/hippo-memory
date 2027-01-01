@@ -40,6 +40,8 @@ export interface DigestEdit {
 
 export interface SessionScan {
   turns: SessionTurn[];
+  /** `turns` and the words typed after a skill command, for the handoff alone. */
+  handoffTurns: SessionTurn[];
   finalText: string;
   /** The first working directory the transcript names: where the session ran. */
   cwd: string | null;
@@ -315,9 +317,13 @@ export function scanSessionTranscript(
     codexFinal: '',
     codexUnphased: '',
   };
-  const turns = collectSessionTurns(jsonl, (record) => visitRecord(record, state), opts);
+  const handoffTurns = collectSessionTurns(jsonl, (record) => visitRecord(record, state), {
+    ...opts,
+    skillWords: true,
+  });
   return {
-    turns,
+    turns: handoffTurns.filter((t) => !t.skill),
+    handoffTurns,
     finalText: state.claudeFinal || state.codexFinal || state.codexUnphased,
     cwd: state.firstCwd,
     codexSessionId: state.codexSessionId,

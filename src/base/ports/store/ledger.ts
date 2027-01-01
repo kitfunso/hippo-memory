@@ -67,7 +67,8 @@ export interface LedgerTurn {
 // Token ledger row and summary shapes of the store port; the ledger group and the reports group use
 // them.
 /** Where a block was sent: `hook`/`hook_recall` (per-prompt hook), `compact_resume`, `session_start`,
- * `context`/`recall` (CLI), `mcp_*`, `http_*`, and `pilot` (session pilot arm row,
+ * `hook_handoff` (the pointer to another chat's handoff), `context`/`recall` (CLI), `mcp_*`, `http_*`,
+ * and `pilot` (session pilot arm row,
  * src/api/pilot-arm.ts; not a send, so in no surface list). */
 export type TokenSurface =
   | 'hook'
@@ -81,6 +82,7 @@ export type TokenSurface =
   | 'http_recall'
   | 'http_context'
   | 'http_assemble'
+  | 'hook_handoff'
   | 'pilot';
 
 /** What happened to a block: `inject` (sent), `skip` (identical to the last injected block),

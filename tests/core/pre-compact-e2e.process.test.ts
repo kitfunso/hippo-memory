@@ -375,12 +375,11 @@ describe('hippo pre-compact (PreCompact hook producer, real store)', () => {
     expect(snapshot).not.toBeNull();
     expect(snapshot!.task.length).toBeLessThanOrEqual(WORKING_STATE_CAPS.task);
     expect(snapshot!.task.length).toBe(WORKING_STATE_CAPS.task); // proves truncation, not coincidence
-    // Summary caps from the RECENT end and carries a fixed trim marker
-    // (CX9), so its budget already counts the marker, and truncation is
-    // proven by the marker rather than an exact length.
+    // The typed message stays whole and the replies are cut from their RECENT end, behind a fixed
+    // trim marker, so truncation is proven by the marker rather than an exact length.
     const TRIM_MARKER = '[...earlier turns trimmed]\n';
     expect(snapshot!.summary.length).toBeLessThanOrEqual(WORKING_STATE_CAPS.summary);
-    expect(snapshot!.summary.startsWith(TRIM_MARKER)).toBe(true);
+    expect(snapshot!.summary).toContain(`## User Messages\n- ${longTask}\n\n## Assistant Responses\n${TRIM_MARKER}`);
     expect(snapshot!.nextStep.length).toBeLessThanOrEqual(WORKING_STATE_CAPS.next_step);
     expect(snapshot!.nextStep.length).toBe(WORKING_STATE_CAPS.next_step);
 
@@ -409,9 +408,8 @@ describe('hippo pre-compact (PreCompact hook producer, real store)', () => {
       sessionId: 'sess-merge',
     });
 
-    // Every user turn is a tool_result array, not plain text — summariseTranscript's
-    // lastTurnText derives '' for task, but the assistant text still
-    // yields a non-empty summary/next_step, so this must NOT be a full skip.
+    // Every user turn is a tool_result array, not plain text, so lastTurnText derives '' for task.
+    // The assistant text still yields a non-empty summary and next_step, so this is no full skip.
     const transcriptPath = path.join(dir, 'tool-heavy.jsonl');
     fs.writeFileSync(
       transcriptPath,

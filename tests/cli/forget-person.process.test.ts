@@ -117,7 +117,18 @@ describe('a person deleted while a chat is open', () => {
     expect(w.holding(NAME)).toEqual([`user-message: ${NAME} is back and leads the orchard team.`]);
   });
 
-  it.each(['a close', 'a reply', 'a compaction'])('leaves the name out of the state that %s writes', async (event) => {
+  it('keeps a name in the reply handoff of a chat that began after the delete', async () => {
+    const w = chatWorld();
+    add(w.root, NAMED);
+    expect((await hippoForget({ person: NAME }, w.root)).status).toBe(0);
+    w.say('user', `${NAME} is back and leads the orchard team.`, 5);
+    w.say('assistant', 'Noted.', 5);
+    await w.end('--close', 'notes');
+    expect(JSON.stringify(dump(w.root).session_handoffs)).toContain(`${NAME} is back`);
+  });
+
+  const states = ['a close', 'a reply', 'a reply save', 'a compaction'];
+  it.each(states)('leaves the name out of the state that %s writes', async (event) => {
     const w = chatWorld();
     w.say('user', 'The orchard gates open at dawn.', -6);
     w.say('user', `Please delete all about ${NAME}.`, -5);
@@ -136,7 +147,9 @@ describe('a person deleted while a chat is open', () => {
       const record = JSON.stringify(dump(w.root).compactions);
       expect(facts.filter((fact) => !record.includes(fact))).toEqual([]);
     } else {
-      await w.end(...(event === 'a reply' ? ['--close', 'turn'] : []));
+      const close = { 'a reply': ['--close', 'turn'], 'a reply save': ['--close', 'notes'] }[event];
+      await w.end(...(close ?? []));
+      expect(dump(w.root).session_handoffs).toHaveLength(1);
     }
     const all = JSON.stringify(dump(w.root, /^(?!meta$|memories_(fts|trigram)_)/));
     expect(all).toContain('The orchard gates open at dawn.');

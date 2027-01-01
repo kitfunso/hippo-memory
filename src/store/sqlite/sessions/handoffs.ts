@@ -62,16 +62,23 @@ function transcriptSource(
 function sessionEndSource(
   active: TaskSnapshot | null,
   existing: SessionHandoff | null,
-  request: Pick<SessionEndHandoffRequest, 'sessionId' | 'evidence' | 'derived' | 'inPlace'>,
+  request: Pick<
+    SessionEndHandoffRequest,
+    'sessionId' | 'evidence' | 'derived' | 'inPlace' | 'reply'
+  >,
 ): SessionEndSource | null {
-  const { sessionId, evidence, derived = null, inPlace } = request;
+  const { sessionId, evidence, derived = null, inPlace, reply } = request;
   // The transcript is newer than the last compaction's snapshot; one saved by hand still wins.
   const mayReplace =
     inPlace === true || !existing || existing.evidence?.derivedFrom === 'transcript';
   const snapshotGivesWay = mayReplace && derived !== null && active?.source === 'pre-compact';
-  if (active && active.sessionId === sessionId && !snapshotGivesWay) {
+  // A reply's copy of a snapshot carries no mark, so every later save would keep it.
+  if (!reply && active && active.sessionId === sessionId && !snapshotGivesWay) {
+    // A reply's read gives way to a snapshot saved by hand, however new the read is.
+    const read =
+      existing?.evidence?.derivedFrom === 'transcript' && active.source !== 'pre-compact';
     // Strict '>': a same-millisecond tie must not swallow the session's only write.
-    if (existing && existing.updatedAt > active.updatedAt) return null;
+    if (existing && !read && existing.updatedAt > active.updatedAt) return null;
     return { snapshot: active, evidence, fromTranscript: false };
   }
   const held = active?.sessionId === sessionId ? (active.scope ?? null) : null;
@@ -329,6 +336,34 @@ export function stampHandoffOutcome(
   return Number(result.changes ?? 0);
 }
 
+const IS_TRANSCRIPT_READ = `json_valid(evidence_json)
+      AND json_extract(evidence_json, '$.derivedFrom') = 'transcript'`;
+
+/** Deletes every revision of the session's handoffs read from its transcript; returns rows
+ * deleted. */
+export function deleteTranscriptHandoffs(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  sessionId: string,
+  key?: ContinuityKey | null,
+): number {
+  assertTenantId('deleteTranscriptHandoffs', tenantId);
+  // An empty id would drop the session filter and reach every chat's rows.
+  if (!sessionId) return 0;
+  const { conditions, params } = handoffConditions({
+    tenantId,
+    sessionId,
+    opts: {},
+    key,
+    now: handleNow(db),
+  });
+  const result = cachedStatement(
+    db,
+    `DELETE FROM session_handoffs WHERE ${conditions.join(' AND ')} AND ${IS_TRANSCRIPT_READ}`,
+  ).run(...params);
+  return Number(result.changes ?? 0);
+}
+
 /** Rewrites the session's newest handoff when it is still a transcript read, in one statement so
  * a handoff written meanwhile is never overwritten; null when none was rewritten. */
 function replaceTranscriptHandoff(
@@ -354,8 +389,7 @@ function replaceTranscriptHandoff(
   const result = cachedStatement(
     db,
     `UPDATE session_handoffs SET ${assignments}
-    WHERE id = (${newest}) AND json_valid(evidence_json)
-      AND json_extract(evidence_json, '$.derivedFrom') = 'transcript'`,
+    WHERE id = (${newest}) AND ${IS_TRANSCRIPT_READ}`,
   ).run(...columns.map(([, value]) => value), ...params);
   if (Number(result.changes ?? 0) === 0) return null;
   const row = cachedStatement(

@@ -98,13 +98,14 @@ it.each([
 });
 
 describe.each(AGENTS)('a reply in %s', (agent) => {
-  it('keeps what the person typed when the chat dies, and nothing else', async () => {
+  it('keeps what the person typed and a handoff when the chat dies, and no digest', async () => {
     const chat = openChat(s, agent);
     chat.say('user', CHOICE);
     chat.say('assistant', AGENTS_OWN);
     await chat.replySaved();
     expect(holding(CHOICE)).toBeGreaterThan(0);
-    expect([holding(AGENTS_OWN), closeRows(), read(chat.log)]).toEqual([0, 0, '']);
+    const digests = allRows(s.hippoRoot).length - rows().length;
+    expect([holding(AGENTS_OWN), digests, closeRows(), read(chat.log)]).toEqual([0, 0, 1, '']);
 
     await chat.end();
     expect(holding(AGENTS_OWN)).toBe(1);

@@ -66,6 +66,9 @@ export interface ContextOptions {
   /** The hook shows only its own session's handoff; another one waits for `hippo context` or
    * `handoff latest`. */
   ownHandoffOnly?: boolean;
+  /** @internal Return another chat's handoff as `otherChatHandoff`. Only the CLI prompt hook sets
+   * it. */
+  otherHandoffLine?: boolean;
   /** What the budget pays for, from the caller that renders the block. Absent = the memory text
    * alone. */
   cost?: ContextCost;
@@ -126,6 +129,8 @@ export interface ContextResult {
   /** Set only when the snapshot or the handoff prints as the pointer. */
   snapshotMode?: ContinuityMode;
   handoffMode?: ContinuityMode;
+  /** Another chat's handoff that the hook left out and may point to once. */
+  otherChatHandoff?: SessionHandoff;
   recentEvents?: SessionEvent[];
   /** The ambient landscape summary over every live row the read may see in the local and global
    * stores, not just the rows loaded. Present only when ambient config is on, the caller is not

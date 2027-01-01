@@ -77,6 +77,8 @@ export interface SessionEndHandoffRequest {
   readonly evidence: HandoffEvidence | null;
   readonly derived?: Pick<TaskSnapshot, 'task' | 'summary' | 'nextStep'> | null;
   readonly inPlace?: boolean;
+  /** A reply's end, sent only with `inPlace`: the handoff comes from `derived`, never a snapshot. */
+  readonly reply?: boolean;
   /** The restricted scope the handoff is saved in; null or absent keeps the snapshot's. A
    * snapshot in another restricted scope writes no handoff. */
   readonly scope?: string | null;
@@ -203,6 +205,14 @@ export interface Sessions {
   clear(tenantId: string, kind: 'snapshot', close: { readonly status: string }): Promise<number>;
   /** Rows cleared; a session-end flush is the same call. */
   clear(tenantId: string, kind: 'working_memory', filter: WorkingMemoryFilter): Promise<number>;
+  /** Deletes every revision of the session's handoffs that was read from its transcript; rows
+   * deleted. One written by hand stays. */
+  clear(
+    tenantId: string,
+    kind: 'handoff',
+    filter: { readonly sessionId: string },
+    key: ContinuityKey | null,
+  ): Promise<number>;
   /** The key's newest active snapshot. It rewrites the active-task mirror, so it is a write,
    * apart from `read`. */
   loadSnapshot(
@@ -283,6 +293,12 @@ export type SessionClearArgs =
       tenantId: string,
       kind: 'snapshot',
       close: { readonly status: string; readonly sessionId?: string },
+      key?: ContinuityKey | null,
+    ]
+  | [
+      tenantId: string,
+      kind: 'handoff',
+      filter: { readonly sessionId: string },
       key?: ContinuityKey | null,
     ]
   | [tenantId: string, kind: 'working_memory', filter: WorkingMemoryFilter];

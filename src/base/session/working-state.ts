@@ -11,6 +11,10 @@ const PRE_COMPACT_NEXT_STEP_CAP = 500;
  * mid-line. */
 const LINE_ALIGN_WINDOW_CHARS = 200;
 const TRIM_MARKER = '[...earlier turns trimmed]\n';
+const TYPED_CAP = 1000;
+const FIRST_TYPED_CAP = 500;
+const LIST_JOIN = '\n- ';
+const REPLY_HEADING = '\n\n## Assistant Responses\n';
 
 /** The longest each field of a derived working state can be, so a check of a sent working state
  * imports these instead of copying them. */
@@ -43,12 +47,7 @@ export function snapshotFields(state: WorkingState): SnapshotFields {
 export function fitWorkingState(state: WorkingState): WorkingState {
   return {
     task: truncateCodePointSafe(state.task, WORKING_STATE_CAPS.task),
-    // Only past the cap, since re-trimming a summary that fits would drop its head again; the cut
-    // keeps the newest turns.
-    summary:
-      state.summary.length > WORKING_STATE_CAPS.summary
-        ? truncateKeepNewest(state.summary, PRE_COMPACT_SUMMARY_CAP)
-        : state.summary,
+    summary: fitSummary(state.summary),
     next_step: truncateCodePointSafe(state.next_step, WORKING_STATE_CAPS.next_step),
   };
 }
@@ -83,6 +82,55 @@ export async function withoutDeletedPeople(
   const summary = await without(state.summary);
   const next_step = await without(state.next_step);
   return task || summary || next_step ? { task, summary, next_step } : null;
+}
+
+/** Cuts a summary past its cap from the replies, so the person's words stay whole. One with no
+ * reply heading, or whose typed part alone is over the cap, keeps its newest end. */
+function fitSummary(summary: string): string {
+  // Re-trimming a summary that fits would drop its head again.
+  if (summary.length <= WORKING_STATE_CAPS.summary) return summary;
+  const at = summary.lastIndexOf(REPLY_HEADING, PRE_COMPACT_SUMMARY_CAP - REPLY_HEADING.length);
+  if (at < 0) return truncateKeepNewest(summary, PRE_COMPACT_SUMMARY_CAP);
+  const head = summary.slice(0, at + REPLY_HEADING.length);
+  const room = PRE_COMPACT_SUMMARY_CAP - head.length;
+  return head + truncateKeepNewest(summary.slice(head.length), room);
+}
+
+/** The typed messages as list lines: all of them when they fit, else the first and then the
+ * newest that fit whole. */
+function typedLines(typed: readonly string[]): string[] {
+  const listed = (text: string): string => `- ${text}`;
+  if (typed.join(LIST_JOIN).length <= TYPED_CAP) return typed.map(listed);
+  const rest = typed.slice(1);
+  const restLength = rest.reduce((sum, text) => sum + text.length + LIST_JOIN.length, 0);
+  // The first message states the task and its limits, so it never falls off.
+  const firstCap = Math.max(FIRST_TYPED_CAP, TYPED_CAP - restLength);
+  const first = truncateCodePointSafe(typed[0]!, firstCap);
+  const newest: string[] = [];
+  let room = TYPED_CAP - first.length;
+  for (const text of [...rest].reverse()) {
+    if (text.length + LIST_JOIN.length > room) {
+      if (newest.length === 0) newest.push(truncateCodePointSafe(text, room - LIST_JOIN.length));
+      break;
+    }
+    newest.unshift(text);
+    room -= text.length + LIST_JOIN.length;
+  }
+  const gap = newest.length < rest.length ? [TRIM_MARKER.trimEnd()] : [];
+  return [listed(first), ...gap, ...newest.map(listed)];
+}
+
+/** A working state's summary: the person's own words first, then the newest replies in what is
+ * left of the cap; '' with neither. */
+export function workingSummary(typed: readonly string[], replies: readonly string[]): string {
+  if (typed.length === 0 && replies.length === 0) return '';
+  // Masked before the cut, so no cut leaves half a secret.
+  const scrub = (text: string): string => maskEmails(redactSecretsStrict(text));
+  const lines = typedLines(typed.map(scrub));
+  const asked = ['# Session Summary', '', '## User Messages', ...lines].join('\n');
+  const head = `${asked}${REPLY_HEADING}`;
+  const tail = scrub(replies.join('\n\n'));
+  return head + truncateKeepNewest(tail, PRE_COMPACT_SUMMARY_CAP - head.length);
 }
 
 /** Each empty field falls back to `existing`'s, since a tool-heavy tail derives no task, but
@@ -140,7 +188,7 @@ export function workingStateOf({
   const nextStep = maskEmails(redactSecretsStrict(rawNextStep));
   return {
     task: task.trim() ? truncateCodePointSafe(task, PRE_COMPACT_TASK_CAP) : '',
-    summary: summary.trim() ? truncateKeepNewest(summary, PRE_COMPACT_SUMMARY_CAP) : '',
+    summary: summary.trim() ? fitSummary(summary) : '',
     next_step: nextStep.trim() ? truncateCodePointSafe(nextStep, PRE_COMPACT_NEXT_STEP_CAP) : '',
   };
 }

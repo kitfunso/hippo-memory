@@ -63,6 +63,15 @@ export interface SessionHandoffRow {
   card_id: string | null;
 }
 
+/** A handoff hippo read from this same chat's transcript, so it tells the chat nothing new. */
+export function isOwnTranscriptHandoff(
+  handoff: SessionHandoff,
+  sessionId: string | null | undefined,
+): boolean {
+  if (!sessionId || handoff.sessionId !== sessionId) return false;
+  return handoff.evidence?.derivedFrom === 'transcript';
+}
+
 /** Renders evidence as one line shared by every renderer (CLI, MCP, token accounting). */
 export function formatHandoffEvidenceLine(evidence: HandoffEvidence): string {
   const gitRef = evidence.gitRef ?? 'unknown';

@@ -4,14 +4,18 @@ import * as fs from 'node:fs';
 import { isObjectLike, isStringValue } from '../../base/session/capture-contract.js';
 import { errorFields, errorMessage, type LineLog } from '../../base/util/log.js';
 import { tryParseJson } from '../../base/util/json.js';
-import { workingStateOf, type WorkingState } from '../../base/session/working-state.js';
+import {
+  workingStateOf,
+  workingSummary,
+  type WorkingState,
+} from '../../base/session/working-state.js';
 import { PRE_COMPACT_TAIL_BYTES, readTranscriptTail } from '../../infra/transcript-tail.js';
 import {
   codexTurn,
+  collectSessionTurns,
   humanUserText,
   queuedPromptAsUserLine,
-  summariseTranscript,
-  summarizeSessionTurns,
+  sessionTail,
   type SessionTurn,
   type TranscriptReadOptions,
 } from './transcript.js';
@@ -64,8 +68,7 @@ function lastTurnText(
   return '';
 }
 
-/** The last text block of an assistant message, skipping thinking and tool_use blocks (as
- * summariseTranscript does). */
+/** The last text block of an assistant message, skipping thinking and tool_use blocks. */
 function lastTextBlock(_entry: LineFlags, message: LineMessage): string {
   const content = message.content;
   if (!Array.isArray(content)) return '';
@@ -79,14 +82,24 @@ function lastTextBlock(_entry: LineFlags, message: LineMessage): string {
   return '';
 }
 
-/** The working state of a session read as turns, for a host whose lines `lastTurnText` does not
- * know; null with no turns. */
+/** What the person typed, oldest first. */
+export function typedMessages(turns: readonly SessionTurn[]): string[] {
+  return turns.filter((t) => t.role === 'user').map((t) => t.text);
+}
+
+/** Every typed message, since the first one can be far back, and the newest replies. */
+function summaryOf(turns: readonly SessionTurn[]): string {
+  return workingSummary(typedMessages(turns), sessionTail(turns).assistants);
+}
+
+/** The working state of a session read as turns, for a whole chat and for a host whose lines
+ * `lastTurnText` does not know; null with no turns. */
 export function turnsWorkingState(turns: readonly SessionTurn[]): WorkingState | null {
   const lastOf = (role: SessionTurn['role'], skip = (_text: string): boolean => false): string =>
     turns.filter((t) => t.role === role && !skip(t.text)).at(-1)?.text ?? '';
   return workingStateOf({
     rawTask: lastOf('user', (text) => GO_AHEAD.test(text)) || lastOf('user'),
-    rawSummary: summarizeSessionTurns(turns),
+    rawSummary: summaryOf(turns),
     rawNextStep: lastOf('assistant'),
   });
 }
@@ -131,7 +144,7 @@ export function transcriptWorkingState(
 
   const state = workingStateOf({
     rawTask,
-    rawSummary: summariseTranscript(tail, opts),
+    rawSummary: summaryOf(collectSessionTurns(tail, undefined, opts)),
     rawNextStep,
   });
   if (state === null) log('skip: empty summary');

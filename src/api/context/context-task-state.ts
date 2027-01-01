@@ -5,7 +5,7 @@ import {
   SNAPSHOT_AMBIENT_MAX_AGE_MS,
 } from '../../base/session/session-snapshot.js';
 import type { SessionEvent, TaskSnapshot } from '../../base/ports/store/sessions.js';
-import type { SessionHandoff } from '../../base/session/handoff.js';
+import { isOwnTranscriptHandoff, type SessionHandoff } from '../../base/session/handoff.js';
 import { tokenPurse } from '../../base/util/token-text.js';
 import { projectNames } from '../../base/scope/project-identity.js';
 import { passesScopeFilterForRecall } from '../../base/scope/recall-scope.js';
@@ -14,6 +14,7 @@ import type { ContextOptions, ContextResult, ContinuityMode } from './context-ty
 import { type Context, ownerOrSubject } from '../types.js';
 import { noteProjectHome } from '../private-reads.js';
 import type { ContinuityKey } from '../../base/ports/store/types.js';
+import type { HandoffFilter, Sessions } from '../../base/ports/store/sessions.js';
 import { CONTINUITY_EVENT_LIMIT } from '../continuity/continuity.js';
 import { isPointerSafeId } from '../../base/util/session-id.js';
 
@@ -27,6 +28,8 @@ export interface TaskSections {
   /** An eligible handoff the caller asked to leave out, kept so its transcript-digest row stays
    * hidden. */
   omittedHandoff: SessionHandoff | null;
+  /** Another chat's handoff that the CLI hook may point to once. */
+  otherHandoff: SessionHandoff | null;
   handoffMode: ContinuityMode;
   shownEvents: SessionEvent[];
   left: number;
@@ -89,11 +92,6 @@ async function readRawTaskState(
     nowMs: ctx.infra.clock().getTime(),
   });
   const isPast = opts.pinnedOnly && snapshot && isPastItsCompaction(snapshot, opts, ctx);
-  // The block's handoff and events are the raw snapshot's session's, so they stand only while that
-  // snapshot is fresh.
-  if (snapshot?.sessionId && !isPast) {
-    return { snapshot, handoff: block.sessionHandoff, events: block.recentSessionEvents };
-  }
   // An unfinished handoff's scope is admitted in the read, so a newer denied row can't hide an
   // older eligible one.
   const unfinished = {
@@ -104,13 +102,68 @@ async function readRawTaskState(
     ownScope: plan.ownScope,
     grants: plan.grants,
   } as const;
-  // A store that keeps no session rows has no handoff to offer.
   const { sessions } = store;
+  const read = { ctx, opts, filter: unfinished, key };
+  // The block's handoff and events are the raw snapshot's session's, so they stand only while that
+  // snapshot is fresh.
+  if (snapshot?.sessionId && !isPast) {
+    const handoff = await handoffBeside(sessions, read, { plan, snapshot, block });
+    return { snapshot, handoff, events: block.recentSessionEvents };
+  }
+  // A store that keeps no session rows has no handoff to offer.
   const handoff = sessions && (await sessions.read(ctx.tenantId, 'handoff', unfinished, key));
-  if (!isPast) return { snapshot, handoff: handoff ?? null, events: [] };
+  if (!isPast) {
+    const shown = sessions && handoff ? await pastOwnHandoff(sessions, read, handoff) : null;
+    return { snapshot, handoff: shown, events: [] };
+  }
   // One taken from the transcript is as old as the task; one written by hand stays.
   const isHandmade = handoff && handoff.evidence?.derivedFrom !== 'transcript';
   return { ...NO_TASK_STATE, handoff: isHandmade ? handoff : null };
+}
+
+interface HandoffRead {
+  readonly ctx: Context;
+  readonly opts: ContextOptions;
+  readonly filter: HandoffFilter;
+  readonly key: ContinuityKey | null;
+}
+
+interface Beside {
+  readonly plan: ContextPlan;
+  readonly snapshot: TaskSnapshot;
+  readonly block: { readonly sessionHandoff: SessionHandoff | null };
+}
+
+/** Another chat can have worked after the snapshot's, so a pointer names the newest handoff. */
+async function handoffBeside(
+  sessions: Sessions | undefined,
+  { ctx, opts, filter, key }: HandoffRead,
+  { plan, snapshot, block }: Beside,
+): Promise<SessionHandoff | null> {
+  const { exactScope, ownScope, grants } = plan;
+  // Only where a pointer prints, and never past a snapshot this reader may not see.
+  const past =
+    continuityModeFor(opts, plan, snapshot.sessionId, 'full') === 'pointer' &&
+    passesScopeFilterForRecall(snapshot.scope ?? null, exactScope, ownScope, grants);
+  if (!sessions || !past) return block.sessionHandoff;
+  const others = {
+    ...filter,
+    sessionId: null,
+    excludeSessionId: opts.currentSessionId || undefined,
+  };
+  return (await sessions.read(ctx.tenantId, 'handoff', others, key)) ?? block.sessionHandoff;
+}
+
+/** A text read looks past this chat's own transcript handoff to the newest one of another chat. */
+async function pastOwnHandoff(
+  sessions: Sessions,
+  { ctx, opts, filter, key }: HandoffRead,
+  newest: SessionHandoff,
+): Promise<SessionHandoff> {
+  if (opts.continuity !== 'pointer') return newest;
+  if (!isOwnTranscriptHandoff(newest, opts.currentSessionId)) return newest;
+  const rest = { ...filter, sessionId: null, excludeSessionId: newest.sessionId };
+  return (await sessions.read(ctx.tenantId, 'handoff', rest, key)) ?? newest;
 }
 
 /** A compaction's own snapshot helps right after it; later prompts of that session have moved on,
@@ -173,23 +226,45 @@ export async function loadTaskSections(
     snapshotMode,
     shownHandoff,
     omittedHandoff,
+    otherHandoff: handoffForLine(ctx, opts, plan, omittedHandoff),
     handoffMode,
     shownEvents,
     left: left(),
   };
 }
 
-// The hook leaves out another session's handoff; it is neither shown nor dropped for budget, so the
-// section counts skip it.
-function splitHandoff(
-  opts: ContextOptions,
-  eligible: SessionHandoff | null,
-): { sessionHandoff: SessionHandoff | null; omittedHandoff: SessionHandoff | null } {
-  const own = Boolean(opts.currentSessionId) && eligible?.sessionId === opts.currentSessionId;
-  const omit = opts.ownHandoffOnly && eligible && !own;
-  return omit
+interface SplitHandoff {
+  readonly sessionHandoff: SessionHandoff | null;
+  readonly omittedHandoff: SessionHandoff | null;
+}
+
+// A left-out handoff is another chat's (the hook) or this chat's own transcript read (a text read);
+// it is neither shown nor dropped for budget, so the section counts skip it.
+function splitHandoff(opts: ContextOptions, eligible: SessionHandoff | null): SplitHandoff {
+  if (!eligible) return { sessionHandoff: null, omittedHandoff: null };
+  const own = Boolean(opts.currentSessionId) && eligible.sessionId === opts.currentSessionId;
+  const repeated =
+    opts.continuity === 'pointer' && isOwnTranscriptHandoff(eligible, opts.currentSessionId);
+  return repeated || (opts.ownHandoffOnly && !own)
     ? { sessionHandoff: null, omittedHandoff: eligible }
     : { sessionHandoff: eligible, omittedHandoff: null };
+}
+
+/** The left-out handoff the hook may point to: another chat's, unfinished, recent, and one that a
+ * pointer fits. */
+function handoffForLine(
+  ctx: Context,
+  opts: ContextOptions,
+  plan: ContextPlan,
+  omitted: SessionHandoff | null,
+): SessionHandoff | null {
+  // With no id of this chat there is nothing to keep "once" by.
+  if (!opts.otherHandoffLine || !opts.currentSessionId || !omitted) return null;
+  if (!plan.config.pinnedInject.enabled) return null;
+  if (continuityModeFor(opts, plan, omitted.sessionId, 'full') !== 'pointer') return null;
+  // Checked on the row: with a fresh snapshot the handoff comes from a read with no such filter.
+  const age = ctx.infra.clock().getTime() - Date.parse(omitted.updatedAt);
+  return omitted.outcome !== 'success' && age <= SNAPSHOT_AMBIENT_MAX_AGE_MS ? omitted : null;
 }
 
 // The command must return this reader's row, so own, shared-store, unsafe-id print whole; no id: `hippo snapshot show`.

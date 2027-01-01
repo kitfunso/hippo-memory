@@ -1,7 +1,7 @@
 // The `hippo context` verb, which the per-prompt hook also runs; main() loads it lazily from the
 // command table.
 
-import { envActiveScope } from '../../base/util/env.js';
+import { chatSessionId, envActiveScope } from '../../base/util/env.js';
 import type { DeliveryRecorder } from '../../api/delivery/delivery-recorder.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { autoDetectContext } from '../../api/context/context-auto.js';
@@ -185,7 +185,8 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
 
   const opts = buildContextOpts(flags, input, ctx);
   const result = await contextGet(ctx, opts);
-  if (!hasContextData(result)) {
+  const handoffLine = await otherChatLine(ctx, result, session);
+  if (!hasContextData(result) && handoffLine === undefined) {
     rec?.delivered({ state: 'empty' });
     if (format === 'json') console.log(contextJson(result, query));
     return;
@@ -193,7 +194,21 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
 
   const envelope = format === 'copilot' ? sessionStartEnvelope(stdinText) : undefined;
   const view = contextView(ctx, input, result, envelope, opts.currentProject);
-  await renderContextView(view, format, query);
+  await renderContextView({ ...view, handoffLine }, format, query);
+}
+
+/** Another chat's pointer, only for the prompt of a chat with an id of its own. */
+async function otherChatLine(
+  ctx: CliContext,
+  { otherChatHandoff }: ContextResult,
+  { payloadSessionId }: ContextSession,
+): Promise<string | undefined> {
+  if (!otherChatHandoff || payloadSessionId === undefined) return undefined;
+  const reach = ledgerReachOf(ctx);
+  const options = { handoff: otherChatHandoff, sessionId: payloadSessionId, reach };
+  // Loaded here, so a command that shows no other chat's handoff does not load it.
+  const { newChatHandoffLine } = await import('../../api/context/handoff-line.js');
+  return (await newChatHandoffLine(ctx, options)) ?? undefined;
 }
 
 /** The prompt hook's Context: a server that already holds the model saves it the load. */
@@ -278,13 +293,16 @@ function buildContextOpts(
     includeRecent: parseCountFlag(flags, 'include-recent'),
     crossProject,
     currentProject: ctx.infra.machine.projectIdentity(workingFolder(ctx)),
-    currentSessionId: input.session.currentSessionId,
+    // Codex names its chat in a variable of its own; the hook keeps the id the ledger books.
+    currentSessionId:
+      input.session.currentSessionId ?? (input.pinnedOnly ? undefined : chatSessionId()),
     prompt: input.session.prompt,
     loadModelBy: promptHook ? performance.timeOrigin + MODEL_LOAD_WITHIN_MS : undefined,
     // JSON stays whole for the programs that parse it; every text format points to another session's state.
     continuity: input.format === 'json' ? 'full' : 'pointer',
     // Only the per-prompt hook text; copilot's session start is its one injection, so it keeps the pointer.
     ownHandoffOnly: input.pinnedOnly && input.format === 'additional-context',
+    otherHandoffLine: input.pinnedOnly && input.format === 'additional-context',
     // JSON is budgeted as the markdown it stands for, so one budget picks the same memories in
     // every format.
     cost: contextCost(

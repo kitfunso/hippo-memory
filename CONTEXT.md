@@ -421,14 +421,16 @@ session ends.
 _Avoid_: working state, active task (as a name for the row)
 
 **Session handoff**:
-What a session leaves for the one after it: summary, next action, artifacts and constraints. Session
-end writes one from the transcript; `hippo handoff create` writes one by hand.
+What a session leaves for the one after it: summary, next action, artifacts and constraints. The end
+of each reply and the session end write one from the transcript; `hippo handoff create` writes one
+by hand.
 _Avoid_: handover, session summary
 
 **Continuity pointer**:
 The one line the per-prompt hook and the text formats of `hippo context` print in place of another
 session's task snapshot or session handoff. It names the command that prints the full text. A
-session's own snapshot and handoff print whole, as do JSON, MCP and shared stores.
+session's own snapshot prints whole, and so does its own handoff written by hand; a handoff hippo read
+from that session's transcript is left out. JSON, MCP and shared stores print whole.
 _Avoid_: stub, teaser, short handoff
 
 **User rule**:

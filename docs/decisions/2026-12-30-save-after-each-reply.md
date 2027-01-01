@@ -2,6 +2,7 @@
 
 Date: 2026-12-30
 Status: accepted
+Superseded in part: a reply save now writes the handoff too (`2026-12-31-handoff-after-each-reply.md`).
 Links: `src/base/session/capture-contract.ts` (`closeOf`); `src/surface/capture/session-worker.ts` (`turnsToSave`); `docs/ARCHITECTURE.md`, The save after each reply
 
 ## Context

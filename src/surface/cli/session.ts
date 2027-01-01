@@ -192,8 +192,9 @@ async function sessionResume({
   tenantId,
   sessionId,
 }: SessionResumeOptions): Promise<void> {
-  const query = { sessionId: sessionId || null };
-  const handoff = await cliStore(hippoRoot).sessions.read(tenantId, 'handoff', query, null);
+  // Loaded here, so the other session subcommands do not load it.
+  const { latestHandoffForChat } = await import('./handoff.js');
+  const handoff = await latestHandoffForChat(hippoRoot, tenantId, sessionId || null);
   if (!handoff) {
     console.log('No handoff to resume from.');
     return;
