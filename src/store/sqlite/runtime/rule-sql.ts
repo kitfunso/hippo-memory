@@ -237,6 +237,7 @@ const REPLACED_SQL = `SELECT COALESCE(n.valid_from, n.created) AS at, o.tenant_i
  CROSS JOIN memories n ON n.id = ${jsonField('p.value', 'newer')}
  WHERE p.key > '${PAIR_KEY}' AND p.key < '${PAIR_END}'
    AND instr(p.value, '"label":"REPLACED"') AND ${liveIn('o.')} AND ${liveIn('n.')}
+   AND o.pinned = 1 AND n.pinned = 1
    AND o.tenant_id = n.tenant_id AND o.origin_project IS n.origin_project
  ORDER BY at`;
 

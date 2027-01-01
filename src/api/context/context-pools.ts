@@ -188,9 +188,14 @@ function keptAmbient(
   return loaded.recall ? { entries, recall: loaded.recall.filter(ownTenant) } : { entries };
 }
 
-async function replacedIn(ctx: Context, { consolidation }: ContextSource['store']) {
+/** The replaced rules of one store, when its own config has `smallModel.sortPairs` on. */
+async function replacedIn(
+  ctx: Context,
+  reach: Pick<ContextPlan, 'config'> & Pick<ContextSource, 'store'>,
+) {
   try {
-    return (await consolidation?.replacedRules?.(ctx.tenantId)) ?? [];
+    if (!reach.config.smallModel.sortPairs) return [];
+    return (await reach.store.consolidation?.replacedRules?.(ctx.tenantId)) ?? [];
   } catch (err) {
     // A block with one rule too many is better than no block.
     log.warn(`context: replaced rules stay shown: ${errorMessage(err)}`, errorFields(err));
@@ -198,16 +203,14 @@ async function replacedIn(ctx: Context, { consolidation }: ContextSource['store'
   }
 }
 
-/** Tells a typed rule that a newer one replaced, by each store whose own config has
- * `smallModel.sortPairs` on. */
+/** Tells a typed rule that a newer one replaced. */
 export async function replacedTest(
   ctx: Context,
   { local, config, hasLocal, hasGlobal, primaryIsGlobal }: ContextPlan,
 ): Promise<(e: MemoryEntry) => boolean> {
-  const global = hasGlobal && !primaryIsGlobal ? globalInReach(ctx) : undefined;
   const rules = [
-    ...(hasLocal && config.smallModel.sortPairs ? await replacedIn(ctx, local.store) : []),
-    ...(global?.config.smallModel.sortPairs ? await replacedIn(ctx, global.store) : []),
+    ...(hasLocal ? await replacedIn(ctx, { store: local.store, config }) : []),
+    ...(hasGlobal && !primaryIsGlobal ? await replacedIn(ctx, globalInReach(ctx)) : []),
   ];
   const ids = new Set(rules.map((rule) => rule.id));
   // A typed rule is saved without its last full stop, the chat message with it.

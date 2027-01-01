@@ -240,6 +240,14 @@ describe('a typed rule reaches the question', () => {
     expect(pairs.map((p) => `${p.older} > ${p.newer}`)).toContain(`${idOf(A)} > ${idOf(B)}`);
   });
 
+  it('also when it gives the agent a standing order', async () => {
+    const [npm, pnpm] = ['npm', 'pnpm'].map((tool) => `From now on, Claude should always use ${tool} here`);
+    await say(npm!, '10:00');
+    await say(pnpm!, '10:05');
+    await sleep();
+    expectShown(await chatStart(), [pnpm!], [npm!]);
+  });
+
   it('out of a long backlog, and no taken note falls behind the mark', async () => {
     await say(A, '10:00');
     const others = Array.from({ length: 201 }, (_, n) => noteAt(`mem_b${n}`, n + 1, `Zebra ${n} eats at dawn`));
