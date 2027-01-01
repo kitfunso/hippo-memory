@@ -28,7 +28,7 @@ const BG = 0x0c0f11;
 const VERT = `varying vec2 vUv; varying float vDepth; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDepth = -mv.z; gl_Position = projectionMatrix * mv; }`;
 const FRAG = `
 uniform float uTime; uniform float uLift; uniform float uSeed; uniform float uDim; uniform float uGrey; uniform float uNear; uniform float uFar;
-uniform vec3 uHot; uniform vec3 uCool;
+uniform vec3 uHot; uniform vec3 uCool; uniform vec4 uCalm;
 varying vec2 vUv; varying float vDepth;
 float sdRR(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -53,6 +53,8 @@ void main(){
   col = mix(col, vec3(l) * 0.55, uGrey);
   col *= uDim * (1.0 - 0.85 * smoothstep(uNear, uFar, vDepth));
   col += (hash(gl_FragCoord.xy + fract(uTime) * 91.0) - 0.5) * 0.05 * soft * uDim;
+  // Dims the light behind the hero text; the rounded box (a superellipse) is in drawing-buffer pixels, and width 0 turns it off.
+  if (uCalm.z > 0.0) col *= mix(0.17, 1.0, smoothstep(0.92, 1.45, length(pow(abs(gl_FragCoord.xy - uCalm.xy) / uCalm.zw, vec2(2.0)))));
   gl_FragColor = vec4(max(col, 0.0), 1.0);
 }`;
 
@@ -64,7 +66,7 @@ const TIME = { value: 0 };
 function glass(hot, o = {}) {
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { uTime: TIME, uLift: { value: o.lift || 0 }, uSeed: { value: o.seed == null ? Math.random() : o.seed }, uHot: { value: hot.clone() }, uCool: { value: COOL }, uDim: { value: o.dim == null ? 1 : o.dim }, uGrey: { value: 0 }, uNear: { value: o.near || 40 }, uFar: { value: o.far || 110 } },
+    uniforms: { uTime: TIME, uLift: { value: o.lift || 0 }, uSeed: { value: o.seed == null ? Math.random() : o.seed }, uHot: { value: hot.clone() }, uCool: { value: COOL }, uDim: { value: o.dim == null ? 1 : o.dim }, uGrey: { value: 0 }, uNear: { value: o.near || 40 }, uFar: { value: o.far || 110 }, uCalm: o.calm || { value: new THREE.Vector4() } },
   });
   return new THREE.Mesh(CARD, mat);
 }
@@ -105,9 +107,10 @@ export async function hero() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   scene.background = new THREE.Color(BG);
   camera.position.set(0, 0, 13);
+  const calm = { value: new THREE.Vector4() }, calmOn = host.classList.contains('read-a');
   const N = 9, cards = [], deck = new THREE.Group(), tilt = new THREE.Group();
   for (let i = 0; i < N; i++) {
-    const t = i / (N - 1), m = glass(deckHot(t), { seed: (i * 0.37) % 1 });
+    const t = i / (N - 1), m = glass(deckHot(t), { seed: (i * 0.37) % 1, calm });
     m.userData.base = new THREE.Vector3(0, Math.sin(t * Math.PI) * 0.12, (i - (N - 1) / 2) * 0.62);
     m.userData.rx = (t - 0.5) * 0.16;
     m.position.copy(m.userData.base); m.rotation.x = m.userData.rx;
@@ -123,8 +126,13 @@ export async function hero() {
     const tall = w / h < 0.8;
     camera.position.z = tall ? 15.5 : 13; tilt.position.y = tall ? 0.9 : 0;
     camera.updateProjectionMatrix();
+    if (!calmOn) return;
+    const pr = renderer.getPixelRatio(), o = host.getBoundingClientRect();
+    const a = host.querySelector('h1').getBoundingClientRect(), z = host.querySelector('.lead').getBoundingClientRect();
+    // The headline's box is the wider one; 0.47 of it reaches the ends of its longest line.
+    calm.value.set((a.left + a.width / 2 - o.left) * pr, (o.bottom - (a.top + z.bottom) / 2) * pr, a.width * 0.47 * pr, (z.bottom - a.top) * 0.6 * pr);
   }
-  size(); addEventListener('resize', size);
+  size(); addEventListener('resize', size); document.fonts.ready.then(size);
   let mx = 0, my = 0;
   addEventListener('pointermove', (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
   function frame(t) {

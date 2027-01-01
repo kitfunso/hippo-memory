@@ -32,6 +32,9 @@ const rankOf = (r: BoardRow) => {
 // Every product the rank counts but no column shows, best first: the Others cell shows the top one and how many more.
 const othersOf = (r: BoardRow) => r.rivals.filter((x) => !boardCols.includes(x.name)).sort((a, b) => b.num - a.num);
 
+// How the hero text stays readable on the light: 'a' dims the light behind it, 'b' lays a soft shade under it.
+const HERO_READ: 'a' | 'b' = 'b';
+
 const title = "hippo: one memory for every agent you'll ever use";
 const description = 'hippo writes what you teach a coding agent into a store in your repo, and your other agents read that same store.';
 ---
@@ -49,7 +52,7 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
 </Fragment>
 
 <main id="main">
-<section class="hero" id="top">
+<section class={`hero read-${HERO_READ}`} id="top">
   <canvas id="gl" aria-hidden="true"></canvas>
   <div class="hero-fallback" aria-hidden="true"><div class="stackart"><i style="--k:0;--c:rgba(94,234,212,.7)"></i><i style="--k:1;--c:rgba(71,216,209,.7)"></i><i style="--k:2;--c:rgba(40,189,205,.7)"></i><i style="--k:3;--c:rgba(34,166,201,.7)"></i><i style="--k:4;--c:rgba(26,150,205,.7)"></i><i style="--k:5;--c:rgba(33,125,207,.7)"></i><i style="--k:6;--c:rgba(43,95,201,.7)"></i><i style="--k:7;--c:rgba(47,75,179,.7)"></i></div></div>
   <div class="hero-copy">
