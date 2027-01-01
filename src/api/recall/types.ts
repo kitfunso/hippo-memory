@@ -174,6 +174,8 @@ export interface ShownRanking {
  * store after the scope filter. */
 export interface StoreRanking {
   ranked: SearchResult[];
+  /** `RankRecallResult.oldOrder` of this ranking. */
+  oldOrder?: SearchResult[];
   pool: MemoryEntry[];
   droppedByScope: number;
 }

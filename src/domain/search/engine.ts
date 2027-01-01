@@ -4,7 +4,7 @@
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { PhysicsConfig } from '../../base/rank/physics-config.js';
 import type { RankTime, SearchResult } from '../../base/rank/search-types.js';
-import { hybridSearch, type HybridSearchOptions } from './hybrid.js';
+import { hybridSearch, type HybridRankOptions } from './hybrid.js';
 import { rankPhysics } from './physics-search.js';
 import type { VectorSource } from './vector.js';
 
@@ -14,8 +14,7 @@ export interface SearchByEngineOptions {
   readonly query: string;
   readonly pool: MemoryEntry[];
   readonly physics: PhysicsConfig | null;
-  readonly options: Omit<HybridSearchOptions, 'hippoRoot' | 'store' | 'embeddings' | 'source'> &
-    RankTime;
+  readonly options: Omit<HybridRankOptions, 'source'> & RankTime;
 }
 
 /**
