@@ -207,6 +207,10 @@ describe('the checks of a page', () => {
     expect(await stored(pushCheck(1))).toBeUndefined();
   });
 
+  it('keeps the row that gives a check when the answer names a rule twice', async () => {
+    expect(await stored(pushCheck(1), noCheck(1))).toEqual(pushCheck(1).check);
+  });
+
   it('asks for 30 lines a call, saves after each, and a save that fails keeps the build', async () => {
     const saved: number[] = [];
     const said: string[] = [];

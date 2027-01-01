@@ -143,7 +143,7 @@ function withAnswers(page: RulePage, batch: readonly Line[], rows: readonly Json
   for (const answer of rows) {
     if (!isJsonObject(answer) || !isJsonNumber(answer.n)) continue;
     const line = batch[answer.n - 1];
-    if (line !== undefined) answers.set(line.n, storedCheck(answer));
+    if (line !== undefined && !answers.get(line.n)) answers.set(line.n, storedCheck(answer));
   }
   return mapLines(page, (line) => {
     const check = answers.get(line.n);
