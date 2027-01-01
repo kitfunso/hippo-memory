@@ -14,6 +14,12 @@ hippo init adds its instructions to the project's AGENTS.md if it has one, and C
 With no global install, "command": "npx", "args": ["-y", "hippo-memory", "mcp"] works too. The MCP server page lists all N tools.
 Bring your rules with you
 $ hippo import --cursor .cursor/rules --dry-run $ hippo import --cursor .cursor/rules The import reads every .mdc and .md file under .cursor/rules, and an older single .cursorrules file, and turns them into memories your other agents can recall. Run the dry run first to see what it would add.
+Carry a lesson into the next Cursor chat
+When you correct Cursor, ask it to save the lesson with hippo_remember and to set error to true. An error memory lasts twice as long as a normal one. You can also save it from the terminal:
+$ hippo remember "Add a new migration for each schema change; the old ones already ran in production" --error Then check that it comes back. --why shows what made each memory match:
+$ hippo recall "change the database schema" --why Open a new chat and ask Cursor to call hippo_recall for the same topic before it edits anything. To have it look at the start of every task, save this rule as .cursor/rules/hippo-memory.mdc:
+--- description: Read and write the project memory with the hippo-memory MCP tools alwaysApply: true --- - At the start of a task, call hippo_context. Read the result before you start. - When something fails unexpectedly, call hippo_remember with what failed and why, and set error to true. - After the task, call hippo_outcome. Set good to true if the recalled memories helped, or to false if they were wrong. Copy
+If a recalled lesson sent Cursor the wrong way, ask it to call hippo_outcome with good set to false. That weakens the memories from that recall. The repeat mistakes guide covers pinned rules and failed builds.
 One store for every agent
 Use Claude Code on Monday, Cursor on Tuesday and Codex on Wednesday, and they all read the same .hippo/ store. Keep Cursor's rules for standing instructions. Hippo holds what comes up as the agent works, and lets you mark a lesson wrong with hippo outcome --bad or replace a fact with hippo supersede.
 Cursor questions
@@ -26,4 +32,4 @@ Agents
 Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
 QuickstartHow it worksBenchmarksFAQ
-hippo GitHub npm Docs Changelog Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso
+hippo GitHub npm Docs Changelog Cursor memory Enterprise Privacy Support llms-install.md MIT licence hippo-memory N built by kitfunso
