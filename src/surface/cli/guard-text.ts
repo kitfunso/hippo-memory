@@ -48,6 +48,28 @@ Decide from the session: did this turn really break the correction, as the user 
 session.`;
 }
 
+/** What the agent is asked about a rule check that matched: the rule, the user's words and what was
+ * found. */
+export function checkQuestionText(rule: string, words: string, found: string): string {
+  return `hippo checked the work of this turn against a rule on the user's rule page. The check matched:
+
+<check>${framed(found, MESSAGES_CHARS)}</check>
+
+The rule, and the words the user typed:
+
+<correction>
+${framed(rule, NOTE_CHARS)}
+"${framed(words, NOTE_CHARS)}"
+</correction>
+
+The check only matches text, so it can be wrong. It cannot see what a command was for or what you did in \
+earlier turns.
+Decide from the session: did this turn really break the rule, as the user meant it?
+- If it did, the first line of your answer is "Broken:" and what you will fix now.
+- If it did not, the first line of your answer is "Not broken:" and the reason. One "Not broken" turns this \
+check off.`;
+}
+
 /** Leave room for both commands even if the previous guard is too long to quote. */
 export function requestText(
   file: string,

@@ -460,6 +460,8 @@ function textOf(lines: readonly string[], mark: '+' | '-'): string | null {
 const SHOWN_HEADER = /(?<![^\n])\0(?=[0-9a-f]{40}\0)/;
 
 interface ReadCommit {
+  /** The top folder of the repo it was read from. */
+  readonly repo: string;
   readonly message: string;
   readonly files: readonly CommitFile[];
 }
@@ -489,7 +491,7 @@ function readCommits(commits: readonly Commit[], run: Run): ReadCommit[] {
     // git keeps whole seconds, so an edit in the commit's own second came before it.
     const until = (c.at + 1) * 1000;
     const files = patchFiles(got.diff, c.repo).map((file) => ({ until, file }));
-    return [{ message: got.message, files }];
+    return [{ repo: c.repo, message: got.message, files }];
   });
 }
 
@@ -548,13 +550,19 @@ function committed(turn: Turn, run: Run): ReadCommit[] {
   return readCommits(newest, run);
 }
 
+/** A turn's work, and beside it the repo of each commit, in the order of `work.commits`. */
+export interface RepoWork {
+  readonly work: TurnWork;
+  readonly commitRepos: readonly string[];
+}
+
 /**
  * The turn's work with its commits and the files its shell commands changed; the file tools' work
  * alone when git gives nothing. A shell file counts when a command names it, it was modified during
  * the turn and its repo does not ignore it. A commit whose sha the turn's text never shows
  * (`git commit -q`) is not seen.
  */
-export function withRepoWork(turn: Turn, git: GitRunner): TurnWork {
+export function repoWork(turn: Turn, git: GitRunner): RepoWork {
   const run = budgeted(git);
   // Commits first: the git budget is shared, and the shell's files must not use it up before them.
   const read = committed(turn, run);
@@ -564,9 +572,13 @@ export function withRepoWork(turn: Turn, git: GitRunner): TurnWork {
   const files = [...changes.values()].flatMap((c) =>
     c.isEdited ? onDisk(c.file, turn.end) : [c.file],
   );
-  return capped({
+  const work = capped({
     ...turn.work,
     files: files.filter(isChanged),
     commits: read.map((r) => r.message),
   });
+  return { work, commitRepos: read.map((r) => r.repo) };
 }
+
+/** `repoWork` for a reader that does not ask where a commit was made. */
+export const withRepoWork = (turn: Turn, git: GitRunner): TurnWork => repoWork(turn, git).work;

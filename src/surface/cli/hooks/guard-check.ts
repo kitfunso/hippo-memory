@@ -1,4 +1,4 @@
-// Only an alarm can interrupt the end of a turn.
+// Only an alarm of a guard or a match of a rule check can interrupt the end of a turn.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { claudeNoteFolders } from '../../../api/agent-memories.js';
@@ -74,7 +74,7 @@ const eventOf = (stop: Pick<Stop, 'session' | 'turn'>, guard: string) => ({
 /** Reads the turn and the log, and logs the answer when this turn has an open question. */
 function readStop(payload: StopPayload): Stop | undefined {
   const files = guardFiles(cliGlobalRoot());
-  if (!files.enabled()) return undefined;
+  if (files.stopped()) return undefined;
   const turn = readTurn(payload.transcript);
   if (!turn || (turn.isScripted && !envCaptureScripted())) return undefined;
   let events: readonly GuardEvent[] = files.events();
@@ -85,7 +85,8 @@ function readStop(payload: StopPayload): Stop | undefined {
     files.append(answer);
     events = [...events, answer];
   }
-  return { ...payload, turn, files, events, guards: files.list(events) };
+  const guards = files.enabled() ? files.list(events) : [];
+  return { ...payload, turn, files, events, guards };
 }
 
 const sentThisTurn = (stop: Stop): GuardEvent[] =>
@@ -93,16 +94,22 @@ const sentThisTurn = (stop: Stop): GuardEvent[] =>
     (e) => e.kind === 'asked' && e.session === stop.session && e.turn === stop.turn.start,
   );
 
+/** No more questions in this turn: the limit is reached, or a guard was requested in it. After a
+ * request the turn holds the new guard's source, which an older guard or check could alarm on. */
+function isMuted(stop: Stop): boolean {
+  const start = Date.parse(stop.turn.start);
+  return (
+    sentThisTurn(stop).length >= MAX_PER_TURN ||
+    stop.events.some(
+      (e) => e.kind === 'request' && e.session === stop.session && Date.parse(e.at) >= start,
+    )
+  );
+}
+
 /** The live guards of this session's note folders that may still ask in this turn, in id order. */
 function guardsToRun(stop: Stop) {
   const asked = sentThisTurn(stop);
-  if (asked.length >= MAX_PER_TURN) return [];
   const start = Date.parse(stop.turn.start);
-  // After a request the turn holds the new guard's source, which an older guard could alarm on.
-  const requested = stop.events.some(
-    (e) => e.kind === 'request' && e.session === stop.session && Date.parse(e.at) >= start,
-  );
-  if (requested) return [];
   const ready = stop.guards.flatMap((g) =>
     g.state === 'live' &&
     Date.parse(g.record.created) <= start &&
@@ -169,10 +176,35 @@ async function questionFor(stop: Stop): Promise<Ask | undefined> {
   return ask;
 }
 
+/** The question of a rule check, with what its run adds to the log. */
+async function checkQuestion(stop: Stop, { tenantId }: CommandContext): Promise<Ask | undefined> {
+  // Loaded here and in `syncWhenIdle`, so that the hook starts no slower without them.
+  const { runTurnChecks } = await import('./turn-checks.js');
+  const reply = replyFor(stop, stop.turn.work);
+  const { ask, faults } = runTurnChecks({ ...stop, tenantId, reply });
+  for (const { guard, kind } of faults) {
+    if (kind !== 'request') stop.files.append({ ...eventOf(stop, guard), kind });
+  }
+  return ask && { event: { ...eventOf(stop, ask.id), kind: 'asked' }, reason: ask.reason };
+}
+
 async function send(stop: Stop, ask: Ask, context: CommandContext): Promise<void> {
   if (!(await canSendGuard(stop.session, context))) return;
   stop.files.append(ask.event);
   process.stdout.write(JSON.stringify({ decision: 'block', reason: ask.reason }));
+}
+
+/** Takes the Stop entry out once nothing is left to run. */
+async function syncWhenIdle(stop: Stop): Promise<void> {
+  if (needsCheck(stop.guards)) return;
+  try {
+    const { runnableChecks } = await import('../checks-live.js');
+    if (runnableChecks(cliGlobalRoot(), stop.events).length > 0) return;
+    const { syncGuardHook } = await import('../guard-hook.js');
+    await syncGuardHook();
+  } catch (err) {
+    log.debug('guard hook sync skipped', errorClassFields(err));
+  }
 }
 
 export async function handleGuardCheck(context: CommandContext): Promise<void> {
@@ -180,16 +212,10 @@ export async function handleGuardCheck(context: CommandContext): Promise<void> {
     const payload = payloadOf((await readHookStdin()).text);
     const stop = payload && readStop(payload);
     if (!stop) return;
-    if (!needsCheck(stop.guards)) {
-      try {
-        const { syncGuardHook } = await import('../guard-hook.js');
-        await syncGuardHook();
-      } catch (err) {
-        log.debug('guard hook sync skipped', errorClassFields(err));
-      }
-      return;
-    }
-    const ask = await questionFor(stop);
+    await syncWhenIdle(stop);
+    if (isMuted(stop)) return;
+    // Rule checks first: they start no process unless one reads files or commits.
+    const ask = (await checkQuestion(stop, context)) ?? (await questionFor(stop));
     if (ask) await send(stop, ask, context);
   } catch (err) {
     // The class only: a message can quote a turn or a note, and a fault must never stop the agent.

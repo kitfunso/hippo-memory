@@ -8,7 +8,7 @@ import { daysBetween } from '../../base/memory/memory-facts.js';
 import { linesFor, linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
-import { readRulePage } from '../../infra/rule-page-file.js';
+import { readRulePage, type RulePageFile } from '../../infra/rule-page-file.js';
 import { userRulesGet } from '../../api/index.js';
 import { printedTokens, userRuleLine, userRuleLines } from '../../api/context/context-render.js';
 import { newestWithin, sessionRulesBudgetOf } from '../../domain/context/select-policy.js';
@@ -48,14 +48,20 @@ interface SessionPage {
 
 const NO_PAGE: SessionPage = { text: '', lines: 0 };
 
-/** `ownRoot` is the folder's own store, which can hold settings and no database. */
-function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): SessionPage {
+/** The rule page file when this call may show its lines, else null. `ownRoot` is the folder's own
+ * store, which can hold settings and no database. The rule checks ask under the same test. */
+export function shownPage(tenantId: string, ownRoot: string): RulePageFile | null {
   const file = readRulePage(cliGlobalRoot());
-  if (file.kind === 'none') return NO_PAGE;
-  if (noPageReason(ctx.tenantId) !== null) return NO_PAGE;
-  if (!loadConfig(ownRoot).pinnedInject.enabled) return NO_PAGE;
+  if (file.kind === 'none' || noPageReason(tenantId) !== null) return null;
+  if (!loadConfig(ownRoot).pinnedInject.enabled) return null;
   // A folder with no database of its own obeys the global switch too.
-  if (!isInitialized(ownRoot) && !loadConfig(cliGlobalRoot()).pinnedInject.enabled) return NO_PAGE;
+  if (!isInitialized(ownRoot) && !loadConfig(cliGlobalRoot()).pinnedInject.enabled) return null;
+  return file;
+}
+
+function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): SessionPage {
+  const file = shownPage(ctx.tenantId, ownRoot);
+  if (file === null) return NO_PAGE;
   if (file.kind === 'unreadable') {
     log.warn('session-rules: the rule page cannot be read', {
       ...errorClassFields(file.cause),

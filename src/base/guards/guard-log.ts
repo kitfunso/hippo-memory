@@ -18,8 +18,9 @@ interface EventBase {
 }
 
 export type GuardEvent =
-  /** `unread`: a stop at which a guard could not see all the work; it names no guard. */
-  | (EventBase & { readonly kind: 'asked' | 'wrong' | 'kept' | 'unread' })
+  /** `unread`: a stop at which a guard could not see all the work; it names no guard. `failed`: a
+   * rule check threw or took too long; `guard` holds its id. */
+  | (EventBase & { readonly kind: 'asked' | 'wrong' | 'kept' | 'unread' | 'failed' })
   | (EventBase & { readonly kind: 'request'; readonly hash: string });
 
 const sameQuestion = (a: GuardEvent, b: GuardEvent): boolean =>
