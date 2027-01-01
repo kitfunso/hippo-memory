@@ -351,6 +351,16 @@ describe('only rules typed on this computer', () => {
     expect(await stop(push())).toBe('');
   });
 
+  it('a note that hippo imports runs nothing', async () => {
+    const notes = path.join(h.dir, 'MEMORY.md');
+    const held = JSON.stringify({ n: 1, text: 'Never push.', check: PUSHES });
+    fs.writeFileSync(notes, `# Rules\n\n- check: ${JSON.stringify(PUSHES)}\n- Never push. ${held}\n`);
+    expect((await h.hippo('init', '--no-learn')).status).toBe(0);
+    const done = await h.hippo('import', '--markdown', notes);
+    expect([done.status, done.stdout]).toEqual([0, expect.stringMatching(/Imported: +[1-9]/)]);
+    expect(await stop(push())).toBe('');
+  });
+
   it('a memory that holds a check line or a whole check runs nothing', async () => {
     const text = `check: ${JSON.stringify(PUSHES)}`;
     expect((await h.hippo('init', '--no-learn')).status).toBe(0);
