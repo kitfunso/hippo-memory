@@ -100,7 +100,7 @@ async function keepLesson(
   const { save, scope, personal } = await itemScopes(ctx, req, [text]);
   if (!save) return { outcome: 'skipped-scope' };
   const at = personal ? personal.scope : scope;
-  const outcome = await storeLesson(ctx, text, { ...caller, scope: at });
+  const outcome = await storeLesson(ctx, text, { ...caller, scope: at }, req.sessionId);
   return personal && outcome === 'stored' ? { outcome, personal: 1 } : { outcome };
 }
 

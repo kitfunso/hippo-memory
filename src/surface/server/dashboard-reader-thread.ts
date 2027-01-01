@@ -10,6 +10,7 @@ import { buildMemoryPage, buildSearch } from '../../api/dashboard/queries.js';
 import { createSnapshotClock } from '../../api/dashboard/snapshot-clock.js';
 import type { Context } from '../../api/types.js';
 import { configReader } from '../../host/config-file.js';
+import { chatFileHere } from '../capture/chat-file.js';
 import { createHost } from '../../host/host.js';
 import { defaultDashboardReads, defaultStore } from '../open-store.js';
 import { envLossAversionRatio, envRuntimeSettings } from '../../base/util/env.js';
@@ -35,7 +36,7 @@ function readerStore(
     () => clock.nowMs,
     () => clock.wallMs,
   );
-  return { store, view: { reads, clock: stamps } };
+  return { store, view: { reads, clock: stamps, chatFileHere } };
 }
 
 function serveReads(port: MessagePort, init: ReaderInit): void {

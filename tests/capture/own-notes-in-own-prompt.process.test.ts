@@ -43,6 +43,12 @@ const prompt = (session: string): Promise<string> =>
 const compacted = (session: string): Promise<string> =>
   hippo(['compact-resume'], { session_id: session, hook_event_name: 'SessionStart', source: 'compact' });
 
+it('sends a chat the lesson of its own failed command', async () => {
+  const error = 'Exit code 1\nerror: the Alder table is one file that two writers locked';
+  await hippo(['capture-error'], { session_id: OTHER, tool_name: 'Bash', error });
+  expect(await prompt(OTHER)).toContain('two writers locked');
+});
+
 describe.each(['claude-code', 'codex'] as const)('the prompt hook of a %s chat after a reply save', (agent) => {
   it('sends no block again and no line of the decision, which another chat gets', async () => {
     const chat = openChat(s, agent);

@@ -56,6 +56,7 @@ export function makeMemory(id: string, over: Partial<MemoryDetail> = {}): Memory
     retrievals: 3,
     lastRetrieved: "2026-10-01T00:00:00.000Z",
     created: "2026-09-01T00:00:00.000Z",
+    source: { words: "Saved on purpose, by a person or an agent", chat: null, madeFrom: [] },
     ageDays: 12,
     schemaFit: 0.5,
     valence: "neutral",

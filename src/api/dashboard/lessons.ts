@@ -4,25 +4,14 @@ import type {
   LessonQuery,
 } from '../../base/ports/store/dashboard-reads.js';
 import { projectIdentity } from './live.js';
+import { lessonSourceWords } from './memory-source.js';
 import { toRow } from './queries.js';
 import type { Stamp } from './snapshot-clock.js';
 import type { LessonOrigin, LessonRow, LessonsPage } from './types.js';
 
-const COMPACTION_SOURCE = 'compaction:';
-
-const SOURCE_WORDS = new Map([
-  ['consolidation', 'merge of related memories'],
-  ['session-digest', 'session digest'],
-  ['capture', 'captured from a session'],
-  ['autolearn', 'learned from git history'],
-  ['git-learn', 'learned from git history'],
-  ['auto-promote', 'promoted automatically'],
-]);
-
 function sourceWords(row: LessonListed): string | null {
   if (row.origin !== 'auto' || row.source === null) return null;
-  if (row.source.startsWith(COMPACTION_SOURCE)) return 'session summary';
-  return SOURCE_WORDS.get(row.source) ?? row.source;
+  return lessonSourceWords(row.source);
 }
 
 function lessonRow(row: LessonListed): LessonRow {

@@ -12,13 +12,22 @@ import type { RequiredStore } from '../../base/ports/store.js';
 import type { MemoryConflict } from '../../base/ports/store/conflicts.js';
 import type { DashboardReads } from '../../base/ports/store/dashboard-reads.js';
 import { memoryGet } from '../memories/memories.js';
-import { strengthOf, type Actor, type Context } from '../types.js';
+import { sharedStoreOf, strengthOf, type Actor, type Context } from '../types.js';
 import { BANDS, LAYERS, projectIdentity, round3 } from './live.js';
+import { memorySourceOf, type ChatFileHere } from './memory-source.js';
 import type { SnapshotClock } from './snapshot-clock.js';
 import type { MemoryConflictDetail, MemoryDetail } from './types.js';
 
 /** The reads a detail takes beyond the memory's own row. */
 export type DetailReads = Pick<DashboardReads, 'openConflictsOf' | 'hasVector'>;
+
+/** What the reader thread holds for the details it answers. */
+export interface DetailView {
+  readonly reads: DetailReads;
+  readonly clock: SnapshotClock;
+  /** The host's look for a chat's file, as the api reads no files. */
+  readonly chatFileHere: ChatFileHere;
+}
 
 interface OpenConflictsOfOptions {
   readonly reads: DetailReads;
@@ -68,12 +77,13 @@ interface BuildMemoryDetailOptions {
   readonly tenantId: string;
   readonly entry: MemoryEntry;
   readonly options: MemoryDetailOptions;
+  readonly chats: { readonly shared: boolean; readonly chatFileHere: ChatFileHere };
 }
 
 /** Full detail read fresh from the store, so the drawer is current inside the coalescing window. */
 async function buildMemoryDetail(
   store: Pick<RequiredStore, 'entriesByIds'>,
-  { reads, actor, tenantId, entry, options }: BuildMemoryDetailOptions,
+  { reads, actor, tenantId, entry, options, chats }: BuildMemoryDetailOptions,
 ): Promise<MemoryDetail> {
   const { snapshotId, nowMs, strength } = options;
   const f = memoryFacts(entry, nowMs, strength);
@@ -93,6 +103,7 @@ async function buildMemoryDetail(
     retrievals: entry.retrievalCount,
     lastRetrieved: entry.lastRetrieved,
     created: entry.created,
+    source: await memorySourceOf(entry, { store, actor, tenantId, ...chats }),
     ageDays: round1(f.ageDays),
     schemaFit: entry.schemaFit,
     valence: entry.emotionalValence,
@@ -120,7 +131,7 @@ async function buildMemoryDetail(
  * row with that id. */
 export async function dashboardMemoryDetail(
   ctx: Context,
-  view: { readonly reads: DetailReads; readonly clock: SnapshotClock },
+  view: DetailView,
   id: string,
   at: { readonly fresh: boolean; readonly nowMs: number },
 ): Promise<MemoryDetail | null> {
@@ -134,6 +145,7 @@ export async function dashboardMemoryDetail(
     tenantId: ctx.tenantId,
     entry,
     options,
+    chats: { shared: sharedStoreOf(ctx), chatFileHere: view.chatFileHere },
   });
 }
 
@@ -148,7 +160,7 @@ export interface DashboardWrite {
  * entry. */
 export async function dashboardDetailAfterWrite(
   ctx: Context,
-  view: { readonly reads: DetailReads; readonly clock: SnapshotClock },
+  view: DetailView,
   write: DashboardWrite,
   nowMs: number,
 ): Promise<MemoryDetail | null> {
@@ -161,5 +173,6 @@ export async function dashboardDetailAfterWrite(
     tenantId: ctx.tenantId,
     entry: write.entry,
     options,
+    chats: { shared: sharedStoreOf(ctx), chatFileHere: view.chatFileHere },
   });
 }

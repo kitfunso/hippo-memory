@@ -13,6 +13,8 @@ import * as path from 'node:path';
 import { extractFromTexts } from '../../src/surface/capture/extract.js';
 import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
+import { captureFailureForCaller } from '../../src/server.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
 import { failureTarget } from '../_helpers/failure-target.js';
 import { failureSignature } from '../../src/base/records/failure-repeats.js';
 import { lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
@@ -537,6 +539,34 @@ describe('failed-tool capture', () => {
     } finally {
       removeDir(dir);
     }
+  });
+
+  it.each([
+    ['the id of the chat whose command failed', { session_id: 'chat-of-the-failure' }, 'chat-of-the-failure'],
+    ['no chat id when the hook names no chat', {}, null],
+  ])('saves the lesson of a failed command with %s', async (_what, named, saved) => {
+    const { dir, env } = scratch();
+    const root = path.join(dir, '.hippo');
+    initTestStore(root);
+    const payload = { ...named, tool_name: 'Bash', error: 'Exit code 1\nerror: no rule to make target' };
+    expect((await run(['capture-error'], dir, env, JSON.stringify(payload))).status).toBe(0);
+    expect(loadAllEntries(root, 'default').map((row) => row.sourceSessionId)).toEqual([saved]);
+  });
+
+  it('saves the chat id of a failure that another computer sent', async () => {
+    const root = makeRoot('auto-capture-caller');
+    const result = await captureFailureForCaller(apiCtx(root), {
+      sessionId: 'chat-on-another-computer',
+      project: { name: 'acme/app', legacyName: 'app' },
+      tool: 'Bash',
+      text: 'Bash: error: no rule to make target',
+      skip: null,
+      rule: null,
+      detailHash: null,
+      requestId: 'fail-1',
+    });
+    expect(result).toEqual({ outcome: 'stored' });
+    expect(loadAllEntries(root, 'default').map((row) => row.sourceSessionId)).toEqual(['chat-on-another-computer']);
   });
 
   it('gives one failure two ids in the global store and in a project store', async () => {
