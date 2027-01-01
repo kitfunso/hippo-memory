@@ -1,6 +1,6 @@
 import { exitAfterFlush, installCrashHandlers } from '../../base/util/crash-handlers.js';
 import { envRequestDeadlineMs, envTenant } from '../../base/util/env.js';
-import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { errorFields, errorMessage, log, readerLeft } from '../../base/util/log.js';
 import {
   requestDeadlineMs,
   currentRequestId,
@@ -348,8 +348,8 @@ export function startStdioLoop<S extends RequiredStore>(host: McpHost<S>): void 
 function exitOnStreamError(): void {
   // A client that hangs up mid-reply makes the next write fail; an unhandled stream error would
   // crash the server.
-  process.stdout.on('error', (err: NodeJS.ErrnoException) => {
-    if (err.code === 'EPIPE' || err.code === 'ERR_STREAM_DESTROYED') {
+  process.stdout.on('error', (err) => {
+    if (readerLeft(err)) {
       log.debug('mcp: the client closed stdout; exiting', errorFields(err));
       exitAfterFlush(0);
       return;
@@ -360,7 +360,7 @@ function exitOnStreamError(): void {
 
   // A closed stderr cannot carry a log line, so the loop leaves quietly; any other fault is an exit
   // code.
-  process.stderr.on('error', (err: NodeJS.ErrnoException) => {
-    exitAfterFlush(err.code === 'EPIPE' || err.code === 'ERR_STREAM_DESTROYED' ? 0 : 1);
+  process.stderr.on('error', (err) => {
+    exitAfterFlush(readerLeft(err) ? 0 : 1);
   });
 }

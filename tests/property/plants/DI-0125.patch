@@ -1,0 +1,10 @@
+diff --git a/src/base/util/log.ts b/src/base/util/log.ts
+--- a/src/base/util/log.ts
++++ b/src/base/util/log.ts
+@@ -312,5 +312,5 @@ export function errorCode(cause: unknown): string {
+ 
+ /** Whether a write failed because its reader left: libuv reports a macOS race of the two as ECONNRESET. */
+ export function readerLeft(err: Error): boolean {
+-  return ['EPIPE', 'ECONNRESET', 'ERR_STREAM_DESTROYED'].includes(errorCode(err));
++  return ['EPIPE', 'ERR_STREAM_DESTROYED'].includes(errorCode(err));
+ }

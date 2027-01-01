@@ -309,3 +309,8 @@ export function reportCompactionFailure(
 export function errorCode(cause: unknown): string {
   return cause instanceof Error && 'code' in cause ? String(cause.code) : '';
 }
+
+/** Whether a write failed because its reader left: libuv reports a macOS race of the two as ECONNRESET. */
+export function readerLeft(err: Error): boolean {
+  return ['EPIPE', 'ECONNRESET', 'ERR_STREAM_DESTROYED'].includes(errorCode(err));
+}

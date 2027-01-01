@@ -1,6 +1,6 @@
 // Runs a command with its output streamed live and the end of it kept.
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
+import { errorCode, errorFields, errorMessage, log, readerLeft } from '../../base/util/log.js';
 import { killTree } from '../../host/kill-tree.js';
 import { spawnArgv } from '../../host/spawn-argv.js';
 
@@ -52,7 +52,7 @@ function watchChild(
       let open = true;
       // A reader such as `head` may leave early: the command runs on, and its failure still counts.
       out.on('error', (err) => {
-        if (errorCode(err) !== 'EPIPE') throw err;
+        if (!readerLeft(err)) throw err;
         open = false;
       });
       return (chunk: Buffer) => {

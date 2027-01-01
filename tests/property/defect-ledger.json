@@ -2890,6 +2890,14 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-0125",
+      "behaviour": "On macOS hippo watch could crash and lose the failure and the exit code when a reader such as head left early.",
+      "sources": ["changelog.d/ci-fix-53121112075.md"],
+      "state": "proved",
+      "test": "tests/learn/run-watched-stderr-bound.process.test.ts",
+      "plant": "tests/property/plants/DI-0125.patch"
     }
   ]
 }
