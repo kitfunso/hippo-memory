@@ -468,3 +468,26 @@ describe('Sessions private reads', () => {
     expect(outcomes.slice(4)).toEqual([{ value: [] }, { value: [C1] }]);
   });
 });
+
+describe('Sessions stopped marks', () => {
+  it('keeps one mark for each session and tenant, lists oldest first and drops it on a clear', async () => {
+    const at = (seconds: number): string => new Date(START + seconds * 1000).toISOString();
+    const outcomes = await conforms([
+      (g) => g.markStopped!(TENANT_A, 's1', '/one'),
+      (g) => g.markStopped!(TENANT_B, 's1', '/other-tenant'),
+      (g) => g.markStopped!(TENANT_A, 's2', '/two'),
+      (g) => g.markStopped!(TENANT_A, 's1', '/again'),
+      (g) => g.listStopped!(TENANT_A),
+      (g) => g.clearStopped!(TENANT_A, 's1'),
+      (g) => g.clearStopped!(TENANT_A, 's1'),
+      (g) => g.listStopped!(TENANT_A),
+      (g) => g.listStopped!(TENANT_B),
+    ]);
+    const two = { sessionId: 's2', stoppedAt: at(2), folder: '/two' };
+    expect(outcomes[4]).toEqual({ value: [two, { sessionId: 's1', stoppedAt: at(3), folder: '/again' }] });
+    expect(outcomes.slice(7)).toEqual([
+      { value: [two] },
+      { value: [{ sessionId: 's1', stoppedAt: at(1), folder: '/other-tenant' }] },
+    ]);
+  });
+});

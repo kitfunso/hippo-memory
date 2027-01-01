@@ -22,6 +22,7 @@ import {
   installCodexMemoryHooks,
   installCursorHooks,
   printLeftOutHooks,
+  printStopFailureHook,
   printMovedCodexExe,
   skipsUnderNpx,
   warnClaudeSettingsUnusable,
@@ -181,6 +182,7 @@ function printClaudeHookInstall(result: ReturnType<typeof installJsonHooks>): vo
   if (result.installedNoteWritten) {
     console.log(`Installed hippo note-written PostToolUse hook in ${result.target} settings`);
   }
+  printStopFailureHook(result, 'Installed', '');
   if (result.migratedFromStop) {
     console.log('Moved the old sleep hook from Stop to SessionEnd');
   }

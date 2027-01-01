@@ -255,6 +255,12 @@ export function hostSessionId(): string | undefined {
   return envHippoSessionId() ?? envClaudeCodeSessionId();
 }
 
+/** Every id this window is known by, HIPPO_SESSION_ID first; empty in a plain terminal. */
+export function hostWindowIds(): readonly string[] {
+  const ids = [envHippoSessionId(), envClaudeCodeSessionId()];
+  return [...new Set(ids.flatMap((id) => (id === undefined ? [] : [id])))];
+}
+
 export function envActiveScope(): string | null {
   return activeScopeOf([raw('HIPPO_SCOPE'), raw('GSTACK_SKILL'), raw('OPENCLAW_SKILL')]);
 }

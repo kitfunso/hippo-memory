@@ -2,6 +2,7 @@
 
 import { withWriteScope, withWriteScopeOr, type DatabaseSyncLike } from '../../../db/index.js';
 import { HandoffOutcome, isHandoffOutcome } from '../../../base/session/handoff.js';
+import type { BoardCaller } from '../../../base/records/board-caller.js';
 import {
   Card,
   CardStatus,
@@ -14,7 +15,13 @@ import { chunked } from '../../../base/util/chunked.js';
 import { placeholders } from '../../../db/sql.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
-import { assertFilled, insertCardComment, readCardRow, unknownCard } from './card-rows.js';
+import {
+  assertFilled,
+  auditBoardWrite,
+  insertCardComment,
+  readCardRow,
+  unknownCard,
+} from './card-rows.js';
 
 /** The lease a move to running or a heartbeat at `now` sets. */
 const leaseUntilFrom = (now: string): string =>
@@ -131,8 +138,7 @@ export function claimCard(
   db: DatabaseSyncLike,
   tenantId: string,
   id: string,
-  runtime: string,
-  sessionId?: string,
+  ...[runtime, sessionId, caller]: [runtime: string, sessionId?: string, caller?: BoardCaller]
 ): (Card & { runId: number }) | null {
   assertTenantId('claimCard', tenantId);
   assertFilled('runtime', runtime);
@@ -160,6 +166,7 @@ export function claimCard(
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `,
     ).run(id, runtime, sessionId ?? null, now, now, now, tenantId);
+    auditBoardWrite(db, tenantId, caller, { op: 'card_claim', targetId: id });
     return Number(insert.lastInsertRowid ?? 0);
   });
   return runId === null ? null : { ...readCardRow(db, tenantId, id)!, runId };

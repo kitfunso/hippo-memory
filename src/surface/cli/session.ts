@@ -9,6 +9,9 @@ import {
 } from '../../base/session/handoff.js';
 import { sessionEventJson, snapshotJson } from '../../api/continuity/continuity-json.js';
 import { requireInit } from './shared.js';
+import { cliGlobalRoot } from './cli-global.js';
+import { isInitialized } from '../../host/project-identity.js';
+import { printError } from './output.js';
 import { printActiveTaskSnapshot, printSessionEvents } from './print.js';
 import {
   type CliFlags,
@@ -158,15 +161,35 @@ async function sessionComplete(
   }
 }
 
+/** One row for each session that stands stopped at a limit, in one store. */
+async function sessionStopped(hippoRoot: string, tenantId: string, flags: CliFlags): Promise<void> {
+  // The same store a hook picks: the folder's own, else the global one.
+  const own = !boolFlag(flags, 'global') && isInitialized(hippoRoot);
+  const root = own ? hippoRoot : cliGlobalRoot();
+  requireInit(root);
+  const sessions = (await cliStore(root).sessions.listStopped?.(tenantId)) ?? [];
+  if (boolFlag(flags, 'json')) {
+    console.log(JSON.stringify({ sessions }, null, 2));
+    return;
+  }
+  for (const s of sessions) console.log(`${s.sessionId}\t${s.stoppedAt}\t${s.folder}`);
+  if (sessions.length === 0) console.log('No session stands stopped at a limit.');
+}
+
 export async function handleSession({
   hippoRoot,
   tenantId,
   args,
   flags,
 }: CommandContext): Promise<void> {
+  const subcommand = args[0] ?? 'show';
+  if (subcommand === 'stopped') return sessionStopped(hippoRoot, tenantId, flags);
+  // The verb declares --global for `stopped` alone, so the others still say that they ignore it.
+  if (boolFlag(flags, 'global')) {
+    printError('hippo: ignoring unknown flag --global. A later release will reject it.');
+  }
   requireInit(hippoRoot);
 
-  const subcommand = args[0] ?? 'show';
   const sessionId = stringFlagOrExit(flags, 'id') ?? stringFlagOrExit(flags, 'session') ?? '';
   const task = stringFlagOrExit(flags, 'task') ?? '';
   const limit = Math.max(1, numberFlag(flags, 'limit') || SESSION_EVENT_LIMIT);
@@ -178,7 +201,7 @@ export async function handleSession({
   if (subcommand === 'complete') return sessionComplete(hippoRoot, tenantId, s, flags);
   if (subcommand === 'resume') return sessionResume({ hippoRoot, tenantId, sessionId });
 
-  fail('Usage: hippo session <log|show|latest|resume|complete>');
+  fail('Usage: hippo session <log|show|latest|resume|complete|stopped>');
 }
 
 interface SessionResumeOptions {

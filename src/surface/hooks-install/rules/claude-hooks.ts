@@ -15,7 +15,9 @@ import {
   HIPPO_CAPTURE_ERROR_MARKER,
   HIPPO_POST_COMPACT_MARKER,
   HIPPO_NOTE_WRITTEN_MARKER,
+  HIPPO_STOP_FAILURE_MARKER,
 } from './shared.js';
+import { compareSemver } from '../../../base/util/version.js';
 import {
   type JsonValue,
   isJsonString,
@@ -129,6 +131,7 @@ const CLAUDE_HOOK_MARKERS: ReadonlyArray<readonly [string, readonly string[]]> =
   ['PostToolUseFailure', [HIPPO_CAPTURE_ERROR_MARKER]],
   ['PostToolUse', [HIPPO_NOTE_WRITTEN_MARKER]],
   ['Stop', [HIPPO_REPLY_SAVE_MARKER, HIPPO_SLEEP_MARKER]],
+  ['StopFailure', [HIPPO_STOP_FAILURE_MARKER]],
 ];
 
 const CLAUDE_HOOK_EVENTS = CLAUDE_HOOK_MARKERS.map(([event]) => event);
@@ -258,11 +261,13 @@ interface ClaudeHookPaths {
   readonly logFile: string;
   readonly compactLog: string;
   readonly noteLog: string;
+  /** The version of the Claude Code on PATH, null when unknown; asked only before a new hook. */
+  readonly claudeVersion?: () => string | null;
 }
 
 export function planClaudeCodeHooks(
   settings: JsonObject,
-  { settingsPath, logFile, compactLog, noteLog }: ClaudeHookPaths,
+  { settingsPath, logFile, compactLog, noteLog, claudeVersion }: ClaudeHookPaths,
   recorded: ReadonlySet<string> = new Set(),
 ): HookInstallPlan {
   const merge = ensureClaudeHooks(settings);
@@ -282,8 +287,6 @@ export function planClaudeCodeHooks(
   const installedReplySave = appendReplySaveHook(append, logFile);
   const { installedPreCompact, installedCompactResume, installedPostCompact } =
     appendCompactionHooks(append, compactLog);
-  const installedCaptureError = appendCaptureErrorHook(append);
-  const installedNoteWritten = appendNoteWrittenHook(append, noteLog);
 
   const result: InstallResult = {
     target: 'claude-code',
@@ -296,8 +299,9 @@ export function planClaudeCodeHooks(
     installedPreCompact,
     installedCompactResume,
     installedPostCompact,
-    installedCaptureError,
-    installedNoteWritten,
+    installedCaptureError: appendCaptureErrorHook(append),
+    installedNoteWritten: appendNoteWrittenHook(append, noteLog),
+    ...appendStopFailureHook(hooks, append, recorded, claudeVersion),
     migratedPinnedInjectRecent,
     ...migration,
     raisedLimits: raiseOldLimits(settings),
@@ -350,6 +354,26 @@ function appendNoteWrittenHook(append: AppendHook, noteLog: string): boolean {
       if: condition,
     })),
   });
+}
+
+// The first Claude Code with the event; an older one can ignore a settings file that names it.
+const STOP_FAILURE_SINCE = '2.1.78';
+
+function appendStopFailureHook(
+  hooks: ClaudeHooks,
+  append: AppendHook,
+  recorded: ReadonlySet<string>,
+  claudeVersion: (() => string | null) | undefined,
+): Pick<InstallResult, 'installedStopFailure' | 'claudeTooOld'> {
+  const marker = HIPPO_STOP_FAILURE_MARKER;
+  const isNew = !hookArrayContains(hooks.StopFailure, marker) && !recorded.has(marker);
+  const version = isNew ? (claudeVersion?.() ?? null) : null;
+  if (version !== null && compareSemver(version, STOP_FAILURE_SINCE) < 0) {
+    return { installedStopFailure: false, claudeTooOld: version };
+  }
+  // StopFailure runs when a turn ends on an API error, and the matcher names which one.
+  const group = claudeCommandGroup(marker, HOOK_TIMEOUT_SECONDS, 'rate_limit');
+  return { installedStopFailure: append('StopFailure', marker, group), claudeTooOld: null };
 }
 
 /** The Claude Code handlers uninstall kept that still mention a hippo command (`nice hippo

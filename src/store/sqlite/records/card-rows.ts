@@ -12,8 +12,29 @@ import {
 import { NotFoundError } from '../../../base/errors/api-errors.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
+import { appendAuditEvents } from '../audit/audit.js';
+import type { BoardCaller } from '../../../base/records/board-caller.js';
 
 export const unknownCard = (id: string): Error => new NotFoundError(`unknown card id: ${id}`);
+
+interface BoardWrite {
+  readonly op: 'card_ask_create' | 'card_create' | 'card_claim';
+  readonly targetId: string;
+  /** The kind of an ask; no words of a question or an answer go in a row. */
+  readonly kind?: string;
+}
+
+/** The audit row of a board write that has a caller; call inside the write's scope. */
+export function auditBoardWrite(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  caller: BoardCaller | undefined,
+  { op, targetId, kind }: BoardWrite,
+): void {
+  if (caller === undefined) return;
+  const metadata = { window: caller.windows?.[0], kind };
+  appendAuditEvents(db, [{ tenantId, actor: caller.actor, op, targetId, metadata }]);
+}
 
 /** Throws when the text argument `field` is blank. */
 export function assertFilled(field: 'title' | 'runtime' | 'reason' | 'body', value: string): void {

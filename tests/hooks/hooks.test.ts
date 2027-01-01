@@ -14,6 +14,7 @@ import { defaultPreCompactLogPath } from '../../src/surface/hooks-install/rules/
 import { processHomes } from '../../src/host/agent-homes.js';
 import { withFakeHome as withFakeHomeShared } from '../_helpers/with-fake-home.js';
 import { trySymlink } from '../_helpers/symlink.js';
+import { noClaudeOnPath } from '../_helpers/fake-claude.js';
 import type { JsonValue } from '../../src/base/util/json.js';
 
 /**
@@ -43,6 +44,7 @@ describe('JSON hook installer', () => {
 
   beforeEach(() => {
     env = withFakeHome();
+    noClaudeOnPath();
   });
 
   afterEach(() => {
@@ -430,6 +432,7 @@ describe('JSON hook installer', () => {
         'SessionEnd',
         'SessionStart',
         'Stop',
+        'StopFailure',
         'UserPromptSubmit',
       ]);
 

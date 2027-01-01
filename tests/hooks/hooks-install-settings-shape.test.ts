@@ -15,12 +15,15 @@ import { jsonHookPathsOn } from '../../src/surface/hooks-install/rules/json-hook
 import { hippoCommand } from '../../src/surface/hooks-install/rules/mcp-config.js';
 import { planCodexHooks } from '../../src/surface/hooks-install/rules/codex-hooks.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
+import { noClaudeOnPath } from '../_helpers/fake-claude.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
 
 let env: FakeHomeHandle;
 
 beforeEach(() => {
   env = withFakeHome('hippo-hooks-shape-');
+  // The installer asks the claude on PATH for its version; a developer's own must not answer.
+  noClaudeOnPath();
 });
 
 afterEach(() => {
@@ -104,6 +107,7 @@ describe('first-party hook command lines', () => {
       'remember',
       'session-end',
       'session-rules',
+      'stop-failure',
     ]);
   });
 });
@@ -141,6 +145,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
     expect({ ...first, settingsPath: path.relative(env.home, first.settingsPath).replace(/\\/g, '/') })
       .toMatchInlineSnapshot(`
         {
+          "claudeTooOld": null,
           "installedCaptureError": true,
           "installedCompactResume": true,
           "installedNoteWritten": true,
@@ -150,6 +155,7 @@ describe('installJsonHooks(claude-code) settings shape', () => {
           "installedSessionEnd": true,
           "installedSessionRules": true,
           "installedSessionStart": true,
+          "installedStopFailure": true,
           "installedUserPromptSubmit": false,
           "invalidJson": false,
           "leftOut": [],
@@ -290,6 +296,18 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                 }
               ]
             }
+          ],
+          "StopFailure": [
+            {
+              "matcher": "rate_limit",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "hippo stop-failure",
+                  "timeout": 30
+                }
+              ]
+            }
           ]
         }
       }
@@ -427,6 +445,18 @@ describe('installJsonHooks(claude-code) settings shape', () => {
                   "command": "hippo note-written --log-file \\"~/.hippo/logs/note-written.log\\"",
                   "timeout": 30,
                   "if": "Edit(//**/projects/*/memory/*.md)"
+                }
+              ]
+            }
+          ],
+          "StopFailure": [
+            {
+              "matcher": "rate_limit",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "hippo stop-failure",
+                  "timeout": 30
                 }
               ]
             }

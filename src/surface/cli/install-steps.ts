@@ -124,6 +124,31 @@ export function printLeftOutHooks(
   }
 }
 
+/** The line for an install that left the stop hook out of an old Claude Code's settings. */
+export function printClaudeTooOld(
+  result: Pick<InstallResult, 'claudeTooOld'>,
+  indent: string,
+): void {
+  if (result.claudeTooOld === null) return;
+  console.log(
+    `${indent}Left out the hook that sees a stop at a limit: Claude Code ${result.claudeTooOld} does not ` +
+      'know it and can ignore the whole settings file. Update Claude Code, then run ' +
+      '`hippo hook install claude-code`.',
+  );
+}
+
+/** What an install did about the hook that sees a stop at a limit. */
+export function printStopFailureHook(
+  result: Pick<InstallResult, 'target' | 'installedStopFailure' | 'claudeTooOld'>,
+  lead: string,
+  indent: string,
+): void {
+  if (result.installedStopFailure) {
+    console.log(`${lead} hippo stop-failure StopFailure hook in ${result.target} settings`);
+  }
+  printClaudeTooOld(result, indent);
+}
+
 /**
  * The one line init, hook install, hook uninstall and setup print when Claude Code's
  * settings.json is not JSON hippo can edit and so was left unchanged; true when it printed. */

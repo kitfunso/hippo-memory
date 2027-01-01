@@ -21,6 +21,7 @@ import {
   installCodexMemoryHooks,
   installCursorHooks,
   printLeftOutHooks,
+  printClaudeTooOld,
   printMovedCodexExe,
   setupDailySchedule,
   skipsUnderNpx,
@@ -214,6 +215,7 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   if (result.installedPostCompact) bits.push('PostCompact (post-compact)');
   if (result.installedCaptureError) bits.push('PostToolUseFailure (capture-error)');
   if (result.installedNoteWritten) bits.push('PostToolUse (note-written)');
+  if (result.installedStopFailure) bits.push('StopFailure (stop-failure)');
   if (result.migratedFromStop) bits.push('migrated legacy Stop');
   if (result.migratedSplitSessionEnd) bits.push('migrated split SessionEnd → session-end');
   else if (result.migratedLegacySessionEnd) bits.push('migrated legacy SessionEnd');
@@ -224,6 +226,7 @@ function setupJsonTool(tool: ToolDetection, dryRun: boolean): void {
   }
   if (result.raisedLimits) console.log(`  ${tool.name.padEnd(14)} ${RAISED_LIMITS_LINE}`);
   printLeftOutHooks(result, `  ${tool.name.padEnd(14)} `);
+  printClaudeTooOld(result, `  ${tool.name.padEnd(14)} `);
 }
 
 function setupWrapperTool(tool: ToolDetection, dryRun: boolean): void {

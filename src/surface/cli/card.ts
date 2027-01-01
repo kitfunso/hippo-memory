@@ -1,6 +1,9 @@
 // The `hippo card` verb (the agent work board); main() loads it lazily from the command table.
 
 import { cliStore } from './api-context.js';
+import type { BoardCaller } from '../../base/records/board-caller.js';
+import { CLI_ACTOR } from '../../base/scope/actor.js';
+import { hostWindowIds } from '../../base/util/env.js';
 import { isHandoffOutcome } from '../../base/session/handoff.js';
 import {
   CARD_STATUSES,
@@ -45,6 +48,8 @@ const CARD_USAGE = {
     'hippo card reclaim (sweeps every expired lease; use hippo card block <id> for one card)',
   comment: 'hippo card comment <id> --body "..." [--author <name>]',
 } as const;
+
+const caller = (): BoardCaller => ({ actor: CLI_ACTOR, windows: hostWindowIds() });
 
 function usageError(sub: keyof typeof CARD_USAGE): CliExit {
   printError(`Usage: ${CARD_USAGE[sub]}`);
@@ -207,14 +212,9 @@ async function cardCreate(
   const dependsOn = repeatedFlag(flags, 'depends-on');
 
   let card: Card;
+  const input = { title, repo, contract, budget, dependsOn };
   try {
-    card = await cliStore(hippoRoot).cards.create(tenantId, {
-      title,
-      repo,
-      contract,
-      budget,
-      dependsOn,
-    });
+    card = await cliStore(hippoRoot).cards.create(tenantId, input, caller());
   } catch (error) {
     fail(errorMessage(error));
   }
@@ -294,7 +294,7 @@ async function cardClaim(
   const sessionId = stringFlagOrExit(flags, 'session') || undefined;
   let card: (Card & { runId: number }) | null;
   try {
-    card = await cliStore(hippoRoot).cards.claim(tenantId, id, runtime, sessionId);
+    card = await cliStore(hippoRoot).cards.claim(tenantId, id, runtime, sessionId, caller());
   } catch (error) {
     fail(errorMessage(error));
   }

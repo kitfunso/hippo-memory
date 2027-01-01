@@ -10,6 +10,7 @@ import { runDoctor } from '../../src/surface/cli/doctor.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
+import { noClaudeOnPath } from '../_helpers/fake-claude.js';
 
 interface Handler {
   type?: string;
@@ -31,6 +32,7 @@ let env: FakeHomeHandle;
 
 beforeEach(() => {
   env = withFakeHome('hippo-hook-limits-');
+  noClaudeOnPath();
   for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME']) vi.stubEnv(name, '');
   vi.stubEnv('HIPPO_HOME', path.join(env.home, '.hippo-global'));
   vi.stubEnv('HIPPO_SKIP_SCHEDULE', '1');
@@ -110,6 +112,7 @@ describe('a fresh install', () => {
       'SessionStart last-sleep 30',
       'SessionStart session-rules 30',
       'Stop session-end 30',
+      'StopFailure stop-failure 30',
       'UserPromptSubmit context 15',
     ]);
   });
@@ -343,7 +346,7 @@ describe('the commands that raise old limits', () => {
     const hook = { type: 'command', command: 'hippo session-end', timeout: 5 };
     writeSettings(claudeFile(), { hooks: { SessionEnd: [{ hooks: [hook] }] } });
     const r = await runCliAs(['setup', '--no-schedule', '--no-learn'], { cwd: env.home, env: process.env });
-    expect(r.stdout).toMatch(/PostToolUse \(note-written\) -> .*\n\s*claude-code\s+Raised the time limits/);
+    expect(r.stdout).toMatch(/StopFailure \(stop-failure\) -> .*\n\s*claude-code\s+Raised the time limits/);
   });
 
   it.each([

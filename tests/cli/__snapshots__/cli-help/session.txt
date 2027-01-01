@@ -19,3 +19,6 @@
       --summary <text>     Optional summary
     session resume         Re-inject latest handoff as context output
       --id <session-id>   Filter by session
+    session stopped        List the sessions that stand stopped at a limit (Claude Code only)
+      --global             Read the global store
+      --json               Output as JSON

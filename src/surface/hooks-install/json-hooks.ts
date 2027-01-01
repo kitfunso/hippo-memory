@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
 import { type JsonValue, isJsonObjectLiteral, isJsonString } from '../../base/util/json.js';
 import { readJsonFile, tryReadJsonFile } from '../../host/json-file.js';
+import { commandVersion } from '../../host/spawn-argv.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { processHomes } from '../../host/agent-homes.js';
 import {
@@ -130,6 +131,7 @@ export function installJsonHooks(target: JsonHookTarget): InstallResult {
     ...paths,
     compactLog: defaultPreCompactLogPath(processHomes()),
     noteLog: defaultNoteWrittenLogPath(processHomes()),
+    claudeVersion: () => commandVersion('claude'),
   };
   const plan = planJsonHooks(target, logs, readSettings(paths.settings), recorded);
   if (plan.write !== null) writeSettingsFile(paths.settings, plan.write);

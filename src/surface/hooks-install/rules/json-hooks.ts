@@ -50,6 +50,10 @@ export interface InstallResult {
   installedCaptureError: boolean;
   /** PostToolUse -> `hippo note-written` (a memory note Claude Code writes is imported at once). */
   installedNoteWritten: boolean;
+  /** StopFailure -> `hippo stop-failure` (marks a session that stopped at a limit). */
+  installedStopFailure: boolean;
+  /** The version of a Claude Code too old for that hook, which the install then left out. */
+  claudeTooOld: string | null;
   migratedPinnedInjectRecent: boolean;
   migratedFromStop: boolean;
   migratedLegacySessionEnd: boolean;
@@ -124,6 +128,7 @@ export function planCopilotHooks(settingsPath: string, current: string | null): 
 type JsonHookLogs = Pick<JsonHookPaths, 'settings' | 'logFile'> & {
   readonly compactLog: string;
   readonly noteLog: string;
+  readonly claudeVersion?: () => string | null;
 };
 
 /** Adds hippo's hooks to parsed settings, which it edits in place, and migrates older hippo
@@ -144,12 +149,9 @@ export function planJsonHooks(
   if (settings === undefined) return invalid;
   if (target === 'codex') return planCodexHooks(paths.settings, settings, recorded);
   if (!isJsonObjectLiteral(settings)) return invalid;
-  const { compactLog, noteLog } = paths;
-  return planClaudeCodeHooks(
-    settings,
-    { settingsPath: paths.settings, logFile: paths.logFile, compactLog, noteLog },
-    recorded,
-  );
+  const { compactLog, noteLog, claudeVersion } = paths;
+  const claude = { settingsPath: paths.settings, logFile: paths.logFile, claudeVersion };
+  return planClaudeCodeHooks(settings, { ...claude, compactLog, noteLog }, recorded);
 }
 
 /** What uninstall does to parsed settings, edited in place: the settings to write (null when

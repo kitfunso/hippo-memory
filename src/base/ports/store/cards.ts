@@ -1,4 +1,5 @@
 // The card shapes the Cards group returns.
+import type { BoardCaller } from '../../records/board-caller.js';
 import type { Card, CardComment, CardRun, CardStatus } from '../../records/card.js';
 import type { SessionHandoff, HandoffOutcome } from '../../session/handoff.js';
 import type { KeysetPosition } from '../../util/keyset.js';
@@ -49,16 +50,19 @@ export interface CardCreate {
 }
 
 export interface Cards {
-  create(tenantId: string, input: CardCreate): Promise<Card>;
+  /** With a `caller`, the audit row of the card joins its write. */
+  create(tenantId: string, input: CardCreate, caller?: BoardCaller): Promise<Card>;
   /** The card with its runs and comments, read together. */
   detail(tenantId: string, id: string): Promise<CardDetail | null>;
   /** One page of the tenant's cards, newest change first. */
   list(tenantId: string, query: CardListQuery): Promise<CardPage>;
+  /** With a `caller`, the audit row of a claim that wins joins its write. */
   claim(
     tenantId: string,
     id: string,
     runtime: string,
     sessionId?: string,
+    caller?: BoardCaller,
   ): Promise<(Card & { runId: number }) | null>;
   heartbeat(tenantId: string, id: string, runId: number): Promise<Card | null>;
   block(tenantId: string, id: string, reason: string, runId?: number): Promise<Card | null>;

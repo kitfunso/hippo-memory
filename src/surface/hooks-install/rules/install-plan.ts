@@ -29,6 +29,8 @@ export function nothingInstalled(target: JsonHookTarget, settingsPath: string): 
     installedPostCompact: false,
     installedCaptureError: false,
     installedNoteWritten: false,
+    installedStopFailure: false,
+    claudeTooOld: null,
     migratedPinnedInjectRecent: false,
     migratedFromStop: false,
     migratedLegacySessionEnd: false,

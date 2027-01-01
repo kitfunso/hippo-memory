@@ -124,7 +124,7 @@ claude-code-plugin/
     memory/
       SKILL.md           # Memory skill (auto-invoked)
   hooks/
-    hooks.json           # SessionStart, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure, PostToolUse, Stop, SessionEnd
+    hooks.json           # SessionStart, UserPromptSubmit, PreCompact, PostCompact, PostToolUseFailure, PostToolUse, Stop, StopFailure, SessionEnd
   com.github.copilot/
     hooks/
       hooks.json         # Copilot hooks: sessionStart, postToolUseFailure, preCompact, PreCompact, agentStop, sessionEnd

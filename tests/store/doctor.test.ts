@@ -14,6 +14,7 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { runDoctor, formatDoctor, type DoctorCheck } from '../../src/surface/cli/doctor.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
 import { installJsonHooks, resolveJsonHookPaths } from '../../src/surface/hooks-install/json-hooks.js';
+import { noClaudeOnPath } from '../_helpers/fake-claude.js';
 import type { SpoolFs } from '../../src/infra/spool-files.js';
 import { startCompaction } from '../../src/store/sqlite/capture/compactions-record.js';
 import type { JsonObject } from '../../src/base/util/json.js';
@@ -107,6 +108,7 @@ describe('hippo doctor', () => {
           ],
           SessionEnd: [{ hooks: [{ type: 'command', command: 'hippo session-end --log-file x' }] }],
           Stop: [{ hooks: [{ type: 'command', command: 'hippo session-end --turn --runtime claude-code' }] }],
+          StopFailure: [{ matcher: 'rate_limit', hooks: [{ type: 'command', command: 'hippo stop-failure' }] }],
           PreCompact: [{ hooks: [{ type: 'command', command: 'hippo pre-compact --log-file x' }] }],
           SessionStart: [
             { matcher: 'compact', hooks: [{ type: 'command', command: 'hippo compact-resume' }] },
@@ -361,6 +363,7 @@ describe('hippo doctor', () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', join(cwd, '.claude'));
     for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, cwd);
     initTestStore(join(cwd, '.hippo'));
+    noClaudeOnPath();
     installJsonHooks('claude-code');
     const file = join(cwd, '.claude', 'settings.json');
     const full = readFileSync(file, 'utf8');
@@ -407,6 +410,7 @@ describe('hippo doctor', () => {
       'hippo post-compact',
       'hippo capture-error',
       'hippo note-written',
+      'hippo stop-failure',
     ];
     const hooks = { Mixed: commands.map((command) => ({ hooks: [{ type: 'command', command }] })) };
     writeFileSync(join(cwd, '.claude', 'settings.json'), String.fromCodePoint(0xfeff) + JSON.stringify({ hooks }));
@@ -428,6 +432,7 @@ describe('hippo doctor', () => {
     vi.stubEnv('USERPROFILE', cwd);
     initTestStore(join(cwd, '.hippo'));
     const { settings } = resolveJsonHookPaths(target);
+    noClaudeOnPath();
     installJsonHooks(target);
     const check = async () =>
       (await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' })).checks.find(

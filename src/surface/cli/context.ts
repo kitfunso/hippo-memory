@@ -52,6 +52,7 @@ import {
   hookRuntime,
   payloadCwdRoot,
   inPilotHoldout,
+  clearStoppedOnPrompt,
 } from './hook-runtime.js';
 import { hookContextSession, type ContextSession } from '../../base/session/hook-session.js';
 import { cliGlobalRoot } from './cli-global.js';
@@ -384,8 +385,9 @@ export async function handleContext({
   const { text: stdinText } = await readHookStdin();
   const root = payloadCwdRoot(hippoRoot, stdinText, hookRuntime(flags));
   // Inside the request, so the look for old notes and the read share one open store.
-  await cliHookRequest(() => {
+  await cliHookRequest(async () => {
     const storeRoot = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(root);
+    if (boolFlag(flags, 'pinned-only')) await clearStoppedOnPrompt(storeRoot, tenantId, stdinText);
     return printContext({ hippoRoot: storeRoot, tenantId, args, flags, stdinText });
   });
 }

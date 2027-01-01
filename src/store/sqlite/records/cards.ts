@@ -4,6 +4,7 @@ import { generateId } from '../../../base/memory/entry.js';
 import { withWriteScope, type DatabaseSyncLike, withReadSnapshot } from '../../../db/index.js';
 import { SessionHandoff, rowToSessionHandoff } from '../../../base/session/handoff.js';
 import { Card, CardStatus, CardRun, CardComment } from '../../../base/records/card.js';
+import type { BoardCaller } from '../../../base/records/board-caller.js';
 import { assertTenantId } from '../../../base/scope/tenant-id.js';
 import { HANDOFF_COLUMNS, type SessionHandoffDbRow } from '../sessions/handoffs.js';
 import type {
@@ -24,6 +25,7 @@ import {
   CARD_ACTIVITY_COLUMNS,
   CARD_COLUMNS,
   assertFilled,
+  auditBoardWrite,
   insertCardComment,
   readCardRow,
   rowToCard,
@@ -53,7 +55,12 @@ function assertCardCreate(input: CardCreate): void {
 
 /** Creates a card; status is ready with no deps or once every dependsOn id is done, else backlog.
  * An unknown dependsOn id throws and commits nothing. A repeated dependsOn id is recorded once. */
-function createCard(db: DatabaseSyncLike, tenantId: string, input: CardCreate): Card {
+function createCard(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  input: CardCreate,
+  caller?: BoardCaller,
+): Card {
   assertTenantId('createCard', tenantId);
   assertCardCreate(input);
   const dependsOn = [...new Set(input.dependsOn ?? [])];
@@ -92,6 +99,7 @@ function createCard(db: DatabaseSyncLike, tenantId: string, input: CardCreate): 
     `,
     );
     for (const parentId of dependsOn) insertDep.run(parentId, id, tenantId, now);
+    auditBoardWrite(db, tenantId, caller, { op: 'card_create', targetId: id });
   });
   return readCardRow(db, tenantId, id)!;
 }
