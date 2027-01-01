@@ -9,6 +9,7 @@ import { untrustedKind, type UntrustedKind } from '../../domain/trust/instructio
 import { textOverlap } from '../../base/util/tokenize.js';
 import { compareEntryIdentity } from '../../base/rank/compare.js';
 import { canAutoDelete } from '../../base/memory/keep-rules.js';
+import { copyRemovalReason } from '../../base/records/audit-report.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { derivationPartitionKey } from '../../base/scope/recall-scope.js';
 import { duplicateKey, identityText } from '../../base/util/same-text.js';
@@ -223,7 +224,7 @@ async function deletePairs(
 ): Promise<DedupPair[]> {
   const targets = pairs.map((p) => ({
     id: p.removed,
-    reason: `dedup: duplicate of ${p.kept}`,
+    reason: copyRemovalReason(p.kept),
     twinId: p.kept,
   }));
   const gone = new Set(

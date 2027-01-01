@@ -21,6 +21,7 @@ import { hippoHomeDir } from '../../host/agent-homes.js';
 import { findHippoStoreDir } from '../../host/project-identity.js';
 import { type JsonValue, isJsonString } from '../../base/util/json.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
+import { onlyLooks } from './clean-up.js';
 import { errorReply, INTERNAL_ERROR, type McpRequest, type McpResponse } from './json-rpc.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import type { HippoStore } from '../../base/ports/store-index.js';
@@ -185,6 +186,7 @@ export function mcpApiContext(ctx: McpCaller): ApiContext {
     callers: ctx.callers,
     clientKey: mcpClientKey(ctx),
     window: ctx.window,
+    countsNoUse: onlyLooks(ctx),
     infra: ctx.infra,
     signal: ctx.signal,
     detached: ctx.detached,

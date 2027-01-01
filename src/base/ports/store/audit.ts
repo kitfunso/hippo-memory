@@ -15,7 +15,8 @@ export const auditRowsRead = (limit: number | undefined): number =>
 /** The read behind the audit list. It writes no audit row. */
 export interface AuditLog {
   /** One tenant's rows newest first, by ts then id descending, narrowed by `op`, by `since` (ts
-   * at or after it) and by `actor` (only the rows that actor wrote); `limit` reads
+   * at or after it), by `actor` (only the rows that actor wrote) and by `targetId` (only the rows
+   * about that id); `limit` reads
    * auditRowsRead rows, and `after` resumes below a (ts, id) position, which need not name a row. */
   listAuditEvents(query: QueryAuditOptions): Promise<AuditEvent[]>;
 }
@@ -36,6 +37,8 @@ export interface QueryAuditOptions {
   after?: KeysetPosition;
   /** Only the rows this actor wrote, matched exactly. A store must honour it: a member's audit read relies on it. */
   actor?: string;
+  /** Only the rows about this memory, matched exactly. A store that ignores it can miss an old row past its page. */
+  targetId?: string;
 }
 
 export type { RepairProtection };

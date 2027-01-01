@@ -75,15 +75,14 @@ export const TOOLS: readonly McpToolDefinition[] = [
   {
     name: 'hippo_recall',
     description:
-      'Search project memory for a query and return the best matches as text. Call it at the start of a task ' +
-      'or before work on a topic. Use hippo_context for the no-query task bundle, hippo_assemble to rebuild ' +
-      'one session in time order, and hippo_drill to open a summary this tool returns. Ranks by relevance, ' +
-      'strength and recency, then cuts to the token budget. Side effects: each shown memory counts as ' +
-      'retrieved, which strengthens it (not on a read-only store), and the list is kept for hippo_outcome. ' +
-      'No LLM call; embeddings use a local model unless the store config picks an API embedder, which then ' +
-      'receives the query. Returns "Found N memories:" with one block per memory (confidence, tags, ' +
-      'strength, id, source link, text; untrusted text prints as quoted data), or "No relevant memories ' +
-      'found." It can add bias hints, a "## Cutoff" count of ' +
+      'Search project memory for a query and return the best matches as text. Call it when a task or topic starts. ' +
+      'Use hippo_context for the no-query task bundle, hippo_assemble to rebuild one session in time order, and ' +
+      'hippo_drill to open a summary it returns. Ranks by relevance, strength and recency, cut to the token ' +
+      'budget. Side effects: each shown memory counts as retrieved, which strengthens it (not on a read-only store ' +
+      'or in the look that hippo_sleep opens), and the list is kept for hippo_outcome. No LLM call; embeddings use ' +
+      'a local model unless the store config picks an API embedder, which then receives the query. Returns "Found ' +
+      'N memories:" and a block per memory (confidence, tags, strength, id, source link, text; untrusted text ' +
+      'prints as quoted data), or "No relevant memories found." It can add bias hints, a "## Cutoff" count of ' +
       'candidates not shown, fresh-tail and summary rows, and a "## Continuity" section.',
     annotations: ADDS_EACH_CALL,
     inputSchema: {
@@ -365,17 +364,17 @@ export const TOOLS: readonly McpToolDefinition[] = [
   {
     name: 'hippo_context',
     description:
-      'Load the starting context for the current task, with no query. Call it once at the start of a ' +
-      'session. Use hippo_recall when you have a specific question. On stdio, or for a host admin who sends ' +
-      'no project, it reads git state in the server working folder (changed file names, else the branch ' +
-      'name) to pick the topic; with no topic it returns the strongest memories. Side effects: each shown ' +
-      'memory counts as retrieved (so hippo_outcome can score it) and the tokens served are logged. No LLM ' +
-      'call; embeddings use a local model unless the store config picks an API embedder. Hides ' +
-      "legacy-quarantine rows, and private-scope rows but your own and the project team's, unless scope " +
-      'names them. Returns text: any of "## Active ' +
-      'Task Snapshot", "## Session Handoff" and "## Recent Session Trail", then the memories ("Found N ' +
-      'memories:" or "No relevant memories found."). On a shared store it needs the caller project and ' +
-      'says so when it is missing.',
+      'Load context for the current task, with no query. Call it once when a session starts. For a question ' +
+      'use hippo_recall. On stdio, or for a host admin who sends no project, it reads git state in the server ' +
+      'working folder (changed file names, else branch name) to pick the topic; with none it returns the strongest ' +
+      'memories. Side effects: each shown memory counts as retrieved (not on a read-only store or in the look ' +
+      'hippo_sleep opens) and is kept for hippo_outcome, and tokens served are logged. No LLM call; ' +
+      'embeddings use a local model unless the store config picks an API embedder. ' +
+      'Hides legacy-quarantine rows, and private-scope rows but ' +
+      "your own and the project team's, unless scope names them. Returns text: any of " +
+      '"## Active Task Snapshot", "## Session Handoff" and "## Recent Session Trail", then the memories ("Found N ' +
+      'memories:" or "No relevant memories found."). A shared store needs the caller project and says so ' +
+      'when missing.',
     annotations: ADDS_EACH_CALL,
     inputSchema: {
       type: 'object' as const,

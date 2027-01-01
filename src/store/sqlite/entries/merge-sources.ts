@@ -14,6 +14,7 @@ import {
 import { markStale, SUPERSEDED_TAG } from '../../../base/memory/stale-mark.js';
 import type { LoadedRows } from '../../../base/ports/store/consolidation.js';
 import type { UnaskedRemoval } from '../../../base/ports/store/entry-writes.js';
+import { copyRemovalReason } from '../../../base/records/audit-report.js';
 import { ownScopeTouches } from '../../../base/scope/recall-scope.js';
 import { duplicateKey, heldTexts } from '../../../base/util/same-text.js';
 import { ALL_TENANTS } from '../../../base/util/tenant.js';
@@ -306,8 +307,8 @@ function withDeletedTwins(
       db,
       `SELECT target_id AS id FROM audit_log
        WHERE tenant_id = ? AND op = 'forget' AND target_id IS NOT NULL AND metadata_json IN
-         (SELECT json_object('reason', 'dedup: duplicate of ' || value) FROM json_each(?))`,
-    ).all(tenantId, JSON.stringify(next)) as Array<{ id: string }>;
+         (SELECT json_object('reason', value) FROM json_each(?))`,
+    ).all(tenantId, JSON.stringify(next.map(copyRemovalReason))) as Array<{ id: string }>;
     next = twins.map((row) => row.id).filter((id) => !all.has(id));
     for (const id of next) all.add(id);
   }

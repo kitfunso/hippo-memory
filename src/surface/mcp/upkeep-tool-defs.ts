@@ -3,7 +3,7 @@ import type { ToolInputSchema } from './tool-args.js';
 
 const ID = {
   type: 'string',
-  description: 'The exact id, as hippo_recall prints it. Required.',
+  description: 'Exact id, as hippo_recall prints it. Required.',
 } as const;
 
 const input = (
@@ -61,9 +61,9 @@ export const UPKEEP_TOOLS = [
   {
     name: 'hippo_sleep',
     description:
-      "Run hippo's clean-up on this store: takes faded memories out, merges near copies, removes junk. " +
-      'Pinned and raw memories stay. One at a time, and only for the user who runs the store. Returns ' +
-      'the counts.',
+      'Clean up this store: take out faded memories, merge near copies, remove junk. Pinned and raw ' +
+      'memories stay. In a clean-up call it first, as a search makes faded memories fresh; the answer ' +
+      'says when it counts no use. One at a time, and only for the user who runs the store. Returns counts.',
     annotations: REMOVES_EACH_CALL,
     inputSchema: input(
       {

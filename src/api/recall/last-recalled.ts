@@ -3,16 +3,16 @@
 
 import type { Context } from '../types.js';
 
-const MAX_RECALL_CLIENTS = 4096;
+const MAX_CLIENTS = 4096;
 
-// The caller names the project half of each key, so a set past the cap drops the client that
-// recalled longest ago.
-export class RecentRecalls extends Map<string, string[]> {
-  override set(key: string, ids: string[]): this {
+/** One value for each client. A caller names part of the key, so a set past the cap drops the client that was set
+ * longest ago. */
+export class RecentClients<T> extends Map<string, T> {
+  override set(key: string, value: T): this {
     this.delete(key);
-    super.set(key, ids);
+    super.set(key, value);
     const oldest = this.keys().next().value;
-    if (this.size > MAX_RECALL_CLIENTS && oldest !== undefined) this.delete(oldest);
+    if (this.size > MAX_CLIENTS && oldest !== undefined) this.delete(oldest);
     return this;
   }
 }

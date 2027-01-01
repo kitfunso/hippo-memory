@@ -1,5 +1,6 @@
-// The audit facts the api and the stores share: the query fields an audit row keeps and the failure
-// counter.
+// The audit facts the api and the stores share: the query fields an audit row keeps, the copy a removal names and the
+// failure counter.
+import { isJsonString, type JsonObject } from '../util/json.js';
 import { blockHash } from '../util/token-text.js';
 import { errorFields, errorMessage, log } from '../util/log.js';
 import type { AuditOp } from './audit-ops.js';
@@ -14,6 +15,18 @@ export function auditQueryFields(query: string): AuditQueryFields {
     query_hash: blockHash(query),
     query_length: query.length,
   };
+}
+
+const COPY_REMOVAL = 'dedup: duplicate of ';
+
+/** Why a sleep removed a copy, as its audit row says it; copyKeptAs reads the id back. */
+export const copyRemovalReason = (kept: string): string => `${COPY_REMOVAL}${kept}`;
+
+/** The id of the copy that stayed, or undefined when the row records another removal. */
+export function copyKeptAs({ reason }: JsonObject): string | undefined {
+  return isJsonString(reason) && reason.startsWith(COPY_REMOVAL)
+    ? reason.slice(COPY_REMOVAL.length)
+    : undefined;
 }
 
 let auditWriteFailures = 0;

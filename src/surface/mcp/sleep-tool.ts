@@ -8,6 +8,7 @@ import { envRequestDeadlineMs } from '../../base/util/env.js';
 import { plural } from '../../base/util/format.js';
 import { requestDeadlineMs } from '../../base/util/request-scope.js';
 import { sleepEventLines } from '../render/sleep-events.js';
+import { chatKey, comparedWithDryRun, onlyLooks, openLook } from './clean-up.js';
 import { ToolRefusal } from './memory-tools.js';
 import { mcpApiContext, type ToolCall } from './protocol.js';
 import { boolArg } from './tool-args.js';
@@ -78,8 +79,16 @@ function resultLines(result: SleepResult): string[] {
   ];
 }
 
+interface LateReply {
+  readonly text: string;
+  readonly at: number;
+  /** The chat that started the sleep: only its own dry run is compared with the result. */
+  readonly chat: string;
+  readonly result?: SleepResult;
+}
+
 /** The reply of a sleep whose call stopped waiting, for the next call of the same kind to give. */
-const lateReplies = new Map<string, { readonly text: string; readonly at: number }>();
+const lateReplies = new Map<string, LateReply>();
 // After this time a call wants a sleep of its own, not old news.
 const LATE_REPLY_MS = 3_600_000;
 const lateKey = ({ hippoRoot }: ToolCall['ctx'], dryRun: boolean): string =>
@@ -87,14 +96,16 @@ const lateKey = ({ hippoRoot }: ToolCall['ctx'], dryRun: boolean): string =>
 
 function goesOn(ctx: ToolCall['ctx'], running: Promise<SleepResult>, dryRun: boolean): string {
   const what = dryRun ? 'The earlier dry run' : 'The earlier sleep';
-  const keep = (end: string, lines: readonly string[]): void => {
+  const keep = (end: string, lines: readonly string[], result?: SleepResult): void => {
     const at = ctx.infra.clock();
     const first = `${what} ${end} at ${at.toISOString()}. This call started nothing: call again for a new one.`;
-    lateReplies.set(lateKey(ctx, dryRun), { text: [first, ...lines].join('\n'), at: at.getTime() });
+    const text = [first, ...lines].join('\n');
+    const late = { text, at: at.getTime(), chat: chatKey(ctx), result };
+    lateReplies.set(lateKey(ctx, dryRun), late);
   };
   const kept = running.then(
     (result) => {
-      if (!sleepWasRefused(result)) keep('ended', resultLines(result));
+      if (!sleepWasRefused(result)) keep('ended', resultLines(result), result);
     },
     (err) => {
       keep('failed', [mapApiError(err).message]);
@@ -108,13 +119,37 @@ function goesOn(ctx: ToolCall['ctx'], running: Promise<SleepResult>, dryRun: boo
   );
 }
 
+/** Whether a search now makes a faded memory fresh, which decides what the next sleep takes. */
+function lookLine(ctx: ToolCall['ctx'], dryRun: boolean): string[] {
+  if (onlyLooks(ctx)) {
+    return [
+      'For 10 minutes hippo_recall and hippo_context count no use in this chat, so a look makes no memory fresh.',
+    ];
+  }
+  return dryRun
+    ? [
+        'A search here still counts a use and makes a faded memory fresh, so sleep before you search. ' +
+          'With no X-Hippo-Window the next sleep does not say how it differs from this dry run.',
+      ]
+    : [];
+}
+
+const joined = (...lines: readonly (string | undefined)[]): string =>
+  lines.filter((line) => line !== undefined).join('\n');
+
 export async function runSleepTool({ ctx, args }: ToolCall): Promise<string> {
   const { sleep } = ctx;
   if (sleep === undefined) throw refusedHere(sharedStoreOf(ctx));
   const dryRun = boolArg(args, 'dry_run');
+  openLook(ctx);
+  const look = lookLine(ctx, dryRun);
   const late = lateReplies.get(lateKey(ctx, dryRun));
   lateReplies.delete(lateKey(ctx, dryRun));
-  if (late !== undefined && ctx.infra.clock().getTime() - late.at < LATE_REPLY_MS) return late.text;
+  if (late !== undefined && ctx.infra.clock().getTime() - late.at < LATE_REPLY_MS) {
+    const { text, at, chat, result } = late;
+    const mine = result !== undefined && chat === chatKey(ctx);
+    return joined(text, mine ? await comparedWithDryRun(ctx, result, at) : undefined, ...look);
+  }
   const running = sleep(mcpApiContext(ctx), {
     dryRun,
     noShare: true,
@@ -122,13 +157,15 @@ export async function runSleepTool({ ctx, args }: ToolCall): Promise<string> {
   });
   try {
     const result = await refusing(() => withDeadline(waitMs(), () => running));
-    if (!sleepWasRefused(result)) return resultLines(result).join('\n');
+    if (!sleepWasRefused(result)) {
+      return joined(...resultLines(result), await comparedWithDryRun(ctx, result), ...look);
+    }
     throw new ToolRefusal(
       `A sleep is already running on this store (since ${result.alreadyRunning.since}), so nothing was done. ` +
-        'Try again when it has finished.',
+        joined('Try again when it has finished.', ...look),
     );
   } catch (err) {
     if (!(err instanceof DeadlineError)) throw err;
-    return goesOn(ctx, running, dryRun);
+    return joined(goesOn(ctx, running, dryRun), ...look);
   }
 }
