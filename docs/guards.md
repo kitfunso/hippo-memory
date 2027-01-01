@@ -115,7 +115,9 @@ processes, no environment variables of yours, and no `import()`.
 
 - A check only matches text. It cannot tell what a command was for, so a command that ran in another
   folder counts too.
-- A turn with very much work can cut a check. It then asks nothing, and `hippo doctor` counts the turn.
+- In a command, quoted text is read too: `echo "git push origin main"` can be asked about.
+- A turn with very much work, or several slow checks, can use up the time. Later checks then ask
+  nothing for that turn, and `hippo doctor` counts the turn.
 - Two lines made from one sentence you typed share one "Not broken".
 - A session outside a project gets the checks of every line, as it is shown every line.
 - `hippo forget --person` changes the words of a rule, so a rule answered "Not broken" can ask again.
