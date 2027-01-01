@@ -9,7 +9,7 @@ import { findHippoStoreDir, isInitialized } from '../../host/project-identity.js
 import type { StoreGroups } from '../../base/ports/store.js';
 import type { ProjectTagReads } from '../../base/ports/store/project-tags.js';
 import { DEFAULT_CONFIG } from '../../base/config/config.js';
-import { loadConfig, unusedKeysIn } from '../../host/config-file.js';
+import { isSharedStore, loadConfig, unusedKeysIn } from '../../host/config-file.js';
 import { type SpoolFs } from '../../infra/spool-files.js';
 import { isEmbeddingAvailable, resolveEmbeddingModel } from '../../base/embeddings/local.js';
 import { embeddingProviderKind } from '../../infra/embedding-provider.js';
@@ -33,6 +33,7 @@ import {
   renamedProjectChecks,
 } from './doctor-store-checks.js';
 import { cliGlobalRoot } from './cli-global.js';
+import type { SavesInput } from './doctor-saves.js';
 
 /** Outcome of one check. `fail` makes `hippo doctor` exit 1. */
 export type DoctorStatus = 'pass' | 'warn' | 'fail' | 'info';
@@ -105,8 +106,8 @@ function holdsHook(text: string, marker: string): boolean {
   return new RegExp(`${marker}(?! --turn)`).test(text);
 }
 
-// Trust lives in Codex's own config.toml rows; doctor reads only the hooks file and reminds.
-function codexCheck(home: string): DoctorCheck {
+// Trust lives in Codex's own config.toml rows, so only a save that worked shows the hooks are trusted.
+function codexCheck(home: string, trustUnproven: boolean): DoctorCheck {
   const file = path.join(codexHomeDir(home, processEnv()), 'hooks.json');
   const parsed = readJson(file);
   // Codex drops every hook in a hooks.json it cannot parse, hippo's included.
@@ -127,13 +128,7 @@ function codexCheck(home: string): DoctorCheck {
     [HIPPO_REPLY_SAVE_MARKER, 'saving when a reply ends'],
   ];
   const missing = codexHooks.filter(([marker]) => !holdsHook(text, marker)).map(([, what]) => what);
-  if (missing.length === 0) {
-    return {
-      id: 'codex',
-      status: 'pass',
-      detail: `Codex: hippo memory hooks installed. ${CODEX_TRUST_LINE}`,
-    };
-  }
+  if (missing.length === 0) return installedCodexCheck(trustUnproven);
   return {
     id: 'codex',
     status: 'warn',
@@ -144,6 +139,19 @@ function codexCheck(home: string): DoctorCheck {
     fix:
       'hippo hook install codex   (adds the hooks and wraps the codex command to save sessions; ' +
       'then trust the hooks once in /hooks)',
+  };
+}
+
+function installedCodexCheck(trustUnproven: boolean): DoctorCheck {
+  const installed = 'Codex: hippo memory hooks installed.';
+  if (!trustUnproven) {
+    return { id: 'codex', status: 'pass', detail: `${installed} ${CODEX_TRUST_LINE}` };
+  }
+  return {
+    id: 'codex',
+    status: 'warn',
+    detail: `${installed} No Codex save seen yet, so the hooks may not be trusted. ${CODEX_TRUST_LINE}`,
+    fix: 'open /hooks in Codex, trust each hippo hook, then finish one Codex chat and run hippo doctor again',
   };
 }
 
@@ -224,13 +232,21 @@ const CLAUDE_CODE_HOOKS: ReadonlyArray<readonly [string, string]> = [
   ['hippo note-written', 'importing memory notes when Claude Code writes them'],
 ];
 
-function claudeCodeCheck(home: string): DoctorCheck {
+function claudeCodeCheck(home: string, hooksOff: string | null): DoctorCheck {
   const claudeDir = claudeConfigDir(home, processEnv());
   if (!fs.existsSync(claudeDir)) {
     return {
       id: 'claude-code',
       status: 'info',
       detail: 'Claude Code not found; other agents can use hippo over MCP (hippo mcp)',
+    };
+  }
+  if (hooksOff !== null) {
+    return {
+      id: 'claude-code',
+      status: 'warn',
+      detail: `disableAllHooks is true in ${hooksOff}, so no hook runs and hippo saves nothing`,
+      fix: `remove disableAllHooks from ${hooksOff}`,
     };
   }
   const file = path.join(claudeDir, 'settings.json');
@@ -294,6 +310,27 @@ function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
   };
 }
 
+/** Whether this setup saves a reply at all: a shared store and `userMessages: false` do not. */
+function savesReplies(store: string | null): boolean {
+  return store !== null && !isSharedStore(store) && loadConfig(store).capture.userMessages;
+}
+
+/** Each agent's hooks check, and the line that says when it last saved. */
+async function agentChecks(input: SavesInput): Promise<DoctorCheck[]> {
+  // Loaded here, so commands that only share this file do not load the chat readers.
+  const { claudeSaves, codexSaves, hooksOffFile } = await import('./doctor-saves.js');
+  const { home, cwd } = input;
+  const checks = [claudeCodeCheck(home, hooksOffFile(home, cwd))];
+  if (fs.existsSync(claudeConfigDir(home, processEnv()))) checks.push(claudeSaves(input).line);
+  if (isCodexPresent(home)) {
+    const { line, saved, unsaved, oldChats } = codexSaves(input);
+    // Old chats and no save: a trusted person idle for a month, whose cursor was pruned.
+    const trustUnproven = input.repliesSaved && !saved && (unsaved > 0 || !oldChats);
+    checks.push(codexCheck(home, trustUnproven), line);
+  }
+  return checks;
+}
+
 /** Run every check. Never throws for a broken install; broken parts become failed checks. */
 export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
   const cwd = opts.cwd ?? process.cwd();
@@ -335,9 +372,8 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
     checks.push(...(await folderNameChecks(global, cwd, opts.tenantId)));
   }
 
-  checks.push(claudeCodeCheck(home));
-
-  if (isCodexPresent(home)) checks.push(codexCheck(home));
+  const repliesSaved = savesReplies(store);
+  checks.push(...(await agentChecks({ home, cwd, now, stores: [...roots], repliesSaved })));
 
   checks.push(embeddingsCheck(store, opts.embeddingPackage));
 
