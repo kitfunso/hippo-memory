@@ -78,6 +78,12 @@ p code,li code,dd code,figcaption code{font-size:.88em;color:#fff;background:var
 .read-b h1::before,.read-b .lead::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset:-35% -6%;background:radial-gradient(closest-side,color-mix(in srgb,var(--bg) 87%,transparent) 60%,transparent)}
 /* A phone headline reaches the corners of its block, so the shade is wider and darker there. */
 @media (max-width:640px){.read-b h1::before,.read-b .lead::before{inset:-60% -30%;background:radial-gradient(closest-side,color-mix(in srgb,var(--bg) 70%,transparent) 66%,transparent)}}
+/* Form c. Multiply keeps the panels' colour and caps their brightness at the tint's, so it holds in every frame. */
+.read-c h1,.read-c .lead{position:relative}
+.read-c h1::before,.read-c .lead::before{--tint:color-mix(in srgb,var(--red) 80%,black);content:"";position:absolute;z-index:-1;pointer-events:none;mix-blend-mode:multiply;inset:0;border-radius:36px;background:var(--tint);box-shadow:0 0 60px 44px var(--tint)}
+.read-c h1::before{--tint:color-mix(in srgb,var(--red) 74%,black);inset:0 max(0px,50% - 4.9em)}
+.read-c::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;mix-blend-mode:screen;background:radial-gradient(300px 130px at 76% 78px,color-mix(in srgb,var(--hot) 75%,transparent),transparent)}
+@media (max-width:640px){.read-c::after{background:radial-gradient(270px 95px at 58% 72px,color-mix(in srgb,var(--hot) 75%,transparent),transparent)}}
 .hero .ctas{margin-top:36px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 .stackart{position:relative;width:100%;height:100%;overflow:hidden}
 .stackart i{position:absolute;left:50%;top:50%;width:46vmin;height:28vmin;border-radius:3vmin;background:linear-gradient(115deg,transparent 0%,var(--c) 35%,rgba(199,255,243,.3) 62%,transparent);border:1px solid var(--c);filter:blur(1.5px);mix-blend-mode:screen;transform:translate(-50%,-50%) rotate(-38deg) translate(calc(var(--k)*5.4vmin - 19vmin),calc(var(--k)*-1.2vmin));opacity:calc(.35 + var(--k)*.07)}
