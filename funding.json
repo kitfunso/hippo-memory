@@ -1,0 +1,61 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.1.json",
+  "version": "v1.1.1",
+  "entity": {
+    "type": "organisation",
+    "role": "owner",
+    "name": "KITFUNSO LTD",
+    "email": "keith@kitfunso.com",
+    "description": "KITFUNSO LTD owns and maintains hippo-memory, an open-source memory for AI tools.",
+    "webpageUrl": {
+      "url": "https://github.com/kitfunso"
+    }
+  },
+  "projects": [
+    {
+      "guid": "hippo-memory",
+      "name": "hippo-memory",
+      "description": "Hippo is one memory that you own and that your AI tools share. You teach a lesson in one tool and your other tools can read it. It is free and open source under the MIT licence.\n\nPublic tests count how often an AI repeats a corrected mistake. With Opus 5.5, repeats fell from 27 in 100 with hippo's saving off to 17 with it on. With Sonnet 5.5, they fell from 83 in 100 with its own memory alone to 11 with hippo added. Home page: https://hippo-memory.com",
+      "webpageUrl": {
+        "url": "https://github.com/kitfunso/hippo-memory"
+      },
+      "repositoryUrl": {
+        "url": "https://github.com/kitfunso/hippo-memory"
+      },
+      "licenses": ["spdx:MIT"],
+      "tags": ["artificial-intelligence", "developer-tools", "knowledge", "productivity", "database"]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "bank-transfer",
+        "type": "bank",
+        "address": "details on request",
+        "description": "Bank transfer. Details on request by email."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "tests-and-upkeep",
+        "status": "active",
+        "name": "Public tests and upkeep for one year",
+        "description": "Pays for a year of public tests with published results, and for releases, fixes and help for users.",
+        "amount": 25000,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": ["bank-transfer"]
+      },
+      {
+        "guid": "open-development",
+        "status": "active",
+        "name": "A year of development in the open",
+        "description": "Pays for a year of open development, so that more AI tools can share one memory and use its lessons, with public tests of the results.",
+        "amount": 100000,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": ["bank-transfer"]
+      }
+    ]
+  }
+}
