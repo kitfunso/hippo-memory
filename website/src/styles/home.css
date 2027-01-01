@@ -72,6 +72,13 @@ p code,li code,dd code,figcaption code{font-size:.88em;color:#fff;background:var
 .hero-copy{padding:150px 24px 56px;max-width:1000px}
 .hero h1{font:400 clamp(46px,6.2vw,88px)/.98 var(--display);letter-spacing:-.015em;text-shadow:0 2px 34px rgba(12,15,17,.6);text-wrap:balance}
 .hero .lead{margin:26px auto 0;max-width:620px;font-size:clamp(17px,1.5vw,19.5px);line-height:1.55;color:#e4e8ec;font-weight:500;text-shadow:0 1px 18px rgba(12,15,17,.9),0 0 2px rgba(12,15,17,.9)}
+/* Multiply keeps the panels' colour behind the text and caps its brightness. Only the shadow paints, so no box edge shows. */
+/* The hero needs its own ground: over see-through pixels (Safari, no WebGL) multiply paints the plain tint. */
+.hero{background:var(--bg)}
+.hero-text{position:relative}
+.hero-text::before{content:"";position:absolute;z-index:-1;pointer-events:none;mix-blend-mode:multiply;top:-2000px;height:100%;left:max(0px,50% - 4.9 * clamp(46px,6.2vw,88px));right:max(0px,50% - 4.9 * clamp(46px,6.2vw,88px));border-radius:44px;box-shadow:0 2000px 64px 44px color-mix(in srgb,var(--red) 74%,black)}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;mix-blend-mode:screen;background:radial-gradient(300px 130px at 76% 78px,color-mix(in srgb,var(--hot) 75%,transparent),transparent)}
+@media (max-width:640px){.hero::after{background:radial-gradient(270px 95px at 58% 72px,color-mix(in srgb,var(--hot) 75%,transparent),transparent)}}
 .hero .ctas{margin-top:36px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 .stackart{position:relative;width:100%;height:100%;overflow:hidden}
 .stackart i{position:absolute;left:50%;top:50%;width:46vmin;height:28vmin;border-radius:3vmin;background:linear-gradient(115deg,transparent 0%,var(--c) 35%,rgba(199,255,243,.3) 62%,transparent);border:1px solid var(--c);filter:blur(1.5px);mix-blend-mode:screen;transform:translate(-50%,-50%) rotate(-38deg) translate(calc(var(--k)*5.4vmin - 19vmin),calc(var(--k)*-1.2vmin));opacity:calc(.35 + var(--k)*.07)}
