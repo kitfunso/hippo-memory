@@ -8,8 +8,8 @@ export interface FolderFiles {
    * capture needs. */
   ensure(): Promise<void>;
   /** Reads in those of the memory files `names` (`<layer>/<id>.md`) that the store has never had,
-   * as a git pull brings them; how many landed. */
-  importNew?(names: readonly string[]): Promise<number>;
+   * as a git pull brings them. */
+  importNew?(names: readonly string[]): Promise<ImportedFiles>;
   /** Where the store sits, read without creating it. */
   home(): Promise<StoreHome>;
 }
@@ -20,6 +20,12 @@ export const FOLDER_FILES_EFFECTS = {
   importNew: 'write',
   home: 'read',
 } as const satisfies MethodEffects<FolderFiles>;
+
+/** What `importNew` read in; `noTenant` lists its files with no tenant, in a store of several. */
+export interface ImportedFiles {
+  readonly landed: number;
+  readonly noTenant: readonly string[];
+}
 
 export interface StoreHome {
   /** The folder as a promoted copy's `promoted:<folder>` source names it. */

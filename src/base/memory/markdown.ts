@@ -162,6 +162,12 @@ export function deserializeEntry(raw: string, now: Date): MemoryEntry | null {
   });
 }
 
+/** Whether `raw` gives `tenant_id` no value, so `deserializeEntry` reads it for the default tenant. */
+export function namesNoTenant(raw: string): boolean {
+  const { data } = parseFrontmatter(raw.replaceAll('\r\n', '\n'));
+  return nullableString(data['tenant_id']) === null;
+}
+
 type FrontmatterData = Record<string, FrontmatterValue>;
 
 type LineageWire = Pick<
