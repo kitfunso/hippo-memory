@@ -46,7 +46,8 @@ A merged memory quotes its sources, so the close also cuts the old text out of e
 - A sleep through the server reports closes only in its reply. The automatic sleeps of `hippo serve` and `hippo mcp` skip this step.
 - The next-session sentence shows only where session start reads the default sleep log. The Codex wrapper reads only its own.
 - The sentence counts what sleeps closed. That includes a close already undone, and a close of another tenant, which needs `HIPPO_TENANT` to list or undo.
-- With both `smallModel` switches on, the end of a session can take 6 minutes more.
+- With both `smallModel` switches on, the end of a session can take 8 minutes more.
+- Every rule that a person typed since the last sleep is asked about, past the newest 20 notes too. Its ten stored notes start with older typed rules, which this step never closes, so a closable note can miss its place.
 - OpenCode reads the log at session start without showing it, so no sentence shows there.
 - An old note that faded and that a sleep then deleted cannot be opened again.
 

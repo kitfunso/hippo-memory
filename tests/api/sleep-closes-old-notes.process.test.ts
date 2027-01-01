@@ -224,6 +224,7 @@ describe('what a sleep never closes', () => {
       { tags: ['claude-code-memory'], source: `${toolSourcePrefix('claude-code')}notes.md` },
       {},
     ],
+    ['a note with a secret tag', { tags: ['Secret'] }, {}],
     ['a note with a lead-in', { leadIn: 'We were talking about rooms.' }, {}],
     ['a note whose new one has a lead-in', {}, { leadIn: 'We were talking about rooms.' }],
     ['a note of another writer', { owner: 'user:ada' }, { owner: 'user:bo' }],
