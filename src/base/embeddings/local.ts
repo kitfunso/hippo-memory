@@ -16,6 +16,9 @@ const _require = createRequire(import.meta.url);
 // is picked: the maintained package hippo ships, with Xenova only as a fallback a user installed.
 const TRANSFORMERS_PACKAGES = ['@huggingface/transformers', '@xenova/transformers'] as const;
 
+/** The Transformers.js that `hippo init` installs; the model's thread stands in for no other. */
+export const TRANSFORMERS_VERSION = '4.3.2';
+
 export interface TransformersPackage {
   readonly name: string;
   /** The ESM entry: a require-style import loads the CommonJS build, a second copy with its own

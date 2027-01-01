@@ -137,6 +137,14 @@ describe('bin/hippo.js from dist/bundle', () => {
     expect(halves).toEqual(['core.js']);
   });
 
+  it('loads the first step of the prompt hook ahead of the store code', () => {
+    const chunk = (name: string) => readFileSync(join(REPO, 'dist', 'bundle', `${name}.js`), 'utf8');
+    const importsOf = (name: string) => [...chunk(name).matchAll(/ from "\.\/(.+)\.js"/g)].map((found) => found[1]);
+    expect(importsOf('prompt-start')).toEqual(['hook-start']);
+    expect(importsOf('hook-start')).toEqual(['core']);
+    expect(chunk('hook-path')).toContain('dist/surface/open-store.js');
+  });
+
   it('starts the MCP loop only for a verb that serves MCP when HIPPO_MCP_STDIO is set', () => {
     const { base } = makeStore('bundle-mcp-env');
     const ping = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })}\n`;

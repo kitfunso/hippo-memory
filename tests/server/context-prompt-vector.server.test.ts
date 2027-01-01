@@ -15,7 +15,9 @@ import { createMemory } from '../../src/entry/memory.js';
 import { getHippoRoot } from '../../src/host/project-identity.js';
 import * as providers from '../../src/infra/embedding-provider.js';
 import { createLocalEmbedder, modelWeightsStamp } from '../../src/infra/local-embedder.js';
+import * as modelThread from '../../src/infra/model-thread.js';
 import type { ServerHandle } from '../../src/server.js';
+import * as hookInput from '../../src/surface/cli/stdin.js';
 import { serverNearestAsk } from '../../src/surface/cli/server-nearest.js';
 import { readLocalKey } from '../../src/surface/server/local-key.js';
 import { hashedVector } from '../_helpers/hashed-embedding-server.js';
@@ -37,6 +39,8 @@ let onDisk: boolean;
 let embedded: string[];
 /** How long the server's model works on one text. */
 let workMs: number;
+/** The prompts whose vector the hook started ahead of its store reads. */
+let startedOn: string[];
 
 // Only the server reads loadedStamp, so a provider that was asked for it embeds for the server.
 function standIn(): EmbeddingProvider {
@@ -51,6 +55,10 @@ function standIn(): EmbeddingProvider {
     loadedStamp: () => {
       side = 'server';
       return held;
+    },
+    startQuery: (text) => {
+      startedOn.push(text);
+      return undefined;
     },
     embed: async (texts) => {
       embedded.push(side);
@@ -204,6 +212,7 @@ beforeEach(async () => {
   onDisk = true;
   embedded = [];
   workMs = 0;
+  startedOn = [];
   stops = [];
   ending = undefined;
   heldWaits = 0;
@@ -241,12 +250,15 @@ describe('the prompt hook beside a hippo serve on its store', () => {
     expect(asks).toBeGreaterThanOrEqual(40);
     expect(new Set(embedded)).toEqual(new Set(['hook']));
     expect(alone.join()).toContain('second disk');
+    expect(startedOn).toHaveLength(asks);
 
     held = WEIGHTS;
     embedded = [];
+    startedOn = [];
     await started();
     for (const [i, prompt] of PROMPTS.entries()) expect(await hook(prompt), prompt).toBe(alone[i]);
     expect(embedded).toEqual(Array(asks).fill('server'));
+    expect(startedOn).toEqual([]);
     expect(heldWaits).toBeGreaterThanOrEqual(2 * asks);
   });
 
@@ -334,6 +346,72 @@ describe('the prompt hook beside a hippo serve on its store', () => {
       expect(lines.filter((line) => !line.startsWith('[hippo] debug:'))).toEqual([]);
     },
   );
+});
+
+describe('what the prompt hook starts ahead of its store reads', () => {
+  const HOOK = ['context', '--pinned-only', '--format', 'additional-context'];
+  const pidfile = (store = root): void => fs.writeFileSync(path.join(store, 'server.pid'), '{}');
+  const noEmbeddings = (store = root): void =>
+    fs.writeFileSync(path.join(store, 'config.json'), '{"embeddings":{"enabled":false}}');
+  const lockOf = (store: string): string => path.join(store, 'embeddings.lock.db');
+  const noVectors = (): void => fs.rmSync(lockOf(root));
+  const onlyGlobal = (change: (store: string) => void): string => {
+    fs.writeFileSync(lockOf(globalRoot), '');
+    change(globalRoot);
+    return makeRoot('prompt-vector-no-project', { init: false });
+  };
+
+  // `makeStore` writes its rows' vectors without the lock that a real embed takes.
+  beforeEach(() => fs.writeFileSync(lockOf(root), ''));
+
+  it.each<[string, string[], string, () => string | void, number]>([
+    ['a thread for a prompt with words', HOOK, PROMPTS[0], () => {}, 1],
+    ['none for a prompt with no word to search by', HOOK, 'ok', () => {}, 0],
+    ['none for a call that is no prompt hook', ['context', '--budget', '500'], PROMPTS[0], () => {}, 0],
+    ['none beside a server on the store', HOOK, PROMPTS[0], () => pidfile(), 0],
+    ['none for stores that never held a vector', HOOK, PROMPTS[0], noVectors, 0],
+    ['none with embeddings switched off', HOOK, PROMPTS[0], () => noEmbeddings(), 0],
+    ['a thread in a folder with no store, for the global one', HOOK, PROMPTS[0], () => onlyGlobal(() => {}), 1],
+    ['none there beside a server on the global store', HOOK, PROMPTS[0], () => onlyGlobal(pidfile), 0],
+    ['none there with embeddings off in the global store', HOOK, PROMPTS[0], () => onlyGlobal(noEmbeddings), 0],
+  ])('is %s', async (_name, args, prompt, prepare, boots) => {
+    vi.spyOn(modelThread, 'threadModelFiles').mockReturnValue({ packageUrl: 'file:///stand-in', folder: '' });
+    const boot = vi.spyOn(modelThread, 'bootModelThread').mockReturnValue(undefined);
+    const cwd = prepare() ?? base;
+    const env = { ...process.env, HIPPO_HOME: globalRoot };
+    const run = await runCliAs(args, { env, cwd, input: JSON.stringify({ session_id: 's', prompt }) });
+    expect(run.status, run.stderr).toBe(0);
+    expect(boot).toHaveBeenCalledTimes(boots);
+  });
+
+  it('prints the same notes when the thread cannot be started', async () => {
+    const alone = await hook(PROMPTS[0]);
+    vi.spyOn(modelThread, 'threadModelFiles').mockImplementation(() => {
+      throw new Error('no such folder');
+    });
+    expect(await hook(PROMPTS[0])).toBe(alone);
+    expect(alone).toContain('second disk');
+  });
+
+  it('says once that a config value is wrong', async () => {
+    fs.writeFileSync(path.join(root, 'config.json'), '{"embeddings":null}');
+    const { stderr } = await hookRun(PROMPTS[0]);
+    expect(stderr.split('must be an object')).toHaveLength(2);
+  });
+
+  it('is no vector with embeddings switched off', async () => {
+    noEmbeddings();
+    await hook(PROMPTS[0]);
+    expect({ startedOn, embedded }).toEqual({ startedOn: [], embedded: [] });
+  });
+
+  it('is not even the read of its input when a flag is refused', async () => {
+    const read = vi.spyOn(hookInput, 'readHookStdin');
+    const env = { ...process.env, HIPPO_HOME: globalRoot };
+    const run = await runCliAs([...HOOK, '--budget'], { env, cwd: base, input: '{}' });
+    expect(run.status).toBe(1);
+    expect(read).not.toHaveBeenCalled();
+  });
 });
 
 describe('a server whose model works 150 ms on a text', () => {

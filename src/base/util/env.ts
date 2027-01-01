@@ -395,3 +395,9 @@ export const envGitHubEnterpriseBareRefsHost = trimmedText('GITHUB_ENTERPRISE_BA
 export const envGitHubAppId = trimmedText('GITHUB_APP_ID');
 export const envGitHubAppPrivateKeyFile = trimmedText('GITHUB_APP_PRIVATE_KEY_FILE');
 export const envGitHubAppInstallationId = trimmedText('GITHUB_APP_INSTALLATION_ID');
+
+/** Transformers.js sets this at its import; the ONNX runtime reads it from the process at its own load, and no thread's
+ * copy of the environment reaches native code. */
+export function stopOnnxTelemetry(): void {
+  process.env.ORT_DISABLE_TELEMETRY = '1';
+}

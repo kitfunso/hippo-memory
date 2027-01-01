@@ -6,12 +6,12 @@ import * as path from 'node:path';
 import { execFileSync, type ExecFileSyncOptions } from 'node:child_process';
 import type { EmbeddingsConfig } from '../../base/config/config.js';
 import { packageRoot } from '../../host/package-root.js';
-import { isEmbeddingAvailable } from '../../base/embeddings/local.js';
+import { isEmbeddingAvailable, TRANSFORMERS_VERSION } from '../../base/embeddings/local.js';
 import { envSkipEmbedderInstall } from '../../base/util/env.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 
 /** Exact: a global install has no lockfile, so this pin is the one review gate on the tree. */
-const EMBEDDER_PACKAGE = '@huggingface/transformers@4.3.2';
+const EMBEDDER_PACKAGE = `@huggingface/transformers@${TRANSFORMERS_VERSION}`;
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
 const NPM_CLI = path.join('node_modules', 'npm', 'bin', 'npm-cli.js');
 const PROJECT_ADD: ReadonlyArray<readonly [lockfile: string, command: string]> = [
