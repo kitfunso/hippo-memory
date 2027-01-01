@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 const LINE =
-  'hippo now checks 1 of your rules at the end of each reply, such as "Never push straight to main". ' +
+  'hippo now checks 1 of your rules at the end of each reply: "Never push straight to main". ' +
   'Stop it: hippo guard off';
 
 const hasCheck = (): boolean => h.stopCommands().some((c) => c.includes('hippo guard-check'));

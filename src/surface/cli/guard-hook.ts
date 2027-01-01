@@ -60,9 +60,10 @@ export async function syncGuardHook({ mayRemove = false } = {}): Promise<GuardSy
 /** The one line that tells the user that rules are checked now. */
 export function newChecksLine(checks: readonly RuleCheck[]): string {
   const such = checks[0]!.rule.replace(/[.!]+$/, '');
+  const named = checks.length === 1 ? ':' : ', such as';
   return (
-    `hippo now checks ${checks.length} of your rules at the end of each reply, ` +
-    `such as "${such}". Stop it: hippo guard off`
+    `hippo now checks ${checks.length} of your rules at the end of each reply` +
+    `${named} "${such}". Stop it: hippo guard off`
   );
 }
 
