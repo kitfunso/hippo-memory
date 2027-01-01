@@ -3,7 +3,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { text as bodyText } from 'node:stream/consumers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { REFINED_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { boundPort } from '../_helpers/listen.js';
 import { makeRoot, makeStore, openStoreAt } from '../_helpers/make-root.js';
 import { loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
@@ -82,13 +82,16 @@ describe('a closed note that a sleep has joined with another', () => {
   ])('leaves recall in that sleep, and comes back by undo, when %s', async (_name, before) => {
     await before();
     await out('remember', NEW_LINE);
+    const lifeOfANewNote = loadAllEntries(root, 'default').find((row) => row.content === NEW_LINE)!.halfLifeDays;
 
-    const printed = await sleep();
+    const [, closed] = /supersede --undo (\S+)/.exec(await sleep())!;
 
     expect(await recalled()).toContain(NEW_LINE);
     expect(await recalled()).not.toContain(OLD_LINE);
-    await out('supersede', '--undo', /supersede --undo (\S+)/.exec(printed)![1]);
+    await out('supersede', '--undo', closed);
     expect(await recalled()).toContain(OLD_LINE);
+    // A merge cuts the life of its sources, and the cut merge has to give it back.
+    expect(readEntry(root, closed, 'default')!.halfLifeDays).toBeGreaterThanOrEqual(lifeOfANewNote);
   });
 
   it('takes the shared copy of the merged memory with it', async () => {
@@ -125,6 +128,8 @@ describe('a merged memory that quotes a closed note stays whole', () => {
     ['is pinned', changed({ pinned: true })],
     ["holds a person's words", changed({ confidence: 'verified' })],
     ['backs a decision', backsADecision],
+    // Only sleep's own check on merged rows knows whether the paragraph's sources are all still there.
+    ['was rewritten by `hippo refine`', changed({ tags: [REFINED_TAG] })],
   ])('when it %s', async (_name, hold) => {
     const merged = await joined();
     await hold(merged.id);

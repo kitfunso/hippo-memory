@@ -401,7 +401,11 @@ export function cutFromMerges(
   may: (row: MemoryEntry) => boolean,
 ): void {
   const { undos, live } = mergeUndosOf(db, leaving);
-  const done = undoMergesOf(db, leaving, { undos: undos.filter(({ row }) => may(row)), live });
+  // The rows stay, so each gets back the life the merge cut, as the merged row's other sources do.
+  const cut = undos
+    .filter(({ row }) => may(row))
+    .map((undo) => ({ ...undo, freedIds: [...undo.freedIds, ...leaving.ids] }));
+  const done = undoMergesOf(db, leaving, { undos: cut, live });
   leaving.alongside?.push(...done.removed);
 }
 

@@ -16,11 +16,11 @@ A newer note often says how a thing is now. The older note stays in recall, and 
 
 ## Decision
 
-With `smallModel.closeOldNote` on (off by default), a sleep asks a small model which stored notes a new note makes untrue. Hippo closes each named note that its rules allow, as `hippo supersede` would, without changing any text. `hippo supersede --undo <old id>` opens it again and leaves the newer note alone.
+With `smallModel.closeOldNote` on (off by default), a sleep asks a small model which stored notes a new note makes untrue. Hippo closes each named note that its rules allow, as `hippo supersede` would, without changing the text of any note. `hippo supersede --undo <old id>` opens it again and leaves the newer note alone.
 
 Hippo never closes a pinned note, a person's rule, an imported or kept note, a note of another writer, scope, project or tenant, a personal note, a note with a lead-in, or a note that a decision or another object rests on. It never closes one pair twice.
 
-A merged memory quotes its sources, so the close also cuts the old text out of each merged memory that holds it, in the same transaction and with the rewrite that a removal uses. A pinned merged memory, one in a person's words and one that backs an object stay whole. Running the step before consolidation was tried and dropped: the duplicate pass skips a closed note, so a second copy of it stayed live and was merged.
+A merged memory quotes its sources, so the close also cuts the old text out of each merged memory that holds it, in the same transaction and with the rewrite that a removal uses. A pinned merged memory, one in a person's words, one that backs an object, one held for review and one that `hippo refine` rewrote are not touched by the close. Each cut merge gives the old note back the life the merge had taken from it. Running the step before consolidation was tried and dropped: the duplicate pass skips a closed note, so a second copy of it stayed live and was merged.
 
 ## Alternatives considered
 
@@ -38,7 +38,7 @@ A merged memory quotes its sources, so the close also cuts the old text out of e
 - Facts read out of a closed note still show in recall and context, marked stale, as after `hippo supersede`.
 - A fact of the old note that changed after the close stays marked.
 - An undo does not bring back a merged memory that was rewritten because its source was closed. The audit log shows that rewrite as `forget`, `merged from a removed memory`.
-- A merged memory that is pinned, in a person's words or behind an object keeps the closed text.
+- A merged memory that is pinned, in a person's words, behind an object or held for review keeps the closed text. One that `hippo refine` rewrote keeps it until the next sleep's check on merged memories, as after `hippo supersede`.
 - Shared copies of the old note's facts and merged memories go too. The share line names only the old note.
 - With `sortPairs` also on, the pair rows of a closed note are removed and do not come back.
 - A sleep that is killed after a close and before its print leaves a close that only `hippo audit list --op supersede` shows.

@@ -1,5 +1,6 @@
 // A sleep's close of an older note: checked again under the write lock, with the log row its undo reads.
 
+import { REFINED_TAG, type MemoryEntry } from '../../../base/memory/entry.js';
 import { canAutoDelete } from '../../../base/memory/keep-rules.js';
 import type { NoteClose } from '../../../base/ports/store.js';
 import { mayClose } from '../../../base/scope/may-close.js';
@@ -14,6 +15,12 @@ import type { StoreFiles } from '../runtime/open.js';
 
 const CLOSED_BEFORE = `SELECT 1 FROM audit_log
  WHERE tenant_id = ? AND op = 'supersede' AND target_id = ? AND metadata_json ->> 'newId' = ?`;
+
+// Sleep's own check keeps a refined paragraph whole when a source of it is gone, so it is left to that.
+const mayCut = (db: Db, row: MemoryEntry): boolean =>
+  canAutoDelete(row) &&
+  !row.tags.includes(REFINED_TAG) &&
+  memoriesBackingAmong(db, [row.id]).size === 0;
 
 /** Closes `oldId` for `newId` in one transaction; false, with nothing changed, when a text moved on,
  * the pair may not close, an object rests on the old note, or the pair was closed once before. */
@@ -37,11 +44,7 @@ export function closeOldNote(db: Db, files: StoreFiles, close: NoteClose): boole
       unasked: true,
       alongside,
     };
-    cutFromMerges(
-      db,
-      leaving,
-      (row) => canAutoDelete(row) && memoriesBackingAmong(db, [row.id]).size === 0,
-    );
+    cutFromMerges(db, leaving, (row) => mayCut(db, row));
     // A store rebuilt from its files must not bring the old text back as current.
     markMirrorsDue(db, [oldId]);
     return true;
