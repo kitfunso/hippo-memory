@@ -32,11 +32,6 @@ const rankOf = (r: BoardRow) => {
 // Every product the rank counts but no column shows, best first: the Others cell shows the top one and how many more.
 const othersOf = (r: BoardRow) => r.rivals.filter((x) => !boardCols.includes(x.name)).sort((a, b) => b.num - a.num);
 
-// How the hero text stays readable on the light: 'a' dims the light behind it, 'b' lays a soft shade under it,
-// 'c' tints it deep teal and moves the bright core beside the headline,
-// 'd1' and 'd2' keep today's light and give the letters a sharp or a soft dark edge.
-const HERO_READ: 'a' | 'b' | 'c' | 'd1' | 'd2' = 'd1';
-
 const title = "hippo: one memory for every agent you'll ever use";
 const description = 'hippo writes what you teach a coding agent into a store in your repo, and your other agents read that same store.';
 ---
@@ -54,12 +49,14 @@ if ('WebGLRenderingContext' in window && !matchMedia('(prefers-reduced-motion: r
 </Fragment>
 
 <main id="main">
-<section class={`hero read-${HERO_READ}`} id="top">
+<section class="hero" id="top">
   <canvas id="gl" aria-hidden="true"></canvas>
   <div class="hero-fallback" aria-hidden="true"><div class="stackart"><i style="--k:0;--c:rgba(94,234,212,.7)"></i><i style="--k:1;--c:rgba(71,216,209,.7)"></i><i style="--k:2;--c:rgba(40,189,205,.7)"></i><i style="--k:3;--c:rgba(34,166,201,.7)"></i><i style="--k:4;--c:rgba(26,150,205,.7)"></i><i style="--k:5;--c:rgba(33,125,207,.7)"></i><i style="--k:6;--c:rgba(43,95,201,.7)"></i><i style="--k:7;--c:rgba(47,75,179,.7)"></i></div></div>
   <div class="hero-copy">
+    <div class="hero-text">
     <h1>One memory for every agent you'll ever use</h1>
     <p class="lead">Inspired by the human hippocampus, hippo saves what you teach one coding agent in your repo, and your other agents read it, so switching agents stops meaning starting over.</p>
+    </div>
     <div class="ctas">
       <a class="btn btn-w" href="#install">Install hippo</a>
       <button class="btn btn-g copy" type="button" data-copy="prompt">Copy setup prompt</button>
