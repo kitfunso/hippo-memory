@@ -88,14 +88,29 @@ describe('runWatched', () => {
         cwd,
         env: childEnv({ ...process.env, HIPPO_HOME: globalRoot }),
       });
-      child.stderr.resume();
+      let stderr = '';
+      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk));
       child.stdout.once('data', () => closed.forEach((name) => child[name].destroy()));
 
-      expect((await once(child, 'close'))[0]).toBe(3);
+      expect((await once(child, 'close'))[0], stderr).toBe(3);
       const [row] = await memoryList(cliApiContext(hippoRoot, 'default'));
       expect(row?.content.endsWith('error TS2322: not a number')).toBe(true);
     },
   );
+
+  it('a command runs on when its reader leaves, also with the code that macOS gives', async () => {
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      const run = runWatched([process.execPath, '-e', 'process.exitCode = 3']);
+      const fail = (code: string) => process.stdout.emit('error', Object.assign(new Error(`write ${code}`), { code }));
+      expect(() => fail('EPIPE')).not.toThrow();
+      expect(() => fail('ECONNRESET')).not.toThrow();
+      expect(() => fail('EIO')).toThrow('write EIO');
+      expect((await run).exitCode).toBe(3);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 
   it('hippo watch keeps the message of a Node crash, not its stack and version', async () => {
     const root = makeRoot('watch-crash');

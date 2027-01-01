@@ -211,6 +211,17 @@ describe('startStdioLoop, in process', () => {
     expect(ids().filter((id) => id === 3 || id === 4)).toEqual([3, 4]);
   });
 
+  it.each([
+    ['EPIPE', 0],
+    ['ECONNRESET', 0],
+    ['EIO', 1],
+  ])('after a write to stdout fails with %s it exits %i', async (code, status) => {
+    const stdout = recordListeners(process.stdout, 'on');
+    startStdioLoop(cliStdioHost());
+    fire(stdout, 'error', Object.assign(new Error(`write ${code}`), { code }));
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(status));
+  });
+
   it('names how many handed-off tasks were still running when the drain bound ended', async () => {
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
     const real = cliStdioHost();
