@@ -1,0 +1,178 @@
+diff --git a/src/base/guards/check-form.ts b/src/base/guards/check-form.ts
+index ab6f60443..793ce298b 100644
+--- a/src/base/guards/check-form.ts
++++ b/src/base/guards/check-form.ts
+@@ -195,6 +195,7 @@ function prose(text: string): Piece[] {
+     .replace(/\*\*|__/g, '')
+     .replace(/\u2019/g, "'")
+     .split(/(?<=[.!?;])\s+|\n+/)
++    .filter((piece) => piece.trim() !== '')
+     .map((piece) => ({ text: piece }));
+ }
+ 
+@@ -213,7 +214,11 @@ function shell(command: string): string[] {
+   let quote = '';
+   for (let i = 0; i < text.length; i++) {
+     const c = text[i];
+-    if (quote !== '') {
++    if (c === '\\' && quote === '"') {
++      // Bash reads the next quote mark as text.
++      current += text.slice(i, i + 2);
++      i++;
++    } else if (quote !== '') {
+       if (c === quote) quote = '';
+       current += c;
+     } else if (c === '"' || c === "'") {
+diff --git a/src/surface/capture/turn-reader.ts b/src/surface/capture/turn-reader.ts
+index eb8b5a080..8fc9f3c6d 100644
+--- a/src/surface/capture/turn-reader.ts
++++ b/src/surface/capture/turn-reader.ts
+@@ -175,7 +175,9 @@ function editOf({ at, entry }: Line): TurnEdit[] {
+   const created = r.type === 'create';
+   // `content` is the whole new text: a create or an overwrite has it, an edit does not.
+   const content = isStringValue(r.content) ? r.content : undefined;
+-  const original = isStringValue(r.originalFile) ? r.originalFile : undefined;
++  const original = isStringValue(r.originalFile)
++    ? r.originalFile.replaceAll('\r\n', '\n')
++    : undefined;
+   const { oldString, newString } = r;
+   const oldText = isStringValue(oldString) ? oldString : '';
+   const newText = isStringValue(newString) ? newString : '';
+@@ -411,7 +413,7 @@ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
+   return held === undefined ? found : found.filter((c) => held.includes(c.sha) || !replaced(c));
+ }
+ 
+-/** The files of a `git show` patch with full context; a binary file has no hunk and drops out. */
++/** The files of a `git show` patch with full context; of the binary files only a new one. */
+ function patchFiles(diff: string, top: string): TurnFile[] {
+   const found: { name: string; status: TurnFile['status']; lines: string[] }[] = [];
+   let body = false;
+@@ -427,6 +429,7 @@ function patchFiles(diff: string, top: string): TurnFile[] {
+     else if (line.startsWith('deleted file')) cur.status = 'D';
+     // git ends a name that holds a space with a tab.
+     else if (/^(---|\+\+\+) [ab]\//.test(line)) cur.name = line.slice(6).replace(/\t?\r?$/, '');
++    else cur.name ||= /^Binary files \/dev\/null and b\/(.+) differ/.exec(line)?.[1] ?? '';
+   }
+   return found
+     .filter((f) => f.name)
+@@ -437,7 +440,7 @@ function patchFiles(diff: string, top: string): TurnFile[] {
+       added: lines.filter((l) => l[0] === '+').map((l) => l.slice(1).replace(/\r$/, '')),
+       removed: lines.filter((l) => l[0] === '-').map((l) => l.slice(1).replace(/\r$/, '')),
+       before: status === 'A' ? null : textOf(lines, '-'),
+-      after: status === 'D' ? null : textOf(lines, '+'),
++      after: status === 'D' || lines.length === 0 ? null : textOf(lines, '+'),
+     }));
+ }
+ 
+@@ -507,11 +510,10 @@ function byRepo(files: readonly ShellFile[]): Map<string, ShellFile[]> {
+   return repos;
+ }
+ 
+-/** A file git does not track yet, as a new file; null for a binary, long or unreadable one. */
+-function newFile(file: string): TurnFile | null {
+-  const text = textAt(file);
+-  if (text === null) return null;
+-  return { path: file, status: 'A', added: linesOf(text), removed: [], before: null, after: text };
++/** A file git does not track yet, as a new file; a binary or long one comes without its text. */
++function newFile(file: string): TurnFile {
++  const after = textAt(file);
++  return { path: file, status: 'A', added: linesOf(after ?? ''), removed: [], before: null, after };
+ }
+ 
+ /** What one repo shows of the files: changes against HEAD, and new files it does not ignore. */
+@@ -528,7 +530,7 @@ function repoFiles(top: string, files: readonly ShellFile[], run: Run): TurnFile
+   const rest = names.filter((name) => !given.has(fileKey(`${top}/${name}`)));
+   const others = [literal, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...rest];
+   const untracked = (rest.length > 0 ? (run(top, others) ?? '') : '').split('\0').filter(Boolean);
+-  const read = [...changed, ...untracked.flatMap((name) => newFile(`${top}/${name}`) ?? [])];
++  const read = [...changed, ...untracked.map((name) => newFile(`${top}/${name}`))];
+   const asked = new Set(files.map((f) => fileKey(f.path)));
+   return read.filter((file) => asked.has(fileKey(file.path)));
+ }
+@@ -580,5 +582,10 @@ export function repoWork(turn: Turn, git: GitRunner): RepoWork {
+   return { work, commitRepos: read.map((r) => r.repo) };
+ }
+ 
+-/** `repoWork` for a reader that does not ask where a commit was made. */
+-export const withRepoWork = (turn: Turn, git: GitRunner): TurnWork => repoWork(turn, git).work;
++/** `repoWork` for a code guard, which gets no new file without text, as a picture has none. */
++export function withRepoWork(turn: Turn, git: GitRunner): TurnWork {
++  const { work } = repoWork(turn, git);
++  const hasText = (f: TurnFile): boolean =>
++    f.status !== 'A' || f.after !== null || f.added.length > 0;
++  return { ...work, files: work.files.filter(hasText) };
++}
+diff --git a/src/surface/cli/hooks/turn-checks.ts b/src/surface/cli/hooks/turn-checks.ts
+index a541808ee..577652f89 100644
+--- a/src/surface/cli/hooks/turn-checks.ts
++++ b/src/surface/cli/hooks/turn-checks.ts
+@@ -68,8 +68,12 @@ const under = (top: string, file: string): boolean => {
+ function inProject(folder: string) {
+   const machine = cliMachine();
+   const own = machine.projectIdentity(folder);
+-  const top = realpathOfNearest(gitFolderAbove(folder) ?? folder);
++  const root = realpathOfNearest(own.name === '' ? folder : own.root);
++  const repoTop = realpathOfNearest(gitFolderAbove(folder) ?? root);
+   const { home, env } = processHomes();
++  const realHome = realpathOfNearest(home);
++  // A repo of the home folder (dotfiles) is no project.
++  const top = repoTop === realHome || under(repoTop, realHome) ? root : repoTop;
+   const config = realpathOfNearest(claudeConfigDir(home, env));
+   // A linked worktree of the session's project can lie anywhere on the disk.
+   const sameProject = (repo: string): boolean =>
+diff --git a/src/surface/cli/rules.ts b/src/surface/cli/rules.ts
+index 905ed03ce..8382b86f7 100644
+--- a/src/surface/cli/rules.ts
++++ b/src/surface/cli/rules.ts
+@@ -219,10 +219,10 @@ interface BuildFlags {
+ }
+ 
+ /** Brings the Stop entry of the rule checks up to date after a command that changed the page. */
+-async function syncChecks(before?: ReadonlySet<string>): Promise<void> {
++async function syncChecks(before: ReadonlySet<string>, mayRemove: boolean): Promise<void> {
+   // Loaded here, so that `hippo rules` alone starts no slower.
+   const { syncAfter } = await import('./guard-hook.js');
+-  await syncAfter(before ?? new Set(), before === undefined);
++  await syncAfter(before, mayRemove);
+ }
+ 
+ async function checkIds(): Promise<ReadonlySet<string>> {
+@@ -267,7 +267,7 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
+   }
+   if (dryRun) return;
+   sayBuilt(result.page, hookIsOn);
+-  await syncChecks(before);
++  await syncChecks(before, false);
+ }
+ 
+ /** The form the words name, or null when they are none of the four. */
+@@ -304,13 +304,14 @@ export async function handleRules({ tenantId, args, flags }: CommandContext): Pr
+   // The file belongs to the person of this computer account, so no tenant or settings check stops it.
+   if (words.sub === 'forget') {
+     await forget(globalRoot);
+-    return syncChecks();
++    return syncChecks(new Set(), true);
+   }
+   refuseNoPage(tenantId);
+   if (words.sub === 'show') return show(globalRoot);
+   if (words.sub === 'drop') {
++    const before = await checkIds();
+     await drop(globalRoot, words.n);
+-    return syncChecks();
++    return syncChecks(before, true);
+   }
+   refuseBuild(globalRoot);
+   const run = (): Promise<void> => build(globalRoot, { dryRun, deletedFolders });
+diff --git a/src/surface/cli/verbs/sessions.ts b/src/surface/cli/verbs/sessions.ts
+index 0c01d6411..949ad5eed 100644
+--- a/src/surface/cli/verbs/sessions.ts
++++ b/src/surface/cli/verbs/sessions.ts
+@@ -543,7 +543,7 @@ export const SESSION_VERBS = {
+     flags: {},
+     usage: [
+       `
+-  guard-check              Stop hook of hippo guard on: run your guards and ask the agent about one alarm`,
++  guard-check              Stop hook of the guards and rule checks: ask the agent about one of them`,
+     ],
+   }),
+   'note-written': verb(() => import('../hooks/note-written.js'), 'handleNoteWritten', {

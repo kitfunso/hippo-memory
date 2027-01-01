@@ -42,6 +42,10 @@ export interface FakeAnswer {
   /** The answer waits until this file is there. */
   waitFile?: string;
   join?: FakeAnswer;
+  /** The note check's answer; else each note goes under line 1. */
+  noteCheck?: FakeAnswer;
+  /** The check writer's answer; else no rule has a check. */
+  checks?: FakeAnswer;
 }
 
 /** Sets what the fake under `dir` answers; a file, because Linux caps one variable at 128 KB. */
