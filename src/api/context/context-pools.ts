@@ -11,7 +11,11 @@ import type {
 } from '../../base/ports/store/context-reads.js';
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../base/rank/search-types.js';
 import type { SessionHandoff } from '../../base/session/handoff.js';
-import { isSharedCopy, projectNames } from '../../base/scope/project-identity.js';
+import {
+  classifyOriginProject,
+  isSharedCopy,
+  projectNames,
+} from '../../base/scope/project-identity.js';
 import {
   ambientAdmits,
   ambientEnvelopeAdmits,
@@ -206,7 +210,7 @@ async function replacedIn(
 /** Tells a typed rule that a newer one replaced. */
 export async function replacedTest(
   ctx: Context,
-  { local, config, hasLocal, hasGlobal, primaryIsGlobal }: ContextPlan,
+  { local, config, hasLocal, hasGlobal, primaryIsGlobal, currentProject }: ContextPlan,
 ): Promise<(e: MemoryEntry) => boolean> {
   const rules = [
     ...(hasLocal ? await replacedIn(ctx, { store: local.store, config }) : []),
@@ -214,9 +218,9 @@ export async function replacedTest(
   ];
   const ids = new Set(rules.map((rule) => rule.id));
   // A typed rule is saved without its last full stop, the chat message with it. Another project's
-  // rule in the same words still holds.
+  // rule in the same words still holds, and the home store can name this project otherwise.
   const said = (e: Pick<MemoryEntry, 'content' | 'originProject'>): string =>
-    `${e.originProject}\n${duplicateKey(e.content).replace(/[.!?]+$/, '')}`;
+    `${classifyOriginProject(e.originProject, currentProject)}\n${duplicateKey(e.content).replace(/[.!?]+$/, '')}`;
   const texts = new Set(rules.map(said));
   // Else the saved chat message that says the rule, or its copy in the home store, brings it back.
   const repeats = (e: MemoryEntry): boolean => isUserMessage(e) || isSharedCopy(e);
