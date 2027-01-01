@@ -13,12 +13,62 @@ import { rethrowIfStoreBlocked } from '../../base/util/store-blocked.js';
 import { vectorSourceOf } from '../../domain/search/hybrid.js';
 import { vectorCandidatesOutside, type VectorSource } from '../../domain/search/vector.js';
 import type { Context } from '../types.js';
-import { promptRecallRequest, type ContextPlan } from './context-plan.js';
+import type { ContextPlan } from './context-plan.js';
 import type { ContextAdmission, ContextPools } from './context-pools.js';
+import type { EarlyRead } from '../../base/util/early-read.js';
 import { contextVectorSpec, globalVectorSource } from './context-search.js';
 import type { ContextOptions } from './context-types.js';
 
+/** The stores whose vectors can answer a prompt, and the prompt's vector once its load has begun. */
+export interface StartedMeaning {
+  readonly usable: readonly UsableStore[];
+  readonly early: EarlyRead<number[]> | undefined;
+}
+
+/** Starts the prompt's vector beside the store reads. Null when no store can use one. */
+export async function startMeaning(
+  ctx: Context,
+  opts: ContextOptions,
+  plan: ContextPlan,
+): Promise<StartedMeaning | null> {
+  if (opts.loadModelBy === undefined) return null;
+  try {
+    const usable = await usableStores(ctx, plan);
+    if (usable.length === 0 || wallMs() > opts.loadModelBy) return null;
+    return { usable, early: usable[0].provider.startQuery?.(promptText(opts), opts.loadModelBy) };
+  } catch (err) {
+    rethrowIfStoreBlocked(err);
+    log.debug(
+      `context meaning start failed: ${redactSecretsStrict(errorMessage(err))}`,
+      errorFields(err, redactSecretsStrict),
+    );
+    return null;
+  }
+}
+
+const promptText = (opts: ContextOptions): string =>
+  (opts.prompt ?? '').slice(0, PROMPT_RECALL_MAX_CHARS);
+
+/** The prompt's vector: the early one, else one from the provider while a load may still start. */
+async function promptVector(
+  opts: ContextOptions,
+  { usable, early }: StartedMeaning,
+): Promise<readonly number[]> {
+  try {
+    if (early) return await early.take();
+  } catch (err) {
+    log.debug(
+      `the early prompt vector failed: ${redactSecretsStrict(errorMessage(err))}`,
+      errorFields(err, redactSecretsStrict),
+    );
+  }
+  // Read once, last before the model load, which is one native call no timer can end.
+  if (opts.loadModelBy === undefined || wallMs() > opts.loadModelBy) return [];
+  return (await usable[0].provider.embed([promptText(opts)], 'query'))[0] ?? [];
+}
+
 export interface MeaningRecallOptions {
+  readonly started?: StartedMeaning | null;
   readonly opts: ContextOptions;
   readonly plan: ContextPlan;
   readonly pools: ContextPools;
@@ -43,17 +93,17 @@ export async function meaningRecall(
   ctx: Context,
   options: MeaningRecallOptions,
 ): Promise<MeaningRecall> {
-  const { opts, plan, pools } = options;
+  const { opts, pools, started } = options;
   const unscored: MeaningRecall = { pools, scores: null };
-  if (opts.loadModelBy === undefined) return unscored;
-  if (promptRecallRequest(opts, plan) === undefined) return unscored;
+  if (!started) return unscored;
   try {
-    const usable = await usableStores(ctx, plan);
-    // Read once, last before the model load, which is one native call no timer can end.
-    if (usable.length === 0 || wallMs() > opts.loadModelBy) return unscored;
-    const prompt = (opts.prompt ?? '').slice(0, PROMPT_RECALL_MAX_CHARS);
-    const vector = (await usable[0].provider.embed([prompt], 'query'))[0] ?? [];
-    return vector.length === 0 ? unscored : await scorePools(ctx, options, { usable, vector });
+    const vector = await promptVector(opts, started);
+    return vector.length === 0
+      ? unscored
+      : await scorePools(ctx, options, {
+          usable: started.usable,
+          vector,
+        });
   } catch (err) {
     rethrowIfStoreBlocked(err);
     // Debug only: this runs on every prompt, and the word gate still answers.

@@ -8,6 +8,9 @@ import { DEFAULT_HALF_LIFE_DAYS } from '../../src/base/memory/strength.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { contextGet, type ContextOptions } from '../../src/api/index.js';
 import { createDeliveryRecorder, type DeliveryObserver } from '../../src/api/delivery/delivery-recorder.js';
+import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
+import { embeddingIndexIdentity } from '../../src/base/embeddings/index-identity.js';
+import { DEFAULT_EMBEDDING_MODEL } from '../../src/base/embeddings/local.js';
 import { evalNow } from '../../src/infra/eval-switches.js';
 import { sessionDigestId, SESSION_DIGEST_TAG } from '../../src/base/session/session-digest-row.js';
 import { saveSessionHandoff } from '../_helpers/root-forms.js';
@@ -286,6 +289,86 @@ describe('global recall read order', () => {
     const early = await contextGet(watched, opts);
 
     expect({ events, ids: ids(early) }).toEqual({ events: ['global recall', 'sections'], ids: ids(plain) });
+  });
+});
+
+describe("the prompt's vector, started ahead of the store reads", () => {
+  const PROMPT = 'how should the postgres migration rollback plan work';
+  const VECTOR = [1, 0];
+
+  /** What the hook sends, and in which order it started, took and embedded the vector and read the task sections. */
+  async function sent(take: EmbeddingProvider['startQuery'] | 'none', loadModelBy: number) {
+    promptRecallOn(local);
+    const near = seed(local, 'Always take a database snapshot before altering tables in production');
+    const worded = seed(local, 'the postgres migration script needs a rollback plan before deploy');
+    await sqliteStore(local).vectorWrites.writeVectors({
+      tenantId: near.tenantId,
+      model: embeddingIndexIdentity(DEFAULT_EMBEDDING_MODEL),
+      replaceIndex: false,
+      rows: [{ memoryId: near.id, vector: VECTOR }],
+    });
+    const events: string[] = [];
+    const provider: EmbeddingProvider = {
+      kind: 'local',
+      id: DEFAULT_EMBEDDING_MODEL,
+      model: DEFAULT_EMBEDDING_MODEL,
+      isAvailable: () => true,
+      weightsOnDisk: () => true,
+      embed: async (texts) => {
+        events.push('embedded');
+        return texts.map(() => VECTOR);
+      },
+    };
+    if (take !== 'none') {
+      provider.startQuery = (text, loadBy) => {
+        events.push(text === PROMPT && loadBy === loadModelBy ? 'started' : 'started on something else');
+        return take?.(text, loadBy);
+      };
+    }
+    const watched: FullContext = {
+      ...ctx,
+      infra: { ...ctx.infra, embedderFor: () => provider },
+      store: {
+        ...ctx.store,
+        continuity: async (...args: Parameters<typeof ctx.store.continuity>) => {
+          events.push('sections');
+          return ctx.store.continuity(...args);
+        },
+      },
+    };
+    const result = await contextGet(watched, {
+      pinnedOnly: true,
+      currentProject: PROJECT,
+      prompt: PROMPT,
+      loadModelBy,
+    });
+    const names = new Map([
+      [near.id, 'near'],
+      [worded.id, 'worded'],
+    ]);
+    return { events, rows: ids(result).map((id) => names.get(id)) };
+  }
+
+  const failing = (late: () => void) => () => ({
+    take: async (): Promise<number[]> => {
+      late();
+      throw new Error('the thread failed');
+    },
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    return () => vi.useRealTimers();
+  });
+
+  it.each<[string, EmbeddingProvider['startQuery'] | 'none', string[], string[]]>([
+    ['is taken as it comes', () => ({ take: async () => VECTOR }), ['started', 'sections'], ['near', 'worded']],
+    ['cannot start', () => undefined, ['started', 'sections', 'embedded'], ['near', 'worded']],
+    ['has no way to start', 'none', ['sections', 'embedded'], ['near', 'worded']],
+    ['fails in time', failing(() => {}), ['started', 'sections', 'embedded'], ['near', 'worded']],
+    ['fails too late', failing(() => vi.setSystemTime(Date.now() + 2000)), ['started', 'sections'], ['worded']],
+  ])('%s', async (_name, take, events, rows) => {
+    expect(await sent(take, Date.now() + 1000)).toEqual({ events, rows });
   });
 });
 

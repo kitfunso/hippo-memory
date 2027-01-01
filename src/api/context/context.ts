@@ -62,6 +62,7 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   const plan = await notedPlan(ctx, opts);
   const recallRequest = promptRecallRequest(opts, plan);
   const earlyGlobal = earlyGlobalRead(ctx, opts, plan, recallRequest);
+  const started = await earlyMeaning(ctx, opts, plan);
   const sections = await loadTaskSections(ctx, opts, plan, openBlockBudget(plan, opts, budget));
   const admission = ambientAdmission(opts, plan, sections.shownHandoff ?? sections.omittedHandoff);
   const pools = await loadPools(ctx, {
@@ -78,7 +79,7 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
     return { entries: [], tokens: 0 };
   }
 
-  const picked = await pickRows(ctx, { opts, plan, ...guess }, guess.left);
+  const picked = await pickRows(ctx, { opts, plan, ...guess, started }, guess.left);
   if (picked === null) return { entries: [], tokens: 0 };
 
   const { items, tokens } = finalizeSelection([...guess.pins, ...picked], plan);
@@ -176,11 +177,15 @@ async function pickRows(
 }
 
 // Loaded on demand: only the CLI prompt hook sets a load time, and every other start stays light.
+async function earlyMeaning(ctx: Context, opts: ContextOptions, plan: ContextPlan) {
+  const off = !plan.pinnedOnly || plan.config.embeddings.enabled === false;
+  if (off || opts.loadModelBy === undefined) return null;
+  if (promptRecallRequest(opts, plan) === undefined) return null;
+  return (await import('./context-meaning.js')).startMeaning(ctx, opts, plan);
+}
+
 async function pickPinned(ctx: Context, options: MeaningRecallOptions, left: number) {
-  const off = options.plan.config.embeddings.enabled === false;
-  if (off || options.opts.loadModelBy === undefined) {
-    return selectPinned({ ...options, left, scores: null });
-  }
+  if (!options.started) return selectPinned({ ...options, left, scores: null });
   const { meaningRecall } = await import('./context-meaning.js');
   return selectPinned({ ...options, left, ...(await meaningRecall(ctx, options)) });
 }

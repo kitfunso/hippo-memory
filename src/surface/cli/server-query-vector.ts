@@ -1,6 +1,9 @@
 // The prompt hook's query vector, asked of the `hippo serve` on the same store: that process holds
 // the embedding model this one would spend most of the hook loading.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { EmbedderFor, EmbeddingProvider } from '../../base/ports/embedder.js';
+import { PIDFILE } from '../../base/util/agent-homes.js';
 import type { JsonValue } from '../../base/util/json.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { detectServer, type ServerInfo } from '../server/server-detect.js';
@@ -34,6 +37,9 @@ export function askingServerFirst(embedderFor: EmbedderFor, hippoRoot: string): 
       const vector = asked ? await askServer(hippoRoot, text, own.weightsStamp?.()) : null;
       return vector === null ? own.embed(texts, role, call) : [vector];
     };
+    // A server answers sooner than a load ends, so no load starts beside one.
+    asking.startQuery = (text, loadBy) =>
+      existsSync(join(hippoRoot, PIDFILE)) ? undefined : own.startQuery?.(text, loadBy);
     return asking;
   };
 }

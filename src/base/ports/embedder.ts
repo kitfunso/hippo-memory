@@ -1,6 +1,7 @@
 // The embedder port: domain hands texts to the provider a root gives it;
 // src/infra/embedding-provider.ts builds the real ones.
 import type { EmbeddingsConfig } from '../config/config.js';
+import type { EarlyRead } from '../util/early-read.js';
 
 export type EmbeddingProviderKind = 'local' | 'openai' | 'voyage' | 'cohere';
 
@@ -36,6 +37,9 @@ export interface EmbeddingProvider {
   weightsStamp?(): string | undefined;
   /** Local provider only: the stamp of the model in memory; undefined until one is loaded. */
   loadedStamp?(): string | undefined;
+  /** Local provider only: starts the model beside the caller's own reads, unless `loadBy` (epoch
+   * ms) passes first; `take` gives `text`'s query vector. Undefined when `embed` is the only way. */
+  startQuery?(text: string, loadBy: number): EarlyRead<number[]> | undefined;
   /** Batch-embed: one row per input in order, `[]` when that item could not be embedded. MAY
    * throw on a hard transport/auth failure so a reindex aborts before saving a partial index. */
   embed(texts: string[], role?: EmbeddingRole, call?: EmbedCallOptions): Promise<number[][]>;

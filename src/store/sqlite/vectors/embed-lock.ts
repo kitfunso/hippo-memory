@@ -1,10 +1,9 @@
 // The embedding index's write lock beside hippo.db: a file lock every process on the folder honours,
 // freed by the operating system when its holder dies.
 import * as path from 'node:path';
+import { EMBED_LOCK_FILE } from '../../../base/util/agent-homes.js';
 import { realpathOfNearest } from '../../../host/real-path.js';
 import { takeFileLock, type FileLock } from '../../../host/file-lock.js';
-
-const EMBED_LOCK_FILE = 'embeddings.lock.db';
 
 /** The folder's identity in this process: two handles on one hippo.db share it, whatever link or
  * letter case names the folder, and before or after the folder is made. */

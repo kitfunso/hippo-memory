@@ -7,6 +7,7 @@ import {
   embeddingModelRequiresReindex,
   saveStoredEmbeddingModel,
 } from '../../src/store/sqlite/vectors/vector-index.js';
+import * as modelThread from '../../src/infra/model-thread.js';
 import { loadConfig } from '../../src/host/config-file.js';
 import { saveEmbeddingIndex } from '../_helpers/root-forms.js';
 import { handlesOf } from '../_helpers/env-global-opens.js';
@@ -391,5 +392,18 @@ describe('EmbeddingProvider', () => {
         expect(`${oversized}/${fitting}`).toBe('refused/took');
       });
     });
+  });
+});
+
+describe('the early query vector', () => {
+  it.each([
+    ['the default local model', { provider: 'local' }, true],
+    ['another local model', { provider: 'local', model: 'Xenova/bge-small-en-v1.5' }, false],
+  ])('of %s comes from the thread only if the thread runs that model', (_name, embeddings, started) => {
+    const early = { take: async () => [1] };
+    const start = vi.spyOn(modelThread, 'startOnThread').mockReturnValue(early);
+    const { embeddings: config } = loadConfig(mkRoot(embeddings));
+    expect(resolveEmbeddingProvider(config).startQuery?.('text', 7)).toBe(started ? early : undefined);
+    expect(start.mock.calls).toEqual(started ? [['text', 7]] : []);
   });
 });
