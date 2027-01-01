@@ -217,7 +217,7 @@ export function replaceDetectedConflicts(
     detectedAt,
   );
   const changed = [...readEntriesByIds(db, changedIds, ALL_TENANTS).values()];
-  syncChangedMirrors(files, db, changed, detectedAt);
+  syncChangedMirrors(files, db, changed, detectedAt, new Set(changedIds));
   return opened;
 }
 

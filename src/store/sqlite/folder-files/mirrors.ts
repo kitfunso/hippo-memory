@@ -40,6 +40,7 @@ import { PRIVATE_DIR } from '../../../host/private-dir.js';
 import { META_KEY, getMetaNumber } from '../../../db/meta.js';
 
 const SCORE_DECIMALS = 3;
+const NO_IDS: ReadonlySet<string> = new Set();
 
 // Mirrors are derived and rebuildable from the store, so they skip the fsyncs (the cost on Windows)
 // and keep the temp-and-rename atomicity.
@@ -104,7 +105,7 @@ function writeChangedConflictMirrors(hippoRoot: string, changed: readonly Memory
 }
 
 export function writeMarkdownMirror(hippoRoot: string, entry: MemoryEntry): void {
-  writeListedMirror(hippoRoot, entry, new Map(), new Set());
+  writeListedMirror(hippoRoot, entry, { listed: new Map(), made: new Set(), restamped: NO_IDS });
 }
 
 // Every layer, Trace included: `writeMarkdownMirror` writes any layer, and a stale trace mirror is
@@ -128,16 +129,27 @@ const LISTING_MIN_BATCH = 64;
 /** The names in each listed layer folder; a layer with no listing is probed file by file. */
 type LayerListing = ReadonlyMap<Layer, ReadonlySet<string>>;
 
+/** What one batch of mirrors knows: the listed folders, the folders made, and the ids whose rows
+ * changed only what their files do not share. */
+interface MirrorBatch {
+  readonly listed: LayerListing;
+  readonly made: Set<string>;
+  readonly restamped: ReadonlySet<string>;
+}
+
 /** writeMarkdownMirror for many entries; returns the ids whose files now hold what their entry
  * shares. A file that fails is warned about and the rest still land. */
-function writeMarkdownMirrors(hippoRoot: string, entries: Iterable<MemoryEntry>): string[] {
+function writeMarkdownMirrors(
+  hippoRoot: string,
+  entries: Iterable<MemoryEntry>,
+  restamped: ReadonlySet<string>,
+): string[] {
   const written: string[] = [];
   writeBestEffort('markdown mirrors', () => {
-    const listed = listedLayers(hippoRoot, entries);
-    const made = new Set<string>();
+    const batch = { listed: listedLayers(hippoRoot, entries), made: new Set<string>(), restamped };
     for (const entry of entries) {
       try {
-        writeListedMirror(hippoRoot, entry, listed, made);
+        writeListedMirror(hippoRoot, entry, batch);
         written.push(entry.id);
       } catch (err) {
         log.warnThenSample(
@@ -158,8 +170,9 @@ export function writeRowMirrors(
   db: DatabaseSyncLike,
   hippoRoot: string,
   entries: Iterable<MemoryEntry>,
+  restamped = NO_IDS,
 ): string[] {
-  const written = writeMarkdownMirrors(hippoRoot, entries);
+  const written = writeMarkdownMirrors(hippoRoot, entries, restamped);
   if (written.length === 0) return written;
   const rows = cachedStatement(
     db,
@@ -191,14 +204,13 @@ function listedLayers(hippoRoot: string, entries: Iterable<MemoryEntry>): LayerL
   );
 }
 
-/** writeMarkdownMirror against `listed`: a copy in another layer's folder goes, found in its
+/** writeMarkdownMirror in a batch: a copy in another layer's folder goes, found in its
  * listing or by a probe, and the entry's own file is replaced in place unless it holds the shared
  * text already, so no crash leaves it missing; `made` holds the folders already made. */
 function writeListedMirror(
   hippoRoot: string,
   entry: MemoryEntry,
-  listed: LayerListing,
-  made: Set<string>,
+  { listed, made, restamped }: MirrorBatch,
 ): void {
   const name = `${entry.id}.md`;
   // A typed message gets no file: the transcript is its source, and a team may commit a mirror.
@@ -213,10 +225,13 @@ function writeListedMirror(
   if (!made.has(dir)) fs.mkdirSync(dir, PRIVATE_DIR);
   made.add(dir);
   const file = path.join(dir, name);
+  const held = fs.existsSync(file);
+  // Git takes a file away with its branch, and a new copy would stop the merge of that branch.
+  if (!held && restamped.has(entry.id)) return;
   const text = serializeEntry(entry);
   // A sleep restamps nearly every strength. Git may track the file, and a rewrite for what one
   // machine counts, or for the CRLF of a Windows checkout, would stop the next pull.
-  if (fs.existsSync(file) && sameSharedText(fs.readFileSync(file, 'utf8'), text)) return;
+  if (held && sameSharedText(fs.readFileSync(file, 'utf8'), text)) return;
   writeMirror(file, text);
 }
 
@@ -460,9 +475,10 @@ export function syncChangedMirrors(
   db: DatabaseSyncLike,
   changed: readonly MemoryEntry[],
   conflictsAt: string,
+  restamped = NO_IDS,
 ): void {
   const { hippoRoot } = at;
-  writeRowMirrors(db, hippoRoot, changed);
+  writeRowMirrors(db, hippoRoot, changed, restamped);
   const conflicts = cachedStatement(
     db,
     `SELECT ${MEMORY_CONFLICT_COLUMNS} FROM memory_conflicts WHERE updated_at = ?`,

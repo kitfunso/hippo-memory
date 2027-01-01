@@ -135,6 +135,22 @@ describe('a store kept in git', () => {
     expect(ben.git('diff', '--name-only')).toBe('');
   });
 
+  it('brings back no file that a switch of branch took away, so that branch still merges', async () => {
+    const { ana, ben } = await team();
+    await ana.hippo('remember', 'Run the tax tests with TZ=UTC');
+    ana.share();
+    ben.git('switch', '-qc', 'tax');
+    ben.git('pull', '-q', 'origin', 'main');
+    expect(await ben.hippo(...INIT)).toContain('Read in 1 new memory file.');
+    ben.git('switch', '-q', 'main');
+    expect(await ben.hippo('recall', 'tax tests')).toContain('TZ=UTC');
+    expect(await ben.hippo('outcome', '--good')).toContain('Applied positive outcome');
+    await ben.hippo('sleep', '--no-share');
+    expect(ben.git('status', '--short')).toBe('');
+    ben.git('merge', '-q', 'tax');
+    expect(fs.readdirSync(ben.file('episodic'))).toHaveLength(2);
+  });
+
   it('leaves out a memory this store forgot, and a file that names a memory it holds', async () => {
     const { ben } = await team();
     const [held] = fs.readdirSync(ben.file('episodic'));

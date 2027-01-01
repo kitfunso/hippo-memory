@@ -696,9 +696,10 @@ function applyOutcomeOn(
     const parents = [...new Set(rows.flatMap((row) => (row.dagParentId ? [row.dagParentId] : [])))];
     const flipped = markSummariesDirtyInTx(db, parents, outcome.tenantId);
     appendAuditEvents(db, outcomeAuditRows(applied, flipped, outcome));
+    // The rest changed only what a file does not share, so they need no write.
     markMirrorsDue(
       db,
-      rows.map((row) => row.id),
+      retagged.map((row) => row.id),
     );
     return applied;
   });

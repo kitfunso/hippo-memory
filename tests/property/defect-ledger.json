@@ -2878,6 +2878,13 @@
       "test": "tests/util/atomic-write.test.ts"
     },
     {
+      "id": "DI-0122",
+      "behaviour": "A chat in a worktree beside its project, or with .hippo in Git, got none of the project's saved rules and saved outside the project's store.",
+      "sources": ["changelog.d/fix-worktree-uses-project-store.md"],
+      "state": "written",
+      "test": "tests/cli/worktree-store.process.test.ts"
+    },
+    {
       "id": "DI-1103",
       "behaviour": "hippo resolve ignored the word dry-run and deleted the other note when given --forget.",
       "sources": ["changelog.d/fix-stray-words-refused.md"],

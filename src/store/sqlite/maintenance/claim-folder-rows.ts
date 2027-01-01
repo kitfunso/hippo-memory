@@ -63,13 +63,24 @@ function compactionCwds(db: DatabaseSyncLike): Map<string, string[]> {
 /** The sessions among `rows` that ran in `project` and nowhere else, by every trace there is. */
 function sessionsIn(
   db: DatabaseSyncLike,
-  { host, project }: { readonly host: Host; readonly project: ProjectIdentity },
+  { host, project, folder }: { host: Host; project: ProjectIdentity; folder: string },
   rows: readonly BareRow[],
 ): ReadonlySet<string> {
   const cwds = compactionCwds(db);
   const told = rows.flatMap((r) => r.session ?? []);
-  for (const [s, found] of claudeSessionCwds(project.root, new Set(told))) {
-    cwds.set(s, [...(cwds.get(s) ?? []), ...found]);
+  const search = (root: string, of: readonly BareRow[]): void => {
+    for (const [s, found] of claudeSessionCwds(root, new Set(of.flatMap((r) => r.session ?? [])))) {
+      cwds.set(s, [...(cwds.get(s) ?? []), ...found]);
+    }
+  };
+  search(project.root, rows);
+  // A worktree beside the project is not below its root; an older row is of a folder that had its path.
+  if (folder !== project.root) {
+    const born = new Date(folderBornAt(folder)).toISOString();
+    search(
+      folder,
+      rows.filter((r) => r.created >= born),
+    );
   }
   const own = sharedId(project);
   const here = (cwd: string): boolean => sharedId(host.projectIdentity(cwd)) === own;
@@ -147,7 +158,7 @@ function claim(
   const bare = { names, since: new Date(folderBornAt(project.root)).toISOString() };
   const held = bareRows(db, bare);
   if (held.length === 0) return;
-  const sessions = sessionsIn(db, { host, project }, held);
+  const sessions = sessionsIn(db, { host, project, folder }, held);
   const copies = copiesOf(path.join(project.root, HIPPO_DIR), opts, held);
   const mine = held.filter(({ id, session }) => copies.has(id) || sessions.has(session ?? ''));
   if (mine.length === 0) return;

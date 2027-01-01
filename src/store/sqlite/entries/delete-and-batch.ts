@@ -1,5 +1,6 @@
 import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
 import { DAG_LEVEL, type MemoryEntry } from '../../../base/memory/entry.js';
+import { sameSharedText, serializeEntry } from '../../../base/memory/markdown.js';
 import { RawAppendOnlyError } from '../../../base/errors/raw-append-only.js';
 import { AUTO_DELETABLE } from '../runtime/rule-sql.js';
 import type { SqlFragment } from '../../../db/sql.js';
@@ -287,8 +288,7 @@ export function batchWriteAndDelete(
   }).removedIds;
 }
 
-/** Tags a flush error with the ids of the component it stopped at, for the partial sleep audit
- * row. */
+/** Tags a flush error with the ids of the component it stopped at, for the sleep's audit row. */
 function noteFailedComponent(err: Error, component: FlushComponent | undefined): void {
   if (!component) return;
   noteFailedUnit(err, [
@@ -317,6 +317,7 @@ function batchWriteAndDeleteOn(
   const now = opts.clock ?? clock;
   const out: ChunkLog = {
     written: [],
+    restamped: new Set(),
     removedIds: [],
     rejectedSkips: 0,
     fts: { rows: [], staleIds: [] },
@@ -405,10 +406,10 @@ interface FlushChunk {
   removedIds: string[];
 }
 
-/** What one transaction's components did, for its full-text rows, dirty marks, mirrors and
- * warning. */
+/** What one transaction did, for its full-text rows, dirty marks, mirrors and warning. */
 interface ChunkLog {
   written: MemoryEntry[];
+  restamped: Set<string>;
   removedIds: string[];
   rejectedSkips: number;
   fts: FtsChanges;
@@ -461,9 +462,8 @@ function reportChunk(db: DatabaseSyncLike, hippoRoot: string, out: ChunkLog): vo
         `hit during the batch transaction)`,
     );
   }
-  // A skipped write never landed, so mirroring it would resurrect the text the skip kept out of the
-  // DB.
-  writeRowMirrors(db, hippoRoot, out.written);
+  // A skipped write never landed, so a mirror would bring back the text that the skip kept out.
+  writeRowMirrors(db, hippoRoot, out.written, out.restamped);
   for (const id of out.removedIds) {
     purgeMirrorBestEffort(hippoRoot, { id, isRaw: false, logPrefix: 'batchWriteAndDelete' });
   }
@@ -648,6 +648,7 @@ function applyPlannedWrites(
     if (strengthOnly) {
       writeStrength(db, row);
       out.written.push(row);
+      out.restamped.add(row.id);
       continue;
     }
     const tombstone = refused.get(row.id);
@@ -728,14 +729,14 @@ function writeBatchRow(
   live: MemoryEntry | undefined,
   out: ChunkLog,
 ): void {
-  const { written, fts, dirty } = out;
+  const { written, restamped, fts, dirty } = out;
   written.push(row);
+  if (live && sameSharedText(serializeEntry(live), serializeEntry(row))) restamped.add(row.id);
   // Bypass the guard: merges concatenate already-guarded facts, the merge pass checks merged
   // content, and the probe above closes the race; a mid-batch refusal would abort the whole
   // consolidation.
   upsertMemoryRow(db, row);
-  // A decay refresh changes no indexed text, and re-indexing it would cost a full index scan per
-  // row.
+  // A decay refresh changes no indexed text, and re-indexing it would scan the full index per row.
   const textChanged =
     !live ||
     row.content !== live.content ||
@@ -753,8 +754,7 @@ function writeBatchRow(
   }
 }
 
-/** Full-text rows a batch must insert, and the ids whose old full-text rows it must delete
- * first. */
+/** Full-text rows a batch must insert, and the ids whose old rows it must delete first. */
 interface FtsChanges {
   rows: MemoryEntry[];
   staleIds: string[];

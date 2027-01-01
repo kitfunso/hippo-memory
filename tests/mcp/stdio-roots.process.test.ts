@@ -204,6 +204,35 @@ describe('stdio MCP roots', () => {
     expect([text.includes(own), text.includes(other)]).toEqual([true, false]);
   });
 
+  it.each([
+    ['in the linked worktree', false],
+    ['elsewhere, with the linked worktree as its root', true],
+  ])('reads and saves in the project store when it starts %s', async (_where, named) => {
+    const project = makeStore('roots-tree');
+    initGitRepo(project.base);
+    commitIn(project.base, 'first');
+    const tree = path.join(makeRoot('roots-tree-out', { init: false }), 'fix');
+    gitIn(project.base, 'worktree', 'add', '-q', tree);
+    const rule = 'send the Friday pack twice';
+    const saved = spawnSync(process.execPath, [HIPPO_BIN, 'remember', rule, '--pin'], {
+      cwd: project.base,
+      env: env(),
+      encoding: 'utf8',
+    });
+    expect(saved.status, saved.stderr).toBe(0);
+    const server = startServer({}, named ? pluginRoot : tree);
+    await initialize(server, { roots: {} });
+    server.write(toolCall(2, 'hippo_recall', { query: 'Friday pack' }));
+    if (named) await answerRoots(server, 1, [tree]);
+    server.write(toolCall(3, 'hippo_context', {}));
+    for (const id of [2, 3]) expect(replyText(await server.reply(id))).toContain(rule);
+    remember(server, 4, 'roots note from the worktree');
+    await server.reply(4);
+    expect(textsAt(project.root).sort()).toEqual(['roots note from the worktree', rule]);
+    expect(textsAt(hippoHome)).toEqual([]);
+    expect(server.rootsRequests()).toHaveLength(named ? 1 : 0);
+  });
+
   it('uses the one project with a store when the client also names a folder without one', async () => {
     const project = makeStore('roots-stored');
     const plain = makeRoot('roots-plain', { init: false });

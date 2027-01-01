@@ -11,7 +11,13 @@ import { isCodexPresent } from '../hooks-install/detect.js';
 import { isCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin } from '../hooks-install/opencode.js';
 import { initMemoryStore } from '../../api/store-init.js';
-import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
+import {
+  isGlobalStoreRoot,
+  isInitialized,
+  isSameFolder,
+  sharedCheckoutOf,
+  worktreeFolderFor,
+} from '../../host/project-identity.js';
 import { memoryCountAll, memoryList } from '../../api/memories/memories.js';
 import { cliApiContext, cliInitGlobal, cliSyncOptions, cliMachine } from './api-context.js';
 import { isGitRepo } from '../../base/ports/git.js';
@@ -95,6 +101,16 @@ function scanForGitRepos(rootDir: string, maxDepth = 2): string[] {
   if (fs.existsSync(path.join(rootDir, '.git'))) repos.push(rootDir);
   walk(rootDir, 0);
   return repos;
+}
+
+/** Whether `repo` is a worktree that uses its main checkout's store, so a scan makes none in it. */
+function usesMainStore(repo: string, repos: readonly string[]): boolean {
+  if (isInitialized(path.join(repo, HIPPO_DIR))) return false;
+  const main = sharedCheckoutOf(repo);
+  if (main === null) return false;
+  return (
+    fs.existsSync(path.join(main, HIPPO_DIR)) || repos.some((other) => isSameFolder(other, main))
+  );
 }
 
 interface InitScannedRepoOptions {
@@ -243,10 +259,16 @@ async function initScannedRepos(scanDir: string, tenantId: string, flags: CliFla
   const resolved = path.resolve(expandHome(scanDir, os.homedir()));
   console.log(`Scanning ${resolved} for git repositories...\n`);
 
-  const repos = scanForGitRepos(resolved);
-  if (repos.length === 0) {
+  const found = scanForGitRepos(resolved);
+  if (found.length === 0) {
     console.log('No git repositories found.');
     return;
+  }
+  const repos = found.filter((repo) => !usesMainStore(repo, found));
+  const left = found.length - repos.length;
+  if (left > 0) {
+    const trees = plural(left, 'worktree');
+    console.log(`Left out ${trees}. A worktree uses the store of its main checkout.`);
   }
 
   console.log(`Found ${repos.length} repositories:\n`);
@@ -405,10 +427,16 @@ function printExistingStore(hippoRoot: string, fromFiles: number): void {
   }
 }
 
-/** Creates the store, or reads in the memory files that git tracks; how many it read in. */
-function initStoreFrom(hippoRoot: string, tenantId: string): Promise<number> {
-  const shared = trackedByGit(hippoRoot, Object.values(Layer));
-  return initMemoryStore(cliApiContext(hippoRoot, tenantId), shared);
+/** Creates the store, or reads in the memory files that git tracks; how many it read in. The branch
+ * of a worktree that uses this store can hold files that the main checkout does not have. */
+async function initStoreFrom(hippoRoot: string, tenantId: string): Promise<number> {
+  const tree = worktreeFolderFor(process.cwd(), hippoRoot);
+  let read = 0;
+  for (const from of [hippoRoot, ...(tree === null ? [] : [path.join(tree, HIPPO_DIR)])]) {
+    const shared = trackedByGit(from, Object.values(Layer));
+    read += await initMemoryStore(cliApiContext(hippoRoot, tenantId), shared, from);
+  }
+  return read;
 }
 
 /** An ignore line does not untrack a file git already has, and only the user may change what git
@@ -433,6 +461,9 @@ function hintTrackedMachineFiles(hippoRoot: string): void {
 function refuseParentStore(hippoRoot: string, flags: CliFlags): void {
   const cwd = realpathOrResolve(process.cwd());
   if (hippoRoot === path.join(cwd, HIPPO_DIR) || boolFlag(flags, 'use-parent')) return;
+  // A worktree's chats use this store already, so init acts on it and makes none here.
+  const tree = worktreeFolderFor(cwd, hippoRoot);
+  if (tree !== null && isSameFolder(tree, cwd)) return;
   fail(
     `Found a hippo store in a parent folder: ${hippoRoot}\n` +
       `It is not in this folder (${cwd}). Nothing was changed.\n` +

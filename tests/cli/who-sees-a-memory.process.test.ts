@@ -525,12 +525,12 @@ describe('the file that keeps the id of a folder', () => {
       const staged = execFileSync('git', ['ls-files'], { cwd: dir, encoding: 'utf8' });
       expect(staged).not.toContain('hippo-folder.json');
     }
-    // A second worktree holds the Markdown copy and its old ignore file, and no database.
+    // A second clone holds the Markdown copy and its old ignore file, and no database.
     fs.writeFileSync(path.join(withStore, '.hippo', '.gitignore'), '*.db*\n');
     git(withStore, 'add', '.hippo/.gitignore');
     git(withStore, 'commit', '-qm', 'notes');
     const draft = path.join(m.base, 'alder', 'draft');
-    git(withStore, 'worktree', 'add', '-q', draft);
+    git(m.base, 'clone', '-q', withStore, draft);
     await m.hippo(draft, ['context', '--auto']);
     git(draft, 'add', '-A');
     expect(fs.existsSync(path.join(draft, '.hippo', 'hippo-folder.json'))).toBe(true);

@@ -25,7 +25,8 @@ function homeOf({ host, hippoRoot }: StoreFiles): StoreHome {
 export function sqliteFolderFiles({ on, files }: Handles): FolderFiles {
   return {
     ensure: () => answered(() => on(() => undefined, openStore)),
-    importNew: (names) => answered(() => on((db, at) => importNewFiles(db, at, names), openStore)),
+    importNew: (names, from) =>
+      answered(() => on((db, at) => importNewFiles(db, at, names, from), openStore)),
     home: () => answered(() => homeOf(files)),
   };
 }
