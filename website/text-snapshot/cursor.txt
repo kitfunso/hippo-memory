@@ -19,7 +19,7 @@ When you correct Cursor, ask it to save the lesson with hippo_remember and to se
 $ hippo remember "Add a new migration for each schema change; the old ones already ran in production" --error Then check that it comes back. --why shows what made each memory match:
 $ hippo recall "change the database schema" --why Open a new chat and ask Cursor to call hippo_recall for the same topic before it edits anything. To have it look at the start of every task, save this rule as .cursor/rules/hippo-memory.mdc:
 --- description: Read and write the project memory with the hippo-memory MCP tools alwaysApply: true --- - At the start of a task, call hippo_context. Read the result before you start. - When something fails unexpectedly, call hippo_remember with what failed and why, and set error to true. - After the task, call hippo_outcome. Set good to true if the recalled memories helped, or to false if they were wrong. Copy
-If a recalled lesson sent Cursor the wrong way, hippo outcome --bad weakens the memories from that recall. The repeat mistakes guide covers pinned rules and failed builds.
+If a recalled lesson sent Cursor the wrong way, ask it to call hippo_outcome with good set to false. That weakens the memories from that recall. The repeat mistakes guide covers pinned rules and failed builds.
 One store for every agent
 Use Claude Code on Monday, Cursor on Tuesday and Codex on Wednesday, and they all read the same .hippo/ store. Keep Cursor's rules for standing instructions. Hippo holds what comes up as the agent works, and lets you mark a lesson wrong with hippo outcome --bad or replace a fact with hippo supersede.
 Cursor questions
