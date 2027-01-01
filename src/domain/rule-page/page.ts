@@ -7,6 +7,7 @@ import {
   isJsonNumber,
   isJsonObject,
   isJsonString,
+  textsIn,
   type JsonValue,
 } from '../../base/util/json.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
@@ -47,6 +48,8 @@ export interface Line {
   readonly project: string | null;
   /** Ids of the notes behind the line. */
   readonly from: readonly number[];
+  /** The check's form as the writer gave it; absent: not asked yet; null: no check. */
+  readonly check?: JsonValue;
 }
 
 export interface RulePage {
@@ -145,7 +148,7 @@ const item = (m: Message): string =>
   `[${day(m.at)} ${m.session.slice(0, SESSION_CHARS)}] ${m.text}`;
 
 /** One printed line of the page, whole and masked, or null for a text that must not print. */
-function pageLine(text: string): string | null {
+export function pageLine(text: string): string | null {
   const line = redactSecretsWide(sanitizeLogMessage(duplicateKey(text))).trim();
   return line !== '' && !isInjectedRule(line) ? line : null;
 }
@@ -516,6 +519,22 @@ export function pageText(lines: readonly Line[], budget: number): string {
 /** How many rule lines a `pageText` holds. */
 export const linesIn = (text: string): number =>
   text.split('\n').filter((line) => line.startsWith('- ')).length;
+
+/** The page without each check of a line that is named, as is its check or a note behind it. A cut
+ * inside a pattern would change its meaning, so the line is asked again with the cut words. */
+export function dropNamedChecks(page: RulePage, isNamed: (text: string) => boolean): RulePage {
+  if (page.page === null) return page;
+  const named = (line: Line): boolean => {
+    const notes = page.notes.filter((note) => line.from.includes(note.id));
+    const said = [line.text, ...notes.flatMap((note) => [note.rule, note.quote])];
+    return [...said, ...textsIn(JSON.stringify(line.check))].some(isNamed);
+  };
+  const lines = page.page.lines.map((line) => {
+    const { check, ...bare } = line;
+    return check === undefined || !named(line) ? line : bare;
+  });
+  return { ...page, page: { ...page.page, lines } };
+}
 
 /** The other lines keep their numbers and their notes. The join is told to leave the dropped lines
  * out, and code leaves out the same letters, unless a note after the drop states the rule again. */
