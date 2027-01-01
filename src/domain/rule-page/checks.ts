@@ -118,28 +118,21 @@ function exampleWork(example: JsonValue | undefined): TurnWork | null {
   };
 }
 
-/** What the forms say about one example. A cut run gets one more, as a busy machine can cut it. */
-function verdict(forms: readonly CheckForm[], work: TurnWork): 'hit' | 'clean' | 'cut' {
-  for (let run = 0; run < 2; run++) {
-    const [outcome] = runChecks([{ forms }], work);
-    if (outcome?.kind === 'hit' || outcome?.kind === 'clean') return outcome.kind;
-  }
-  return 'cut';
-}
-
-/** What one answer row stores: its form when its own two examples bear it out, else null. */
-function storedCheck(answer: JsonObject): JsonValue {
+/** What one answer row stores: its form when its own two examples bear it out, else null. Undefined
+ * when a run was cut, which a busy machine can cause too: the next build asks again. */
+function storedCheck(answer: JsonObject): JsonValue | undefined {
   const forms = parseCheckForms(answer.check);
   const breaks = exampleWork(answer.breaks);
   const keeps = exampleWork(answer.keeps);
   if (forms === null || breaks === null || keeps === null) return null;
-  const borne = verdict(forms, breaks) === 'hit' && verdict(forms, keeps) === 'clean';
-  return borne ? (answer.check ?? null) : null;
+  const runs = [breaks, keeps].map((work) => runChecks([{ forms }], work)[0]?.kind);
+  if (runs.some((run) => run === 'failed' || run === 'not-run')) return undefined;
+  return runs[0] === 'hit' && runs[1] === 'clean' ? (answer.check ?? null) : null;
 }
 
 /** `page` with the answers of one call; a line with no row stays unasked. */
 function withAnswers(page: RulePage, batch: readonly Line[], rows: readonly JsonValue[]): RulePage {
-  const answers = new Map<number, JsonValue>();
+  const answers = new Map<number, JsonValue | undefined>();
   for (const answer of rows) {
     if (!isJsonObject(answer) || !isJsonNumber(answer.n)) continue;
     const line = batch[answer.n - 1];
