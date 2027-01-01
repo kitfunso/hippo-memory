@@ -85,7 +85,7 @@ export interface Consolidation {
     readonly clear: readonly string[];
   }): Promise<void>;
   /** The mark of one small-model sleep step, or null before its first run. Optional: a store
-   * without this and the next two sorts no pairs. */
+   * without this, `sortedPairs` or `noteSortedPairs` sorts no pairs. */
   smallModelMark?(step: string): Promise<SmallModelMark | null>;
   /** Up to `page.limit` sorted pairs of every tenant whose two notes are both live, after the
    * cursor `page.after`, and the cursor to continue after (null on the last page). */

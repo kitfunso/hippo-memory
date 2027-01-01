@@ -11,7 +11,7 @@ import type {
 } from '../../base/ports/store/context-reads.js';
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../base/rank/search-types.js';
 import type { SessionHandoff } from '../../base/session/handoff.js';
-import { projectNames } from '../../base/scope/project-identity.js';
+import { isSharedCopy, projectNames } from '../../base/scope/project-identity.js';
 import {
   ambientAdmits,
   ambientEnvelopeAdmits,
@@ -216,8 +216,9 @@ export async function replacedTest(
   // A typed rule is saved without its last full stop, the chat message with it.
   const said = (text: string): string => duplicateKey(text).replace(/[.!?]+$/, '');
   const texts = new Set(rules.map((rule) => said(rule.content)));
-  // The saved chat message that only says the rule would bring it back at a prompt with its words.
-  return (e) => ids.has(e.id) || (isUserMessage(e) && texts.has(said(e.content)));
+  // Else the saved chat message that says the rule, or its copy in the home store, brings it back.
+  const repeats = (e: MemoryEntry): boolean => isUserMessage(e) || isSharedCopy(e);
+  return (e) => ids.has(e.id) || (repeats(e) && texts.has(said(e.content)));
 }
 
 export function ambientAdmission(

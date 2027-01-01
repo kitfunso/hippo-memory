@@ -17,7 +17,7 @@ const OFF = { embeddings: { enabled: false }, extraction: { enabled: false }, au
 const ON = { ...OFF, smallModel: { sortPairs: true } };
 const A = 'Always deploy the billing service from the `main` branch';
 const B = 'Always deploy the billing service from the `release` branch';
-// A second typed rule in the pool, so that the chat start reads the pairs.
+// A rule that no pair names.
 const C = 'Always squash the commits before a merge';
 const original = process.cwd();
 let root: string;
@@ -65,9 +65,9 @@ const labelled = (label: string): Llm => ({
   },
 });
 
-async function sleep(label = 'REPLACED'): Promise<void> {
+async function sleep(label = 'REPLACED', noShare = true): Promise<void> {
   const ctx = apiCtx(root);
-  await sleepWholeStore({ ...ctx, infra: { ...ctx.infra, llm: labelled(label) } }, { noShare: true });
+  await sleepWholeStore({ ...ctx, infra: { ...ctx.infra, llm: labelled(label) } }, { noShare });
 }
 
 const chatStart = (): Promise<string> => hippo('context', '--pinned-only', '--format', 'additional-context');
@@ -147,6 +147,16 @@ describe('a typed rule that a newer typed rule replaced', () => {
     });
     const block = await runCliOut(['context', '--pinned-only', '--format', 'additional-context'], { input });
     expectShown(block, [B], [A]);
+  });
+
+  it('leaves with the copy that a sleep put in the home store', async () => {
+    setConfig(root, { ...ON, autoShareOnSleep: true });
+    await say(A, '10:00');
+    await sleep('REPLACED', false);
+    expect(loadAllEntries(home, 'default').map((row) => row.content)).toContain(A);
+    await say(B, '10:05');
+    await sleep('REPLACED', false);
+    expectShown(await chatStart(), [B], [A]);
   });
 
   it('prints again when the person says it again, and a replay of the old chat saves nothing', async () => {
