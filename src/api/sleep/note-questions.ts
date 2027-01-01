@@ -5,7 +5,9 @@ import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { Llm } from '../../base/ports/llm.js';
 import type { SmallModelMark } from '../../base/ports/store/consolidation.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
+import { wallMs } from '../../base/util/deadline.js';
 import { log } from '../../base/util/log.js';
+import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { askModel } from '../../domain/llm/ask-model.js';
 import type { SleepContext } from '../types.js';
 import { newNotesAfter } from './new-note-finds.js';
@@ -13,6 +15,8 @@ import { newNotesAfter } from './new-note-finds.js';
 const MODEL = 'claude-sonnet-5-6';
 const MAX_ANSWER_TOKENS = 4096;
 const ASK_TIMEOUT_MS = 60_000;
+/** A search waits on an embedder that hangs or is still downloading; past this, the rest waits for the next sleep. */
+const SEARCH_MS = 60_000;
 const MAX_QUESTIONS = 3;
 const MAX_CASES = 20;
 const MAX_QUESTION_CHARS = 60_000;
@@ -21,8 +25,8 @@ const LINE_BREAKS = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/g;
 
 /** A note's text as a question shows it: masked alone, so an open key block takes none of the
  * notes after it, and on one line. */
-export const shown = (note: MemoryEntry, mask: (text: string) => string): string =>
-  mask(note.content).replace(LINE_BREAKS, ' ');
+export const shown = (note: MemoryEntry): string =>
+  redactSecretsWide(note.content).replace(LINE_BREAKS, ' ');
 
 interface Question<Case> {
   readonly cases: Case[];
@@ -47,7 +51,7 @@ export interface NoteStep<Case> {
 }
 
 /** Each note's cases go into the open question of its tenant, scope and project; the plan stops
- * before the first note that needs one question too many. */
+ * before the first note that needs one question too many, or after a minute of searches. */
 async function planQuestions<Case>(
   notes: readonly MemoryEntry[],
   { casesOf, textOf }: NoteStep<Case>,
@@ -57,7 +61,9 @@ async function planQuestions<Case>(
   const queued: Queued<Case>[] = [];
   const questions: Question<Case>[] = [];
   const open = new Map<string, Question<Case>>();
+  const until = wallMs() + SEARCH_MS;
   for (const note of notes) {
+    if (wallMs() > until) break;
     const cases = await casesOf(note);
     if (cases.length === 0) {
       queued.push({ note, question: null });

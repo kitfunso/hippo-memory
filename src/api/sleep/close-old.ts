@@ -59,8 +59,8 @@ function closeStoreOf({ store }: SleepContext): CloseStore | null {
 }
 
 function caseText({ note, stored }: Case, i: number): string {
-  const listed = stored.map((old, k) => `${k + 1}. ${shown(old, redactSecretsWide)}`);
-  const head = [`Case ${i + 1}`, `New note: ${shown(note, redactSecretsWide)}`, 'Stored notes:'];
+  const listed = stored.map((old, k) => `${k + 1}. ${shown(old)}`);
+  const head = [`Case ${i + 1}`, `New note: ${shown(note)}`, 'Stored notes:'];
   return [...head, ...listed].join('\n');
 }
 

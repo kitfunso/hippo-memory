@@ -67,8 +67,8 @@ export interface SleepResult {
   graph?: { tenants: number; entities: number; relations: number };
   /** Notes that got their missing search vector; `more` when the sleep stopped at its limit. */
   embedded?: { notes: number; more: boolean };
-  /** Pairs of notes a small model sorted this sleep (config `smallModel.sortPairs`), a report only;
-   * absent when it labelled none. */
+  /** Pairs of notes a small model sorted this sleep (config `smallModel.sortPairs`); absent when it
+   * labelled none. */
   sortedPairs?: { replaced: number; clash: number; same: number };
   /** Older notes closed this sleep on a small model's word (config `smallModel.closeOldNote`), each
    * taken back with `hippo supersede --undo <oldId>`; absent when none. */

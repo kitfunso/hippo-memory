@@ -27,8 +27,8 @@ import type { AmbientRecallRequest } from '../../base/ports/store/context-reads.
 
 /** One store contextGet reads rows from: its base search and its context reads. */
 export interface ContextSource {
-  /** Sessions is read only for the unfinished handoff, where its absence means none. */
-  readonly store: StoreWith<never, 'sessions'>;
+  /** Sessions is read for the unfinished handoff and consolidation for replaced rules; absent means none. */
+  readonly store: StoreWith<never, 'sessions' | 'consolidation'>;
   readonly reads: ContextReads;
 }
 
@@ -88,7 +88,7 @@ export function globalInReach(ctx: Context): GlobalInReach {
 export const NO_QUERY = '*';
 
 /** A store's base search and context reads, both required on the port. */
-export function sourceOf(store: StoreWith<never, 'sessions'>): ContextSource {
+export function sourceOf(store: StoreWith<never, 'sessions' | 'consolidation'>): ContextSource {
   return { store, reads: store.contextReads };
 }
 

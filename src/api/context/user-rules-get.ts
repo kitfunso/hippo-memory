@@ -4,7 +4,7 @@ import { compareEntryIdentity } from '../../base/rank/compare.js';
 import type { Context } from '../types.js';
 import type { ContextOptions } from './context-types.js';
 import { planContext, sourceOf } from './context-plan.js';
-import { ambientAdmission, loadPools } from './context-pools.js';
+import { ambientAdmission, loadPools, replacedTest } from './context-pools.js';
 
 /** What a user-rules read needs to know of its caller. */
 export type UserRulesOptions = Pick<ContextOptions, 'currentProject' | 'currentSessionId'>;
@@ -17,7 +17,7 @@ export async function userRulesGet(ctx: Context, opts: UserRulesOptions): Promis
   const pinned: ContextOptions = { ...opts, pinnedOnly: true, includeRecent: 0 };
   // A user rule has no scope, so no team scope applies here.
   const plan = planContext(ctx, pinned, sourceOf(ctx.store), null);
-  const admission = ambientAdmission(pinned, plan, null);
+  const admission = ambientAdmission(pinned, plan, null, await replacedTest(ctx, plan));
   const pools = await loadPools(ctx, { plan, admission, recallRequest: undefined, left: 0 });
 
   const rules = new Map<string, MemoryEntry>();

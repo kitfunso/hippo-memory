@@ -183,8 +183,9 @@ export interface HippoConfig {
     userMessages: boolean;
   };
   /** Checks a small model makes, each off by default. `sortPairs`: after a sleep the model set for
-   * hippo sorts new notes against older ones; `hippo conflicts` shows the report. `closeOldNote`: a
-   * sleep closes each older note the model says a new one replaced; `supersede --undo` opens it. */
+   * hippo sorts new notes against older ones; `hippo conflicts` shows them, and a replaced typed
+   * rule leaves the chat start and the prompt block. `closeOldNote`: a sleep closes each older note
+   * the model says a new one replaced; `supersede --undo` opens it. */
   smallModel: {
     sortPairs: boolean;
     closeOldNote: boolean;

@@ -57,6 +57,7 @@ import {
   storedParticleIds,
   storedParticlesByRecall,
 } from '../vectors/vector-index.js';
+import { jsonField, PAIR_END, PAIR_KEY, replacedRules } from '../runtime/rule-sql.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { rethrowInPortTerms } from '../runtime/port-errors.js';
@@ -219,14 +220,6 @@ function recordSleepBody(files: StoreFiles): Bodies<Pick<Consolidation, 'recordS
 
 // One `meta` row for each small-model step's mark, and one for each pair a model sorted.
 const STEP_MARK_KEY = 'small_model_mark:';
-const PAIR_KEY = 'small_model_pair:';
-// The first key past every pair key, as ';' follows ':'.
-const PAIR_END = 'small_model_pair;';
-
-// CASE keeps json_extract off a value that is not JSON.
-const jsonField = (value: string, name: string): string =>
-  `CASE WHEN json_valid(${value}) THEN json_extract(${value}, '$.${name}') END`;
-
 const STEP_MARK_SQL = `SELECT ${jsonField('value', 'created')} AS created,
        ${jsonField('value', 'id')} AS id, ${jsonField('value', 'failures')} AS failures
   FROM meta
@@ -300,6 +293,7 @@ type BareBodies =
   | 'noteEmptyExtractions'
   | 'smallModelMark'
   | 'sortedPairs'
+  | 'replacedRules'
   | 'noteSortedPairs'
   | 'dirtyGraphTenants';
 
@@ -317,6 +311,8 @@ const bareBodies: Bodies<Pick<Consolidation, BareBodies | 'markGraphDrained'>> =
   noteEmptyExtractions,
   smallModelMark,
   sortedPairs,
+  replacedRules: (db, tenantId) =>
+    [...replacedRules(db).values()].filter((rule) => rule.tenantId === tenantId),
   noteSortedPairs,
   dirtyGraphTenants: listPendingExtractionTenants,
   markGraphDrained: markPendingProcessedUpTo,

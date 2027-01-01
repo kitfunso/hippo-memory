@@ -85,7 +85,7 @@ export interface Consolidation {
     readonly clear: readonly string[];
   }): Promise<void>;
   /** The mark of one small-model sleep step, or null before its first run. Optional: a store
-   * without this and the next two sorts no pairs. */
+   * without this, `sortedPairs` or `noteSortedPairs` sorts no pairs. */
   smallModelMark?(step: string): Promise<SmallModelMark | null>;
   /** Up to `page.limit` sorted pairs of every tenant whose two notes are both live, after the
    * cursor `page.after`, and the cursor to continue after (null on the last page). */
@@ -93,6 +93,11 @@ export interface Consolidation {
     readonly pairs: readonly SortedPair[];
     readonly next: string | null;
   }>;
+  /** The tenant's live typed rules that a newer live typed rule of the same project replaced, by the
+   * sorted pairs. Optional: without it no rule is left out of a context. */
+  replacedRules?(
+    tenantId: string,
+  ): Promise<ReadonlyArray<Pick<MemoryEntry, 'id' | 'content' | 'originProject'>>>;
   /** Stores the pairs and the step's mark and drops the pairs that lost a note to a removal, an
    * archive or a replacement, all in one write, also when `pairs` is empty. */
   noteSortedPairs?(note: {
@@ -182,6 +187,7 @@ export const CONSOLIDATION_EFFECTS = {
   noteEmptyExtractions: 'write',
   smallModelMark: 'read',
   sortedPairs: 'read',
+  replacedRules: 'read',
   noteSortedPairs: 'write',
   unprofiledTopicSummaries: 'read',
   settleSummary: 'write',

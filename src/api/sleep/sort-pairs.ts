@@ -1,5 +1,5 @@
 // The last step of a sleep with `smallModel.sortPairs` on: the model set for hippo says how each new
-// note stands to an older one. It only reports: no note and no search result changes.
+// note stands to an older one. No note changes; the context block reads the pairs of two typed rules.
 
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import type { Llm } from '../../base/ports/llm.js';
@@ -11,7 +11,6 @@ import {
 } from '../../base/ports/store/consolidation.js';
 import { plural } from '../../base/util/format.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { redactSecretsStrict } from '../../base/util/secret-detect.js';
 import { readMarks } from '../../domain/llm/marks.js';
 import type { SleepContext } from '../types.js';
 import { findsFor } from './new-note-finds.js';
@@ -78,7 +77,7 @@ function pairOf(find: MemoryEntry, note: MemoryEntry): Pair {
   return {
     older: older.id,
     newer: newer.id,
-    text: `Note 1: ${shown(older, redactSecretsStrict)}\nNote 2: ${shown(newer, redactSecretsStrict)}`,
+    text: `Note 1: ${shown(older)}\nNote 2: ${shown(newer)}`,
   };
 }
 

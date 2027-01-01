@@ -3,12 +3,14 @@
 
 import { EXTRACTED_TAG, REFINED_TAG, type MemoryEntry } from '../../base/memory/entry.js';
 import { isKeptForGood } from '../../base/memory/keep-rules.js';
+import { isLiveUserRule } from '../../base/memory/rule-replaces.js';
 import type { EntryCursor } from '../../base/ports/store/types.js';
 import { isLiveMemory } from '../../base/scope/live-memory.js';
 import { CLOSED_SCOPE } from '../../base/scope/recall-scope.js';
 import { answerKey } from '../../base/util/same-text.js';
+import { SECRET_TAGS } from '../../base/util/secret-detect.js';
 import { ALL_TENANTS } from '../../base/util/tenant.js';
-import { detectInstruction } from '../../domain/trust/instruction-detect.js';
+import { detectInstruction, isInjectedRule } from '../../domain/trust/instruction-detect.js';
 import { rankCtxOf, rankRecall, type RankRecallResult } from '../recall/pipeline.js';
 import { BAND_RANKED } from '../recall/profiles.js';
 import type { SleepContext } from '../types.js';
@@ -46,8 +48,9 @@ function isSortable(note: MemoryEntry): boolean {
     !note.extractedFrom &&
     note.content.length <= MAX_NOTE_CHARS &&
     !MACHINE_SOURCES.has(note.source) &&
-    !note.tags.some((tag) => DERIVED_TAGS.has(tag)) &&
-    !detectInstruction(note.content).flagged
+    !note.tags.some((tag) => DERIVED_TAGS.has(tag) || SECRET_TAGS.has(tag.toLowerCase())) &&
+    // A person may give the agent a standing order; a note that nobody typed may not.
+    !(isLiveUserRule(note) ? isInjectedRule(note.content) : detectInstruction(note.content).flagged)
   );
 }
 
@@ -78,26 +81,35 @@ export interface NewNotes {
 }
 
 /** The notes of every tenant saved after `mark`; with none, the newest 20. A backlog of more than
- * 200 gives its newest 60. */
+ * 200 gives its newest 60. Typed rules are always taken and count toward none of these. */
 export async function newNotesAfter(
   ctx: SleepContext,
   mark: EntryCursor | null,
 ): Promise<NewNotes> {
   let start = { created: mark?.created ?? '', id: mark?.id ?? '' };
+  const rules: MemoryEntry[] = [];
   const newest: MemoryEntry[] = [];
   let count = 0;
+  // With no mark, the notes follow the row just older than the oldest one taken.
+  let taken = false;
   for await (const row of newestFirst(ctx)) {
-    if (mark === null && count === FIRST_RUN_NOTES) {
-      start = { created: row.created, id: row.id };
-      break;
-    }
     if (mark !== null && !savedAfter(row, mark)) break;
+    if (mark === null && taken) start = { created: row.created, id: row.id };
+    taken = false;
     if (!isNewNote(row)) continue;
-    count += 1;
-    if (newest.length < BACKLOG_LIMIT) newest.push(row);
+    if (isLiveUserRule(row)) rules.push(row);
+    else if (mark === null && count === FIRST_RUN_NOTES) continue;
+    else {
+      count += 1;
+      if (newest.length === BACKLOG_LIMIT) continue;
+      newest.push(row);
+    }
+    taken = true;
   }
-  const taken = count > BACKLOG_LIMIT ? BACKLOG_NOTES : newest.length;
-  return { notes: newest.slice(0, taken).reverse(), after: start, skipped: count - taken };
+  if (mark === null && taken) start = { created: '', id: '' };
+  const others = newest.slice(0, count > BACKLOG_LIMIT ? BACKLOG_NOTES : newest.length);
+  const notes = [...rules, ...others].sort((a, b) => (savedAfter(a, b) ? 1 : -1));
+  return { notes, after: start, skipped: count - others.length };
 }
 
 // None equals only none, for the scope and the origin project alike.
@@ -106,13 +118,12 @@ const sameHome = (a: MemoryEntry, b: MemoryEntry): boolean =>
   (a.scope ?? null) === (b.scope ?? null) &&
   (a.originProject ?? null) === (b.originProject ?? null);
 
-/** The first `limit` finds of `note` in rank order. The ranker keeps one of a note and its extracted
+/** The finds of `note` in rank order. The ranker keeps one of a note and its extracted
  * fact, and one of two copies of a text, so a row that is no find gives its place to the one it hid. */
 async function firstFinds(
   ctx: SleepContext,
   { results, localEntries }: RankRecallResult,
   note: MemoryEntry,
-  limit: number,
 ): Promise<MemoryEntry[]> {
   const isFind = (find: MemoryEntry): boolean =>
     sameHome(find, note) && savedAfter(note, find) && isSortable(find);
@@ -130,7 +141,6 @@ async function firstFinds(
   }
   const finds = new Map<string, MemoryEntry>();
   for (const row of ranked) {
-    if (finds.size >= limit) break;
     const source = sources.get(row.extractedFrom ?? '');
     const hidden = [source, ...(copies.get(answerKey(row)) ?? [])];
     const find = isFind(row) ? row : hidden.find((entry) => entry !== undefined && isFind(entry));
@@ -139,7 +149,8 @@ async function firstFinds(
   return [...finds.values()];
 }
 
-/** Up to `limit` older notes of the note's own tenant, scope and project, best match first. */
+/** Up to `limit` older notes of the note's own tenant, scope and project, best match first; for a
+ * typed rule, the older typed rules come before the rest. */
 export async function findsFor(
   ctx: SleepContext,
   note: MemoryEntry,
@@ -161,5 +172,7 @@ export async function findsFor(
     },
     BAND_RANKED,
   );
-  return firstFinds(ctx, ranking, note, limit);
+  const finds = await firstFinds(ctx, ranking, note);
+  const rules = isLiveUserRule(note) ? finds.filter(isLiveUserRule) : [];
+  return [...new Set([...rules, ...finds])].slice(0, limit);
 }
