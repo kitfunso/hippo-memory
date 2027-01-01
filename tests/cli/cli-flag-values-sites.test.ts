@@ -169,6 +169,8 @@ describe('the command line as typed', () => {
     for (const args of [
       ['invalidate', 'port 8080', '--global'],
       ['dedup', '--global'],
+      ['sleep', '--project', 'alder'],
+      ['forget', 'x', '--project', 'alder'],
       ['forget', 'x', '--tenant', 'a'],
     ]) {
       const result = await hippo(...args);

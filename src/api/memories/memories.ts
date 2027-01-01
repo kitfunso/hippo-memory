@@ -31,25 +31,27 @@ export async function* memoryPages(
   store: RequiredStore,
   tenant: TenantId,
   pageSize: number = LIST_PAGE_SIZE,
+  origins?: readonly string[],
 ): AsyncGenerator<MemoryEntry[]> {
   const limit = Math.max(1, Math.trunc(pageSize));
   let after: EntryCursor | undefined;
   do {
-    const page = await store.entriesWhere({ tenantId: tenant }, { limit, after });
+    const page = await store.entriesWhere({ tenantId: tenant, origins }, { limit, after });
     yield page.entries;
     after = page.next ?? undefined;
   } while (after);
 }
 
 /** Every memory row in reach, oldest first, read `pageSize` rows per query so no single read
- * grows with the store. */
+ * grows with the store. `origins` keeps the rows of these projects, named exactly. */
 export async function memoryList(
   ctx: Context,
   reach: TenantReach = {},
-  opts: { pageSize?: number } = {},
+  opts: { pageSize?: number; origins?: readonly string[] } = {},
 ): Promise<MemoryEntry[]> {
   const all: MemoryEntry[] = [];
-  for await (const page of memoryPages(ctx.store, tenantFilter(ctx, reach), opts.pageSize)) {
+  const tenant = tenantFilter(ctx, reach);
+  for await (const page of memoryPages(ctx.store, tenant, opts.pageSize, opts.origins)) {
     all.push(...page);
   }
   return all;

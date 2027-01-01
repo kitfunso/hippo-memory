@@ -288,7 +288,12 @@ function rejectValuedSwitches(flags: CliFlags, declared: VerbFlags | undefined):
   }
 }
 
-const OTHER_STORE_FLAGS: ReadonlySet<string> = new Set(['global', 'tenant', 'tenant-id']);
+const OTHER_STORE_FLAGS: ReadonlySet<string> = new Set([
+  'global',
+  'project',
+  'tenant',
+  'tenant-id',
+]);
 
 function checkUnknownFlags(
   command: string,
