@@ -2,6 +2,7 @@
 import { createHmac } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import timers from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serve, type ServerHandle } from '../../src/server.js';
 import { promote, quarantineApprove, quarantineList, rawArchive, shareToGlobal } from '../../src/api/index.js';
@@ -534,6 +535,9 @@ describe('hippo slack backfill files under the workspace of the token', () => {
     });
 
   async function backfill(team: string | number = 'T1') {
+    // Over at once: the Slack rate pause is asserted in slack-import.test.ts and source-access.test.ts.
+    // SAFETY: the pause passes no value, so nothing reads this one.
+    vi.spyOn(timers, 'setTimeout').mockImplementation(async <T>(_ms?: number, value?: T) => value as T);
     const local = globalThis.fetch;
     const slack = fakeSlack(team);
     vi.stubGlobal('fetch', (input: URL, init?: RequestInit) =>

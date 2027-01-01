@@ -1,6 +1,7 @@
 // What Slack answers for a channel opens or closes its old rows, and sleep joins the closed ones again.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
+import timers from 'node:timers/promises';
 import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import type { JsonObject } from '../../src/base/util/json.js';
 import { consolidate } from '../../src/index.js';
@@ -39,6 +40,9 @@ beforeEach(() => {
   out = [];
   vi.stubEnv('HIPPO_HOME', join(base, 'home'));
   vi.stubEnv('SLACK_BOT_TOKEN', 'xoxb-fake');
+  // Over at once: the Slack rate pause is asserted in slack-import.test.ts and source-access.test.ts.
+  // SAFETY: the pause passes no value, so nothing reads this one.
+  vi.spyOn(timers, 'setTimeout').mockImplementation(async <T>(_ms?: number, value?: T) => value as T);
   vi.spyOn(console, 'log').mockImplementation((...parts) => void out.push(parts.join(' ')));
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
