@@ -2890,6 +2890,13 @@
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-1106",
+      "behaviour": "With capture.userMessages off, the session-end handoff, the compaction snapshot and the stored summary still kept typed messages.",
+      "sources": ["changelog.d/fix-handoff-obeys-switch.md"],
+      "state": "written",
+      "test": "tests/capture/typed-words-switch.process.test.ts"
     }
   ]
 }

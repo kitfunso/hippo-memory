@@ -177,7 +177,7 @@ export interface HippoConfig {
   /** Session capture. `followUpRules: 'model'` sends the person's scrubbed turns after the first to
    * the model llmFromEnv picks (HIPPO_LLM_BASE_URL, else ANTHROPIC_API_KEY), which picks the
    * sentences that state a lasting rule. Default 'off'. `userMessages` saves each message the person
-   * types as a raw row. Default true. */
+   * types as a raw row, and lets a handoff and a compaction's snapshot quote the chat. Default true. */
   capture: {
     followUpRules: 'off' | 'model';
     userMessages: boolean;

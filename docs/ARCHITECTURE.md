@@ -255,6 +255,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `transcriptWorkingState`: Compaction fires when a big tool_result lands (CX7), so the last human and assistant turns can sit megabytes back
 - `transcriptWorkingState`: X9: these fields skip the capture content gate and reach a prompt, so the strict scrub runs. The caps protect the re-injection token budget and never split a surrogate pair (X2); `hippo snapshot save` stays uncapped.
 - `runPreCompact`: X3: the PreCompact hook fires in every Claude Code project, including ones that never ran `hippo init`, so gate before any store-opening call
+- `runPreCompact`: With `capture.userMessages` off the snapshot is not written, and `writeEndHandoff` in `src/api/session-end.ts` derives nothing from the transcript. Closing a snapshot changes only its status, so a snapshot once written would keep the typed words for good. `readCompactionText` leaves the body of the summary out of the record then, as Claude Code's summary lists each typed message and nothing reads the body of a finished record. The two writers for a caller on another machine (`preCompactForCaller`, `sessionEndHandoffForCaller`) do not read the switch.
 - `saveDerivedSnapshot`: Per-field merge (X1): a tool-heavy tail whose only user turns are tool_result arrays derives an empty task even though the summary is non-empty.
 
 ### src/surface/capture/failure-caller.ts

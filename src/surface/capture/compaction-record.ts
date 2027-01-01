@@ -75,12 +75,14 @@ interface ScrubbedSummary {
 
 /** What the record keeps of a compact_summary: the scrubbed body, and every parsed item
  * scrubbed. */
-export function readCompactionText(compactSummary: string): ScrubbedSummary {
+export function readCompactionText(root: string, compactSummary: string): ScrubbedSummary {
   // As the note's row holds it, so a removal of the note finds its text here.
   const body = compactSummaryBody(markZeroBytes(compactSummary));
   const parsed = parseCompactionItems(body);
+  // Claude Code's summary lists each typed message, and only its items become notes.
+  const keepsBody = loadConfig(root).capture.userMessages;
   return {
-    summary: truncateCodePointSafe(scrub(body), SUMMARY_MAX_CHARS),
+    summary: keepsBody ? truncateCodePointSafe(scrub(body), SUMMARY_MAX_CHARS) : '',
     items: parsed.items.map((item) => unlabelInjected(scrub(item))),
     found: parsed.found,
   };
@@ -133,7 +135,7 @@ export async function saveCompaction(
     return { written: null, deferred: false, snapshotSaved: false };
   }
   const at = new Date();
-  const { found, ...text } = readCompactionText(compactSummary);
+  const { found, ...text } = readCompactionText(root, compactSummary);
   if (!found) log('no memories section');
 
   const { defaultHalfLifeDays } = loadConfig(root);
@@ -274,7 +276,7 @@ async function fillFromTranscript(run: Replay, record: OpenCompaction): Promise<
   const found = transcriptSummary(record.transcriptPath, Date.parse(record.startedAt), before);
   let text: CompactionText | null = null;
   if (found !== null) {
-    const { found: listed, ...read } = readCompactionText(found);
+    const { found: listed, ...read } = readCompactionText(run.root, found);
     if (!listed) run.log(`no memories section in the transcript summary for ${record.id}`);
     text = read;
   }

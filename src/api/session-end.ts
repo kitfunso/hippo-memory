@@ -73,14 +73,15 @@ async function writeEndHandoff(
     // A never-compacted session has no snapshot; read even when it has one, as another session's
     // PreCompact can take the slot before the write.
     // A handoff quotes one person's messages and has no owner, so a shared store takes none.
-    const state = ctx.config.sharedStore
-      ? null
-      : await withoutDeletedPeople(
+    const quotes = !ctx.config.sharedStore && ctx.config.capture.userMessages;
+    const state = quotes
+      ? await withoutDeletedPeople(
           ctx.store,
           ctx.tenantId,
           close.workingState(),
           close.chatStartedAt,
-        );
+        )
+      : null;
     const derived = state === null ? null : snapshotFields(state);
     if (!ownSnapshot && !derived) {
       close.log('skip: no snapshot or transcript for session');

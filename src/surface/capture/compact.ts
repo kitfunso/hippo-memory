@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { TaskSnapshot, Sessions } from '../../base/ports/store/sessions.js';
+import { loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
 import {
   PRE_COMPACT_INSTRUCTION,
@@ -121,6 +122,7 @@ async function snapshotJustSaved(
 /** Runs the PreCompact producer: records the compaction, asks the summarizer for memories, saves
  * a working-state snapshot. Never extracts memories itself; SessionEnd capture owns that. */
 async function runPreCompact(
+  hippoRoot: string,
   store: CompactionStore,
   options: PreCompactOptions,
   logFile: string,
@@ -135,6 +137,10 @@ async function runPreCompact(
     input,
     closable,
   });
+  // Read after the instruction is printed: settings that cannot be read cost the snapshot only.
+  if (!loadConfig(hippoRoot).capture.userMessages) {
+    return appendPreCompactLog(logFile, 'skip snapshot: capture.userMessages is off');
+  }
 
   const transcriptPath = resolvePreCompactTranscript(
     input.transcriptPath,
@@ -415,7 +421,7 @@ export async function preCompactHook(
     const accepted = await acceptPreCompact(hippoRoot, store, options, logFile);
     if (accepted !== null) {
       try {
-        await runPreCompact(store, options, logFile, accepted);
+        await runPreCompact(hippoRoot, store, options, logFile, accepted);
       } finally {
         options.afterSnapshot?.(accepted.input, logFile);
       }
