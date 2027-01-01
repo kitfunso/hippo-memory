@@ -49,12 +49,10 @@ async function sleepCodexProjectStore(
     try {
       await (
         await import('../sleep.js')
-      ).sleepStore({
-        hippoRoot,
-        tenantId,
-        args: [],
-        flags: logFile ? { 'log-file': logFile } : {},
-      });
+      ).sleepStore(
+        { hippoRoot, tenantId, args: [], flags: logFile ? { 'log-file': logFile } : {} },
+        { noPairs: true },
+      );
     } catch (err) {
       reportSessionEndFailure(logFile, 'codex session-end: sleep', err);
     }
@@ -177,4 +175,6 @@ async function captureCodexRollout(
   const { closeCodexSession } = await import('./session-end-worker.js');
   const ownStore = store === hippoRoot;
   await closeCodexSession(cliApiContext(store, tenantId), scan, ownStore, digestLog);
+  const { sortTypedRules } = await import('./rule-pairs.js');
+  await sortTypedRules(store, tenantId, logFile);
 }

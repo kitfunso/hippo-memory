@@ -21,6 +21,11 @@ import { loadConfig } from '../../src/host/config-file.js';
 import { refineOne } from '../_helpers/refine-one.js';
 import { buildRulePage } from '../../src/domain/rule-page/build.js';
 import type { Llm } from '../../src/base/ports/llm.js';
+import { sortNewPairs } from '../../src/api/sleep/sort-pairs.js';
+import { Layer } from '../../src/base/memory/entry.js';
+import { apiCtx } from '../_helpers/api-ctx.js';
+import { makeRoot } from '../_helpers/make-root.js';
+import { writeEntry } from '../_helpers/root-forms.js';
 
 const getReranker = realRerankers();
 
@@ -29,6 +34,9 @@ const SECRET = 'AKIA' + 'Q7'.repeat(8);
 const BEARER = 'b'.repeat(24);
 const JWT = `eyJ${'h'.repeat(12)}.eyJ${'p'.repeat(12)}.sig`;
 const TEXT = `the deploy key is ${SECRET} for prod, header Bearer ${BEARER}, session ${JWT}`;
+// Keys as people type them, which only the wider redaction catches.
+const TYPED = runtimeJoin('q8Zt4LmP0vXc', '2Rk9Yw7B');
+const TYPED_KEYS = `API key: \`${TYPED}\` and --token ${TYPED}`;
 const ENV = ['HIPPO_LLM_RERANKER_URL', 'HIPPO_LLM_RERANKER_KEY', 'TYPESAFE_API_KEY', 'OPENAI_API_KEY'];
 let bodies: string[];
 let root: string;
@@ -129,6 +137,37 @@ describe('secret redaction before memory text leaves the box', () => {
     });
     expect(bodies.join('\n')).not.toContain(key);
     expectScrubbed(3);
+  });
+
+  it('the pair sorting question masks each note alone, so an open key block hides no later note', async () => {
+    const dir = makeRoot('egress-pairs');
+    const key = 'MIIEv' + 'Q7'.repeat(20);
+    const block = `${runtimeJoin('-----BEGIN ', 'PRIVATE KEY-----')}\n${key}`;
+    const save = (id: string, content: string, created: string): void => {
+      const note = createMemory(content, { layer: Layer.Semantic });
+      writeEntry(dir, { ...note, id, created, validFrom: created });
+    };
+    save(
+      'mem_old',
+      `The billing standup is in room Aspen, ${TEXT} ${TYPED_KEYS}\n${block}`,
+      '2026-01-01T09:00:00.000Z',
+    );
+    save('mem_new', 'The billing standup moved to room Birch.', '2026-01-02T09:00:00.000Z');
+    const llm: Llm = {
+      send: async ({ prompt }) => {
+        bodies.push(prompt);
+        return { ok: true, text: '1: SAME' };
+      },
+    };
+    const ctx = apiCtx(dir);
+    const result = { active: 0, removed: 0, mergedEpisodic: 0, newSemantic: 0, dryRun: false };
+
+    await sortNewPairs({ ...ctx, infra: { ...ctx.infra, llm } }, result);
+
+    expectScrubbed(1);
+    expect(bodies[0]).not.toContain(TYPED);
+    expect(bodies[0]).not.toContain(key);
+    expect(bodies[0]).toContain('moved to room Birch.');
   });
 
   it('the hosted rerankers scrub the query and every candidate', async () => {

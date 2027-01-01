@@ -18,6 +18,8 @@ export interface SleepOptions {
   /** Write the store's file anew when a text was removed since the last time, so no piece of it is
    * left in there. It can hold the write lock for seconds, so leave it out of a hook. Default false. */
   rewriteFile?: boolean;
+  /** Leave out the pair question: the end of a chat asks it after the chat is saved. Default false. */
+  noPairs?: boolean;
 }
 
 export interface SleepResult {
@@ -55,6 +57,9 @@ export interface SleepResult {
   graph?: { tenants: number; entities: number; relations: number };
   /** Notes that got their missing search vector; `more` when the sleep stopped at its limit. */
   embedded?: { notes: number; more: boolean };
+  /** Pairs of notes a small model sorted this sleep (config `smallModel.sortPairs`); absent when it
+   * labelled none. */
+  sortedPairs?: { replaced: number; clash: number; same: number };
   /** What the sleep did, in order. */
   events?: SleepEvent[];
   /** Set when another sleep held the store's claim since that ISO time, so this one did nothing and

@@ -16,7 +16,7 @@ interface AskOptions {
   readonly log: LineLog;
 }
 
-type Asked = ({ ok: true; text: string } | { ok: false; stop: boolean }) & {
+type Asked = ({ ok: true; text: string } | { ok: false; stop: boolean; refused?: true }) & {
   readonly usage?: LlmUsage;
 };
 
@@ -46,5 +46,7 @@ export async function askModel(llm: Llm, prompt: string, options: AskOptions): P
     : describeLlmFailure(failure);
   log(`${what} skipped: ${cause}`, { fields: llmFailureFields(failure) });
   const stop = signal.aborted || isPermanentFailure(failure);
-  return { ok: false, stop, ...(usage && { usage }) };
+  // These refuse the request itself; an outage or a bad key says nothing about the prompt.
+  const refused = failure.kind === 'http' && [400, 413, 422].includes(failure.status);
+  return { ok: false, stop, ...(refused && { refused }), ...(usage && { usage }) };
 }

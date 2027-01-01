@@ -49,6 +49,7 @@ import {
   type AutoSleepHost,
   type CallerState,
 } from '../../api/callers.js';
+import type { InfraPorts } from '../../base/ports/infra.js';
 import { rootInfra } from '../../infra/ports.js';
 import { serverNearestAsk } from './server-nearest.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
@@ -68,9 +69,14 @@ export function cliMachine(): Machine {
  * parses an unchanged config.json once. */
 export const cliConfig: ConfigReader = configReader(envRuntimeSettings);
 
+const ownInfra = rootInfra(cliHost);
+
 /** The CLI process's outside services: one reranker registry for every command and stdio MCP
  * call it runs. */
-export const cliInfra = rootInfra(cliHost);
+export const cliInfra = (): InfraPorts => ({
+  ...ownInfra(),
+  planLlm: async () => (await import('../../infra/plan-llm.js')).planLlm(cliGlobalRoot()),
+});
 
 /** A registry reranker with the CLEF transport this process's environment names, for a script
  * that reranks outside a recall. */

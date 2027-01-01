@@ -1,6 +1,6 @@
 // Which rows a context call loads.
 import type { RecallSearchArgs } from '../../base/ports/store/recall-writes.js';
-import { isRecallOnly, type MemoryEntry } from '../../base/memory/entry.js';
+import { isRecallOnly, isUserMessage, type MemoryEntry } from '../../base/memory/entry.js';
 import type {
   AmbientCandidates,
   AmbientLoadResult,
@@ -11,7 +11,11 @@ import type {
 } from '../../base/ports/store/context-reads.js';
 import { DEFAULT_SEARCH_CANDIDATE_LIMIT } from '../../base/rank/search-types.js';
 import type { SessionHandoff } from '../../base/session/handoff.js';
-import { projectNames } from '../../base/scope/project-identity.js';
+import {
+  classifyOriginProject,
+  isSharedCopy,
+  projectNames,
+} from '../../base/scope/project-identity.js';
 import {
   ambientAdmits,
   ambientEnvelopeAdmits,
@@ -20,9 +24,17 @@ import {
 } from '../../base/scope/read-admission.js';
 import type { ContextOptions } from './context-types.js';
 import type { Context } from '../types.js';
-import { NO_QUERY, globalSource, type ContextPlan, type ContextSource } from './context-plan.js';
+import {
+  NO_QUERY,
+  globalInReach,
+  globalSource,
+  type ContextPlan,
+  type ContextSource,
+} from './context-plan.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { earlyRead, type EarlyRead } from '../../base/util/early-read.js';
+import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { duplicateKey } from '../../base/util/same-text.js';
 
 /** The ambient admit rules. */
 export interface ContextAdmission {
@@ -180,10 +192,57 @@ function keptAmbient(
   return loaded.recall ? { entries, recall: loaded.recall.filter(ownTenant) } : { entries };
 }
 
+/** The replaced rules of one store, when its own config has `smallModel.sortPairs` on. */
+async function replacedIn(
+  ctx: Context,
+  reach: Pick<ContextPlan, 'config'> & Pick<ContextSource, 'store'>,
+) {
+  try {
+    if (!reach.config.smallModel.sortPairs) return [];
+    return (await reach.store.consolidation?.replacedRules?.(ctx.tenantId)) ?? [];
+  } catch (err) {
+    // A block with one rule too many is better than no block.
+    log.warn(`context: replaced rules stay shown: ${errorMessage(err)}`, errorFields(err));
+    return [];
+  }
+}
+
+/** Tells a typed rule that a newer one replaced. */
+export async function replacedTest(
+  ctx: Context,
+  { local, config, hasLocal, hasGlobal, primaryIsGlobal, currentProject }: ContextPlan,
+): Promise<(e: MemoryEntry) => boolean> {
+  const rules = [
+    ...(hasLocal ? await replacedIn(ctx, { store: local.store, config }) : []),
+    ...(hasGlobal && !primaryIsGlobal ? await replacedIn(ctx, globalInReach(ctx)) : []),
+  ];
+  const ids = new Set(rules.map((rule) => rule.id));
+  // Another project's rule in the same words still holds, and the home store can name this project
+  // otherwise.
+  const said = (e: Pick<MemoryEntry, 'content' | 'originProject'>) => ({
+    project: classifyOriginProject(e.originProject, currentProject),
+    text: duplicateKey(e.content).replace(/[.!?]+$/, ''),
+  });
+  const replaced = rules.map(said);
+  // Else its copy in the home store brings the rule back, or a saved chat message that holds its words,
+  // such as "No: <rule>". A rule that still holds prints from its own row, not from the message.
+  const repeats = (e: MemoryEntry): boolean => {
+    const message = isUserMessage(e);
+    if (replaced.length === 0 || !(message || isSharedCopy(e))) return false;
+    const { project, text } = said(e);
+    return replaced.some(
+      (rule) =>
+        rule.project === project && (message ? text.includes(rule.text) : text === rule.text),
+    );
+  };
+  return (e) => ids.has(e.id) || repeats(e);
+}
+
 export function ambientAdmission(
   opts: ContextOptions,
   plan: ContextPlan,
   digestHandoff: SessionHandoff | null,
+  isReplaced: (e: MemoryEntry) => boolean = () => false,
 ): ContextAdmission {
   const rule: AmbientAdmission = {
     currentProject: plan.currentProject,
@@ -199,11 +258,11 @@ export function ambientAdmission(
     // Only the hook block's pinned-only reads drop tags; a search or plain context read keeps them.
     excludeTags: plan.pinnedOnly ? plan.config.pinnedInject.excludeTags : undefined,
   };
-  const admit = (e: MemoryEntry): boolean => ambientAdmits(e, rule);
+  const admit = (e: MemoryEntry): boolean => !isReplaced(e) && ambientAdmits(e, rule);
   // The two-store search has always ranked a session's own compaction items; only the local search
   // drops them.
   const bothStoresAdmit = (e: MemoryEntry): boolean =>
-    !isSuperseded(e) && ambientEnvelopeAdmits(e, rule);
+    !isReplaced(e) && !isSuperseded(e) && ambientEnvelopeAdmits(e, rule);
   return { rule, admit, bothStoresAdmit };
 }
 

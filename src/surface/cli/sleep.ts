@@ -51,7 +51,7 @@ export async function handleSleep({
  * sleep held the store's claim, so this one consolidated nothing. */
 export async function sleepStore(
   { hippoRoot, tenantId, flags }: CommandContext,
-  opts: Pick<api.SleepOptions, 'rewriteFile'> = {},
+  opts: Pick<api.SleepOptions, 'rewriteFile' | 'noPairs'> = {},
 ): Promise<boolean> {
   if (!boolFlag(flags, 'dry-run')) await dropOldUndos();
   // Tee stdout/stderr to a log file when --log-file is set; the SessionEnd hook uses it so the
@@ -169,7 +169,7 @@ async function runSleepCommand(
   hippoRoot: string,
   tenantId: string,
   flags: CliFlags,
-  opts: Pick<api.SleepOptions, 'rewriteFile'>,
+  opts: Pick<api.SleepOptions, 'rewriteFile' | 'noPairs'>,
 ): Promise<boolean> {
   requireInit(hippoRoot);
 
@@ -202,6 +202,9 @@ async function runSleepCommand(
   });
   renderSleepResult(result, hippoRoot);
   const refused = sleepWasRefused(result);
+  if (result.dryRun && ctx.config.smallModel.sortPairs) {
+    console.log('Dry run: no pairs were sorted by the model.');
+  }
   // A store with no `hippo serve` gets its saved vector graph from its sleeps.
   if (!result.dryRun && !refused) {
     await saveVectorGraphFile(hippoRoot, cliGlobalRoot(), {

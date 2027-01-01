@@ -1,6 +1,6 @@
 // The reads of the port groups that were hippo.db's local files, as the reader-thread parity test runs them, and the rows they need.
 import { inspect } from 'node:util';
-import type { MemoryEntry } from '../../src/base/memory/entry.js';
+import { USER_RULE_TAG, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { rejectionDigest } from '../../src/base/records/rejection-digest.js';
 import type { HippoStore, StoreGroups } from '../../src/base/ports/store-index.js';
 import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
@@ -71,7 +71,16 @@ export async function seedLocalGroups(root: string): Promise<void> {
     live('mem_z_twin1', 'the release train leaves at noon on thursday'),
     live('mem_z_twin2', 'the release  train leaves at noon on thursday'),
   ];
-  for (const row of [note, ...twins]) writeEntry(root, row);
+  const typed: Partial<MemoryEntry> = {
+    pinned: true,
+    source: 'capture',
+    confidence: 'observed',
+    tags: [USER_RULE_TAG],
+  };
+  const rules = ['tabs', 'spaces'].map((mark, i) =>
+    live(`mem_z_rule${i}`, `always indent the seeded files with ${mark}`, typed),
+  );
+  for (const row of [note, ...twins, ...rules]) writeEntry(root, row);
   // A pending queue row, for the read of the tenants with graph work waiting.
   markGraphDirty(root, TENANT, 'mem_p_plain');
   onDb(root, (db) => {
@@ -87,6 +96,14 @@ export async function seedLocalGroups(root: string): Promise<void> {
   });
   const s = sqliteStore(root);
   await s.consolidation.noteEmptyExtractions!({ mark: [{ id: NOTE, digest: EMPTY_DIGEST, at: EVER }], clear: [] });
+  await s.consolidation.noteSortedPairs!({
+    step: 'sortPairs',
+    mark: { created: EVER, id: NOTE, failures: 0 },
+    pairs: [
+      { older: 'mem_z_twin1', newer: 'mem_z_twin2', label: 'SAME', at: EVER },
+      { older: 'mem_z_rule0', newer: 'mem_z_rule1', label: 'REPLACED', at: EVER },
+    ],
+  });
   await s.entryWrites.applyOutcome({ tenantId: TENANT, actor: ACTOR, ownScope: null, ids: [NOTE], good: true });
   // Folds the compaction records' stale project name into the seeded one, which leaves the merge's audit row.
   await s.projectTags.merge(
@@ -129,6 +146,9 @@ export const LOCAL_GROUP_READS: readonly Read[] = [
     (s) => s.consolidation.emptyExtractions!({ limit: 10 }),
     `digest: '${EMPTY_DIGEST}'`,
   ),
+  read('consolidation.smallModelMark', (s) => s.consolidation.smallModelMark!('sortPairs'), NOTE),
+  read('consolidation.sortedPairs', (s) => s.consolidation.sortedPairs!({ limit: 10 }), "label: 'SAME'"),
+  read('consolidation.replacedRules', (s) => s.consolidation.replacedRules!(TENANT), 'mem_z_rule0'),
   read(
     'consolidation.unprofiledTopicSummaries',
     (s) => s.consolidation.unprofiledTopicSummaries({ limit: 10 }),
