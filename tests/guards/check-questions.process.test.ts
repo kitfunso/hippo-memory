@@ -340,7 +340,7 @@ describe('what the user can see', () => {
     await stop([userLine(LATER, 'hi'), replyLine(LATER + 1, long)], long);
     // The log keeps real time, and doctor looks at the last 7 days of it.
     const out = (await h.hippo('doctor')).stdout;
-    expect(out).toContain('no question comes from the check of "Rule 1.", "Rule 2."');
+    expect(out).toContain('rule checks: nothing was asked for "Rule 1.", "Rule 2."');
     expect(out).not.toContain('"Rule 3."');
   });
 });

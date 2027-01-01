@@ -32,7 +32,7 @@ export interface GuardFiles {
   readonly lock: string;
   enabled(): boolean;
   setEnabled(on: boolean): void;
-  /** True after `hippo guard off`, until `hippo guard on`: nothing asks, and builds add no check. */
+  /** True after `hippo guard off`, until `hippo guard on`: nothing asks, and builds add no Stop entry. */
   stopped(): boolean;
   setStopped(stopped: boolean): void;
   fileOf(id: string): string;
