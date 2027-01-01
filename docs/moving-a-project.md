@@ -132,3 +132,4 @@ When both are right, delete `project-memory.tgz` on both computers. Keep the old
 - Memories that all your projects share are in `~/.hippo/`, a separate store. These
   steps do not move it.
 - The two computers do not sync after the move. Work on one of them.
+- To back up a store, also while it runs, see [Back up a store and get it back](backup.md).
