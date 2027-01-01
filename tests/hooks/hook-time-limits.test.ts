@@ -98,7 +98,8 @@ function lastReleaseInstall(): Settings {
 describe('a fresh install', () => {
   it('gives Claude Code 15 s for the prompt hook and 30 s for every other hook', () => {
     installJsonHooks('claude-code');
-    expect(limitsIn(claudeFile()).sort()).toEqual([
+    // A long list prints only as Array(n), so the defect replay looks for this label.
+    expect(limitsIn(claudeFile()).sort(), 'the time limits of a fresh install').toEqual([
       'PostCompact post-compact 30',
       'PostToolUse note-written 30',
       'PostToolUse note-written 30',
