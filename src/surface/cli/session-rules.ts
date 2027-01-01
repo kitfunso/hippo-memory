@@ -26,6 +26,10 @@ import { workingFolder } from './shared.js';
 const CONTEXT_CHARS = 10_000;
 // Claude Code deletes session files after 30 days, so a page needs a build before that.
 const REMIND_DAYS = 14;
+// It says "above", so it stands below the page and the typed rules.
+const LAST_CHECK =
+  'Before you finish, check your change and the commands you ran against each rule above, ' +
+  'and do or fix what is missing.';
 const OLD_PAGE_NOTICE =
   'each project now has a rule page of its own, and your old page is not used any more. ' +
   'Make the new pages once: hippo rules build';
@@ -148,9 +152,11 @@ async function printSessionRules(
   let kept = newestWithin(rules, sessionRulesBudgetOf(ctx.config.pinnedInject), (e) =>
     printedTokens(userRuleLine(e)),
   );
-  const room = page.text === '' ? Infinity : CONTEXT_CHARS - page.text.length - 2;
+  const lastCheck = page.text === '' ? '' : LAST_CHECK;
+  const room =
+    page.text === '' ? Infinity : CONTEXT_CHARS - page.text.length - lastCheck.length - 4;
   while (kept.length > 0 && typedText(kept, rules.length).length > room) kept = kept.slice(1);
-  const text = [page.text, typedText(kept, rules.length)]
+  const text = [page.text, typedText(kept, rules.length), lastCheck]
     .filter((part) => part !== '')
     .join('\n\n');
   if (text === '' && page.reminder === undefined) return;

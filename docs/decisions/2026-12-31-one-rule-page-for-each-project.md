@@ -29,6 +29,7 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 - A deleted folder has no page, because no chat could show it. A build leaves out a gone folder that lies in no project, and counts it. `hippo rules build --deleted-folders` stays accepted, says so and reads nothing. This replaces the points of the 25 December record about deleted folders.
 - `hippo forget --person` cuts the name from both files. The older hippo read the messages up to the read time of the old page. So the new pages get that read time when they have none or an earlier one, and a later build reads none of those messages.
 - In a chat with no project, the prompt hook leaves out a saved typed rule that carries a project.
+- Below the page and the typed rules a chat start prints one line: check the change and the commands against each rule before the end. In real chats with Sonnet and a plain rules file, such a line went with 18 broken tasks of 70, against 33 without it. With Opus the two were 7 of 103 and 5 of 107, so there it showed no gain. It costs about 30 tokens a chat. A chat with no page gets no such line.
 
 ## Alternatives considered
 
