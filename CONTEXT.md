@@ -221,7 +221,6 @@ user-global, shown as Global; null means a row from before schema v39, shown as 
 The Health view groups memories by it. Unlike scope, it grants no access.
 _Avoid_: project scope, workspace, repo (for the grouping)
 
-
 **Scope**:
 The access boundary of a memory's source, one channel or one repo (`slack:private:C123`,
 `github:public:org/repo`), stored on the memory. Null means no boundary.
@@ -438,12 +437,20 @@ prints under `## Rules from the user` as the person's own words, less a lead lab
 _Avoid_: instruction, pinned rule (any pin is one; only a captured, stated rule is a user rule)
 
 **Rule page**:
-One page of a person's lasting rules that `hippo rules build` makes from the messages
-they typed to Claude Code. Their own Claude Code writes it: it reads the messages in parts into **notes** (a rule
-with the exact words that prove it), then joins all notes into numbered lines and checks each note against them.
-The page and its notes are one file in the global store, not memories: recall never returns them and they do not fade.
-`hippo session-rules` prints the first 2,200 tokens of the page before the user rules.
+A page of a person's lasting rules that `hippo rules build` makes from the messages
+they typed to Claude Code, one **Project page** for each project. Their own Claude Code writes it: it reads the
+messages in parts into **notes** (a rule with the exact words that prove it), then joins all notes into numbered
+lines and checks each note against them.
+The pages and their notes are one file in the global store, not memories: recall never returns them and they do not fade.
+`hippo session-rules` prints the first 2,200 tokens of the project's page before the user rules.
 _Avoid_: rules file, profile, summary
+
+**Project page**:
+The rule page of one project: the notes and numbered lines that `hippo rules build` makes from the messages
+typed in that project and its worktrees. Home and folders with no project make one page of their own. A chat
+gets the page of its project, and after a change of its name also the page under the earlier name. No model
+call holds the words of two projects. A line number is unique over all pages.
+_Avoid_: global page, shared page
 
 **Prompt recall**:
 The per-prompt hook's search for memories that match the prompt. The overlap gate admits a memory that

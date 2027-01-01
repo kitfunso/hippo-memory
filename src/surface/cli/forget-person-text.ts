@@ -10,6 +10,7 @@ import { plainLine } from '../../base/util/log.js';
 import { framedText } from '../../domain/trust/instruction-detect.js';
 import type { PersonRun } from '../../host/undo-file.js';
 import type { PersonFile } from '../../infra/files/person-files.js';
+import { isRulePageFile } from '../../infra/rule-page-file.js';
 
 /** What the words need of a store folder. */
 interface Named {
@@ -120,8 +121,7 @@ const MANY = new Map([
 ]);
 
 const isNote = (table: string): boolean => table === 'memories' || table === 'dormant_memories';
-const RULE_PAGE = 'rule-page.json';
-const isPage = ({ file, fate }: PersonFile): boolean => file === RULE_PAGE && fate === 'rewrite';
+const isPage = ({ file, fate }: PersonFile): boolean => isRulePageFile(file) && fate === 'rewrite';
 const isBackup = (file: string): boolean => file.startsWith('backups/');
 const isSpooled = (file: string): boolean => /^compactions-spool\/.*\.json$/.test(file);
 const sum = <T>(items: readonly T[], of: (item: T) => number): number =>
@@ -162,7 +162,7 @@ function filesToClean({ found, files, keeps }: Searched, stopped = false): Perso
       one.fate === 'delete' ||
       isSpooled(one.file) ||
       isPage(one) ||
-      (one.fate === 'rewrite' && one.file !== RULE_PAGE && (stopped || !rowsSay)),
+      (one.fate === 'rewrite' && !isRulePageFile(one.file) && (stopped || !rowsSay)),
   );
 }
 
@@ -369,7 +369,7 @@ export function doneText(done: readonly FolderDone[], opts: DoneOptions): string
   const records = sum(done, ({ removed }) =>
     sum(Object.entries(removed?.changed ?? {}), ([table, n]) => (isNote(table) ? 0 : n)),
   );
-  const gone = done.flatMap(({ filesGone }) => filesGone).filter((file) => file !== RULE_PAGE);
+  const gone = done.flatMap(({ filesGone }) => filesGone).filter((file) => !isRulePageFile(file));
   const copies = gone.filter(isBackup).length;
   const lines = [
     '',
@@ -384,7 +384,7 @@ export function doneText(done: readonly FolderDone[], opts: DoneOptions): string
     ),
     ...count(copies, (n) => `✓ ${plural(n, 'older copy', 'older copies')} of the store deleted`),
     ...count(gone.length - copies, (n) => `✓ ${plural(n, 'old log or left file')} deleted`),
-    ...(done.some(({ filesGone }) => filesGone.includes(RULE_PAGE))
+    ...(done.some(({ filesGone }) => filesGone.some(isRulePageFile))
       ? ['✓ The name is out of the rule page']
       : []),
     ...count(
@@ -527,7 +527,7 @@ const keysBack = ({ changes, result }: FolderUndone): number =>
 function filesNotBack(done: readonly FolderUndone[]): string[] {
   const files = done.flatMap(({ filesGone }) => filesGone);
   const copies = files.filter(isBackup).length;
-  const page = files.includes(RULE_PAGE);
+  const page = files.some(isRulePageFile);
   return [
     ...count(copies, (n) => `  Not back: ${plural(n, 'older copy', 'older copies')} of the store.`),
     ...(page ? ['  Not back: the name in the rule page.'] : []),

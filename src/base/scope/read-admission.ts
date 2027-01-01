@@ -5,6 +5,7 @@ import {
   isRecallOnly,
   isRulePin,
   USER_MESSAGE_TAG,
+  USER_RULE_TAG,
   type MemoryEntry,
 } from '../memory/entry.js';
 import { isWorthSurfacing } from '../memory/memory-quality.js';
@@ -12,6 +13,7 @@ import {
   classifyOriginProject,
   isNamesakeCopy,
   isSharedCopy,
+  projectId,
   projectNames,
   readsOwnStore,
   type ProjectRef,
@@ -104,7 +106,15 @@ export function ambientEnvelopeAdmits(e: MemoryEntry, a: AmbientAdmission): bool
   if (!passesScopeFilterForRecall(e.scope ?? null, a.exactScope, a.ownScope, a.grants)) {
     return false;
   }
-  return a.includeCrossProject || inProject(e, a.currentProject);
+  return (
+    a.includeCrossProject ||
+    (inProject(e, a.currentProject) && !isTaughtElsewhere(e, a.currentProject))
+  );
+}
+
+/** In no project `inProject` passes each origin, so a rule typed in a project is held out here. */
+function isTaughtElsewhere(e: MemoryEntry, currentProject: ProjectRef): boolean {
+  return projectId(currentProject) === '' && !!e.originProject && e.tags.includes(USER_RULE_TAG);
 }
 
 // The cheap checks go before the envelope, which regex-scans content for secrets.

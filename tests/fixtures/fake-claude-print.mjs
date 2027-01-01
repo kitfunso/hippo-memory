@@ -12,11 +12,19 @@ const log = process.env.FAKE_CLAUDE_RECORD;
 const before = log && existsSync(log) ? readFileSync(log, 'utf8').split('\n').length - 1 : 0;
 if (before >= (answer.hangAfter ?? Infinity)) answer.hang = true;
 const stdin = answer.readStdin === false ? null : readFileSync(0, 'utf8');
+if (answer.failOn && stdin?.includes(answer.failOn)) Object.assign(answer, { exit: 1, stderr: 'please log in' });
+const says = (items) => JSON.stringify({ type: 'result', is_error: false, result: JSON.stringify(items) });
+const found = (pattern) => [...(stdin ?? '').matchAll(pattern)];
 // The rule page's check needs an answer for each note that its prompt numbers.
 if (stdin?.startsWith("Below is one user's page") && !answer.exit) {
-  const notes = [...stdin.matchAll(/^\[(\d+)\] /gm)].map((m) => Number(m[1]));
-  const result = JSON.stringify([{ notes, line: 1 }]);
-  answer.stdout = JSON.stringify({ type: 'result', is_error: false, result });
+  const notes = found(/^\[(\d+)\] /gm).map((m) => Number(m[1]));
+  // With `echo` the lines of the join stay as they are.
+  answer.stdout = says([answer.echo ? { notes, drop: 'one job' } : { notes, line: 1 }]);
+} else if (answer.echo && !answer.exit) {
+  const items = system.includes('editor')
+    ? found(/^\[(\d+)\] \d{4}-\d\d-\d\d (.+) \(applies: /gm).map(([, n, rule]) => ({ rule, from: [Number(n)] }))
+    : found(/^\[\d{4}-\d\d-\d\d [^\]]*\] (.+)$/gm).map(([, text]) => ({ rule: text, applies: 'always', quote: text }));
+  answer.stdout = says(items);
 }
 // Both processes end by themselves, so a failed test leaves none behind.
 const LIFE_MS = 20_000;
