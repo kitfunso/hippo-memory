@@ -584,6 +584,7 @@ Hippo also saves each message you type of 3 or more words, as you typed it. A fa
 `hippo rules build` reads the messages you typed to Claude Code and writes one page of the lasting rules in them, such as how you want tests, commits and replies done. Every new Claude Code session then starts with that page. A rule that only makes sense in one project shows only there and in folders with no project.
 
 - **Commands:** `hippo rules` shows the page with a number for each line, and says how many lines at the end are too many for a session start. `hippo rules build` makes the page; run it again to add what you typed since. `hippo rules drop <n>` takes one line off. `hippo rules forget` deletes the page and its notes. `hippo rules build --deleted-folders` reads the messages you typed in folders that are deleted now; the build names it when it finds such a folder among your newer messages. A project rule of a deleted folder shows in `hippo rules` and in a session outside a project.
+- **Checks:** for a line where plain text can show the mistake, the build also writes a small check. With hippo hooks in Claude Code, hippo runs it over the work of each turn and asks the agent once when it matches. One "Not broken" turns it off, and `hippo guard off` stops all of them. See [Guards and rule checks](docs/guards.md).
 - **What it reads:** the session files Claude Code keeps on this machine, which are the last 30 days unless you changed `cleanupPeriodDays`. It leaves out a project with `{"capture": {"userMessages": false}}`, a shared store (`"sharedStore": true`), a project whose settings hippo cannot read, and a folder that is gone, unless a project above it is still there or you run the build with `--deleted-folders`. A session that starts in one of these is left out whole. The build counts what it left out.
 - **What it sends:** your messages, each cut to 3,000 characters, and the names of your projects. Pasted blocks are removed first, and secrets, email addresses and home paths are masked. The agent's replies are never sent.
 - **To whom:** Anthropic, or the provider your Claude Code is set up to use, through the `claude` command you installed and signed in to. Hippo never reads or keeps your login. Hooks, tools, MCP servers and memory files are off in these calls. `HIPPO_LLM_BASE_URL` does not change where they go.
@@ -1315,9 +1316,9 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo hook list` | Show available framework hooks |
 | `hippo hook install <target>` | Install hook (claude-code also adds its 10 settings.json hook entries: session start and end, each prompt, compaction, failed tool calls, memory notes) |
 | `hippo hook uninstall <target>` | Remove hooks. For Claude Code this also turns off lesson guards |
-| `hippo guard on` | Ask the agent for a guard when it writes or edits a Claude Code feedback note. The first guard starts the end-of-turn check. Guards are off by default. See [Lesson guards](docs/guards.md) |
-| `hippo guard off` | Stop requests and remove the end-of-turn check |
-| `hippo guard list` | Show each guard, why it does not run, and whether guards are on |
+| `hippo guard on` | Ask the agent for a code guard when it writes or edits a Claude Code feedback note, and run rule checks again after `guard off`. Code guards are off by default. See [Guards and rule checks](docs/guards.md) |
+| `hippo guard off` | Stop rule checks, code guards and requests, and remove the end-of-turn hook |
+| `hippo guard list` | Show each guard and rule check, why it does not run, and whether they are on |
 | `hippo guard add "<note file>"` | Save the guard function you send on stdin for that Claude Code memory note |
 | `hippo guard remove "<note file>"` | Delete the guard of that note |
 | `hippo handoff create --summary "..."` | Create a session handoff |

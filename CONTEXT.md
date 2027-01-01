@@ -443,6 +443,7 @@ they typed to Claude Code. Their own Claude Code writes it: it reads the message
 with the exact words that prove it), then joins all notes into numbered lines and checks each note against them.
 The page and its notes are one file in the global store, not memories: recall never returns them and they do not fade.
 `hippo session-rules` prints the first 2,200 tokens of the page before the user rules.
+A line can hold a **Check**.
 _Avoid_: rules file, profile, summary
 
 **Prompt recall**:
@@ -472,14 +473,20 @@ A small check, made from one **User correction**, that hippo runs over the work 
 file next to the global store, not a **Lesson** or any other row, and it belongs to one Claude Code memory note.
 _Avoid_: rule, lint, hook
 
+**Check**:
+A test in a fixed form for one line of the **Rule page**, written by the model call of `hippo rules build`
+and kept on that line. It is data: hippo reads it and matches its patterns over the work of a turn, and no
+code of the model runs. A **Guard** is code for a memory note; a check belongs to a line and goes with it.
+_Avoid_: guard, rule, lint
+
 **Alarm**:
 A **Guard** returned one message or more for a turn. It says the **User correction** may be broken,
 not that it is.
 _Avoid_: violation, failure, hit
 
 **Question**:
-hippo stops the end of a turn once and asks the agent whether one **Alarm** is a real break of the
-**User correction**.
+hippo stops the end of a turn once and asks the agent whether one **Alarm**, or one match of a
+**Check**, is a real break of what the user said.
 _Avoid_: block, warning, verdict
 
 **Request**:
