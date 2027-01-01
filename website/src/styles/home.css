@@ -84,6 +84,11 @@ p code,li code,dd code,figcaption code{font-size:.88em;color:#fff;background:var
 .read-c h1::before{--tint:color-mix(in srgb,var(--red) 74%,black);inset:0 max(0px,50% - 4.9em)}
 .read-c::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;mix-blend-mode:screen;background:radial-gradient(300px 130px at 76% 78px,color-mix(in srgb,var(--hot) 75%,transparent),transparent)}
 @media (max-width:640px){.read-c::after{background:radial-gradient(270px 95px at 58% 72px,color-mix(in srgb,var(--hot) 75%,transparent),transparent)}}
+/* Forms d: the stroke is painted under the fill, so only its outer half shows and thin serifs keep their weight. */
+.read-d1 h1,.read-d1 .lead{paint-order:stroke fill;-webkit-text-stroke:max(.04em,2.6px) var(--bg)}
+.read-d1 .lead{-webkit-text-stroke-width:.13em}
+.read-d2 h1{text-shadow:0 0 1px var(--bg),0 0 2px var(--bg),0 0 3px var(--bg),0 1px 4px var(--bg),0 2px 34px color-mix(in srgb,var(--bg) 60%,transparent)}
+.read-d2 .lead{text-shadow:0 0 1px var(--bg),0 0 1px var(--bg),0 0 2px var(--bg),0 1px 3px var(--bg)}
 .hero .ctas{margin-top:36px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 .stackart{position:relative;width:100%;height:100%;overflow:hidden}
 .stackart i{position:absolute;left:50%;top:50%;width:46vmin;height:28vmin;border-radius:3vmin;background:linear-gradient(115deg,transparent 0%,var(--c) 35%,rgba(199,255,243,.3) 62%,transparent);border:1px solid var(--c);filter:blur(1.5px);mix-blend-mode:screen;transform:translate(-50%,-50%) rotate(-38deg) translate(calc(var(--k)*5.4vmin - 19vmin),calc(var(--k)*-1.2vmin));opacity:calc(.35 + var(--k)*.07)}

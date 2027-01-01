@@ -33,8 +33,9 @@ const rankOf = (r: BoardRow) => {
 const othersOf = (r: BoardRow) => r.rivals.filter((x) => !boardCols.includes(x.name)).sort((a, b) => b.num - a.num);
 
 // How the hero text stays readable on the light: 'a' dims the light behind it, 'b' lays a soft shade under it,
-// 'c' tints it deep teal and moves the bright core beside the headline.
-const HERO_READ: 'a' | 'b' | 'c' = 'c';
+// 'c' tints it deep teal and moves the bright core beside the headline,
+// 'd1' and 'd2' keep today's light and give the letters a sharp or a soft dark edge.
+const HERO_READ: 'a' | 'b' | 'c' | 'd1' | 'd2' = 'd1';
 
 const title = "hippo: one memory for every agent you'll ever use";
 const description = 'hippo writes what you teach a coding agent into a store in your repo, and your other agents read that same store.';
