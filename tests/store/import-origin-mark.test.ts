@@ -51,6 +51,8 @@ beforeEach(() => {
   vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
   vi.stubEnv('GEMINI_CLI_HOME', cwd);
   vi.stubEnv('HIPPO_AGENT_MEMORY_TOOLS', 'gemini');
+  // The worker's stdin never closes, so each `context` here sits out the whole wait before it prints.
+  vi.stubEnv('HIPPO_STDIN_WAIT_MS', '10');
   process.chdir(cwd);
 });
 afterEach(() => {
@@ -130,6 +132,8 @@ describe('the frame around a note that came by import', () => {
     '--markdown',
     '--vault',
   ])('%s: each output prints it as text from a file', async (way) => {
+    // One way keeps the default wait, so a frame that is lost only after a long wait still turns the file red.
+    if (way === '--file with a text file') vi.stubEnv('HIPPO_STDIN_WAIT_MS', undefined);
     await WAYS[way]();
     for (const text of await allOutputs()) {
       expect(text).toContain(FRAME);
@@ -161,6 +165,8 @@ describe('the frame around a note that came by import', () => {
   });
 
   it('a new text that a person gives the note prints without the frame, and the file adds no second copy', async () => {
+    // This case keeps the default wait, so a dead idle timer or a far longer default still turns the file red.
+    vi.stubEnv('HIPPO_STDIN_WAIT_MS', undefined);
     const name = file('notes.txt', LINE);
     await hippo('import', '--file', name);
     const mine = 'the ferry office in cedar bay opens at ten now';
