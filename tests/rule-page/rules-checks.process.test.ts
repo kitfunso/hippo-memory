@@ -19,6 +19,14 @@ import {
   type RuleHome,
 } from '../_helpers/rule-home.js';
 
+const cuts = vi.hoisted(() => ({ left: 0 }));
+vi.mock('../../src/base/guards/check-runner.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/base/guards/check-runner.js')>();
+  const runChecks: typeof real.runChecks = (checks, work) =>
+    cuts.left-- > 0 ? [{ kind: 'failed' }] : real.runChecks(checks, work);
+  return { ...real, runChecks };
+});
+
 let h: RuleHome;
 
 beforeEach(() => {
@@ -185,6 +193,34 @@ describe('the checks of a page', () => {
     expect(saved).toEqual([0, 30, 31]);
     expect(said).toEqual([expect.stringContaining('no space left')]);
     expect(written.page!.lines).toHaveLength(31);
+  });
+
+  it('stops asking at the first call that fails', async () => {
+    const prompts: string[] = [];
+    const said: string[] = [];
+    await writeChecks({
+      before: null,
+      page: page(31),
+      send: async (prompt) => (prompts.push(prompt), undefined),
+      save: () => {},
+      say: (line) => said.push(line),
+    });
+
+    expect(prompts).toHaveLength(1);
+    expect(said).toEqual(['No check was written for 31 rules. The next build asks again.']);
+  });
+
+  it('gives an example one more run when a busy machine cut the first', async () => {
+    cuts.left = 1;
+    const written = await writeChecks({
+      before: null,
+      page: page(1),
+      send: async () => [pushCheck(1)],
+      save: () => {},
+      say: () => {},
+    });
+
+    expect(written.page!.lines[0]!.check).toEqual(pushCheck(1).check);
   });
 
   it('reads a check from its newest note, and a damaged one as no check', async () => {

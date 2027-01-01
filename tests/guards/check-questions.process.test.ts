@@ -195,6 +195,13 @@ describe('which checks a turn gets', () => {
     expect(await stop(push())).toBe('');
   });
 
+  it('asks nothing more in a turn in which a guard was requested', async () => {
+    seed([PUSHES]);
+    const at = clock(LATER + 1);
+    guardFiles(h.global).append({ at, guard: 'n', session: 's9', turn: clock(LATER), kind: 'request', hash: 'x' });
+    expect(await stop(push())).toBe('');
+  });
+
   it('asks one rule at a time, in page order', async () => {
     seed([PUSHES, { in: 'reply', find: 'Done' }]);
     expect(await stop(push())).toContain('Rule 1.');
@@ -227,7 +234,13 @@ describe('what a check may see', () => {
 
   it.each<[string, () => string]>([
     ['a file outside the project', () => path.join(h.dir, 'scratch', 'a.ts')],
-    ['a note in the Claude config folder', () => path.join(h.home, '.claude', 'plans', 'a.md')],
+    [
+      'a note in a Claude config folder that lies in the project',
+      () => {
+        vi.stubEnv('CLAUDE_CONFIG_DIR', path.join(h.project, 'config'));
+        return path.join(h.project, 'config', 'plans', 'a.md');
+      },
+    ],
     [
       'a file of another repo',
       () => {
@@ -237,6 +250,21 @@ describe('what a check may see', () => {
     ],
   ])('not %s', async (_, file) => {
     expect(await stop(wrote(onDisk(file())))).toBe('');
+  });
+
+  it('a file of another checkout of the same project, wherever it lies', async () => {
+    const other = path.join(h.dir, 'alder-side');
+    fs.mkdirSync(path.join(other, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(other, '.hippo-project.json'), JSON.stringify({ id: 'alder' }));
+    expect(await stop(wrote(onDisk(path.join(other, 'a.ts'))))).toContain('(in a.ts)');
+  });
+
+  it('not a file of the home repo in a session outside any project', async () => {
+    fs.mkdirSync(path.join(h.home, '.git'), { recursive: true });
+    const plain = path.join(h.dir, 'plain');
+    fs.mkdirSync(plain);
+    vi.stubEnv('CLAUDE_PROJECT_DIR', plain);
+    expect(await stop(wrote(onDisk(path.join(h.home, 'a.ts'))))).toBe('');
   });
 
   it('not the commit of another repo', async () => {

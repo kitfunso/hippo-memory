@@ -74,7 +74,6 @@ const eventOf = (stop: Pick<Stop, 'session' | 'turn'>, guard: string) => ({
 /** Reads the turn and the log, and logs the answer when this turn has an open question. */
 function readStop(payload: StopPayload): Stop | undefined {
   const files = guardFiles(cliGlobalRoot());
-  if (files.stopped()) return undefined;
   const turn = readTurn(payload.transcript);
   if (!turn || (turn.isScripted && !envCaptureScripted())) return undefined;
   let events: readonly GuardEvent[] = files.events();
