@@ -228,6 +228,7 @@ describe('what a sleep never closes', () => {
     ['a note whose new one has a lead-in', {}, { leadIn: 'We were talking about rooms.' }],
     ['a note of another writer', { owner: 'user:ada' }, { owner: 'user:bo' }],
     ['a note another writer replaces', { owner: 'user:ada' }, {}],
+    ['a note too long to send whole', { content: `${OLDER} ${'Rooms are on the ground floor. '.repeat(70)}` }, {}],
   ] satisfies [string, Partial<MemoryEntry>, Partial<MemoryEntry>][])('%s', async (_name, old, next) => {
     saveStandup(old, next);
 
@@ -682,6 +683,17 @@ describe('when the model is not asked', () => {
     expect(printed).toContain(line);
     expect(asked).toEqual([]);
     expect(closedBy('mem_old')).toBeNull();
+  });
+
+  it('reads a switch that is not true or false as off, and warns', async () => {
+    useConfig({ ...OFF, smallModel: { closeOldNote: 'yes' } });
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
+    saveStandup();
+
+    await sleep();
+
+    expect(asked).toEqual([]);
+    expect(warn.mock.calls.flat().join()).toContain('closeOldNote');
   });
 
   it('says so in the global store', async () => {
