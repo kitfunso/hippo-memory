@@ -10,6 +10,12 @@ import type { ProjectIdentity } from '../scope/project-identity.js';
 /** The folder a hippo store lives in: `<project>/.hippo`, and `~/.hippo` for the global one. */
 export const HIPPO_DIR = '.hippo';
 
+/** In a store's folder while a `hippo serve` runs on it: where that server listens. */
+export const PIDFILE = 'server.pid';
+
+/** In a store's folder once its embedding index was written: the lock of that write. */
+export const EMBED_LOCK_FILE = 'embeddings.lock.db';
+
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** Everything the agent-memory adapters and the hook installers may know about the machine, its

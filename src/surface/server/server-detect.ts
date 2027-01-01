@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { isObjectLike } from '../../base/session/capture-contract.js';
+import { PIDFILE } from '../../base/util/agent-homes.js';
 import { envHealthProbeMs, envTenant } from '../../base/util/env.js';
 import { isJsonObject, isJsonString, parseJson } from '../../base/util/json.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
@@ -35,10 +36,6 @@ export interface ServerInfo {
   /** What /health answered, never in the file; an older server sends none. */
   version?: string;
 }
-
-// Pidfile sits directly inside hippoRoot (the `.hippo` directory itself, as for openHippoDb), i.e.
-// `${hippoRoot}/server.pid`.
-const PIDFILE = 'server.pid';
 
 /**
  * How long detectServer waits for the `/health` probe before treating the pidfile as stale;
