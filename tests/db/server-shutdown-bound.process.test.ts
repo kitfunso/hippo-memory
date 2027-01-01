@@ -1,5 +1,5 @@
 // A signal or crash shutdown that cannot finish ends the process at its bound; one that can finish still exits 0 on a signal.
-import { afterEach, describe, expect, it, onTestFailed } from 'vitest';
+import { afterAll, describe, expect, it, onTestFailed } from 'vitest';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,7 +18,8 @@ const homes: string[] = [];
 const children: ChildProcessWithoutNullStreams[] = [];
 const watchers: DatabaseSyncLike[] = [];
 
-afterEach(async () => {
+// After all, not after each: the two bound cases run side by side, and each cleanup here takes every child and home.
+afterAll(async () => {
   for (const child of children.splice(0)) {
     if (child.exitCode !== null || child.signalCode !== null) continue;
     const gone = new Promise((done) => child.once('exit', done));
@@ -55,8 +56,8 @@ interface Served {
   readonly exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
 }
 
-/** `hippo serve` as its CLI boots it, in a child that then runs `after`. */
-function serveThen(home: string, after: readonly string[]): Served {
+/** `hippo serve` as its CLI boots it, in a child that then runs `after`. A concurrent test passes its own `onFailed`. */
+function serveThen(home: string, after: readonly string[], onFailed: typeof onTestFailed = onTestFailed): Served {
   const script = join(home, 'serve-then.mjs');
   writeFileSync(
     script,
@@ -82,7 +83,7 @@ function serveThen(home: string, after: readonly string[]): Served {
   });
   const output = (): string => `stdout:\n${stdout}\nstderr:\n${stderr}`;
   // A wait that only the runner's timeout ends would otherwise leave no evidence of what the child did.
-  onTestFailed(() => {
+  onFailed(() => {
     console.error(output());
   });
   // 'close' fires after stdio drains; 'exit' can beat the last stderr chunk.
@@ -145,15 +146,16 @@ const KILLED = process.platform === 'win32' ? { code: 1, signal: null } : { code
 
 describe('serve() shutdown bound', () => {
   // Waits out the 10 s store-close bound in a child process before it can see the exit.
-  it.each([
+  it.concurrent.for([
     ['SIGTERM', "process.emit('SIGTERM');"],
     ['uncaught exception', "setTimeout(() => { throw new Error('boom-bound'); }, 0);"],
   ])(
     'ends the process at the bound when a store thread stuck in a statement keeps stop() from finishing after %s',
-    async (cause, trigger) => {
+    { timeout: 35_000 },
+    async ([cause, trigger], test) => {
       const home = trackedRoot();
       const watcher = stickNextPredictionWrite(home);
-      const served = serveThen(home, [...STUCK_WRITE, trigger]);
+      const served = serveThen(home, [...STUCK_WRITE, trigger], test.onTestFailed);
       await served.printed('write sent');
       await writeLockTaken(watcher, served);
       served.child.stdin.write('go\n');
@@ -173,7 +175,6 @@ describe('serve() shutdown bound', () => {
         ),
       );
     },
-    35_000,
   );
 
   it('exits 0 on SIGTERM when stop() finishes, with no bound line', async () => {

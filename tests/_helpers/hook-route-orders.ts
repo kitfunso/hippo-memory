@@ -203,7 +203,10 @@ export async function routeOrder(
     const answered = route
       .postPrompt(sessionId, headers)
       .then(async (res) => ({ status: res.status, body: await res.text() }));
-    await vi.waitFor(() => expect(calls.state().held.length + promptReplies(writeHead).length).toBeGreaterThan(0));
+    // The default 50 ms poll was most of each order's time; quiet() below does the real settling.
+    await vi.waitFor(() => expect(calls.state().held.length + promptReplies(writeHead).length).toBeGreaterThan(0), {
+      interval: 1,
+    });
     await quiet(calls.state);
     for (const event of order) {
       if (event === 'clock') clock.passDeadline();
