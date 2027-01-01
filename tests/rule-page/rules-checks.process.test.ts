@@ -1,6 +1,7 @@
 // The check that `hippo rules build` writes beside a rule line: who gets one, and what keeps it.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import vm from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../../src/base/util/json.js';
 import { CHECK_GUIDE } from '../../src/domain/rule-page/check-guide.js';
@@ -69,20 +70,14 @@ describe('the check writer', () => {
     ['keeps matches', { keeps: { commands: ['git push origin main'] } }],
     ['there is no example', { breaks: null }],
     ['the form holds an unknown field', { check: { in: 'commands', find: 'push', run: 'process.exit()' } }],
+    [
+      'the pattern is too slow on its own example',
+      { check: { in: 'reply', find: '^(a+)+$' }, breaks: { reply: `${'a'.repeat(40)}!` } },
+    ],
   ])('gives no check when %s', async (_, over) => {
     h.answers(claudeSays([pushCheck(1, over), noCheck(2)]));
     await build();
     expect(checks()).toEqual([null, null]);
-  });
-
-  it('stores no answer for a check that was cut on its own example, so the next build asks', async () => {
-    const slow = { check: { in: 'reply', find: '^(a+)+$' }, breaks: { reply: `${'a'.repeat(40)}!` } };
-    h.answers(claudeSays([pushCheck(1, slow), noCheck(2)]));
-
-    const out = await build();
-
-    expect(out).toContain('No check was written for 1 rule. The next build asks again.');
-    expect(checks()).toEqual([undefined, null]);
   });
 
   it('asks again at the next build for a line that got no row, also with nothing new', async () => {
@@ -179,7 +174,39 @@ const page = (count: number, check?: JsonValue): RulePage => ({
 const allNull = (prompt: string) =>
   [...prompt.matchAll(/^\[(\d+)\] /gm)].map((m) => ({ n: Number(m[1]), check: null }));
 
+/** Fails the given calls of the runner's vm, counted from 1. A run makes one call that cuts the
+ * turn's texts and then one for the check. */
+function stall(...calls: number[]) {
+  const real = vm.Script.prototype.runInContext;
+  let n = 0;
+  return vi.spyOn(vm.Script.prototype, 'runInContext').mockImplementation(function (this: vm.Script, ...args) {
+    if (calls.includes((n += 1))) throw new Error('stalled');
+    return real.apply(this, args);
+  });
+}
+
+/** The check stored for one rule when the writer answers `rows`. */
+async function stored(...rows: readonly JsonValue[]) {
+  const quiet = { save: () => {}, say: () => {} };
+  const written = await writeChecks({ before: null, page: page(1), send: async () => rows, ...quiet });
+  return written.page!.lines[0]!.check;
+}
+
 describe('the checks of a page', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('gives a check that a busy machine cut one more run', async () => {
+    stall(2);
+    expect(await stored(pushCheck(1))).toEqual(pushCheck(1).check);
+  });
+
+  it('stores no answer when the time ran out before a run', async () => {
+    stall(1);
+    expect(await stored(pushCheck(1))).toBeUndefined();
+  });
+
   it('asks for 30 lines a call, saves after each, and a save that fails keeps the build', async () => {
     const saved: number[] = [];
     const said: string[] = [];

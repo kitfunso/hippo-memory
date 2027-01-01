@@ -118,15 +118,22 @@ function exampleWork(example: JsonValue | undefined): TurnWork | null {
   };
 }
 
+/** A check cut on an example gets one more run: a busy machine can cut a sound one. */
+function verdict(forms: readonly CheckForm[], work: TurnWork) {
+  const run = () => runChecks([{ forms }], work)[0]?.kind;
+  const first = run();
+  return first === 'failed' ? run() : first;
+}
+
 /** What one answer row stores: its form when its own two examples bear it out, else null. Undefined
- * when a run was cut, which a busy machine can cause too: the next build asks again. */
+ * when the time ran out before a run, so that the next build asks again. */
 function storedCheck(answer: JsonObject): JsonValue | undefined {
   const forms = parseCheckForms(answer.check);
   const breaks = exampleWork(answer.breaks);
   const keeps = exampleWork(answer.keeps);
   if (forms === null || breaks === null || keeps === null) return null;
-  const runs = [breaks, keeps].map((work) => runChecks([{ forms }], work)[0]?.kind);
-  if (runs.some((run) => run === 'failed' || run === 'not-run')) return undefined;
+  const runs = [breaks, keeps].map((work) => verdict(forms, work));
+  if (runs.includes('not-run')) return undefined;
   return runs[0] === 'hit' && runs[1] === 'clean' ? (answer.check ?? null) : null;
 }
 
