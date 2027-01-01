@@ -1,13 +1,20 @@
 // People ask in other words than a note holds, so rare shared words must count and variety must not beat a match.
 import { beforeEach, describe, expect, it } from 'vitest';
+import { retrieveWithCliCore } from '../../src/api/index.js';
+import { NO_SESSION } from '../../src/api/recall/rows.js';
+import type { RankRecallResult } from '../../src/api/recall/pipeline.js';
 import type { EmbeddingProvider } from '../../src/base/ports/embedder.js';
 import type { SearchResult } from '../../src/base/rank/search-types.js';
 import { resetAllPhysicsState } from '../../src/db/physics-state.js';
 import { embedAll } from '../../src/domain/search/embed-memories.js';
+import { fitBudget } from '../../src/domain/search/finalize.js';
 import { hybridSearch, vectorSourceOf, type HybridRankOptions } from '../../src/domain/search/hybrid.js';
 import { rankPhysics } from '../../src/domain/search/physics-search.js';
 import { searchBothHybrid } from '../../src/domain/sharing/search-both.js';
 import { loadConfig } from '../../src/host/config-file.js';
+import { fitRecallBlock, priceRecallEntries, rankOptions } from '../../src/surface/cli/recall-block.js';
+import { parseRecallFlags } from '../../src/surface/cli/recall-flags.js';
+import { toolRecallText } from '../../src/surface/mcp/tool-recall.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
@@ -15,7 +22,7 @@ import { loadAllEntries, loadEmbeddingIndex } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
 
-const { writeEntry, sqliteStore, sessionDb } = sessionPerTest();
+const { apiCtx, writeEntry, sqliteStore, sessionDb } = sessionPerTest();
 const NOW = new Date('2026-01-15T00:00:00.000Z');
 
 /** Text, closeness to the question by meaning (none: no vector yet) and the axis it shares with its near-copies. */
@@ -78,6 +85,12 @@ describe('a question in other words', () => {
     const results = await search(question, notes);
     expect(textsOf(results)).toHaveLength(notes.length);
     expect(textsOf(results).at(-1), 'the last note of the list').toBe(cafe);
+  });
+
+  it('the old order, which sets the length of the list, lets variety lift any note', async () => {
+    const results = await search(question, [...target, [cafe, 0.06]], { wholeWordWeight: true });
+    expect(textsOf(results)).toHaveLength(target.length + 1);
+    expect(textsOf(results).at(-1), 'the last note of the list').not.toBe(cafe);
   });
 
   const question = 'deploy rollout to the new staging cluster';
@@ -159,5 +172,86 @@ describe('a question in other words', () => {
       scoring: 'rrf',
     });
     expect(results.map((r) => r.breakdown?.bm25Weight)).toEqual([0.4]);
+  });
+
+  describe('the length of the list', () => {
+    const ask = 'what should I do when I am locked out of it';
+    // The old order puts the long notes first; the new one puts the three short notes first, so more notes fit.
+    const mixed: Notes = [
+      ...SMALL_TALK.map(([text, closeness]) => {
+        return [
+          `${text}, as the long list on the board by the door has said to all of us since spring`,
+          closeness,
+        ] as const;
+      }),
+      ['Password resets go through the Alder admin page', 0.4],
+      ['Cedar keeps the spare door cards', 0.38],
+      ['Lost badges go to Birch', 0.36],
+    ];
+    const from = (least: number, step: number): number[] => Array.from({ length: 30 }, (_, i) => least + i * step);
+
+    async function context() {
+      const model = await (await seed(mixed))!.provider();
+      const ctx = apiCtx(root);
+      return { ...ctx, infra: { ...ctx.infra, embedderFor: () => model } };
+    }
+
+    it('is no longer than in the old order, in one store and in two', async () => {
+      const source = await seed(mixed);
+      const model = await source!.provider();
+      const entries = loadAllEntries(root, 'default');
+      const list = (options: HybridRankOptions) =>
+        hybridSearch(ask, entries, { source, now: NOW, scope: null, ...options });
+      const stores = sharingStores(root, makeRoot('reworded-question-empty'));
+      const all = await list({ budget: Infinity });
+      let cut = 0;
+      for (const budget of from(20, 10)) {
+        const old = await list({ budget, wholeWordWeight: true });
+        const fits = fitBudget(all, budget, undefined);
+        const wanted = textsOf(fits.slice(0, old.length));
+        expect(textsOf(await list({ budget })), `one store, budget ${budget}`).toEqual(wanted);
+        const both = { tenantId: 'default', embedderFor: () => model, now: NOW, scope: null, budget };
+        expect(textsOf(await searchBothHybrid(ask, ...stores, both)), `two stores, budget ${budget}`).toEqual(wanted);
+        if (fits.length > old.length) cut++;
+      }
+      expect(cut, 'budgets at which the new order alone fits more notes').toBeGreaterThan(0);
+    });
+
+    it('hippo recall keeps to it when a plan line takes some of the room', async () => {
+      const ctx = await context();
+      const suggestion = 'Close a prediction of this kind, so that the next one has a number to stand on. '.repeat(2);
+      const planning = { watching: { reason: 'tiebreak', detectedPhrase: '3 days', suggestion } } as const;
+      let cut = 0;
+      for (const budget of from(200, 20)) {
+        const flags = { budget: String(budget), classic: true };
+        const parsed = parseRecallFlags(ctx, flags);
+        const priced = priceRecallEntries(ctx, ask, parsed);
+        const inspect = (rank: RankRecallResult): void => {
+          const shown = (change: Partial<RankRecallResult>): number => {
+            const ranked = { ...priced, rank: { ...rank, ...change } };
+            return fitRecallBlock({ ctx, query: ask, parsed, ranked, planning, loaded: NO_SESSION }).results.length;
+          };
+          const old = shown({ results: rank.oldOrder!, oldOrder: undefined });
+          expect(shown({}), `notes shown at budget ${budget}`).toBeLessThanOrEqual(old);
+          if (shown({ oldOrder: undefined }) > old) cut++;
+        };
+        await retrieveWithCliCore(
+          ctx,
+          { query: ask, boost: {} },
+          { rank: rankOptions(ask, flags, parsed, priced), inspect },
+        );
+      }
+      expect(cut, 'budgets at which the last cut alone keeps more notes').toBeGreaterThan(0);
+    });
+
+    it('hippo_recall keeps to it too', async () => {
+      const ctx = await context();
+      const opts = { query: ask, window: { includeContinuity: false }, filter: {}, boost: {} };
+      const text = await toolRecallText(ctx, { opts, budget: 150, project: undefined });
+      const shown = mixed.filter(([note]) => text.includes(note)).length;
+      expect(shown).toBeGreaterThan(0);
+      // The old order prints 2 notes here and the new order alone 4; a note's head can be a token longer.
+      expect(shown).toBeLessThan(4);
+    });
   });
 });

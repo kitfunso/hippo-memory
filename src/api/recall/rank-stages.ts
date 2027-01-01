@@ -39,6 +39,7 @@ import { searchTags } from '../../base/util/trust-tags.js';
 
 export interface RankState {
   results: SearchResult[];
+  oldOrder?: SearchResult[];
   droppedPreRank: number;
   graphAdded: number;
   goalRecallLog: GoalRecallLogRow[];

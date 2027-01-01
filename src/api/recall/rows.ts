@@ -169,17 +169,27 @@ export interface RecallFit<R> {
   readonly render: (rows: SearchResult[]) => R;
   /** The text `render` printed, which the budget measures. */
   readonly textOf: (rendered: R) => string;
+  /** How many memories `render` printed. */
+  readonly countOf: (rendered: R) => number;
 }
 
 /** Renders the ranked rows `room` holds, then drops the lowest-ranked one until the text fits
- * `budget` or only `floor` rows remain. */
-export function fitRecall<R>(ranked: SearchResult[], fit: RecallFit<R>): R {
+ * `budget` and holds no more memories than `oldOrder` would print, or only `floor` rows remain. */
+export function fitRecall<R>(
+  ranked: SearchResult[],
+  fit: RecallFit<R>,
+  oldOrder?: SearchResult[],
+): R {
+  const most = oldOrder ? fit.countOf(fitRecall(oldOrder, fit)) : Infinity;
   const fitted = fitBudget(ranked, fit.room, fit.floor, fit.cost);
   let kept = fitted.length;
   let rendered = fit.render(fitted.slice(0, kept));
   // The hints, cutoff and heading vary with the list, so the whole text is re-measured after each
   // drop.
-  while (kept > fit.floor && estimateTokens(fit.textOf(rendered)) > fit.budget) {
+  while (
+    kept > fit.floor &&
+    (fit.countOf(rendered) > most || estimateTokens(fit.textOf(rendered)) > fit.budget)
+  ) {
     kept--;
     rendered = fit.render(fitted.slice(0, kept));
   }

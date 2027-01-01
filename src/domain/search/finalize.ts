@@ -6,6 +6,7 @@ import { answerKey } from '../../base/util/same-text.js';
 import { churnStaleFactor } from './boosts.js';
 import {
   DEFAULT_MIN_RESULTS,
+  DEFAULT_RECALL_BUDGET,
   type ResultCost,
   type SearchResult,
 } from '../../base/rank/search-types.js';
@@ -79,4 +80,32 @@ export function fitBudget<T extends SearchResult>(
     results.push(r);
   }
   return results;
+}
+
+/** One search in its own order and in the old one, in which every word keeps its whole weight; `old` is absent
+ * where the two cannot differ. */
+export interface BothOrders<T extends SearchResult = SearchResult> {
+  readonly results: T[];
+  readonly old?: T[];
+}
+
+export interface FitBothOptions {
+  readonly budget?: number;
+  readonly minResults?: number;
+  readonly cost?: ResultCost;
+  /** Takes the old order's cut. A caller that cuts the list again needs it to keep the same promise. */
+  readonly onOldOrder?: (rows: SearchResult[]) => void;
+}
+
+/** The rows the budget holds, and no more of them than it holds in the old order: short notes that move up may not
+ * make the list longer. */
+export function fitBothOrders<T extends SearchResult>(
+  { results, old }: BothOrders<T>,
+  { budget = DEFAULT_RECALL_BUDGET, minResults, cost, onOldOrder }: FitBothOptions,
+): T[] {
+  const fitted = fitBudget(results, budget, minResults, cost);
+  if (old === undefined) return fitted;
+  const before = fitBudget(old, budget, minResults, cost);
+  onOldOrder?.(before);
+  return fitted.slice(0, before.length);
 }
