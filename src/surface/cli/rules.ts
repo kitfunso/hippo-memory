@@ -218,6 +218,18 @@ interface BuildFlags {
   readonly deletedFolders: boolean;
 }
 
+/** Brings the Stop entry of the rule checks up to date after a command that changed the page. */
+async function syncChecks(before?: ReadonlySet<string>): Promise<void> {
+  // Loaded here, so that `hippo rules` alone starts no slower.
+  const { syncAfter } = await import('./guard-hook.js');
+  await syncAfter(before ?? new Set(), before === undefined);
+}
+
+async function checkIds(): Promise<ReadonlySet<string>> {
+  const { liveCheckIds } = await import('./guard-hook.js');
+  return liveCheckIds();
+}
+
 async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags): Promise<void> {
   const mark = deletedFolders ? 'deletedReadTo' : 'readTo';
   const command = `hippo rules build${deletedFolders ? ' --deleted-folders' : ''}`;
@@ -231,6 +243,7 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
   const history = await scan(stored, deletedFolders);
   sayHistory(history, deletedFolders);
   const llm = (system: string): Llm => claudeCodeLlm({ system, cwd: globalRoot });
+  const before = await checkIds();
   const result = await stoppable((signal) =>
     buildRulePage({
       page: stored,
@@ -252,7 +265,9 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
       `The build stopped: ${result.cause}. Finished parts are saved; ${command} goes on from there.`,
     );
   }
-  if (!dryRun) sayBuilt(result.page, hookIsOn);
+  if (dryRun) return;
+  sayBuilt(result.page, hookIsOn);
+  await syncChecks(before);
 }
 
 /** The form the words name, or null when they are none of the four. */
@@ -287,10 +302,16 @@ export async function handleRules({ tenantId, args, flags }: CommandContext): Pr
   }
   if (envReadOnly() && words.sub !== 'show' && !dryRun) fail(READ_ONLY_REFUSAL);
   // The file belongs to the person of this computer account, so no tenant or settings check stops it.
-  if (words.sub === 'forget') return forget(globalRoot);
+  if (words.sub === 'forget') {
+    await forget(globalRoot);
+    return syncChecks();
+  }
   refuseNoPage(tenantId);
   if (words.sub === 'show') return show(globalRoot);
-  if (words.sub === 'drop') return drop(globalRoot, words.n);
+  if (words.sub === 'drop') {
+    await drop(globalRoot, words.n);
+    return syncChecks();
+  }
   refuseBuild(globalRoot);
   const run = (): Promise<void> => build(globalRoot, { dryRun, deletedFolders });
   return dryRun ? run() : locked(globalRoot, run);

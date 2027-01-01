@@ -183,7 +183,7 @@ export async function handleGuardCheck(context: CommandContext): Promise<void> {
     if (!needsCheck(stop.guards)) {
       try {
         const { syncGuardHook } = await import('../guard-hook.js');
-        syncGuardHook();
+        await syncGuardHook();
       } catch (err) {
         log.debug('guard hook sync skipped', errorClassFields(err));
       }

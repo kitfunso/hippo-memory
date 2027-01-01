@@ -47,6 +47,14 @@ export interface RuleHome {
   /** `hippo rules <args>` from the project. */
   readonly rules: (...args: string[]) => ReturnType<typeof runCliAs>;
   readonly page: () => RulePage;
+  /** `hippo <args>` from the project. */
+  readonly hippo: (...args: string[]) => ReturnType<typeof runCliAs>;
+  /** The Stop commands in Claude Code's settings. */
+  readonly stopCommands: () => string[];
+}
+
+interface Settings {
+  readonly hooks?: { readonly Stop?: readonly { readonly hooks: readonly { command: string }[] }[] };
 }
 
 const RULES = new Map([
@@ -126,6 +134,13 @@ export function ruleHome(): RuleHome {
             .map((one) => JSON.parse(one).stdin)
         : [],
     rules: (...args) => runCliAs(['rules', ...args], { cwd: project }),
+    hippo: (...args) => runCliAs(args, { cwd: project }),
+    stopCommands: () => {
+      const file = path.join(home, '.claude', 'settings.json');
+      if (!fs.existsSync(file)) return [];
+      const settings: Settings = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return (settings.hooks?.Stop ?? []).flatMap((group) => group.hooks.map((h) => h.command));
+    },
     page: () => {
       const file = readRulePage(global);
       if (file.kind !== 'page') throw new Error(`no page on file: ${file.kind}`);

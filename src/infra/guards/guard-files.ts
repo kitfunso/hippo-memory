@@ -32,6 +32,9 @@ export interface GuardFiles {
   readonly lock: string;
   enabled(): boolean;
   setEnabled(on: boolean): void;
+  /** True after `hippo guard off`, until `hippo guard on`: nothing asks, and builds add no check. */
+  stopped(): boolean;
+  setStopped(stopped: boolean): void;
   fileOf(id: string): string;
   /**
    * Every guard file, in id order; `events` is the log when the caller has read it already. Throws
@@ -124,15 +127,19 @@ export function guardFiles(root: string): GuardFiles {
   const dir = path.join(root, FOLDER);
   const logFile = path.join(dir, LOG_FILE);
   const mark = path.join(dir, 'on');
+  const off = path.join(dir, 'off');
+  const setMark = (file: string, there: boolean): void => {
+    if (!there) return removeFile(file);
+    fs.mkdirSync(dir, PRIVATE_DIR);
+    writeFileAtomic(file, '');
+  };
   const fileOf = (id: string): string => path.join(dir, `${id}.js`);
   return {
     lock: path.join(dir, 'hook.lock'),
     enabled: () => fs.existsSync(mark),
-    setEnabled(on) {
-      if (!on) return removeFile(mark);
-      fs.mkdirSync(dir, PRIVATE_DIR);
-      writeFileAtomic(mark, '');
-    },
+    setEnabled: (on) => setMark(mark, on),
+    stopped: () => fs.existsSync(off),
+    setStopped: (stopped) => setMark(off, stopped),
     fileOf,
     list(known) {
       if (!fs.existsSync(dir)) return [];

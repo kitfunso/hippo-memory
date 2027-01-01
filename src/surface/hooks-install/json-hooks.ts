@@ -17,7 +17,7 @@ import {
   type InstallResult,
   type JsonHookPaths,
 } from './rules/json-hooks.js';
-import { claudeCommandGroup } from './rules/claude-hooks.js';
+import { claudeCommandGroup, runsHippoHookButGuardCheck } from './rules/claude-hooks.js';
 import { handlerCommands, runsHippo, stripHandlers } from './rules/hook-handlers.js';
 import { HOOK_TIMEOUT_SECONDS } from './rules/install-plan.js';
 import {
@@ -62,6 +62,16 @@ export function guardHookOn(): boolean {
   if (!isJsonObjectLiteral(settings) || !isJsonObjectLiteral(settings.hooks)) return false;
   const stop = settings.hooks.Stop;
   return Array.isArray(stop) && handlerCommands(stop).some(isGuardCheck);
+}
+
+/** Whether Claude Code gets a hippo hook from its settings or the plugin, the guard check aside. */
+export function claudeHasHippoHooks(): boolean {
+  const settings = readSettings(resolveJsonHookPaths('claude-code').settings);
+  if (hippoPluginIsOn(settings)) return true;
+  if (!isJsonObjectLiteral(settings) || !isJsonObjectLiteral(settings.hooks)) return false;
+  return Object.values(settings.hooks).some(
+    (groups) => Array.isArray(groups) && handlerCommands(groups).some(runsHippoHookButGuardCheck),
+  );
 }
 
 /** Either installation can deliver a request on a note write. */

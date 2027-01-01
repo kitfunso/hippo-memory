@@ -135,6 +135,12 @@ const CLAUDE_HOOK_MARKERS: ReadonlyArray<readonly [string, readonly string[]]> =
 
 const CLAUDE_HOOK_EVENTS = CLAUDE_HOOK_MARKERS.map(([event]) => event);
 
+export const runsHippoHookButGuardCheck = runsHippo(
+  ...CLAUDE_HOOK_MARKERS.flatMap(([, markers]) => markers).filter(
+    (marker) => marker !== HIPPO_GUARD_CHECK_MARKER,
+  ),
+);
+
 /** Creates a missing hooks object or returns null if install would overwrite a non-list event. */
 export function ensureClaudeHooks(settings: JsonObject): JsonObject | null {
   return ensureHooksObject(settings, CLAUDE_HOOK_EVENTS);

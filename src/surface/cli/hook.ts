@@ -42,7 +42,7 @@ import { escapeRegex } from '../../base/util/escape.js';
 import { fail } from './exit.js';
 import { HOME_TARGETS, homeTarget } from './home-targets.js';
 
-export function handleHook({ args, flags }: CommandContext): void {
+export function handleHook({ args, flags }: CommandContext): void | Promise<void> {
   const subcommand = args[0];
   const target = args[1];
   if (subcommand === 'list') return hookList();
@@ -74,7 +74,7 @@ function failUnknownTarget(target: string | undefined): never {
   fail(`   Available: ${available.join(', ')}`);
 }
 
-function hookInstall(target: string | undefined, force: boolean): void {
+function hookInstall(target: string | undefined, force: boolean): void | Promise<void> {
   if (skipsUnderNpx('no hook was installed')) return;
   const home = target === undefined ? undefined : homeTarget(target);
   if (home) return home.install('', true);
@@ -90,6 +90,7 @@ function hookInstall(target: string | undefined, force: boolean): void {
 
   if (target === 'claude-code') {
     printClaudeHookInstall(installJsonHooks(target));
+    return syncRuleChecks();
   } else if (target === 'opencode') {
     installOpencodeHook();
   } else if (target === 'codex') {
@@ -107,6 +108,12 @@ function hookInstall(target: string | undefined, force: boolean): void {
   } else if (target === 'cursor') {
     installCursorHooks('');
   }
+}
+
+/** Rule checks made before this install need the Stop entry now. */
+async function syncRuleChecks(): Promise<void> {
+  const { liveCheckIds, syncAfter } = await import('./guard-hook.js');
+  await syncAfter(liveCheckIds());
 }
 
 function patchAgentFile(hook: HookSpec, target: string, force: boolean): void {

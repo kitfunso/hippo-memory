@@ -12,13 +12,15 @@ import {
   noteHookOn,
   resolveJsonHookPaths,
 } from '../hooks-install/json-hooks.js';
-import { syncGuardHook } from './guard-hook.js';
 import { cliMachine } from './api-context.js';
 import { cliGlobalRoot } from './cli-global.js';
 import { fail } from './exit.js';
 import type { CommandContext } from './flag-values.js';
 import { ADD_COMMAND } from './guard-text.js';
 import { readStdinBounded } from './stdin.js';
+
+// Loaded here, so that `hippo guard list` starts no slower.
+const guardHook = () => import('./guard-hook.js');
 
 const EMPTY_TURN: TurnWork = { files: [], commands: [], commits: [], reply: '' };
 const ADD_EXAMPLE =
@@ -122,7 +124,7 @@ async function addGuard(note: string): Promise<void> {
   }
   await refuseBadCode(code);
   guardFiles(cliGlobalRoot()).save(note, code);
-  syncGuardHook();
+  await (await guardHook()).syncGuardHook();
   console.log(`Saved the guard for ${note}.`);
 }
 
@@ -146,6 +148,8 @@ function guardLines(guard: GuardEntry, events: readonly GuardEvent[]): string[] 
 }
 
 const NO_RUNNING = 'Guards are on; no guard runs now.';
+const OFF_BEFORE_ANY =
+  'Guards are off. Nothing changed now, and no rule check starts until hippo guard on.';
 const hasLiveOrChangedGuard = (guards: readonly GuardEntry[]) =>
   guards.some((g) => g.state === 'live' || g.state === 'changed');
 
@@ -173,30 +177,37 @@ function warnMissingNoteHook(): void {
   }
 }
 
-function removeGuard(note: string): void {
+async function removeGuard(note: string): Promise<void> {
   const removed = guardFiles(cliGlobalRoot()).remove(note);
-  syncGuardHook();
+  await (await guardHook()).syncGuardHook();
   if (!removed) {
     fail(`No guard for ${note}. hippo guard list shows the note of each guard.`);
   }
   console.log(`Removed the guard for ${note}.`);
 }
 
-function switchGuards(on: boolean): void {
+/** Turns both kinds on or off: code guards run only after `on`, and `off` also stops rule checks. */
+async function switchGuards(on: boolean): Promise<void> {
+  const { syncGuardHook, newChecksLine, liveCheckIds } = await guardHook();
   const files = guardFiles(cliGlobalRoot());
-  const was = files.enabled();
+  const ran = files.enabled() || liveCheckIds().size > 0;
+  const was = on ? files.enabled() && !files.stopped() : !files.enabled() && files.stopped();
+  files.setStopped(!on);
   files.setEnabled(on);
   const state = on ? 'on' : 'off';
-  const { guards, changed } = syncGuardHook(!on);
-  if (on && guards.length === 0) {
+  const { guards, checks, changed, added } = await syncGuardHook({ mayRemove: !on });
+  const idle = on && checks.length === 0;
+  if (idle && guards.length === 0) {
     console.log('Guards are on. hippo starts its check with the first guard.');
-  } else if (on && !hasLiveOrChangedGuard(guards)) console.log(NO_RUNNING);
+  } else if (idle && !hasLiveOrChangedGuard(guards)) console.log(NO_RUNNING);
   else if (changed) {
     console.log(
       `Guards are ${state}: hippo changed ${resolveJsonHookPaths('claude-code').settings}.`,
     );
-  } else if (was === on) console.log(`Guards were ${state} already. Nothing changed.`);
+  } else if (was) console.log(`Guards were ${state} already. Nothing changed.`);
+  else if (!on && !ran) console.log(OFF_BEFORE_ANY);
   else console.log(`Guards are ${state}.`);
+  if (added) console.log(newChecksLine(checks));
   if (on) warnMissingNoteHook();
 }
 
