@@ -1,6 +1,6 @@
 // The fixed form of a rule check: what it reads, what it refuses and how long it may take.
 import * as fs from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseCheckForms } from '../../src/base/guards/check-form.js';
 import { runChecks } from '../../src/base/guards/check-runner.js';
 import type { JsonValue } from '../../src/base/util/json.js';
@@ -47,6 +47,7 @@ describe('a form that does not parse is no check', () => {
     ['an unknown field', { in: 'reply', find: 'x', run: 'process.exit()' }],
     ['an unknown kind', { in: 'tools', find: 'x' }],
     ['no kind', { in: [], find: 'x' }],
+    ['an unknown kind beside a known one', { in: ['reply', 'tools'], find: 'x' }],
     ['no pattern to find', { in: 'reply' }],
     ['an empty list to find', { in: 'reply', find: [] }],
     ['an empty pattern', { in: 'reply', find: '' }],
@@ -182,6 +183,14 @@ describe('a slow pattern', () => {
   it('is cut, and the next check still runs', () => {
     const outcomes = runChecks([{ forms: slow }, { forms: fine }], turn);
     expect(outcomes.map((o) => o.kind)).toEqual(['failed', 'hit']);
+  });
+
+  it('is not at fault when the time of the turn cut it', () => {
+    // 20 ms of the turn are left when the check starts.
+    const clock = vi.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValue(480);
+    const outcomes = runChecks([{ forms: slow }], turn);
+    clock.mockRestore();
+    expect(outcomes.map((o) => o.kind)).toEqual(['not-run']);
   });
 
   it('cannot take more than the time of one turn: the rest do not run', () => {

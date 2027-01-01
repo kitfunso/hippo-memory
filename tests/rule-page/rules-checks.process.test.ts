@@ -216,6 +216,13 @@ describe('the checks of a page', () => {
     expect(said).toEqual(['No check was written for 31 rules. The next build asks again.']);
   });
 
+  it('gives no check to a line that may not print', () => {
+    const blank = page(1, { in: 'reply', find: 'sorry' });
+    const lines = blank.page!.lines.map((line) => ({ ...line, text: '   ' }));
+
+    expect(checksOf(blank, lines)).toEqual([]);
+  });
+
   it('reads a check from its newest note, and a damaged one as no check', async () => {
     const held = page(1, { in: 'reply', find: 'sorry' });
     const [one] = checksOf(held, held.page!.lines);
