@@ -543,7 +543,7 @@ export const SESSION_VERBS = {
     flags: {},
     usage: [
       `
-  guard-check              Stop hook of hippo guard on: run your guards and ask the agent about one alarm`,
+  guard-check              Stop hook of the guards and rule checks: ask the agent about one of them`,
     ],
   }),
   'note-written': verb(() => import('../hooks/note-written.js'), 'handleNoteWritten', {

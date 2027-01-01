@@ -175,7 +175,9 @@ function editOf({ at, entry }: Line): TurnEdit[] {
   const created = r.type === 'create';
   // `content` is the whole new text: a create or an overwrite has it, an edit does not.
   const content = isStringValue(r.content) ? r.content : undefined;
-  const original = isStringValue(r.originalFile) ? r.originalFile : undefined;
+  const original = isStringValue(r.originalFile)
+    ? r.originalFile.replaceAll('\r\n', '\n')
+    : undefined;
   const { oldString, newString } = r;
   const oldText = isStringValue(oldString) ? oldString : '';
   const newText = isStringValue(newString) ? newString : '';
@@ -411,7 +413,7 @@ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
   return held === undefined ? found : found.filter((c) => held.includes(c.sha) || !replaced(c));
 }
 
-/** The files of a `git show` patch with full context; a binary file has no hunk and drops out. */
+/** The files of a `git show` patch with full context; of the binary files only a new one. */
 function patchFiles(diff: string, top: string): TurnFile[] {
   const found: { name: string; status: TurnFile['status']; lines: string[] }[] = [];
   let body = false;
@@ -427,6 +429,7 @@ function patchFiles(diff: string, top: string): TurnFile[] {
     else if (line.startsWith('deleted file')) cur.status = 'D';
     // git ends a name that holds a space with a tab.
     else if (/^(---|\+\+\+) [ab]\//.test(line)) cur.name = line.slice(6).replace(/\t?\r?$/, '');
+    else cur.name ||= /^Binary files \/dev\/null and b\/(.+) differ/.exec(line)?.[1] ?? '';
   }
   return found
     .filter((f) => f.name)
@@ -437,7 +440,7 @@ function patchFiles(diff: string, top: string): TurnFile[] {
       added: lines.filter((l) => l[0] === '+').map((l) => l.slice(1).replace(/\r$/, '')),
       removed: lines.filter((l) => l[0] === '-').map((l) => l.slice(1).replace(/\r$/, '')),
       before: status === 'A' ? null : textOf(lines, '-'),
-      after: status === 'D' ? null : textOf(lines, '+'),
+      after: status === 'D' || lines.length === 0 ? null : textOf(lines, '+'),
     }));
 }
 
@@ -507,11 +510,10 @@ function byRepo(files: readonly ShellFile[]): Map<string, ShellFile[]> {
   return repos;
 }
 
-/** A file git does not track yet, as a new file; null for a binary, long or unreadable one. */
-function newFile(file: string): TurnFile | null {
-  const text = textAt(file);
-  if (text === null) return null;
-  return { path: file, status: 'A', added: linesOf(text), removed: [], before: null, after: text };
+/** A file git does not track yet, as a new file; a binary or long one comes without its text. */
+function newFile(file: string): TurnFile {
+  const after = textAt(file);
+  return { path: file, status: 'A', added: linesOf(after ?? ''), removed: [], before: null, after };
 }
 
 /** What one repo shows of the files: changes against HEAD, and new files it does not ignore. */
@@ -528,7 +530,7 @@ function repoFiles(top: string, files: readonly ShellFile[], run: Run): TurnFile
   const rest = names.filter((name) => !given.has(fileKey(`${top}/${name}`)));
   const others = [literal, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...rest];
   const untracked = (rest.length > 0 ? (run(top, others) ?? '') : '').split('\0').filter(Boolean);
-  const read = [...changed, ...untracked.flatMap((name) => newFile(`${top}/${name}`) ?? [])];
+  const read = [...changed, ...untracked.map((name) => newFile(`${top}/${name}`))];
   const asked = new Set(files.map((f) => fileKey(f.path)));
   return read.filter((file) => asked.has(fileKey(file.path)));
 }
@@ -580,5 +582,10 @@ export function repoWork(turn: Turn, git: GitRunner): RepoWork {
   return { work, commitRepos: read.map((r) => r.repo) };
 }
 
-/** `repoWork` for a reader that does not ask where a commit was made. */
-export const withRepoWork = (turn: Turn, git: GitRunner): TurnWork => repoWork(turn, git).work;
+/** `repoWork` for a code guard, which gets no new file without text, as a picture has none. */
+export function withRepoWork(turn: Turn, git: GitRunner): TurnWork {
+  const { work } = repoWork(turn, git);
+  const hasText = (f: TurnFile): boolean =>
+    f.status !== 'A' || f.after !== null || f.added.length > 0;
+  return { ...work, files: work.files.filter(hasText) };
+}

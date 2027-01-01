@@ -261,12 +261,38 @@ describe('what a check may see', () => {
     expect(await stop(wrote(onDisk(path.join(other, 'a.ts'))))).toContain('(in a.ts)');
   });
 
-  it('not a file of the home repo in a session outside any project', async () => {
+  it.each<[string, () => string]>([
+    ['beside', () => h.dir],
+    ['inside', () => h.home],
+  ])('not a file of the home repo in a session outside any project, %s the home folder', async (_, parent) => {
     fs.mkdirSync(path.join(h.home, '.git'), { recursive: true });
-    const plain = path.join(h.dir, 'plain');
+    const plain = path.join(parent(), 'plain');
     fs.mkdirSync(plain);
     vi.stubEnv('CLAUDE_PROJECT_DIR', plain);
     expect(await stop(wrote(onDisk(path.join(h.home, 'a.ts'))))).toBe('');
+  });
+
+  it('a file of a project with no repo, also in a chat of a subfolder', async () => {
+    const birch = path.join(h.dir, 'birch');
+    for (const folder of ['.hippo', 'docs']) fs.mkdirSync(path.join(birch, folder), { recursive: true });
+    vi.stubEnv('CLAUDE_PROJECT_DIR', path.join(birch, 'docs'));
+    expect(await stop(wrote(onDisk(path.join(birch, 'src', 'a.ts'))))).toContain('(in src/a.ts)');
+  });
+
+  it('a new picture, which has a path and no text', async () => {
+    seed([{ in: 'file', path: '^[^/]+\\.png$', find: '^' }]);
+    vi.stubEnv('PATH', REAL_PATH);
+    fs.rmSync(path.join(h.project, '.git'), { recursive: true });
+    initGitRepo(h.project);
+    const shot = path.join(h.project, 'shot.png');
+    fs.writeFileSync(shot, Buffer.from([0x89, 0x50, 0, 0, 1]));
+    fs.utimesSync(shot, new Date(clock(LATER + 2)), new Date(clock(LATER + 2)));
+    const turn = [
+      userLine(LATER, 'take a picture'),
+      commandLine(LATER + 1, 'shoot shot.png', h.project),
+      replyLine(LATER + 9, 'Done.'),
+    ];
+    expect(await stop(turn)).toContain('(in shot.png)');
   });
 
   it('not the commit of another repo', async () => {

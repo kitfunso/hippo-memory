@@ -706,6 +706,12 @@ describe('a file that a file tool wrote and the disk then changed', () => {
     expect(filesOf(edit, commandLine(9, arrange(dir), dir))).toEqual([]);
   });
 
+  it('gives nothing when a file with CRLF went back and its old text holds CRLF', () => {
+    const dir = held(false);
+    touch(dir, 'f.txt', 'a\r\n');
+    expect(filesOf(editResult(5, `${dir}/f.txt`, 'a\r\n', 'a', 'b'))).toEqual([]);
+  });
+
   it('gives the change of the tool and that of the shell', () => {
     const dir = held(false);
     touch(dir, 'f.txt', 'b\nx\n');

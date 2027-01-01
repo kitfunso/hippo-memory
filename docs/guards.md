@@ -29,7 +29,8 @@ the rest. A scripted chat (`claude -p`) does not show or use up the line. A chec
 in a chat of that project.
 
 **What a check reads.** The agent's last message without code, quoted words and quoted lines; the shell
-commands of the turn; the messages of its commits; and the files of this project that the turn changed.
+commands of the turn; the messages of its commits; and the files of this project that the turn changed. Of
+a picture it gets only the path, and only when the picture is new.
 It does not read files or commits of other repos, temporary folders, or Claude Code's own folder.
 
 **Which checks run.** Those of the lines that your session of this project is shown, on the same terms as

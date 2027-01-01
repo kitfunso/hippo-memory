@@ -195,6 +195,7 @@ function prose(text: string): Piece[] {
     .replace(/\*\*|__/g, '')
     .replace(/\u2019/g, "'")
     .split(/(?<=[.!?;])\s+|\n+/)
+    .filter((piece) => piece.trim() !== '')
     .map((piece) => ({ text: piece }));
 }
 
@@ -213,7 +214,11 @@ function shell(command: string): string[] {
   let quote = '';
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (quote !== '') {
+    if (c === '\\' && quote === '"') {
+      // Bash reads the next quote mark as text.
+      current += text.slice(i, i + 2);
+      i++;
+    } else if (quote !== '') {
       if (c === quote) quote = '';
       current += c;
     } else if (c === '"' || c === "'") {

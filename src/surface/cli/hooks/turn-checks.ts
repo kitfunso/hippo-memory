@@ -68,8 +68,12 @@ const under = (top: string, file: string): boolean => {
 function inProject(folder: string) {
   const machine = cliMachine();
   const own = machine.projectIdentity(folder);
-  const top = realpathOfNearest(gitFolderAbove(folder) ?? folder);
+  const root = realpathOfNearest(own.name === '' ? folder : own.root);
+  const repoTop = realpathOfNearest(gitFolderAbove(folder) ?? root);
   const { home, env } = processHomes();
+  const realHome = realpathOfNearest(home);
+  // A repo of the home folder (dotfiles) is no project.
+  const top = repoTop === realHome || under(repoTop, realHome) ? root : repoTop;
   const config = realpathOfNearest(claudeConfigDir(home, env));
   // A linked worktree of the session's project can lie anywhere on the disk.
   const sameProject = (repo: string): boolean =>

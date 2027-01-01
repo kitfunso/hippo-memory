@@ -89,10 +89,22 @@ describe('what a check reads', () => {
     ['not a quoted word', reply('\\bsorry\\b'), { reply: 'I took "sorry" out of the page.' }, 'clean'],
     ['not inline code', reply('\\bsorry\\b'), { reply: 'I renamed `sorry` to `apology`.' }, 'clean'],
     ['not a code block', reply('\\bsorry\\b'), { reply: 'Here:\n```\nsorry\n```' }, 'clean'],
+    [
+      'not the place of a code block at the end',
+      { ...reply('^'), but_not: 'here' },
+      { reply: 'Here:\n```\nx\n```' },
+      'clean',
+    ],
     ['not a quoted line', reply('\\bsorry\\b'), { reply: '> sorry\nThat line is gone.' }, 'clean'],
     ['one command of a chain', push, { commands: ['git add . && git push origin main'] }, 'git push origin main'],
     ['not a commit message body', push, { commands: ['git commit -F - <<EOF\ngit push origin main\nEOF'] }, 'clean'],
     ['not a quoted word of a command', push, { commands: ['echo "a; git push origin main"'] }, 'clean'],
+    [
+      'the command after an escaped quote',
+      lodash,
+      { commands: ['grep "\\"" a.ts && npm install lodash'] },
+      'npm install lodash',
+    ],
     ['not a global install', lodash, { commands: ['npm install -g lodash'] }, 'clean'],
     [
       'a global install where asked',

@@ -67,6 +67,13 @@ describe('the Stop entry of the checks', () => {
     expect(await build()).not.toContain('hippo now checks');
   });
 
+  it('is not announced again by the drop of another line', async () => {
+    await install();
+    await build();
+    expect(await ok('rules', 'drop', '2')).not.toContain('hippo now checks');
+    expect(hasCheck()).toBe(true);
+  });
+
   it('comes with a hook install that follows the build', async () => {
     const out = await build();
     expect([hasCheck(), out.includes('hippo now checks')]).toEqual([false, false]);

@@ -219,10 +219,10 @@ interface BuildFlags {
 }
 
 /** Brings the Stop entry of the rule checks up to date after a command that changed the page. */
-async function syncChecks(before?: ReadonlySet<string>): Promise<void> {
+async function syncChecks(before: ReadonlySet<string>, mayRemove: boolean): Promise<void> {
   // Loaded here, so that `hippo rules` alone starts no slower.
   const { syncAfter } = await import('./guard-hook.js');
-  await syncAfter(before ?? new Set(), before === undefined);
+  await syncAfter(before, mayRemove);
 }
 
 async function checkIds(): Promise<ReadonlySet<string>> {
@@ -267,7 +267,7 @@ async function build(globalRoot: string, { dryRun, deletedFolders }: BuildFlags)
   }
   if (dryRun) return;
   sayBuilt(result.page, hookIsOn);
-  await syncChecks(before);
+  await syncChecks(before, false);
 }
 
 /** The form the words name, or null when they are none of the four. */
@@ -304,13 +304,14 @@ export async function handleRules({ tenantId, args, flags }: CommandContext): Pr
   // The file belongs to the person of this computer account, so no tenant or settings check stops it.
   if (words.sub === 'forget') {
     await forget(globalRoot);
-    return syncChecks();
+    return syncChecks(new Set(), true);
   }
   refuseNoPage(tenantId);
   if (words.sub === 'show') return show(globalRoot);
   if (words.sub === 'drop') {
+    const before = await checkIds();
     await drop(globalRoot, words.n);
-    return syncChecks();
+    return syncChecks(before, true);
   }
   refuseBuild(globalRoot);
   const run = (): Promise<void> => build(globalRoot, { dryRun, deletedFolders });
