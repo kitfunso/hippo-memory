@@ -175,7 +175,8 @@ async function questionFor(stop: Stop): Promise<Ask | undefined> {
   return ask;
 }
 
-/** The question of a rule check, with what its run adds to the log. */
+/** The question of a rule check, with what its run adds to the log. A fault here, such as a
+ * project's settings file that does not parse, must leave the code guards to ask. */
 async function checkQuestion(stop: Stop, { tenantId }: CommandContext): Promise<Ask | undefined> {
   // Loaded here and in `syncWhenIdle`, so that the hook starts no slower without them.
   const { runTurnChecks } = await import('./turn-checks.js');
@@ -214,7 +215,11 @@ export async function handleGuardCheck(context: CommandContext): Promise<void> {
     await syncWhenIdle(stop);
     if (isMuted(stop)) return;
     // Rule checks first: they start no process unless one reads files or commits.
-    const ask = (await checkQuestion(stop, context)) ?? (await questionFor(stop));
+    const checked = await checkQuestion(stop, context).catch((err: Error) => {
+      log.warn('rule checks skipped', errorClassFields(err));
+      return undefined;
+    });
+    const ask = checked ?? (await questionFor(stop));
     if (ask) await send(stop, ask, context);
   } catch (err) {
     // The class only: a message can quote a turn or a note, and a fault must never stop the agent.

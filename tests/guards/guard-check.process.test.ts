@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { writeRulePage } from '../../src/infra/rule-page-file.js';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claudeFolderName } from '../../src/base/util/claude-session.js';
@@ -207,6 +208,18 @@ Decide from the session: did this turn really break the correction, as the user 
       expect(hasHook(), sub).toBe(true);
     }
     expect(await reasonOf(transcript)).toContain('made banned.txt');
+  });
+
+  it('asks the code guards also when the rule checks cannot be read', async () => {
+    guardOn(note('rule'));
+    await enable();
+    const line = { n: 1, text: 'Rule.', project: null, from: [], check: null };
+    const page = { builtAt: '2026-12-01T10:00:00.000Z', joinedTo: null, lines: [line] };
+    writeRulePage(root, { version: 1, readTo: null, nextId: 1, notes: [], page, dropped: [] });
+    fs.mkdirSync(path.join(project, '.hippo'), { recursive: true });
+    fs.writeFileSync(path.join(project, '.hippo', 'config.json'), '{');
+    const done = await check(turn([banned()]));
+    expect(done.stdout).toContain('made banned.txt');
   });
 
   it('ignores a stale Stop with a live guard and no mark', async () => {
