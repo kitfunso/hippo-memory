@@ -231,7 +231,7 @@ const ruleColumns = (t: 'o' | 'n'): string =>
 // Oldest replacement first, so a Map keeps the latest one of each older rule. SHORTCUT: each prompt reads
 // every pair row, so the label is a plain text test; past 50,000 pairs, keep the replaced rules apart.
 const REPLACED_SQL = `SELECT COALESCE(n.valid_from, n.created) AS at, o.tenant_id AS tenant,
-       o.content AS content, ${ruleColumns('o')}, ${ruleColumns('n')}
+       o.content AS content, o.origin_project AS project, ${ruleColumns('o')}, ${ruleColumns('n')}
   FROM meta p
  CROSS JOIN memories o ON o.id = ${jsonField('p.value', 'older')}
  CROSS JOIN memories n ON n.id = ${jsonField('p.value', 'newer')}
@@ -261,20 +261,22 @@ interface ReplacedRule {
   readonly id: string;
   readonly tenantId: string;
   readonly content: string;
+  readonly originProject: string | null;
   /** When the person said the newer rule. It stops no rule said after that, so they can go back. */
   readonly at: string;
 }
 
 /** Each live typed rule that a newer typed rule replaced, by its id. */
 export function replacedRules(db: DatabaseSyncLike): ReadonlyMap<string, ReplacedRule> {
-  // SAFETY: the SQL names `at`, `tenant`, `content` and the columns isTypedRule reads.
+  // SAFETY: the SQL names `at`, `tenant`, `content`, `project` and the columns isTypedRule reads.
   const rows = cachedStatement(db, REPLACED_SQL).all() as ReplacedRow[];
   const typed = rows.filter((row) => isTypedRule(row, 'o') && isTypedRule(row, 'n'));
   return new Map(
     typed.map((row) => {
       const id = String(row.o_id);
       const [tenantId, content, at] = [String(row.tenant), String(row.content), String(row.at)];
-      return [id, { id, tenantId, content, at }];
+      const originProject = row.project === null ? null : String(row.project);
+      return [id, { id, tenantId, content, originProject, at }];
     }),
   );
 }

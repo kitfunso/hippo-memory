@@ -213,12 +213,14 @@ export async function replacedTest(
     ...(hasGlobal && !primaryIsGlobal ? await replacedIn(ctx, globalInReach(ctx)) : []),
   ];
   const ids = new Set(rules.map((rule) => rule.id));
-  // A typed rule is saved without its last full stop, the chat message with it.
-  const said = (text: string): string => duplicateKey(text).replace(/[.!?]+$/, '');
-  const texts = new Set(rules.map((rule) => said(rule.content)));
+  // A typed rule is saved without its last full stop, the chat message with it. Another project's
+  // rule in the same words still holds.
+  const said = (e: Pick<MemoryEntry, 'content' | 'originProject'>): string =>
+    `${e.originProject}\n${duplicateKey(e.content).replace(/[.!?]+$/, '')}`;
+  const texts = new Set(rules.map(said));
   // Else the saved chat message that says the rule, or its copy in the home store, brings it back.
   const repeats = (e: MemoryEntry): boolean => isUserMessage(e) || isSharedCopy(e);
-  return (e) => ids.has(e.id) || (repeats(e) && texts.has(said(e.content)));
+  return (e) => ids.has(e.id) || (repeats(e) && texts.has(said(e)));
 }
 
 export function ambientAdmission(

@@ -230,6 +230,12 @@ describe('what hides nothing', () => {
     expectShown(await chatStart(), [german!], [french!]);
   });
 
+  it('a copy in the home store whose rule holds for every project', async () => {
+    await sayBoth();
+    writeEntry(home, noteAt('g_all', 1, A, { ...TYPED, source: 'promoted:elsewhere', originProject: '' }));
+    expectShown(await chatStart(), [A, B]);
+  });
+
   it('a pair read that fails, which costs no chat start', async () => {
     await sayBoth();
     const ctx = apiCtx(root);

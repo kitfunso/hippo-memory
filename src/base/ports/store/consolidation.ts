@@ -95,7 +95,9 @@ export interface Consolidation {
   }>;
   /** The tenant's live typed rules that a newer live typed rule of the same project replaced, by the
    * sorted pairs. Optional: without it no rule is left out of a context. */
-  replacedRules?(tenantId: string): Promise<ReadonlyArray<Pick<MemoryEntry, 'id' | 'content'>>>;
+  replacedRules?(
+    tenantId: string,
+  ): Promise<ReadonlyArray<Pick<MemoryEntry, 'id' | 'content' | 'originProject'>>>;
   /** Stores the pairs and the step's mark and drops the pairs that lost a note to a removal, an
    * archive or a replacement, all in one write, also when `pairs` is empty. */
   noteSortedPairs?(note: {
