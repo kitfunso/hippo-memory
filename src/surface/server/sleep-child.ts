@@ -17,12 +17,18 @@ import {
   type StoreSession,
   withStoreRuntime,
 } from '../open-store.js';
-import { envLossAversionRatio, envRuntimeSettings, envTenant } from '../../base/util/env.js';
+import {
+  envLossAversionRatio,
+  envRuntimeSettings,
+  envTenant,
+  noModelLine,
+} from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import type { SleepJob, SleepMessage, SleepReply } from './sleep-offload.js';
 import { failureReply } from './failure-reply.js';
 import type { SleepResult } from '../../api/sleep/sleep.js';
 import { contextReach } from '../../api/types.js';
+import type { HippoConfig } from '../../base/config/config.js';
 
 type JobResult = SleepResult | Awaited<ReturnType<typeof autoSleepConsolidate>>;
 
@@ -39,7 +45,7 @@ interface ChildRoot {
   readonly infra: () => InfraPorts;
 }
 
-function sleepJob(
+async function sleepJob(
   { hippoRoot, ...job }: Extract<SleepJob, { kind: 'sleep' }>,
   session: StoreSession,
   root: ChildRoot,
@@ -60,10 +66,24 @@ function sleepJob(
     infra.embedderFor,
     { ledger: store.ledger, folderFiles: store.folderFiles, config },
   );
-  return sleepWholeStore(
+  const result = await sleepWholeStore(
     { tenantId: job.tenantId, actor: job.actor, store, reach, config, infra },
     job.opts,
   );
+  if (!infra.llm && !job.opts.dryRun && !sleepWasRefused(result)) warnNoModel(config);
+  return result;
+}
+
+// A sleep that a switch asked more of than it could do says so once.
+function warnNoModel({ smallModel }: HippoConfig): void {
+  if (smallModel.sortPairs) {
+    const line = noModelLine('smallModel.sortPairs is true', 'pair sorting');
+    log.once('small-model-sort-pairs', 'warn', line);
+  }
+  if (smallModel.closeOldNote) {
+    const line = noModelLine('smallModel.closeOldNote is true', 'closing old notes');
+    log.once('small-model-close-old-note', 'warn', line);
+  }
 }
 
 /** A sleep that changed the store saves its vector graph file, so a store whose server holds no

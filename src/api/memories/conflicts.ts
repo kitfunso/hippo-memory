@@ -10,6 +10,7 @@ import {
   personalScopeOf,
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
+import type { SortedPair } from '../../base/ports/store/consolidation.js';
 import type { RemovedRows } from '../../base/ports/store/entry-writes.js';
 import type { MemoryConflict } from '../../base/ports/store/conflicts.js';
 import type {
@@ -237,4 +238,27 @@ export function conflictPages(
   start?: KeysetPosition,
 ): AsyncGenerator<ConflictPage> {
   return keysetPages((after) => read({ limit: MAX_LIST_LIMIT, after }), start);
+}
+
+/** A page of the pairs a small model sorted, with the notes they name by id. */
+export interface SortedPairPage {
+  readonly pairs: readonly SortedPair[];
+  readonly notes: ReadonlyMap<string, MemoryEntry>;
+}
+
+/** Each page of the sorted pairs of every tenant whose two notes are both live; none from a store
+ * that keeps none. It reaches every tenant, so the host admin only. */
+export async function* sortedPairPages(
+  ctx: ContextWith<'consolidation'>,
+): AsyncGenerator<SortedPairPage> {
+  requireHostAdmin(ctx, 'Reading every tenant');
+  let after: string | undefined;
+  do {
+    const page = await ctx.store.consolidation.sortedPairs?.({ limit: MAX_LIST_LIMIT, after });
+    if (!page) return;
+    const ids = [...new Set(page.pairs.flatMap((p) => [p.older, p.newer]))];
+    const rows = await ctx.store.entriesByIds(ids, ALL_TENANTS);
+    yield { pairs: page.pairs, notes: new Map(rows.map((row) => [row.id, row])) };
+    after = page.next ?? undefined;
+  } while (after);
 }

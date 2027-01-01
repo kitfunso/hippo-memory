@@ -272,6 +272,8 @@ export async function removeSharedCopies(
     const made = replaced ? await madeFrom(ctx, sources) : [];
     for (const copy of await sharedCopiesOf(ctx, gone, made)) {
       const faded = 'dormantAt' in copy;
+      // A replacement nobody asked for takes no copy that a person pinned.
+      if (unasked && replaced && !faded && copy.pinned) continue;
       if (promoted === 'keep' && copy.source?.startsWith('promoted:')) {
         done.kept.push(
           !faded && copy.kind === 'raw' ? { id: copy.id, raw: true } : { id: copy.id },

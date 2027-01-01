@@ -10,7 +10,9 @@ import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import { removeDerivedRows, type RowRemoval } from './merge-sources.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { handleStamp } from '../runtime/handle-clock.js';
-import { errorFields, log } from '../../../base/util/log.js';
+import type { StoreFiles } from '../runtime/open.js';
+import { removeEntryMirrors } from '../folder-files/mirrors.js';
+import { errorFields, errorMessage, log } from '../../../base/util/log.js';
 import type { MemoryId } from '../../../base/memory/memory-id.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import { staysForReview } from '../../../base/memory/keep-rules.js';
@@ -54,6 +56,22 @@ export function markMirrorCleaned(db: DatabaseSyncLike, memoryId: MemoryId, at: 
       errorFields(err),
     );
   }
+}
+
+/** A mirror left on disk would bring the archived row back on the next import; on failure the
+ * reaper retries, as mirror_cleaned_at stays NULL. */
+export function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
+  try {
+    removeEntryMirrors(files.hippoRoot, id);
+  } catch (mirrorErr) {
+    log.error(
+      `archiveRaw: mirror cleanup failed for ${id} (will retry via reaper on next openHippoDb): ` +
+        `${errorMessage(mirrorErr)}`,
+      errorFields(mirrorErr),
+    );
+    return;
+  }
+  markMirrorCleaned(db, id, files.clock().toISOString());
 }
 
 // Every id list binds as one JSON array, so each statement's text is the same for one row or many.

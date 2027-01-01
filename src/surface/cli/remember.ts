@@ -306,10 +306,18 @@ export async function handleSupersede({
   args,
   flags,
 }: CommandContext): Promise<void> {
+  if (boolFlag(flags, 'undo')) {
+    // Loaded late, so it adds nothing to the command's start.
+    const { undoReplacement } = await import('./undo-replacement.js');
+    return undoReplacement({ hippoRoot, tenantId, args, flags });
+  }
   const oldId = args[0];
   const newContent = args.slice(1).join(' ').trim();
   if (!oldId || !newContent) {
-    fail('Usage: hippo supersede <old-id> "<new content>" [--layer L] [--tag T] [--pin]');
+    fail(
+      'Usage: hippo supersede <old-id> "<new content>" [--layer L] [--tag T] [--pin]\n' +
+        '       hippo supersede --undo <id>',
+    );
   }
   await supersedeMemory({ hippoRoot, tenantId, oldId, newContent, flags });
 }

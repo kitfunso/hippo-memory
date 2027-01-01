@@ -33,7 +33,13 @@ import {
   promptRecallRequest,
   openBlockBudget,
 } from './context-plan.js';
-import { ambientAdmission, earlyGlobalRead, loadPools, userRuleReserve } from './context-pools.js';
+import {
+  ambientAdmission,
+  earlyGlobalRead,
+  loadPools,
+  replacedTest,
+  userRuleReserve,
+} from './context-pools.js';
 import { type TaskSections, loadTaskSections, pointerModes } from './context-task-state.js';
 import { DEFAULT_CONTEXT_BUDGET } from '../../base/util/limits.js';
 
@@ -63,7 +69,9 @@ export async function assembleContext(ctx: Context, opts: ContextOptions): Promi
   const recallRequest = promptRecallRequest(opts, plan);
   const earlyGlobal = earlyGlobalRead(ctx, opts, plan, recallRequest);
   const sections = await loadTaskSections(ctx, opts, plan, openBlockBudget(plan, opts, budget));
-  const admission = ambientAdmission(opts, plan, sections.shownHandoff ?? sections.omittedHandoff);
+  const digestHandoff = sections.shownHandoff ?? sections.omittedHandoff;
+  const isReplaced = await replacedTest(ctx, plan);
+  const admission = ambientAdmission(opts, plan, digestHandoff, isReplaced);
   const pools = await loadPools(ctx, {
     plan,
     admission,
@@ -111,7 +119,7 @@ export async function pinsLeftOut(
   // A blank prompt holds back the prompt-recall share, as any prompt does.
   const opts = { ...who, pinnedOnly: true, prompt: '', budget: DEFAULT_CONTEXT_BUDGET };
   const plan = planContext(ctx, opts, sourceOf(ctx.store), null);
-  const admission = ambientAdmission(opts, plan, null);
+  const admission = ambientAdmission(opts, plan, null, await replacedTest(ctx, plan));
   const budget = openBlockBudget(plan, opts, opts.budget);
   const { reserve, fitting } = await readPins(ctx, { opts, plan, admission }, budget);
   return fitting(Number.MAX_SAFE_INTEGER).length - fitting(Math.max(0, budget - reserve)).length;

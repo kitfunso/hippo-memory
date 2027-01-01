@@ -389,11 +389,13 @@ export type {
   EntryTarget,
   OutcomeWrite,
   SupersedeWrite,
+  NoteClose,
   EntryRemoval,
   RawArchive,
   RowRemovalWrite,
   RemovedAlongside,
   RemovedRows,
+  UndoneReplacement,
   EntryWrites,
   LessonWrites,
 } from './store/entry-writes.js';

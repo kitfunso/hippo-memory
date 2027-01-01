@@ -3,9 +3,8 @@
 
 import { withWriteScope, type DatabaseSyncLike } from '../../../db/index.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
-import { archiveRawMemories } from '../entries/raw-archive.js';
+import { archiveRawMemories, cleanArchivedMirrors } from '../entries/raw-archive.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
-import { cleanArchivedMirrors } from '../entries/entry-writes.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import type { StoreFiles } from '../runtime/open.js';

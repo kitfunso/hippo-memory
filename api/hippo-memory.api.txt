@@ -346,6 +346,7 @@ entry/store-kit.d.ts: TaskSnapshot re-export
 entry/store-kit.d.ts: TenantId re-export
 entry/store-kit.d.ts: TokenSummary re-export
 entry/store-kit.d.ts: TokenUse re-export
+entry/store-kit.d.ts: UndoneReplacement re-export
 entry/store-kit.d.ts: UnknownReason re-export
 entry/store-kit.d.ts: VALID_CLOSURE_STATES re-export
 entry/store-kit.d.ts: VectorBackfillQuery re-export

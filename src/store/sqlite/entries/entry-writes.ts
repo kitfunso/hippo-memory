@@ -9,6 +9,7 @@ import {
   type DbGrant,
   withWriteScope,
 } from '../../../db/index.js';
+import { identityText } from '../../../base/util/same-text.js';
 import { rethrowIfStoreBlocked } from '../../../base/util/store-blocked.js';
 import {
   RejectedValueError,
@@ -28,7 +29,7 @@ import { errorMessage, log, errorFields } from '../../../base/util/log.js';
 import { auditRejectionRefusal, audit } from '../audit/audit-event.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { claimSupersede } from './merge-sources.js';
-import { readEntriesByIds } from './entry-reads.js';
+import { readEntry, readEntriesByIds } from './entry-reads.js';
 import {
   stampOriginProject,
   upsertEntryRow,
@@ -37,11 +38,7 @@ import {
   replaceFtsRows,
   updateMemoryRows,
 } from './entry-row.js';
-import {
-  writeMarkdownMirror,
-  purgeMirrorBestEffort,
-  removeEntryMirrors,
-} from '../folder-files/mirrors.js';
+import { writeMarkdownMirror, purgeMirrorBestEffort } from '../folder-files/mirrors.js';
 import { writeBestEffort } from '../../../db/held-writes.js';
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
@@ -52,7 +49,7 @@ import type { RenameSourceOptions } from '../../../base/ports/store/agent-import
 import type { StrengthenOptions } from '../../../base/ports/store/recall-writes.js';
 import {
   archiveRawMemory,
-  markMirrorCleaned,
+  cleanArchivedMirrors,
   refuseRelearning,
   type ArchiveOptions,
 } from './raw-archive.js';
@@ -76,7 +73,7 @@ import { bound } from '../runtime/bound.js';
 import { readMemoryReach } from '../runtime/tenant-lookup.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { notSupersededIn } from '../../../db/sql-predicates.js';
-import { memoryIdOrNull, type MemoryId } from '../../../base/memory/memory-id.js';
+import { memoryIdOrNull } from '../../../base/memory/memory-id.js';
 
 export interface WriteEntryOptions {
   actor?: string;
@@ -496,14 +493,21 @@ export function supersedeEntry(
   return Number(result.changes ?? 0) !== 0;
 }
 
-/** claimSupersede in the caller's transaction, with the supersede audit row. */
+// What each fact held before it was marked stale, which an undo gives back.
+const strengthsOf = (facts: readonly MemoryEntry[]) =>
+  Object.fromEntries(facts.map((f) => [f.id, [f.confidence, f.halfLifeDays]]));
+
+/** claimSupersede in the caller's transaction, with the supersede audit row. A caller that names
+ * itself in `by` also keeps there what its undo gives back. */
 export function supersedeInTx(
   db: DatabaseSyncLike,
-  claim: SupersedeEntryOptions & { actor: string },
+  claim: SupersedeEntryOptions & { actor: string; by?: 'small-model' },
 ): boolean {
-  if (!claimSupersede(db, claim)) return false;
-  const { tenantId, id, newId, actor } = claim;
-  appendAuditEvents(db, [{ tenantId, actor, op: 'supersede', targetId: id, metadata: { newId } }]);
+  const { tenantId, id, newId, actor, by } = claim;
+  const facts: MemoryEntry[] = [];
+  if (!claimSupersede(db, { tenantId, id, newId, actor }, by && facts)) return false;
+  const metadata = by ? { newId, by, facts: strengthsOf(facts) } : { newId };
+  appendAuditEvents(db, [{ tenantId, actor, op: 'supersede', targetId: id, metadata }]);
   return true;
 }
 
@@ -624,7 +628,7 @@ export function archiveRaw(
   return at;
 }
 
-function notFound(id: string): NotFoundError {
+export function notFound(id: string): NotFoundError {
   return new NotFoundError(memoryNotFoundText(id));
 }
 
@@ -720,7 +724,7 @@ function outcomeAuditRows(
         actor,
         op: 'remember',
         targetId: entry.id,
-        metadata: rememberAuditMetadata(entry),
+        metadata: { ...rememberAuditMetadata(entry), outcome: true },
       },
     ];
     const parent = entry.dagParentId;
@@ -749,9 +753,7 @@ function commitPinned(db: DatabaseSyncLike, pin: PinWrite): MemoryEntry {
   );
 }
 
-/** Reach, the CAS on the old row, the successor's insert and the supersede row in one BEGIN
- * IMMEDIATE transaction. Two racing supersedes: one CAS wins. `afterWrite` runs on the successor's row inside
- * the same scope, so its throw undoes the supersede. */
+/** A racing writer must see the link and its audit record together. */
 export function commitSupersede(
   db: DatabaseSyncLike,
   write: SupersedeWrite,
@@ -763,31 +765,22 @@ export function commitSupersede(
   auditingRefusal(db, actor, () =>
     withWriteScope(db, 'supersede', () => {
       assertMayChange(db, write, oldId);
-      if (!claimSupersede(db, { tenantId, id: oldId, newId: successor.id, actor })) {
+      const old = readEntry(db, oldId, tenantId)!;
+      const facts: MemoryEntry[] = [];
+      if (!claimSupersede(db, { tenantId, id: oldId, newId: successor.id, actor }, facts)) {
         throw new ConflictError(`Memory ${oldId} already superseded by another writer`);
       }
       writeEntryDbOnly(db, successor, { actor, afterWrite });
-      appendAuditEvents(db, [
-        { tenantId, actor, op: 'supersede', targetId: oldId, metadata: { newId: successor.id } },
-      ]);
+      const metadata = {
+        newId: successor.id,
+        byPerson: write.byPerson,
+        again: old.supersededBy != null || undefined,
+        sameText: identityText(old) === identityText(successor) || undefined,
+        facts: facts.length ? strengthsOf(facts) : undefined,
+      };
+      appendAuditEvents(db, [{ tenantId, actor, op: 'supersede', targetId: oldId, metadata }]);
       // A store rebuilt from its files must not bring the old text back as current.
       markMirrorsDue(db, [oldId]);
     }),
   );
-}
-
-/** A mirror left on disk would bring the archived row back on the next import; on failure the
- * reaper retries, as mirror_cleaned_at stays NULL. */
-export function cleanArchivedMirrors(db: DatabaseSyncLike, files: StoreFiles, id: MemoryId): void {
-  try {
-    removeEntryMirrors(files.hippoRoot, id);
-  } catch (mirrorErr) {
-    log.error(
-      `archiveRaw: mirror cleanup failed for ${id} (will retry via reaper on next openHippoDb): ` +
-        `${errorMessage(mirrorErr)}`,
-      errorFields(mirrorErr),
-    );
-    return;
-  }
-  markMirrorCleaned(db, id, files.clock().toISOString());
 }

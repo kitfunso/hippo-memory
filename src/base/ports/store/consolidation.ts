@@ -84,6 +84,27 @@ export interface Consolidation {
     }>;
     readonly clear: readonly string[];
   }): Promise<void>;
+  /** The mark of one small-model sleep step, or null before its first run. Optional: a store
+   * without this, `sortedPairs` or `noteSortedPairs` sorts no pairs. */
+  smallModelMark?(step: string): Promise<SmallModelMark | null>;
+  /** Up to `page.limit` sorted pairs of every tenant whose two notes are both live, after the
+   * cursor `page.after`, and the cursor to continue after (null on the last page). */
+  sortedPairs?(page: { readonly limit: number; readonly after?: string }): Promise<{
+    readonly pairs: readonly SortedPair[];
+    readonly next: string | null;
+  }>;
+  /** The tenant's live typed rules that a newer live typed rule of the same project replaced, by the
+   * sorted pairs. Optional: without it no rule is left out of a context. */
+  replacedRules?(
+    tenantId: string,
+  ): Promise<ReadonlyArray<Pick<MemoryEntry, 'id' | 'content' | 'originProject'>>>;
+  /** Stores the pairs and the step's mark and drops the pairs that lost a note to a removal, an
+   * archive or a replacement, all in one write, also when `pairs` is empty. */
+  noteSortedPairs?(note: {
+    readonly step: string;
+    readonly mark: SmallModelMark;
+    readonly pairs: readonly SortedPair[];
+  }): Promise<void>;
   /** Up to `page.limit` of the L2 topic summaries with no L3 profile above them, oldest first,
    * after `page.after`. */
   unprofiledTopicSummaries(page: {
@@ -126,6 +147,27 @@ export interface Consolidation {
   releaseSleep?(): Promise<void>;
 }
 
+/** How two notes can stand to each other. */
+export const PAIR_LABELS = ['REPLACED', 'BOTH', 'CLASH', 'SAME', 'UNKNOWN'] as const;
+
+export type PairLabel = (typeof PAIR_LABELS)[number];
+
+/** What a model said about two notes, by their ids; no words of either. */
+export interface SortedPair {
+  readonly older: string;
+  readonly newer: string;
+  readonly label: PairLabel;
+  /** The ISO time of that call. */
+  readonly at: string;
+}
+
+/** The last note a step is done with, and the sleeps in a row that failed there. */
+export interface SmallModelMark {
+  readonly created: string;
+  readonly id: string;
+  readonly failures: number;
+}
+
 /** The answer to `claimSleep`: `since` is the ISO time the holder took it. */
 export type SleepClaim =
   | { readonly kind: 'taken' }
@@ -143,6 +185,10 @@ export const CONSOLIDATION_EFFECTS = {
   noteRebuildFailures: 'write',
   emptyExtractions: 'read',
   noteEmptyExtractions: 'write',
+  smallModelMark: 'read',
+  sortedPairs: 'read',
+  replacedRules: 'read',
+  noteSortedPairs: 'write',
   unprofiledTopicSummaries: 'read',
   settleSummary: 'write',
   commit: 'write',

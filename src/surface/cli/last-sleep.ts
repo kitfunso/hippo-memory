@@ -1,6 +1,7 @@
 // `hippo last-sleep`: the previous session's sleep log for the debug log, and one problems line for
 // the user.
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { REPLAY_AFTER_MS } from '../../base/session/compaction-timing.js';
 import { SPOOL_PROBLEM } from '../../infra/spool-files.js';
 import { spoolCounts } from '../../infra/spool-counts.js';
@@ -10,7 +11,7 @@ import { ignoringCodes, PATH_UNREADABLE } from '../../base/util/expected-errors.
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { printError } from './output.js';
 import { type CommandContext, boolFlag, stringFlag } from './flag-values.js';
-import { hookStoreRoot, sleepFailures } from './hook-runtime.js';
+import { closedNotes, hookStoreRoot, sleepFailures } from './hook-runtime.js';
 import { plural } from '../../base/util/format.js';
 
 const FAILURE_CHARS = 240;
@@ -30,6 +31,21 @@ export function sleepProblems(logText: string, bad: number): string | null {
     bad === 0 ? '' : `${bad} compaction ${bad === 1 ? 'summary' : 'summaries'} set aside as .bad`,
   ].filter((part) => part !== '');
   return parts.length === 0 ? null : `Hippo: ${parts.join('; ')}. Run hippo doctor for details.`;
+}
+
+/** One sentence for each store the log says closed old notes; `here` is this session's own. */
+function closedSentences(logText: string, here: string): string[] {
+  return [...closedNotes(logText)].map(([store, count]) => {
+    const where = path.resolve(store) === path.resolve(here) ? '' : ` in ${store}`;
+    const notes =
+      count === 1
+        ? `1 old note${where} that a newer one replaced`
+        : `${count} old notes${where} that newer ones replaced`;
+    return (
+      `Hippo closed ${notes}. See them: hippo audit list --op supersede. ` +
+      'Bring one back: hippo supersede --undo <old id>.'
+    );
+  });
 }
 
 function badSpoolFiles(hippoRoot: string): number {
@@ -65,10 +81,12 @@ export function handleLastSleep(
   }
 
   const problems = sleepProblems(content, badSpoolFiles(hippoRoot));
-  if (problems !== null && out === 'hook') {
-    process.stdout.write(`${JSON.stringify({ systemMessage: problems })}\n`);
+  const closed = closedSentences(content, hippoRoot);
+  const message = [...(problems === null ? [] : [problems]), ...closed].join(' ');
+  if (message !== '' && out === 'hook') {
+    process.stdout.write(`${JSON.stringify({ systemMessage: message })}\n`);
   }
-  if (problems !== null && out === 'terminal') printError(problems);
+  if (message !== '' && out === 'terminal') printError(message);
 
   if (!boolFlag(flags, 'keep')) {
     try {

@@ -24,7 +24,26 @@ export function sleepResultLines(result: api.SleepResult, globalFlag = ''): stri
     ...sleepDedupeAndAuditLines(result),
     ...sleepShareAndGraphLines(result),
     ...embeddedLines(result, globalFlag),
+    ...sortedPairLines(result),
+    ...closedOldLines(result),
   ];
+}
+
+function closedOldLines({ closedOld }: api.SleepResult): string[] {
+  if (!closedOld) return [];
+  const notes = plural(closedOld.length, 'old note');
+  const each = closedOld.flatMap(({ oldId, newId, tenantId, otherTenant, oldText, newText }) => {
+    const words = oldText === undefined ? '' : `  "${oldText}" -> "${newText}"`;
+    const where = otherTenant ? ` (with HIPPO_TENANT=${tenantId})` : '';
+    return [`  ${oldId} -> ${newId}${words}`, `  Wrong? hippo supersede --undo ${oldId}${where}`];
+  });
+  return [`\nClosed ${notes} that a newer one replaced (small model):`, ...each];
+}
+
+function sortedPairLines({ sortedPairs }: api.SleepResult): string[] {
+  if (!sortedPairs) return [];
+  const { replaced, clash, same } = sortedPairs;
+  return [`\nSorted pairs: ${replaced} replaced, ${clash} clash, ${same} same (hippo conflicts)`];
 }
 
 function embeddedLines({ embedded }: api.SleepResult, globalFlag: string): string[] {

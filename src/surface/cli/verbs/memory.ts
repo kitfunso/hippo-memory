@@ -92,16 +92,23 @@ export const MEMORY_VERBS = {
     ],
   }),
   supersede: verb(() => import('../remember.js'), 'handleSupersede', {
+    words: { '--undo': 1 },
     readOnly: 'refuse',
     destructive: true,
-    flags: { switches: ['pin'], values: ['layer'], lists: ['tag'] },
+    flags: { switches: ['pin', 'undo'], values: ['layer'], lists: ['tag'] },
     usage: [
       `
   supersede <id> "<text>"  Replace a memory with a new version; the old one points at it
     --layer <layer>        Layer for the new memory (default: the old memory's layer)
     --tag <tag>            Tag for the new memory (repeatable; default: the old memory's tags,
                            without the marks of an imported file)
-    --pin                  Pin the new memory (default: pinned if the old one was)`,
+    --pin                  Pin the new memory (default: pinned if the old one was)
+  supersede --undo <id>    Give either id to take back the last replacement you made.
+                           Hippo restores the old memory and removes the new one and its facts.
+                           Later edits, pins or decisions can block undo. Take back newer changes first.
+                           For a sleep merge, give the merged memory's id. Its sources last longer.
+                           Undo does not share the old memory again by itself. It prints the command.
+                           For a note the small model closed, give the old id. The newer one stays.`,
     ],
   }),
   recall: verb(() => import('../recall.js'), 'handleRecall', {
@@ -374,6 +381,10 @@ export const MEMORY_VERBS = {
                            With HIPPO_LLM_BASE_URL and HIPPO_LLM_MODEL set it sends memory text to that
                            endpoint for fact extraction, else with ANTHROPIC_API_KEY set to Anthropic;
                            {"extraction":{"enabled":false}} turns that off
+                           With {"smallModel":{"sortPairs":true}} it also sends pairs of notes to that
+                           model, which {"extraction":{"enabled":false}} does not turn off
+                           With {"smallModel":{"closeOldNote":true}} it asks that model which old notes a
+                           new note makes untrue, and closes them (project stores only)
     --dry-run              Preview without writing
     --no-learn             Skip auto git-learn and the agent memory import before consolidation
     --no-share             Skip auto-sharing to global store in this run;

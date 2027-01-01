@@ -21,12 +21,14 @@ import {
   PUBLIC_CONNECTOR_SCOPE_PREFIXES,
   CONNECTOR_SOURCE_TAGS,
 } from '../../../base/scope/recall-scope.js';
+import { isLiveUserRule } from '../../../base/memory/rule-replaces.js';
 import { placeholders, type SqlFragment } from '../../../db/sql.js';
-import { notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
+import { liveIn, notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
 import { rewardFactorAt } from '../../../db/decay-key.js';
 import { SPACE_CODES } from '../../rules/copies.js';
+import { parseJsonArray } from './rows.js';
 
 const UNIX_EPOCH_JULIAN_DAY = 2440587.5;
 
@@ -210,4 +212,71 @@ export function readableScopes(db: DatabaseSyncLike, tenantId: string, reader: S
     'SELECT DISTINCT scope FROM memories WHERE +tenant_id = ? AND scope IS NOT NULL',
   ).all(tenantId) as Array<{ scope: string }>;
   return JSON.stringify(rows.map((r) => r.scope).filter((scope) => canReadScope(reader, scope)));
+}
+
+// The `meta` rows of the pairs a small model sorted after a sleep.
+export const PAIR_KEY = 'small_model_pair:';
+// The first key past every pair key, as ';' follows ':'.
+export const PAIR_END = 'small_model_pair;';
+
+// CASE keeps json_extract off a value that is not JSON.
+export const jsonField = (value: string, name: string): string =>
+  `CASE WHEN json_valid(${value}) THEN json_extract(${value}, '$.${name}') END`;
+
+const ruleColumns = (t: 'o' | 'n'): string =>
+  ['id', 'pinned', 'source', 'tags_json', 'confidence', 'superseded_by', 'scope']
+    .map((column) => `${t}.${column} AS ${t}_${column}`)
+    .join(', ');
+
+// Oldest replacement first, so a Map keeps the latest one of each older rule. SHORTCUT: each prompt reads
+// every pair row, so the label is a plain text test; past 50,000 pairs, keep the replaced rules apart.
+const REPLACED_SQL = `SELECT COALESCE(n.valid_from, n.created) AS at, o.tenant_id AS tenant,
+       o.content AS content, o.origin_project AS project, ${ruleColumns('o')}, ${ruleColumns('n')}
+  FROM meta p
+ CROSS JOIN memories o ON o.id = ${jsonField('p.value', 'older')}
+ CROSS JOIN memories n ON n.id = ${jsonField('p.value', 'newer')}
+ WHERE p.key > '${PAIR_KEY}' AND p.key < '${PAIR_END}'
+   AND instr(p.value, '"label":"REPLACED"') AND ${liveIn('o.')} AND ${liveIn('n.')}
+   AND o.pinned = 1 AND n.pinned = 1
+   AND o.tenant_id = n.tenant_id AND o.origin_project IS n.origin_project
+ ORDER BY at`;
+
+type ReplacedRow = Record<string, string | number | null>;
+
+function isTypedRule(row: ReplacedRow, t: 'o' | 'n'): boolean {
+  const text = (column: string): string => String(row[`${t}_${column}`]);
+  const optional = (column: string): string | null =>
+    row[`${t}_${column}`] === null ? null : text(column);
+  return isLiveUserRule({
+    pinned: row[`${t}_pinned`] === 1,
+    source: text('source'),
+    tags: parseJsonArray(text('tags_json')),
+    confidence: text('confidence'),
+    supersededBy: optional('superseded_by'),
+    scope: optional('scope'),
+  });
+}
+
+interface ReplacedRule {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly content: string;
+  readonly originProject: string | null;
+  /** When the person said the newer rule. It stops no rule said after that, so they can go back. */
+  readonly at: string;
+}
+
+/** Each live typed rule that a newer typed rule replaced, by its id. */
+export function replacedRules(db: DatabaseSyncLike): ReadonlyMap<string, ReplacedRule> {
+  // SAFETY: the SQL names `at`, `tenant`, `content`, `project` and the columns isTypedRule reads.
+  const rows = cachedStatement(db, REPLACED_SQL).all() as ReplacedRow[];
+  const typed = rows.filter((row) => isTypedRule(row, 'o') && isTypedRule(row, 'n'));
+  return new Map(
+    typed.map((row) => {
+      const id = String(row.o_id);
+      const [tenantId, content, at] = [String(row.tenant), String(row.content), String(row.at)];
+      const originProject = row.project === null ? null : String(row.project);
+      return [id, { id, tenantId, content, originProject, at }];
+    }),
+  );
 }

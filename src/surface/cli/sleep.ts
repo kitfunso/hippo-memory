@@ -9,7 +9,7 @@ import { cliGlobalRoot, dropOldUndos } from './cli-global.js';
 import { replayCompactions } from '../capture/compaction-record.js';
 import type { Log } from '../../infra/spool-files.js';
 import { pruneSessionFiles } from '../capture/session-worker.js';
-import { envSessionHook } from '../../base/util/env.js';
+import { envSessionHook, noModelLine } from '../../base/util/env.js';
 import * as api from '../../api/index.js';
 import { cliConfig, cliApiContext, cliStore, cliSyncOptions, cliMachine } from './api-context.js';
 import { saveVectorGraphFile } from '../open-store.js';
@@ -164,6 +164,41 @@ async function learnBeforeSleep(
   }
 }
 
+// With `smallModel.sortPairs` on, says why a sleep sorted no pairs.
+function noteUnsortedPairs({ config, infra }: api.Context, dryRun: boolean): void {
+  if (!config.smallModel.sortPairs) return;
+  if (dryRun) console.log('Dry run: no pairs were sorted by the model.');
+  else if (!infra.llm) console.log(noModelLine('smallModel.sortPairs is true', 'pair sorting'));
+}
+
+// With `smallModel.closeOldNote` on, says why a sleep could close no old note.
+function noteNoClose({ config, infra, reach }: api.Context, dryRun: boolean): void {
+  if (!config.smallModel.closeOldNote) return;
+  if (reach?.isGlobal) {
+    console.log(
+      'smallModel.closeOldNote works in project stores only, so no old note was closed here.',
+    );
+  } else if (dryRun) console.log('Dry run: no old note was closed by the model.');
+  else if (config.review.enabled) {
+    console.log('review.enabled is true, so the model closed no old note.');
+  } else if (!infra.llm) {
+    console.log(noModelLine('smallModel.closeOldNote is true', 'closing old notes'));
+  }
+}
+
+// The next session says what was closed, also after a sleep nobody watched.
+async function logClosedNotes(
+  { closedOld }: api.SleepResult,
+  hippoRoot: string,
+  logFile: string | undefined,
+): Promise<void> {
+  if (!closedOld) return;
+  const { appendSessionEndCloseLog, closedNotesText } = await import('./hook-runtime.js');
+  const { defaultSleepLogPath } = await import('../hooks-install/json-hooks.js');
+  const line = closedNotesText(closedOld.length, hippoRoot);
+  appendSessionEndCloseLog(logFile ?? defaultSleepLogPath(), line);
+}
+
 /** True when another sleep held the store's claim, so this one consolidated nothing. */
 async function runSleepCommand(
   hippoRoot: string,
@@ -201,7 +236,12 @@ async function runSleepCommand(
     noShare: boolFlag(flags, 'no-share'),
   });
   renderSleepResult(result, hippoRoot);
+  await logClosedNotes(result, hippoRoot, stringFlag(flags, 'log-file'));
   const refused = sleepWasRefused(result);
+  if (!refused) {
+    noteUnsortedPairs(ctx, result.dryRun);
+    noteNoClose(ctx, result.dryRun);
+  }
   // A store with no `hippo serve` gets its saved vector graph from its sleeps.
   if (!result.dryRun && !refused) {
     await saveVectorGraphFile(hippoRoot, cliGlobalRoot(), {

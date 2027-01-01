@@ -48,12 +48,11 @@ import { openStore } from '../runtime/handles.js';
 import { bound } from '../runtime/bound.js';
 import {
   auditingRefusal,
-  cleanArchivedMirrors,
   supersedeInTx,
   writeEntryDbOnly,
   writeEntryMirrors,
 } from '../entries/entry-writes.js';
-import { archiveRawMemories } from '../entries/raw-archive.js';
+import { archiveRawMemories, cleanArchivedMirrors } from '../entries/raw-archive.js';
 import { insertRejectedValue, readRejectedValue, refuseRejectedText } from '../review/rejection.js';
 import { markSummaryDirtyInTx } from '../entries/summary-dirty.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
@@ -257,6 +256,7 @@ function fadeMergedSources(
   db: DatabaseSyncLike,
   { tenantId, reason }: QuarantineRow,
   held: MemoryEntry | null | undefined,
+  actor: string,
 ): string[] {
   if (!held || reviewKindOf(reason) !== 'merge') return [];
   // SAFETY: RETURNING names the one TEXT column the cast reads.
@@ -266,6 +266,10 @@ function fadeMergedSources(
       WHERE tenant_id = ? AND id IN (SELECT value FROM json_each(?)) AND superseded_by IS NULL AND pinned = 0
       RETURNING id`,
   ).all(tenantId, JSON.stringify(held.parents)) as Array<{ id: string }>;
+  appendAuditEvents(
+    db,
+    faded.map(({ id }) => ({ tenantId, actor, op: 'remember', targetId: id })),
+  );
   return faded.map((row) => row.id);
 }
 
@@ -332,7 +336,7 @@ function approveQuarantined(
     }
     const released = readEntry(db, id, tenantId);
     if (released) refuseRejectedText(db, { ...released, tenantId, entryId: id });
-    const faded = fadeMergedSources(db, row, released);
+    const faded = fadeMergedSources(db, row, released, actor);
     const removed = archiveReplacedText(db, { tenantId, id, actor });
     approveQuarantineRow(db, { tenantId, id, actor });
     appendAuditEvents(db, [
@@ -453,7 +457,7 @@ function editQuarantined(
       return rollback({ outcome: 'scope_moved' });
     }
     writeEntryDbOnly(db, successor, { actor });
-    const faded = fadeMergedSources(db, row, held);
+    const faded = fadeMergedSources(db, row, held, actor);
     approveQuarantineRow(db, { tenantId, id, actor });
     appendAuditEvents(db, [
       {
@@ -546,7 +550,7 @@ function mergeQuarantined(
       return rollback(intoRefused('superseded'));
     }
     writeEntryDbOnly(db, successor, { actor });
-    const faded = fadeMergedSources(db, row, held);
+    const faded = fadeMergedSources(db, row, held, actor);
     approveQuarantineRow(db, { tenantId, id, actor });
     appendAuditEvents(db, [
       {

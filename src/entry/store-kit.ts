@@ -116,6 +116,7 @@ export {
   type RawArchive,
   type RemovedAlongside,
   type RemovedRows,
+  type UndoneReplacement,
   type RowRemovalWrite,
   type RecallSearchArgs,
   type RecallWrites,

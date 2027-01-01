@@ -1037,7 +1037,7 @@
   {
     "id": "D-0121",
     "patch": "tests/property/plants/D-0121.patch",
-    "files": ["src/store/sqlite/entries/entry-writes.ts"],
+    "files": ["src/store/sqlite/entries/raw-archive.ts"],
     "owner": "tests/db/raw-archive.test.ts",
     "assertion": "removes the mirror of every row it archives and keeps the mirror of every row it leaves",
     "failure": "expected 'an archived row left its mirror' to be 'only kept rows keep a mirror'",

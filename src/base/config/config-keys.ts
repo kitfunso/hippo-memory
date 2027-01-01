@@ -226,6 +226,13 @@ const CONFIG_TABLE: readonly ConfigEntry[] = [
       { ...D.capture, userMessages: false },
     ),
   ),
+  configKey(
+    'smallModel',
+    block('an object like {"sortPairs": false}', D.smallModel, (read) => ({
+      sortPairs: read('sortPairs', flag(D.smallModel.sortPairs)),
+      closeOldNote: read('closeOldNote', flag(D.smallModel.closeOldNote)),
+    })),
+  ),
 ];
 
 /** The config a parsed config.json gives: each key it sets over the defaults;
