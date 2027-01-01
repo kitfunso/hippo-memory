@@ -3,8 +3,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isClaudeMemoryNote } from '../../api/agent-memories.js';
 import { guardCounts, type GuardEvent } from '../../base/guards/guard-log.js';
+import type { CheckState } from './checks-live.js';
 import type { TurnWork } from '../../base/guards/turn-work.js';
-import { guardFiles, needsCheck, type GuardEntry } from '../../infra/guards/guard-files.js';
+import {
+  guardFiles,
+  needsCheck,
+  type GuardEntry,
+  type GuardFiles,
+} from '../../infra/guards/guard-files.js';
 import { runGuards, whyGuardCannotRun, type GuardFault } from '../../infra/guards/guard-sandbox.js';
 import {
   guardHookOn,
@@ -153,20 +159,46 @@ const OFF_BEFORE_ANY =
 const hasLiveOrChangedGuard = (guards: readonly GuardEntry[]) =>
   guards.some((g) => g.state === 'live' || g.state === 'changed');
 
-function listGuards(): void {
+function checkLines({ rule, state, answered, asked, wrong }: CheckState): string[] {
+  return [
+    `${state}  ${rule}`,
+    ...(answered ? ['  does not ask: its last answer said Not broken'] : []),
+    `  questions: ${asked}, answered "Not broken": ${wrong}`,
+  ];
+}
+
+/** The last line of the list: what runs, and the command that changes it. */
+function switchLine(
+  files: GuardFiles,
+  guards: readonly GuardEntry[],
+  checks: readonly CheckState[],
+): string {
+  if (files.stopped()) return 'Guards are off for this computer: hippo guard on';
+  if (checks.some((c) => c.state === 'live') && !guardHookOn()) {
+    return 'The rule checks run once Claude Code has hippo hooks: hippo hook install claude-code';
+  }
+  if (!files.enabled()) {
+    return checks.length === 0
+      ? 'Guards are off for this computer: hippo guard on'
+      : 'Code guards are off for this computer: hippo guard on turns them on too.';
+  }
+  if (needsCheck(guards) && !guardHookOn()) {
+    return 'Guards are on, but the check is not in the settings file: hippo guard on';
+  }
+  return hasLiveOrChangedGuard(guards) ? 'Guards are on for this computer.' : NO_RUNNING;
+}
+
+async function listGuards(): Promise<void> {
+  const { checkStates } = await import('./checks-live.js');
   const files = guardFiles(cliGlobalRoot());
   const events = files.events();
   const guards = files.list(events);
+  const checks = checkStates(cliGlobalRoot(), events);
   const lines = guards.flatMap((guard) => guardLines(guard, events));
-  if (guards.length === 0) {
+  if (guards.length === 0 && checks.length === 0) {
     lines.push(`No guards yet. To make one, save a function for a note: ${ADD_EXAMPLE}`);
   }
-  if (!files.enabled()) lines.push('Guards are off for this computer: hippo guard on');
-  else if (needsCheck(guards) && !guardHookOn()) {
-    lines.push('Guards are on, but the check is not in the settings file: hippo guard on');
-  } else {
-    lines.push(hasLiveOrChangedGuard(guards) ? 'Guards are on for this computer.' : NO_RUNNING);
-  }
+  lines.push(...checks.flatMap(checkLines), switchLine(files, guards, checks));
   console.log(lines.join('\n'));
   warnMissingNoteHook();
 }

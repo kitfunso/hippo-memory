@@ -284,6 +284,39 @@ describe('a bad check ends the turn as without hippo', () => {
   });
 });
 
+describe('what the user can see', () => {
+  it('lists each check with its rule, its state and its counts', async () => {
+    seed([PUSHES, { in: 'reply', find: 'never said' }]);
+    await h.hippo('hook', 'install', 'claude-code');
+    await stop(push());
+    await stop(push(), 'Not broken: the user asked for it.');
+    const out = (await h.hippo('guard', 'list')).stdout;
+    expect(out).toContain(
+      'off  Rule 1.\n  does not ask: its last answer said Not broken\n  questions: 1, answered "Not broken": 1',
+    );
+    expect(out).toContain('live  Rule 2.\n  questions: 0, answered "Not broken": 0');
+    expect(out).toContain('Code guards are off for this computer');
+  });
+
+  it('shows every check as off after guard off', async () => {
+    seed([PUSHES]);
+    await h.hippo('guard', 'off');
+    const out = (await h.hippo('guard', 'list')).stdout;
+    expect(out).toContain('off  Rule 1.');
+    expect(out).toContain('Guards are off for this computer: hippo guard on');
+  });
+
+  it('doctor names the rule whose check was cut and the one whose check cannot be read', async () => {
+    seed([{ in: 'reply', find: '^(a+)+$' }, { in: 'reply', find: '(' }, PUSHES]);
+    const long = `${'a'.repeat(5_000)}!`;
+    await stop([userLine(LATER, 'hi'), replyLine(LATER + 1, long)], long);
+    // The log keeps real time, and doctor looks at the last 7 days of it.
+    const out = (await h.hippo('doctor')).stdout;
+    expect(out).toContain('no question comes from the check of "Rule 1.", "Rule 2."');
+    expect(out).not.toContain('"Rule 3."');
+  });
+});
+
 describe('only rules typed on this computer', () => {
   it('a rule page inside a project store, as Git could bring it, runs nothing', async () => {
     seed([PUSHES], null, path.join(h.project, '.hippo'));

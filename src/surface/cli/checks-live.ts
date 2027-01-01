@@ -1,4 +1,5 @@
 // Which rule checks may still ask. The sync of the Stop entry and the Stop hook both count these.
+import { parseCheckForms } from '../../base/guards/check-form.js';
 import { guardCounts, type GuardEvent } from '../../base/guards/guard-log.js';
 import { errorFields, log } from '../../base/util/log.js';
 import { checksOf, type RuleCheck } from '../../domain/rule-page/checks.js';
@@ -29,4 +30,42 @@ export function runnableChecks(
     log.debug('the rule checks cannot be read', errorFields(err));
     return [];
   }
+}
+
+export interface CheckState {
+  readonly rule: string;
+  readonly state: 'live' | 'off';
+  /** True when its last answer said "Not broken". */
+  readonly answered: boolean;
+  readonly asked: number;
+  readonly wrong: number;
+}
+
+/** Each check of the page with its counts, for `hippo guard list`. */
+export function checkStates(globalRoot: string, events: readonly GuardEvent[]): CheckState[] {
+  const file = readRulePage(globalRoot);
+  if (file.kind !== 'page') return [];
+  const live = new Set(runnableChecks(globalRoot, events).map((check) => check.id));
+  return checksOf(file.page, allLines(file.page)).map(({ id, rule, since }) => {
+    const counts = guardCounts(events, id, since);
+    const state = live.has(id) ? 'live' : 'off';
+    return { rule, state, answered: counts.wrong > 0, ...counts };
+  });
+}
+
+/** The rules whose check says nothing: its form cannot be read, or a run failed since `since`. */
+export function silentRules(
+  globalRoot: string,
+  events: readonly GuardEvent[],
+  since: string,
+): string[] {
+  const file = readRulePage(globalRoot);
+  if (file.kind !== 'page') return [];
+  const failed = new Set(
+    events.filter((e) => e.kind === 'failed' && e.at >= since).map((e) => e.guard),
+  );
+  const lines = allLines(file.page);
+  const damaged = lines.filter((line) => line.check && parseCheckForms(line.check) === null);
+  const cut = lines.filter((line) => checksOf(file.page, [line]).some(({ id }) => failed.has(id)));
+  return lines.filter((line) => damaged.includes(line) || cut.includes(line)).map((l) => l.text);
 }

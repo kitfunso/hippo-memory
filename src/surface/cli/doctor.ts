@@ -294,18 +294,26 @@ function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
   };
 }
 
-/** Empty while every guard could look at all the work of the last 7 days. */
+/** Empty while every guard and rule check could look at all the work of the last 7 days. */
 async function guardsCheck(globalRoot: string, now: Date): Promise<DoctorCheck[]> {
   // Lazy: `status` loads this file and must not pay for the guard modules.
   const { unreadTurns } = await import('../../base/guards/guard-log.js');
   const { guardFiles } = await import('../../infra/guards/guard-files.js');
+  const { silentRules } = await import('./checks-live.js');
   const since = new Date(now.getTime() - 7 * 86_400_000).toISOString();
-  const turns = unreadTurns(guardFiles(globalRoot).events(), since);
-  if (turns === 0) return [];
-  const detail =
-    `guards: in ${turns} turn${turns === 1 ? '' : 's'} of the last 7 days a guard could not look at ` +
-    'all the work (a file with no readable text, or a guard that did not finish)';
-  return [{ id: 'guards', status: 'warn', detail }];
+  const events = guardFiles(globalRoot).events();
+  const turns = unreadTurns(events, since);
+  const silent = silentRules(globalRoot, events, since).map((rule) => `"${rule}"`);
+  const unread =
+    `guards: in ${turns} turn${turns === 1 ? '' : 's'} of the last 7 days a guard or a check could ` +
+    'not look at all the work (a file with no readable text, or one that did not finish)';
+  const quiet =
+    `rule checks: no question comes from the check of ${silent.join(', ')} ` +
+    '(too slow, or its form cannot be read)';
+  return [
+    ...(turns > 0 ? [{ id: 'guards', status: 'warn' as const, detail: unread }] : []),
+    ...(silent.length > 0 ? [{ id: 'rule-checks', status: 'warn' as const, detail: quiet }] : []),
+  ];
 }
 
 /** Run every check. Never throws for a broken install; broken parts become failed checks. */
