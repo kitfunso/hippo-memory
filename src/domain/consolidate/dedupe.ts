@@ -1,8 +1,8 @@
 /**
  * Store-level dedup: same text apart from spacing, keeping the stronger copy; split out so
  * `api.sleep` can dedupe without cli -> api imports. Survivor order is total and tenant-scoped:
- * current before stale, strength bucket, retrievalCount, then compareEntryIdentity; raw and
- * superseded rows are not candidates.
+ * current before stale, verified before not, strength bucket, retrievalCount, then
+ * compareEntryIdentity; raw and superseded rows are not candidates.
  */
 
 import { untrustedKind, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
@@ -63,6 +63,7 @@ interface DedupRow {
   readonly source: string;
   /** A replace or an invalidation took this copy out of date. */
   readonly stale: boolean;
+  readonly verified: boolean;
   /** canAutoDelete's answer; whether the row backs an object is asked once, for the losers only. */
   readonly deletable: boolean;
 }
@@ -78,16 +79,18 @@ function dedupRow(entry: MemoryEntry): DedupRow {
     tags,
     source,
     stale: entry.confidence === 'stale',
+    verified: entry.confidence === 'verified',
     deletable: canAutoDelete(entry),
   };
 }
 
 const isFileNote = (row: DedupRow): boolean => untrustedKind(row.tags) === 'file';
 
-/** The v1.26.3 survivor total order behind a current copy, and one not from a file: strength bucket
- * desc, then retrievalCount desc, then compareEntryIdentity. */
+/** The survivor total order: a current copy, then a verified one, then one not from a file, then
+ * strength bucket desc, retrievalCount desc and compareEntryIdentity. */
 function survivorOrder(a: DedupRow, b: DedupRow): number {
   if (a.stale !== b.stale) return a.stale ? 1 : -1;
+  if (a.verified !== b.verified) return a.verified ? -1 : 1;
   if (isFileNote(a) !== isFileNote(b)) return isFileNote(a) ? 1 : -1;
   const bucketDiff = strengthTieKey(b.strength) - strengthTieKey(a.strength);
   if (bucketDiff !== 0) return bucketDiff;
@@ -199,8 +202,8 @@ async function scanPairs(
 }
 
 /** Remove the weaker copy of same-text (apart from spacing) memories of one owner, or of none,
- * within one tenant. Strength wins, then retrievals; `threshold` is ignored; `pages` feeds
- * every row in place of the candidates read. */
+ * within one tenant. A verified copy wins, then strength, then retrievals; `threshold` is ignored;
+ * `pages` feeds every row in place of the candidates read. */
 export async function deduplicateStore(
   store: StoreWith<'consolidation' | 'auditMaintenance'>,
   options: { threshold?: number; dryRun?: boolean; actor?: string; pages?: RowPages } = {},

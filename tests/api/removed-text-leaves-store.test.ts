@@ -116,7 +116,7 @@ async function meetTwin(root: string, id: string, drawn: Drawn): Promise<string>
   const note = readEntry(root, id)!;
   const stronger = drawn.twin === 'stronger';
   writeEntry(root, { ...note, strength: stronger ? 0.2 : 0.9 });
-  const twin = add(root, note.content, { strength: 0.5 });
+  const twin = add(root, note.content, { strength: 0.5, confidence: note.confidence });
   addFacts(root, stronger ? id : twin.id, drawn);
   await deduplicateStore(sqliteStore(root));
   // The audit log can be pruned, so the rows themselves must say whose text they hold.
@@ -136,7 +136,9 @@ async function live(root: string, verb: Verb, drawn: Drawn) {
   // SHORTCUT: dedupe loses the row an import replaced when a stronger equal stays; draw that too once it is fixed.
   const twin = imported && drawn.twin === 'stronger' ? 'weaker' : drawn.twin;
   const text = `billing deploys run on tuesday after the ${word} standup`;
-  const others = ['the parking lot closes at noon', ...NEAR.slice(0, near)].map((other) => add(root, other));
+  // Sleep joins a note only with notes of its own confidence.
+  const trust = imported ? ({ confidence: 'observed' } as const) : {};
+  const others = ['the parking lot closes at noon', ...NEAR.slice(0, near)].map((other) => add(root, other, trust));
   const facts = verb.noFacts ? 0 : drawn.facts;
   if (verb.object) {
     const { id: objectId, memoryId } = await saveObject(apiCtx(root), drawn, text);

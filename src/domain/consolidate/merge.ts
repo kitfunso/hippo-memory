@@ -143,8 +143,33 @@ interface MergeBucket {
   sets: Set<string>[];
 }
 
-/** The episodic survivors a merge may consume, grouped by the partition their merged row would
- * land in. */
+/** One text in one merge partition. */
+const textIn = (partition: string, e: MemoryEntry): string =>
+  `${partition}\u0000${duplicateKey(e.content)}`;
+
+const partitionOf = (e: MemoryEntry): string =>
+  derivationPartitionKey(e.tenantId, e.scope, e.originProject);
+
+/** The texts a person vouched for, by partition. */
+async function verifiedTexts(run: SleepRun): Promise<ReadonlySet<string>> {
+  const texts = new Set<string>();
+  for await (const e of run.survivors.rows()) {
+    if (e.confidence === 'verified' && !isRetired(e)) texts.add(textIn(partitionOf(e), e));
+  }
+  return texts;
+}
+
+/** The bucket a candidate merges in; null keeps it out of every merge. */
+function mergeKey(e: MemoryEntry, vouched: ReadonlySet<string>): string | null {
+  const partition = partitionOf(e);
+  // A join reads as one note, so what a person vouched for never joins what nobody did.
+  if (e.confidence === 'verified') return `${partition}\u0000v`;
+  // Joined here, a copy of a verified note would hide that note behind whatever the copy joins.
+  return vouched.has(textIn(partition, e)) ? null : partition;
+}
+
+/** The episodic survivors a merge may consume, grouped by the partition and trust their merged
+ * row would come from. */
 async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, MergeBucket>> {
   const alreadyMergedIds = new Set<string>();
   for await (const e of run.survivors.rows()) {
@@ -156,6 +181,7 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
   // content. Map keeps insertion order, so a single-tenant store gets one partition in the original
   // order.
   const buckets = new Map<string, MergeBucket>();
+  const vouched = await verifiedTexts(run);
   for await (const e of run.survivors.rows()) {
     const candidate =
       e.layer === Layer.Episodic &&
@@ -171,7 +197,8 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
     const tokens = candidate ? tokenize(e.content) : [];
     // Two empty token sets overlap 1, so tokenless text would merge with any other.
     if (tokens.length === 0) continue;
-    const key = derivationPartitionKey(e.tenantId, e.scope, e.originProject);
+    const key = mergeKey(e, vouched);
+    if (key === null) continue;
     let bucket = buckets.get(key);
     if (!bucket) {
       const partition = {

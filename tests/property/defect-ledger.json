@@ -2898,6 +2898,22 @@
       "state": "proved",
       "test": "tests/learn/run-watched-stderr-bound.process.test.ts",
       "plant": "tests/property/plants/DI-0125.patch"
+    },
+    {
+      "id": "DI-1105",
+      "behaviour": "hippo sleep joined a note the user stated with an agent's note that said something else, so one inferred row could show the agent's value on top and the word verified was gone.",
+      "sources": ["changelog.d/fix-sleep-keeps-the-users-note.md"],
+      "state": "proved",
+      "test": "tests/core/sleep-keeps-both-versions.test.ts",
+      "plant": "tests/property/plants/DI-1105.patch"
+    },
+    {
+      "id": "DI-1106",
+      "behaviour": "An agent's --observed copy of the user's words took them into a join with another value at sleep, and the duplicate pass could delete the user's verified copy.",
+      "sources": ["changelog.d/fix-sleep-keeps-the-users-note.md"],
+      "state": "proved",
+      "test": "tests/core/sleep-keeps-both-versions.test.ts",
+      "plant": "tests/property/plants/DI-1106.patch"
     }
   ]
 }

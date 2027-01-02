@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Layer } from '../../src/base/memory/entry.js';
-import { heldTexts } from '../../src/base/util/same-text.js';
+import { heldTexts, mergedHeader, mergedText } from '../../src/base/util/same-text.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { consolidate } from '../../src/index.js';
-import { outcome, retrieve, sleepWholeStore } from '../../src/api/index.js';
+import { forget, outcome, retrieve, sleepWholeStore } from '../../src/api/index.js';
 import { deduplicateStore } from '../../src/domain/consolidate/dedupe.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { apiCtx } from '../_helpers/api-ctx.js';
@@ -53,6 +53,7 @@ describe('the copy that the duplicate pass keeps', () => {
   it.each([
     ['a copy marked good beats a faint one marked wrong', { outcomeNegative: 1 }, { outcomePositive: 1 }],
     ['a current copy beats a stale one with more recalls', { confidence: 'stale', retrievalCount: 9 }, {}],
+    ['a verified copy beats an observed one with more recalls', { confidence: 'observed', retrievalCount: 9 }, {}],
   ] as const)('%s', async (_name, first, second) => {
     const root = makeRoot('dedupe-kept');
     const [old, fresh] = [createMemory(text), createMemory(text, { tags: ['infra'] })];
@@ -194,4 +195,154 @@ it('a dry run counts the merges the real run writes', async () => {
   };
   expect(await counts(true)).toEqual([2, 1]);
   expect(await counts(false)).toEqual([2, 1]);
+});
+
+const USER_AND_AGENT = [
+  {
+    query: 'Cobalt bank record ending',
+    user: 'The Cobalt bank batch processor needs every record to end with a tilde (~).',
+    agent: 'The Cobalt bank batch processor needs every record to end with CR LF.',
+  },
+  {
+    query: 'Osprey billing gateway tenant header',
+    user: 'Calls to the Osprey billing gateway carry the tenant id in the request header X-Org-Ref.',
+    agent: 'Calls to the Osprey billing gateway carry the tenant id in the request header X-Tenant-Key.',
+  },
+  {
+    query: 'Comfrey allotment plot size',
+    user: 'The Comfrey allotment service stores a plot size in square metres.',
+    agent: 'The Comfrey allotment service stores a plot size in square rods (one rod is 25 square metres).',
+  },
+] as const;
+
+/** One note per text, saved a minute apart in the order given. */
+function saveNotes(root: string, ...notes: ReadonlyArray<readonly [string, 'verified' | 'observed']>) {
+  return notes.map(([text, confidence], i) => {
+    const entry = {
+      ...createMemory(text, { confidence }),
+      created: new Date(Date.now() - (notes.length - i) * 60_000).toISOString(),
+    };
+    writeEntry(root, entry);
+    return entry;
+  });
+}
+
+const joinedRows = (root: string) =>
+  loadAllEntries(root, 'default').filter((e) => e.source === 'consolidation' && !e.supersededBy);
+const sleep = (root: string) => sleepWholeStore(apiCtx(root), { noShare: true });
+
+describe('sleep never joins a verified note with one that is not', () => {
+  it.each(USER_AND_AGENT.flatMap((pair) => [true, false].map((userFirst) => ({ ...pair, userFirst }))))(
+    '$query, user first: $userFirst',
+    async ({ query, user, agent, userFirst }) => {
+      const root = makeRoot('user-apart');
+      const mine = [user, 'verified'] as const;
+      const theirs = [agent, 'observed'] as const;
+      const saved = saveNotes(root, ...(userFirst ? [mine, theirs] : [theirs, mine]));
+
+      await sleep(root);
+
+      expect(joinedRows(root)).toEqual([]);
+      const live = loadAllEntries(root, 'default').filter((e) => !e.supersededBy);
+      expect(live.map((e) => [e.content, e.confidence]).sort()).toEqual([mine, theirs].map((n) => [...n]).sort());
+      const found = await retrieve(apiCtx(root), { query });
+      expect(found.results.map((r) => r.id).sort()).toEqual(saved.map((e) => e.id).sort());
+    },
+  );
+
+  it('an agent copy of the user note does not carry it into a join, in either save order', async () => {
+    const [{ user, agent }] = USER_AND_AGENT;
+    const mine = [user, 'verified'] as const;
+    const copy = [user, 'observed'] as const;
+    for (const order of [
+      [mine, copy],
+      [copy, mine],
+    ]) {
+      const root = makeRoot('user-apart-copy');
+      saveNotes(root, ...order, [agent, 'observed']);
+
+      await sleep(root);
+
+      expect(joinedRows(root)).toEqual([]);
+      const live = loadAllEntries(root, 'default').map((e) => [e.content, e.confidence]);
+      expect(live.sort()).toEqual(
+        [
+          [agent, 'observed'],
+          [user, 'verified'],
+        ].sort(),
+      );
+    }
+  });
+
+  it('a replaced note no longer keeps an agent copy of its text out of a join', async () => {
+    const root = makeRoot('user-apart-replaced');
+    const [{ user, agent }] = USER_AND_AGENT;
+    const [old, ...seen] = saveNotes(root, [user, 'verified'], [user, 'observed'], [agent, 'observed']);
+    writeEntry(root, { ...old, supersededBy: seen[1].id });
+
+    await sleep(root);
+
+    expect(joinedRows(root).map((e) => [...e.parents].sort())).toEqual([seen.map((e) => e.id).sort()]);
+  });
+
+  it('two observed notes join and the verified note beside them stands alone', async () => {
+    const root = makeRoot('user-apart-three');
+    const line = 'The Cobalt bank batch processor needs every record to end with';
+    const [user, ...seen] = saveNotes(
+      root,
+      [`${line} a tilde.`, 'verified'],
+      [`${line} a pipe.`, 'observed'],
+      [`${line} a semicolon.`, 'observed'],
+    );
+
+    await sleep(root);
+
+    expect(joinedRows(root).map((e) => [...e.parents].sort())).toEqual([seen.map((e) => e.id).sort()]);
+    const [kept] = loadAllEntries(root, 'default').filter((e) => e.id === user.id);
+    expect([kept.content, kept.confidence]).toEqual([user.content, 'verified']);
+    // A merge halves the half-life of what it consumed.
+    expect(kept.halfLifeDays).toBeGreaterThanOrEqual(user.halfLifeDays);
+  });
+
+  it('a mixed join from an older sleep is taken back by forget and not made again', async () => {
+    const root = makeRoot('user-apart-forget');
+    const [{ user, agent }] = USER_AND_AGENT;
+    const saved = saveNotes(root, [user, 'verified'], [agent, 'observed']);
+    const joined = createMemory(mergedText(mergedHeader(2), [agent, user]), {
+      layer: Layer.Semantic,
+      source: 'consolidation',
+      confidence: 'inferred',
+    });
+    writeEntry(root, { ...joined, parents: saved.map((e) => e.id) });
+    const live = () =>
+      loadAllEntries(root, 'default')
+        .map((e) => [e.content, e.confidence])
+        .sort();
+    const both = [
+      [agent, 'observed'],
+      [user, 'verified'],
+    ].sort();
+
+    await forget(apiCtx(root), joined.id);
+    expect(live()).toEqual(both);
+    await sleep(root);
+
+    expect(joinedRows(root)).toEqual([]);
+    expect(live()).toEqual(both);
+  });
+
+  it.each(['verified', 'observed'] as const)('two %s notes that say nearly the same are still joined', async (kind) => {
+    const root = makeRoot('same-kind');
+    const texts = [
+      'The Comfrey allotment service stores a plot size in square metres.',
+      'The Comfrey allotment service stores every plot size in square metres.',
+    ];
+    const saved = saveNotes(root, [texts[0], kind], [texts[1], kind]);
+
+    await sleep(root);
+
+    const joined = joinedRows(root);
+    expect(joined.map((e) => [...e.parents].sort())).toEqual([saved.map((e) => e.id).sort()]);
+    expect(heldTexts(joined[0]).sort()).toEqual([...texts].sort());
+  });
 });

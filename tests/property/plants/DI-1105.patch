@@ -1,0 +1,12 @@
+diff --git a/src/domain/consolidate/merge.ts b/src/domain/consolidate/merge.ts
+--- a/src/domain/consolidate/merge.ts
++++ b/src/domain/consolidate/merge.ts
+@@ -163,7 +163,7 @@
+ function mergeKey(e: MemoryEntry, vouched: ReadonlySet<string>): string | null {
+   const partition = partitionOf(e);
+   // A join reads as one note, so what a person vouched for never joins what nobody did.
+-  if (e.confidence === 'verified') return `${partition}\u0000v`;
++  if (e.confidence === 'verified') return partition;
+   // Joined here, a copy of a verified note would hide that note behind whatever the copy joins.
+   return vouched.has(textIn(partition, e)) ? null : partition;
+ }
