@@ -1,5 +1,9 @@
 import * as os from 'node:os';
-import { envCaptureScripted } from '../../../base/util/env.js';
+import * as path from 'node:path';
+import { envCaptureScripted, envReadOnly } from '../../../base/util/env.js';
+import { switchedOn } from '../../../domain/rule-page/book.js';
+import { readRuleBook } from '../../../infra/rule-page-file.js';
+import { cliGlobalRoot } from '../cli-global.js';
 import {
   readSessionScan,
   recordSessionDigest,
@@ -15,9 +19,11 @@ import { errorFields, errorMessage, log, type LineLog } from '../../../base/util
 import type { DeliveryRuntime } from '../../../base/session/delivery.js';
 import {
   loadCursor,
+  markUnread,
   runSessionWorker,
   saveTurnPosition,
   turnsToSave,
+  unreadChats,
   type WorkerMode,
 } from '../../capture/session-worker.js';
 import {
@@ -28,7 +34,7 @@ import {
   type SessionEndWork,
 } from '../../../api/session-end.js';
 import { isPointerSafeId } from '../../../base/util/session-id.js';
-import { cliApiContext, type CliContext } from '../api-context.js';
+import { cliApiContext, cliInfra, type CliContext } from '../api-context.js';
 import { workingFolder } from '../shared.js';
 import { type CliFlags, type CommandContext, boolFlag, stringFlag } from '../flag-values.js';
 import {
@@ -52,12 +58,43 @@ export async function handleSessionEndWorker({
     return;
   }
   if (close === 'notes') yieldToTheChat();
+  // Before the save, so a worker that dies in it still leaves the mark.
+  const rulesRoot = markForRules(flags);
   await runSessionWorker(
     stringFlag(flags, 'session-id') ?? null,
     close,
     (mode) => sessionEndWork(hippoRoot, tenantId, flags, mode),
     (line, opts) => appendSessionEndCloseLog(logFile, line, opts),
   );
+  // A hook that runs the save itself must not wait for model calls.
+  if (rulesRoot === null || boolFlag(flags, 'no-run')) return;
+  await runSessionWorker('rule-pages', close, (mode) => runRulesIfDue(rulesRoot, tenantId, mode));
+}
+
+// A chat waits this long after a reply, so one run reads many messages.
+const RUN_AFTER_MS = 10 * 60_000;
+
+/** With automatic on, marks a chat of Claude Code as unread and gives the global store, else null. */
+function markForRules(flags: CliFlags): string | null {
+  if (envReadOnly() || stringFlag(flags, 'runtime') !== 'claude-code') return null;
+  const root = cliGlobalRoot();
+  const file = readRuleBook(root);
+  if (file.kind !== 'book' || !switchedOn(file.book.auto)) return null;
+  const id = stringFlag(flags, 'session-id');
+  const transcript = stringFlag(flags, 'transcript');
+  if (id && transcript) {
+    const at = cliInfra().clock().toISOString();
+    markUnread({ id, file: path.resolve(transcript), at });
+  }
+  return root;
+}
+
+async function runRulesIfDue(root: string, tenantId: string, mode: WorkerMode): Promise<void> {
+  const now = cliInfra().clock().getTime();
+  const due = (at: string): boolean => now - Date.parse(at) >= RUN_AFTER_MS;
+  if (mode !== 'full' && !unreadChats().some((chat) => due(chat.at))) return;
+  const { runRules } = await import('../rules-auto.js');
+  await runRules(root, tenantId);
 }
 
 const CLOSES: readonly WorkerMode[] = ['full', 'turn', 'notes'];

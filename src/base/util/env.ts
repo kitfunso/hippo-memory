@@ -339,6 +339,7 @@ export const envMcpSseMaxAgeSec = posInt('MCP_SSE_MAX_AGE_SEC');
 
 // LLM and reranker credentials and knobs.
 export const envAnthropicApiKey = trimmedText('ANTHROPIC_API_KEY');
+export const envAnthropicAuthToken = trimmedText('ANTHROPIC_AUTH_TOKEN');
 export const envLlmTimeoutMs = posInt('HIPPO_LLM_TIMEOUT_MS');
 export const envLlmBaseUrl = trimmedText('HIPPO_LLM_BASE_URL');
 export const envLlmApiKey = trimmedText('HIPPO_LLM_API_KEY');

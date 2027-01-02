@@ -1,6 +1,38 @@
-// The way around a build of the rule pages, typed or by itself. The worker loads it without rules.ts.
-import { buildRulePage, type BuildInput, type RunInput } from '../../domain/rule-page/build.js';
-import type { Message } from '../../domain/rule-page/page.js';
+// The rule pages that hippo builds by itself, and the way around a build that `hippo rules build`
+// shares. The worker loads it without rules.ts.
+import * as fs from 'node:fs';
+import type { Llm } from '../../base/ports/llm.js';
+import { envAnthropicApiKey, envAnthropicAuthToken } from '../../base/util/env.js';
+import { errorFields, errorMessage, log } from '../../base/util/log.js';
+import { DAY_MS } from '../../base/util/time.js';
+import {
+  latest,
+  pageAt,
+  pageKey,
+  switchedOn,
+  withFolderPages,
+  withPage,
+  type RuleBook,
+} from '../../domain/rule-page/book.js';
+import {
+  buildRulePage,
+  type Answered,
+  type BuildInput,
+  type RunInput,
+} from '../../domain/rule-page/build.js';
+import { READ_SYSTEM, type Message, type RulePage } from '../../domain/rule-page/page.js';
+import { loadConfig } from '../../host/config-file.js';
+import { claudeCodeLlm, claudePayer } from '../../infra/claude-code-llm.js';
+import { changeBook, readRuleBook } from '../../infra/rule-page-file.js';
+import { releaseUnread, takeUnread, type UnreadChat } from '../capture/session-worker.js';
+import { typedHistory, type TypedHistory } from '../capture/typed-history.js';
+import { cliInfra } from './api-context.js';
+import { noPageReason } from './session-rules.js';
+
+const CALL_LIMIT_MS = 2 * 60_000;
+const DAY_CALLS = 300;
+// Claude Code deletes a chat after 30 days, so no older time has to be kept.
+const KEPT_MS = 30 * DAY_MS;
 
 /** A project to build, with its new messages; none for a join that did not finish. */
 export type Due = readonly [key: string, messages: readonly Message[]];
@@ -21,4 +53,189 @@ export async function buildPages({ due, input, stopped, end }: PagesBuild): Prom
     if (result.kind === 'stopped') return stopped(result.cause);
   }
   end?.();
+}
+
+interface Run {
+  readonly root: string;
+  readonly tenantId: string;
+}
+
+const now = (): string => cliInfra().clock().toISOString();
+
+function bookOf(root: string): RuleBook | null {
+  const file = readRuleBook(root);
+  return file.kind === 'book' ? file.book : null;
+}
+
+/** Why the settings allow no call, or null. */
+function settingsRefusal({ root, tenantId }: Run): string | null {
+  const shared = noPageReason(tenantId);
+  if (shared !== null) return shared;
+  const { capture, pinnedInject } = loadConfig(root);
+  if (!capture.userMessages) return 'capture.userMessages is false';
+  if (!pinnedInject.enabled) return 'pinnedInject.enabled is false';
+  if (envAnthropicApiKey() || envAnthropicAuthToken()) {
+    return 'an Anthropic key or token is set, so your plan may not pay';
+  }
+  return null;
+}
+
+/** Why no call may go out now, or null; `count` 1 books the call in the same write. */
+async function callRefusal(run: Run, since: string, count: 0 | 1): Promise<string | null> {
+  const set = settingsRefusal(run);
+  if (set !== null) return set;
+  const payer = await claudePayer(run.root);
+  const day = now().slice(0, 10);
+  // Stays when the lock is held, and then a typed build works now.
+  let why: string | null = 'a build runs now';
+  changeBook(run.root, (book) => {
+    const on = switchedOn(book.auto);
+    if (on?.since !== since) {
+      why = 'automatic was turned off';
+      return null;
+    }
+    const n = on.calls?.day === day ? on.calls.n : 0;
+    const paid = payer === 'plan' || (payer === 'login' && on.anyLogin === true);
+    why = !paid ? 'no Claude plan pays' : n >= DAY_CALLS ? 'the calls of one day are used' : null;
+    return why === null ? { ...book, auto: { ...on, calls: { day, n: n + count } } } : null;
+  });
+  return why;
+}
+
+function noteStop({ root }: Run, why: string): void {
+  log.debug(`rules: the run stopped: ${why}`);
+  changeBook(root, (book) => {
+    const on = switchedOn(book.auto);
+    return on ? { ...book, auto: { ...on, stopped: { at: now(), why } } } : null;
+  });
+}
+
+/** Moves `since` up to 30 days ago and drops the older read times; null when it was not saved. */
+function rolled({ root }: Run, was: string): string | null {
+  const floor = new Date(cliInfra().clock().getTime() - KEPT_MS).toISOString();
+  const since = latest([was, floor]) ?? floor;
+  const saved = changeBook(root, (book) => {
+    const on = switchedOn(book.auto);
+    if (on?.since !== was) return null;
+    const read = on.read?.filter((at) => Date.parse(at) > Date.parse(since));
+    return { ...book, auto: { ...on, since, ...(read && { read }) } };
+  });
+  return saved ? since : null;
+}
+
+interface Target {
+  readonly since: string;
+  readonly key: string;
+  readonly merged: (book: RuleBook) => RuleBook;
+}
+
+/** The answer on the page that is on disk now, and its messages as read, in one write. */
+function saveAnswer(root: string, { since, key, merged }: Target, answered: Answered) {
+  let page: RulePage | null = null;
+  changeBook(root, (book) => {
+    const on = switchedOn(book.auto);
+    if (on?.since !== since) return null;
+    const had = new Set(on.read?.map((at) => Date.parse(at)));
+    if (answered.read.some((at) => had.has(Date.parse(at)))) return null;
+    const from = merged(book);
+    const next = answered.again(pageAt(from, key) ?? null);
+    if (next === null) return null;
+    // A page with nothing on it would show as a build that did not finish.
+    const empty = next.page === null && next.dropped.length === 0;
+    const saved = empty ? from : withPage(from, key, next);
+    page = pageAt(saved, key) ?? next;
+    const { stopped: _before, ...kept } = on;
+    return { ...saved, auto: { ...kept, read: [...(on.read ?? []), ...answered.read] } };
+  });
+  return page;
+}
+
+/** The model of a run, which asks before each call whether it may go out. */
+function guardedModel(run: Run, since: string): Llm {
+  const llm = claudeCodeLlm({
+    system: READ_SYSTEM,
+    cwd: run.root,
+    // The settings that the question who pays sees.
+    settings: 'project',
+    timeoutMs: CALL_LIMIT_MS,
+  });
+  return {
+    send: async (request) => {
+      const why = await callRefusal(run, since, 1);
+      if (why === null) return llm.send(request);
+      return { ok: false, failure: { kind: 'config', message: why } };
+    },
+  };
+}
+
+/** One build for each project with an unread message; false when it stopped. */
+async function buildUnread(run: Run, since: string, history: TypedHistory): Promise<boolean> {
+  const merged = (book: RuleBook): RuleBook => [...history.projects].reduce(withFolderPages, book);
+  const read = new Set(switchedOn(bookOf(run.root)?.auto)?.read?.map((at) => Date.parse(at)));
+  const unread = history.messages.filter((m) => !read.has(Date.parse(m.at)));
+  const keys = [...new Set(unread.map((m) => pageKey(m.project)))];
+  const change = guardedModel(run, since);
+  let done = true;
+  await buildPages({
+    due: keys.map((key): Due => [key, unread.filter((m) => pageKey(m.project) === key)]),
+    input: ([key, messages]) => {
+      const book = bookOf(run.root);
+      return {
+        page: (book && pageAt(merged(book), key)) ?? null,
+        messages,
+        change,
+        save: (_page, answered) =>
+          answered ? saveAnswer(run.root, { since, key, merged }, answered) : null,
+        say: (line) => log.debug(`rules: ${line}`),
+        now: now(),
+      };
+    },
+    stopped: (cause) => {
+      done = false;
+      noteStop(run, cause);
+    },
+  });
+  return done;
+}
+
+/** Reads the taken chats into the pages; gives back those that stay unread. */
+async function readChats(run: Run, chats: readonly UnreadChat[]): Promise<readonly UnreadChat[]> {
+  const file = readRuleBook(run.root);
+  // A read can fail for a moment while another process renames the file, so the chats keep waiting.
+  if (file.kind === 'unreadable') return chats;
+  const on = file.kind === 'book' ? switchedOn(file.book.auto) : undefined;
+  if (!on) return [];
+  // Asked before a chat file is opened.
+  const why = await callRefusal(run, on.since, 0);
+  if (why !== null) {
+    noteStop(run, why);
+    return chats;
+  }
+  const since = rolled(run, on.since);
+  if (since === null) return chats;
+  const history = await typedHistory(since, { files: chats.map((chat) => chat.file) });
+  if (!(await buildUnread(run, since, history))) return chats;
+  // A chat file that is gone has nothing left to read.
+  const failed = chats.filter((c) => history.unreadFiles.includes(c.file) && fs.existsSync(c.file));
+  if (failed.length > 0) log.debug(`rules: ${failed.length} chat files cannot be read`);
+  return failed;
+}
+
+/** One run over every chat that waits. */
+export async function runRules(root: string, tenantId: string): Promise<void> {
+  // So the project folder can be renamed while the run works.
+  process.chdir(root);
+  const chats = takeUnread();
+  if (chats.length === 0) return;
+  let unread: readonly UnreadChat[] = chats;
+  try {
+    unread = await readChats({ root, tenantId }, chats);
+  } catch (error) {
+    log.debug(`rules: the run failed: ${errorMessage(error)}`, errorFields(error));
+  } finally {
+    const at = now();
+    for (const chat of chats) {
+      releaseUnread(chat.id, unread.includes(chat) ? { ...chat, at } : undefined);
+    }
+  }
 }

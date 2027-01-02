@@ -17,8 +17,22 @@ const stdin = answer.readStdin === false ? null : readFileSync(0, 'utf8');
 if (answer.failOn && stdin?.includes(answer.failOn)) Object.assign(answer, { exit: 1, stderr: 'please log in' });
 const says = (items) => JSON.stringify({ type: 'result', is_error: false, result: JSON.stringify(items) });
 const found = (pattern) => [...(stdin ?? '').matchAll(pattern)];
-// The rule page's check needs an answer for each note that its prompt numbers.
-if (stdin?.startsWith("Below is one user's page") && !answer.exit) {
+// The question of a run: a line for each message, and "Forget line N" removes line N.
+const ofRun = (text) => {
+  const said = text.split('\nNEW MESSAGES\n')[1].split('\n\nAnswer with JSON only')[0];
+  const changes = said.split(/\n\n(?=\[\d+\] )/).map((part) => {
+    const quote = part.replace(/^\[\d+\] /, '');
+    const gone = /^Forget line (\d+)/.exec(quote);
+    if (gone) return { do: 'remove', line: Number(gone[1]), rule: '', quote };
+    return { do: 'add', line: null, rule: quote, everywhere: false, quote };
+  });
+  return JSON.stringify({ type: 'result', is_error: false, result: JSON.stringify({ private: [], changes }) });
+};
+if (answer.echo && !answer.exit && stdin?.includes('\nNEW MESSAGES\n')) {
+  const garbled = answer.garbleOn && stdin.includes(answer.garbleOn);
+  answer.stdout = garbled ? JSON.stringify({ type: 'result', is_error: false, result: 'no idea' }) : ofRun(stdin);
+} else if (stdin?.startsWith("Below is one user's page") && !answer.exit) {
+  // The rule page's check needs an answer for each note that its prompt numbers.
   const notes = found(/^\[(\d+)\] /gm).map((m) => Number(m[1]));
   // With `echo` the lines of the join stay as they are.
   answer.stdout = says([answer.echo ? { notes, drop: 'one job' } : { notes, line: 1 }]);

@@ -139,7 +139,7 @@ async function runSessionEndWorker(
         hippoRoot: root,
         tenantId,
         args: [],
-        flags: inlineWorkerFlags(flags, worker),
+        flags: { ...inlineWorkerFlags(flags, worker), 'no-run': true },
       });
     } finally {
       await flushOnHook(rec, root, tenantId);

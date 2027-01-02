@@ -17,12 +17,7 @@ import {
 import { linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
-import {
-  hasOldPage,
-  readRuleBook,
-  takeRulePageLock,
-  writeRuleBook,
-} from '../../infra/rule-page-file.js';
+import { changeBook, hasOldPage, readRuleBook } from '../../infra/rule-page-file.js';
 import { userRulesGet } from '../../api/index.js';
 import { printedTokens, userRuleLine, userRuleLines } from '../../api/context/context-render.js';
 import { newestWithin, sessionRulesBudgetOf } from '../../domain/context/select-policy.js';
@@ -181,18 +176,9 @@ function printHookOutput(text: string, reminder: string | undefined): Promise<bo
 
 /** Moves the printed state on, if it still is the state; else the next start prints again. */
 function moveOn(printed: Waiting, now: string): void {
-  const globalRoot = cliGlobalRoot();
   try {
-    const { take } = takeRulePageLock(globalRoot);
-    if (take.kind !== 'taken') return;
-    try {
-      const file = readRuleBook(globalRoot);
-      if (file.kind !== 'book' || file.book.auto !== printed) return;
-      const auto = printed === 'told-next' ? { since: now } : ('off' as const);
-      writeRuleBook(globalRoot, { ...file.book, auto });
-    } finally {
-      take.lock.release();
-    }
+    const auto = printed === 'told-next' ? { since: now } : ('off' as const);
+    changeBook(cliGlobalRoot(), (book) => (book.auto === printed ? { ...book, auto } : null));
   } catch (error) {
     log.debug('session-rules: the switch was not saved', errorClassFields(error));
   }

@@ -169,3 +169,20 @@ export function takeRulePageLock(globalRoot: string) {
   const file = `${rulePagesPath(globalRoot)}.lock`;
   return { file, take: takeFileLock(file) };
 }
+
+/** One change to the book that is on disk now, under the lock; false when nothing was written. */
+export function changeBook(
+  globalRoot: string,
+  change: (book: RuleBook) => RuleBook | null,
+): boolean {
+  const { take } = takeRulePageLock(globalRoot);
+  if (take.kind !== 'taken') return false;
+  try {
+    const file = readRuleBook(globalRoot);
+    const next = file.kind === 'book' ? change(file.book) : null;
+    if (next !== null) writeRuleBook(globalRoot, next);
+    return next !== null;
+  } finally {
+    take.lock.release();
+  }
+}

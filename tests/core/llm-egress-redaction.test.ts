@@ -131,6 +131,25 @@ describe('secret redaction before memory text leaves the box', () => {
     expectScrubbed(3);
   });
 
+  it('T29 the call of a run masks a key in a typed message', async () => {
+    const llm: Llm = {
+      send: async ({ prompt }) => {
+        bodies.push(prompt);
+        return { ok: true, text: '{"private": [], "changes": []}' };
+      },
+    };
+    const at = '2026-01-02T00:00:00.000Z';
+    await buildRulePage({
+      page: null,
+      messages: [{ at, session: 'abcdef12', project: null, text: TEXT }],
+      change: llm,
+      save: () => {},
+      say: () => {},
+      now: at,
+    });
+    expectScrubbed(1);
+  });
+
   it('the hosted rerankers scrub the query and every candidate', async () => {
     vi.stubEnv('HIPPO_LLM_RERANKER_URL', 'http://127.0.0.1:9');
     vi.stubGlobal('fetch', capture({ choices: [{ message: { content: '[0]' } }] }));
