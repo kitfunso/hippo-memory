@@ -165,6 +165,25 @@ function holdersOf(quote: string, messages: readonly Message[]): Message[] {
   return byTime(messages.filter((m) => words(m.text).includes(wanted)));
 }
 
+const CLOSE = String.raw`["'”’)\]]*\s+`;
+// A stop after one of these ends no sentence: `1. add it 2. run it` is one rule.
+const NO_END = String.raw`(?:\b(?:e\.g|i\.e|etc|vs|cf)|(?<![\w.])\d{1,2})`;
+// Zero width, so the parts join back. Not Intl.Segmenter: it does not part "release. thanks".
+const SENTENCE_ENDS = new RegExp(
+  String.raw`(?<=[.!?]${CLOSE})(?<!${NO_END}\.${CLOSE})(?=\S)|(?<=\n|[。！？])`,
+  'iu',
+);
+
+/** The smallest run of whole sentences of `text` that holds the quote. */
+function sentencesWith(quote: string, text: string): string {
+  const wanted = words(quote);
+  const holds = (part: readonly string[]): boolean => words(part.join('')).includes(wanted);
+  let own = text.split(SENTENCE_ENDS);
+  while (holds(own.slice(1))) own = own.slice(1);
+  while (holds(own.slice(0, -1))) own = own.slice(0, -1);
+  return duplicateKey(own.join(''));
+}
+
 /** The note that one answer item gives; undefined when it is not a note, and null when its quote is
  * in no message of the part. `old` is the line that it changes. For a rule with untyped words, the
  * user's own words stand: no check may lose a rule. */
@@ -184,7 +203,9 @@ export function noteOf(
   if (fields.rule === '') return null;
   const held = holdersOf(fields.quote, part);
   if (held.length === 0) return null;
-  const said = old === '' ? fields.quote : `${old} (newer: "${fields.quote}")`;
+  // The quote has at most 25 words, which can cut the last steps off a rule.
+  const whole = sentencesWith(fields.quote, held[held.length - 1].text);
+  const said = old === '' ? whole : `${old} (newer: "${whole}")`;
   const isTyped = wasTyped(fields.rule, [...part.map((m) => m.text), old]);
   return {
     ...fields,

@@ -289,7 +289,7 @@ const SITES: readonly (readonly [string, Site, string])[] = [
       const got = await run(null, [msg(1, `${ASK}. ${typed}`)], () => answer([change('add', ASK, rule)]));
       return texts(got.page);
     },
-    ASK,
+    `${ASK}.`,
   ],
   [
     'a replace of a run',
@@ -297,7 +297,7 @@ const SITES: readonly (readonly [string, Site, string])[] = [
       const row = change('replace', ASK, rule, 1);
       return texts((await run(paged('Ask first.', 0), [msg(1, `${ASK}. ${typed}`)], () => answer([row]))).page);
     },
-    `Ask first. (newer: "${ASK}")`,
+    `Ask first. (newer: "${ASK}.")`,
   ],
   [
     'a note of the typed build',
@@ -305,7 +305,7 @@ const SITES: readonly (readonly [string, Site, string])[] = [
       const found = JSON.stringify([{ rule, applies: 'always', quote: ASK }]);
       return parseNotes(found, [msg(1, `${ASK}. ${typed}`)], 1)!.map((n) => n.rule);
     },
-    ASK,
+    `${ASK}.`,
   ],
   [
     'a line of its join',

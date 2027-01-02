@@ -26,7 +26,7 @@ A person got a rule page only when they typed `hippo rules build`. A page that n
 - On by default for Pro, Max and Team. The end of a chat finds the plan, the next chat start prints one line, and only messages after that line are read. For Enterprise, and for a login that names no plan, Claude asks the person one time. With an API key, a Console login, Bedrock, Vertex or no login it never runs. A chat that a key, Bedrock or Vertex pays for leaves no mark, so no later run on a plan reads it.
 - When an older hippo made the page, the first run does one full build of the last 30 days, and the line at the chat start says so. It tries one time a day until that build has ended.
 - `hippo forget --person` sets the time up to which messages count as read to now, for typed builds and for runs. So no later build brings the name back from an older message, unless the person runs `hippo rules forget` and then a typed build.
-- When a line of the model holds a mail address, a home folder, a path, a name or a number that the person did not type, the person's own words stand in its place. Without this, "10min" that became "10 minutes" would lose the rule for good, because its message counts as read.
+- When a line of the model holds a mail address, a home folder, a path, a name or a number that the person did not type, the person's own whole sentence stands in its place. Without this, "10min" that became "10 minutes" would lose the rule for good, because its message counts as read.
 - Claude's prompt cache is off for these calls. Each call is a new question, so the cache would be paid for and not read.
 
 ## Alternatives considered

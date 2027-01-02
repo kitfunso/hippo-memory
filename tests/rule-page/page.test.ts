@@ -150,6 +150,43 @@ describe('a read answer', () => {
     expect(parseNotes(answer, part, 1)).toBeUndefined();
   });
 
+  const FOUR =
+    'When you finish a change to the report, run the type check over the whole project, then run the one test file ' +
+    'for the part you changed, then read the full diff line by line, and last write down what you did not check.';
+  const STEPS = '1. add the row 2. run the check 3. tell me the result.';
+  it.each<[string, string[], string, string]>([
+    ['a long sentence', [`${FOUR} Now fix the login page.`], FOUR.split(' ').slice(0, 25).join(' '), FOUR],
+    [
+      'a small letter next',
+      ['Always run the tests before a release. thanks for the help'],
+      'run the tests',
+      'Always run the tests before a release.',
+    ],
+    [
+      'e.g. inside',
+      ['Use a short name, e.g. otter, for each branch. Now fix it.'],
+      'Use a short name',
+      'Use a short name, e.g. otter, for each branch.',
+    ],
+    ['numbered steps', [`${STEPS} Then stop.`], 'add the row 2. run the check', STEPS],
+    [
+      'a quote over two sentences',
+      ['Ask me first. Then wait for a yes. Now fix it.'],
+      'first. Then wait',
+      'Ask me first. Then wait for a yes.',
+    ],
+    ['a line break', ['always keep the old log\nfix the login page'], 'keep the old log', 'always keep the old log'],
+    [
+      'two messages',
+      ['Keep it short in the old way.', 'Keep it short in each reply.'],
+      'Keep it short',
+      'Keep it short in each reply.',
+    ],
+  ])('keeps the whole sentence of the user for an untyped word: %s', (_name, texts, quote, rule) => {
+    const typed = texts.map((text, i) => msg(i + 1, text)).reverse();
+    expect(parseNotes(said('Send it to jo@acme.com.', quote), typed, 1)?.map((n) => n.rule)).toEqual([rule]);
+  });
+
   it('takes time and project from the messages that hold the quote', () => {
     expect(parseNotes(said('r', 'ship it small'), part, 9)).toMatchObject([{ id: 9, at: at(3), project: 'alpha' }]);
     expect(parseNotes(said('r', 'use pnpm please'), part, 1)).toMatchObject([{ at: at(2), project: null }]);
