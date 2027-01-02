@@ -9,9 +9,14 @@ import {
   stringFlag,
   stringFlagOrExit,
 } from '../flag-values.js';
-import { captureTarget } from '../hook-runtime.js';
+import { captureTarget, hostSessionId } from '../hook-runtime.js';
 import { fail } from '../exit.js';
 import { cliGlobalRoot } from '../cli-global.js';
+import { isSharedStore } from '../../../host/config-file.js';
+import { isPrivateChat } from '../../../host/private-chat.js';
+
+const HOME_LINE =
+  'Others read this store, so these notes go to your home store. To give the team one: hippo remember <text>';
 
 export async function handleCapture({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   const { captureSource, captureFile, transcriptPath } = captureSourceFlags(flags);
@@ -24,7 +29,16 @@ export async function handleCapture({ hippoRoot, tenantId, flags }: CommandConte
       : { text: undefined, timedOut: false };
 
   const useGlobal = boolFlag(flags, 'global');
-  await runCapture(captureTarget(useGlobal ? cliGlobalRoot() : hippoRoot, 'full'), {
+  const asked = useGlobal ? cliGlobalRoot() : hippoRoot;
+  // Only a chat file says who spoke, so any other text could be the agent's.
+  const othersRead = captureSource !== 'last-session' && isSharedStore(asked);
+  const home =
+    othersRead || isPrivateChat(hostSessionId())
+      ? (await import('../private-store.js')).privateNotesPlace(hippoRoot)
+      : undefined;
+  if (othersRead) console.log(HOME_LINE);
+  const root = home?.root ?? asked;
+  await runCapture(captureTarget(root, 'full'), {
     source: captureSource,
     filePath: captureFile,
     transcriptPath,
@@ -35,6 +49,7 @@ export async function handleCapture({ hippoRoot, tenantId, flags }: CommandConte
     global: useGlobal,
     tenantId,
     scriptedIsHuman: envCaptureScripted(),
+    ...(home && { originProject: home.project, saveMessages: false }),
   });
 }
 

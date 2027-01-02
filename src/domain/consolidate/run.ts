@@ -1,3 +1,4 @@
+import { isAgentWorded } from '../../base/memory/agent-words.js';
 import { MemoryEntry } from '../../base/memory/entry.js';
 import type { DecayBasis, StrengthModel } from '../../base/memory/strength.js';
 import type { HippoConfig } from '../../base/config/config.js';
@@ -69,8 +70,18 @@ export interface ConsolidationResult {
 
 export const REPLAY_COUNT_DEFAULT = 5;
 
+/** Whether no pass makes a new note of this one: a note made of the agent's own words would have a
+ * file. */
 export function keptAsWritten(entry: MemoryEntry): boolean {
-  return entry.tags.some((tag) => NO_MERGE_TAGS.has(tag));
+  return isAgentWorded(entry) || entry.tags.some((tag) => NO_MERGE_TAGS.has(tag));
+}
+
+/** The person can still ask to keep the chat private, and a note made of this one would stay. */
+export function inOpenChat(
+  { openChats }: Pick<SleepRun, 'openChats'>,
+  entry: MemoryEntry,
+): boolean {
+  return entry.sourceSessionId !== null && openChats.has(entry.sourceSessionId);
 }
 
 /** The store a consolidation runs on: its own group, the learning group extraction writes
@@ -103,6 +114,7 @@ export interface SleepRun {
    */
   tombstones: TombstoneChecks;
   survivors: Survivors;
+  openChats: ReadonlySet<string>;
   pendingRefreshes: StrengthRefresh[];
   pendingWrites: MemoryEntry[];
   pendingDeletes: string[];

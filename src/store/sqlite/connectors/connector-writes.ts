@@ -96,7 +96,7 @@ function supersedeHeld(db: DatabaseSyncLike, files: StoreFiles, write: HeldSuper
       ...quarantine,
     });
   });
-  writeEntryMirrors(files.hippoRoot, successor);
+  writeEntryMirrors(db, files.hippoRoot, successor);
   deferDueMirrors(files);
 }
 
@@ -108,7 +108,7 @@ export function writeConnectorEntry(
 ): ConnectorWriteOutcome {
   const entry = stampOriginProject(files, write.entry);
   const result = writeOnce(db, { ...write, entry }, claim);
-  if (result.outcome === 'written') writeEntryMirrors(files.hippoRoot, entry);
+  if (result.outcome === 'written') writeEntryMirrors(db, files.hippoRoot, entry);
   return result;
 }
 

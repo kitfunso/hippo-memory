@@ -53,6 +53,7 @@ describe('capture keeps what a person says in reply', () => {
     const global = join(scratch, 'global');
     initTestStore(global);
     vi.stubEnv('HIPPO_HOME', global);
+    vi.spyOn(process, 'cwd').mockReturnValue(dirname(root)); // A folder with no remote, unlike this checkout.
   });
 
   it('keeps a reply with no rule word as a note, and leaves the request and a thanks out', async () => {
@@ -760,10 +761,10 @@ describe('a saved rule points to the message that it came from', () => {
     expect(message().map((e) => e.artifactRef)).toEqual(['session:s-1/line-3']);
   });
 
-  it('gives a note from an assistant turn no reference', async () => {
+  it('marks a note from an assistant turn as the words of the agent', async () => {
     await capture(turns);
     const notes = rows().filter((e) => e.content.includes('retry budget'));
-    expect(notes.map((e) => e.artifactRef)).toEqual([null]);
+    expect(notes.map((e) => e.artifactRef)).toEqual(['agent-words']);
   });
 
   it('keeps the reference on a rule when the store saves no messages', async () => {
@@ -781,7 +782,7 @@ describe('a saved rule points to the message that it came from', () => {
     expect(message().map((e) => [e.id, e.artifactRef])).toEqual([[before.id, before.artifactRef]]);
   });
 
-  it('gives text piped in with --stdin no reference', async () => {
+  it("marks text piped in with --stdin as the agent's, since nobody knows who spoke", async () => {
     // Fd 0 is the test runner's own, so the read of it is answered here.
     const read = fs.readFileSync;
     const spy = vi
@@ -794,6 +795,6 @@ describe('a saved rule points to the message that it came from', () => {
       spy.mockRestore();
       syncBuiltinESMExports();
     }
-    expect(rule().map((e) => e.artifactRef)).toEqual([null]);
+    expect(rule().map((e) => e.artifactRef)).toEqual(['agent-words']);
   });
 });

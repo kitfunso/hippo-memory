@@ -5,7 +5,8 @@ import {
   recordSessionDigest,
   type SessionScan,
 } from '../../capture/session-digest.js';
-import type { ProjectRef } from '../../../base/scope/project-identity.js';
+import { inGlobalStore, type ProjectRef } from '../../../base/scope/project-identity.js';
+import { isInitialized } from '../../../host/project-identity.js';
 import { runCapture } from '../../capture/command.js';
 import { transcriptWorkingState, turnsWorkingState } from '../../capture/working-state.js';
 import { collectHandoffEvidence } from '../../capture/handoff-evidence.js';
@@ -22,6 +23,7 @@ import {
 } from '../../capture/session-worker.js';
 import {
   closeEndedSession,
+  closeSnapshot,
   type HeldLog,
   heldLog,
   sessionEndWork as runSessionEnd,
@@ -29,6 +31,7 @@ import {
 } from '../../../api/session-end.js';
 import { isPointerSafeId } from '../../../base/util/session-id.js';
 import { cliApiContext, type CliContext } from '../api-context.js';
+import { cliGlobalRoot } from '../cli-global.js';
 import { workingFolder } from '../shared.js';
 import { type CliFlags, type CommandContext, boolFlag, stringFlag } from '../flag-values.js';
 import {
@@ -129,7 +132,24 @@ function sessionCursor(
   };
 }
 
-function runSessionEndWork({
+/** The folder's name in the home store, which marks a folder that has a store of its own. */
+function nameOutside(ctx: CliContext, hippoRoot: string): ProjectRef {
+  const project = ctx.infra.machine.projectIdentity(workingFolder(ctx));
+  return isInitialized(hippoRoot) ? inGlobalStore(project) : project;
+}
+
+/** A compaction in a shared folder kept its snapshot in the person's home store. */
+async function closeSnapshotAtHome(
+  { config, tenantId }: CliContext,
+  sessionId: string | null,
+  logLine: LineLog,
+): Promise<void> {
+  const home = cliGlobalRoot();
+  if (!config.sharedStore || !isInitialized(home)) return;
+  await closeSnapshot(cliApiContext(home, tenantId), sessionId, logLine);
+}
+
+async function runSessionEndWork({
   hippoRoot,
   tenantId,
   flags,
@@ -141,7 +161,7 @@ function runSessionEndWork({
   const sessionId = stringFlag(flags, 'session-id') ?? null;
   const logLine: LineLog = (line, opts) => appendSessionEndCloseLog(logFile, line, opts);
   const ctx = cliApiContext(hippoRoot, tenantId);
-  return runSessionEnd<SessionTurn, SessionScan>(ctx, {
+  await runSessionEnd<SessionTurn, SessionScan>(ctx, {
     mode,
     ifDue: boolFlag(flags, 'if-due'),
     sessionId,
@@ -152,22 +172,18 @@ function runSessionEndWork({
     importAgentNotes: () => logSessionEndImport(logFile, tenantId, transcriptPath),
     ...transcriptReads(transcriptPath),
     cursor: sessionCursor(flags, logLine),
-    currentProject: () => ctx.infra.machine.projectIdentity(workingFolder(ctx)),
+    currentProject: () => nameOutside(ctx, hippoRoot),
     capture: async (into, turns, originProject, fromStart) => {
-      const root = into === ctx ? hippoRoot : ctx.reach?.global?.root;
-      if (root === undefined) return false;
-      const saveMessages = into === ctx;
-      const ended = {
-        tenantId,
-        flags,
-        transcriptPath,
-        turns,
-        originProject,
-        fromStart,
-        mode,
-        saveMessages,
-      };
-      return captureInRuns(root, ended);
+      const root = into === ctx ? hippoRoot : cliGlobalRoot();
+      const read = { tenantId, flags, transcriptPath, turns, fromStart, mode };
+      return captureInRuns(root, { ...read, originProject, saveMessages: into === ctx });
+    },
+    privateStore: async (scan, log) => {
+      const { turns = [], personalSave = false } = scan ?? {};
+      const chat = { tenantId, sessionId, turns, personalSave, ownRoot: hippoRoot };
+      // Loaded here, so the hook that starts this worker does not load it.
+      const home = await (await import('./private-chat.js')).storeOfChat({ ...chat, log, logFile });
+      return home === null || home === undefined ? home : cliApiContext(home, tenantId);
     },
     digest: (scan, key, log) =>
       recordSessionDigest(hippoRoot, ctx.store, scan, { key, tenantId, log, config: ctx.config }),
@@ -175,6 +191,7 @@ function runSessionEndWork({
     runtime: workerRuntime(flags),
     sessionEvidence: readTranscriptEvidence,
   });
+  if (mode === 'full') await closeSnapshotAtHome(ctx, sessionId, logLine);
 }
 
 /** Sleeps the folder's own store; a failure goes to the session log, and capture runs
@@ -278,8 +295,9 @@ export async function closeCodexSession(
   log: LineLog,
 ): Promise<void> {
   const id = scan?.codexSessionId ?? null;
+  const sessionId = id !== null && isPointerSafeId(id) ? id : null;
   await closeEndedSession(ctx, {
-    sessionId: id !== null && isPointerSafeId(id) ? id : null,
+    sessionId,
     turn: false,
     ownStore,
     workingState: () => turnsWorkingState(scan?.turns ?? []),
@@ -287,4 +305,5 @@ export async function closeCodexSession(
     evidence: () => collectHandoffEvidence(workingFolder(ctx), 'unknown'),
     log,
   });
+  await closeSnapshotAtHome(ctx, sessionId, log);
 }

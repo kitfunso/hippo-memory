@@ -21,7 +21,7 @@ import {
   isPersonalScope,
 } from '../../base/scope/recall-scope.js';
 import { INSTRUCTION_LIKE_TAG, instructionIn } from '../trust/instruction-detect.js';
-import { keptAsWritten, recordPhaseFailure, type SleepRun } from './run.js';
+import { inOpenChat, keptAsWritten, recordPhaseFailure, type SleepRun } from './run.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { staysForReview } from '../../base/memory/keep-rules.js';
@@ -163,6 +163,7 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
       // What is made from a closed row is closed too, so no sleep would ever count it as done.
       e.scope !== CLOSED_SCOPE &&
       !keptAsWritten(e) &&
+      !inOpenChat(run, e) &&
       !alreadyMergedIds.has(e.id) &&
       !e.pinned && // a pin merged with a look-alike would read as one of two values
       !e.leadIn && // a merged row holds content only, so merging would drop the lead-in

@@ -12,7 +12,8 @@ import { withDetached } from '../../../api/detached.js';
 import { readHookStdin } from '../stdin.js';
 import { cliApiContext, cliHookRequest, cliMachine } from '../api-context.js';
 import type { CommandContext } from '../flag-values.js';
-import { hookRuntime, hookStoreRoot, hostSessionId, payloadCwdRoot } from '../hook-runtime.js';
+import { hookPayloadSessionId } from '../../../base/util/hook-payload.js';
+import { chatStoreRoot, hookRuntime, hostSessionId, payloadCwdRoot } from '../hook-runtime.js';
 
 /** The folder a failure in the shared store came from; a store of its own names its folder. */
 function sharedCaller(own: string, root: string): LessonCaller | undefined {
@@ -33,9 +34,9 @@ export async function handleCaptureError({
   const { text } = await readHookStdin();
   try {
     const own = payloadCwdRoot(hippoRoot, text, hookRuntime(flags));
-    const root = hookStoreRoot(own);
+    const root = await chatStoreRoot(own, hookPayloadSessionId(text, null));
     const payload = (text ?? '').trim();
-    if (isInitialized(root) && payload) {
+    if (root !== null && isInitialized(root) && payload) {
       const failure = parseJson(payload);
       // Built inside the hook's request, so the recorder and the capture share its one handle.
       await cliHookRequest(async () => {

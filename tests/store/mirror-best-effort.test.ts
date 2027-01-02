@@ -8,7 +8,6 @@ import { createMemory } from '../_helpers/default-half-life-memory.js';
 import {
   layerDir,
   removeEntryMirrors,
-  writeMarkdownMirror,
   writeMirror,
   writeRowMirrors,
 } from '../../src/store/sqlite/folder-files/mirrors.js';
@@ -17,6 +16,7 @@ import { consolidate } from '../../src/index.js';
 import { removeActiveTaskMirror, writeRecentSessionMirror } from '../../src/store/sqlite/sessions/session-mirrors.js';
 import { closeHippoDb, openHippoDb } from '../../src/db/index.js';
 import { makeRoot } from '../_helpers/make-root.js';
+import { writeNoteFile } from '../_helpers/note-file.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { sqliteStore } from '../_helpers/env-global-opens.js';
 import { log, type LogFields } from '../../src/base/util/log.js';
@@ -77,7 +77,6 @@ describe('mirror write failures after COMMIT', () => {
     const copy = { ...createMemory(text, { source, tags }), originProject: 'from' };
     writeEntry(root, copy);
     const file = path.join(root, copy.layer, `${copy.id}.md`);
-    fs.rmSync(file);
     fs.mkdirSync(file);
 
     const merge = { from: 'from', into: 'into', dryRun: false };
@@ -367,8 +366,8 @@ describe('a memory another process forgets while its mirror is written', () => {
 describe('mirror files are replaced whole', () => {
   it('writeMarkdownMirror leaves the new content and no temp file beside it', () => {
     const entry = createMemory('first wording of the mirror');
-    writeMarkdownMirror(root, entry);
-    writeMarkdownMirror(root, { ...entry, content: 'second wording of the mirror' });
+    writeNoteFile(root, entry);
+    writeNoteFile(root, { ...entry, content: 'second wording of the mirror' });
     const dir = layerDir(root, entry.layer);
     expect(fs.readdirSync(dir).filter((name) => name.startsWith(entry.id))).toEqual([`${entry.id}.md`]);
     expect(fs.readFileSync(path.join(dir, `${entry.id}.md`), 'utf8')).toContain('second wording of the mirror');
@@ -407,13 +406,13 @@ describe('mirror files are replaced whole', () => {
 
   it('writeMarkdownMirror keeps the old file when the new one cannot be written', () => {
     const entry = createMemory('first wording of the mirror');
-    writeMarkdownMirror(root, entry);
+    writeNoteFile(root, entry);
     const full = vi.spyOn(nodeFs, 'writeFileSync').mockImplementationOnce(() => {
       throw new Error('no space left on device');
     });
     syncBuiltinESMExports();
     try {
-      expect(() => writeMarkdownMirror(root, { ...entry, pinned: true })).toThrow('no space left on device');
+      expect(() => writeNoteFile(root, { ...entry, pinned: true })).toThrow('no space left on device');
     } finally {
       full.mockRestore();
       syncBuiltinESMExports();
@@ -425,7 +424,7 @@ describe('mirror files are replaced whole', () => {
   it('a write that cannot rename onto its target throws and leaves no temp file', () => {
     const entry = createMemory('blocked mirror');
     blockMarkdownMirror(entry.id, entry.layer);
-    expect(() => writeMarkdownMirror(root, entry)).toThrow();
+    expect(() => writeNoteFile(root, entry)).toThrow();
     expect(fs.readdirSync(layerDir(root, entry.layer)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });
 });
@@ -473,7 +472,7 @@ describe('a saved chat message has no markdown mirror', () => {
   const leave = (e: Entry) => writeMirror(fileOf(e), serializeEntry(e));
 
   it.each([
-    ['writeMarkdownMirror', (e: Entry) => writeMarkdownMirror(root, e)],
+    ['writeMarkdownMirror', (e: Entry) => writeNoteFile(root, e)],
     // The id still counts as served, or a due mark on it would never clear.
     [
       'writeRowMirrors',

@@ -27,6 +27,7 @@ import { layerDir } from '../folder-files/mirrors.js';
 import { isJsonObject, type JsonValue } from '../../../base/util/json.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import type { Host } from '../../../host/host.js';
+import { MACHINE_FILES } from '../../../host/key-gitignore.js';
 import { META_KEY } from '../../../db/meta.js';
 import { handleNow, handleStamp } from './handle-clock.js';
 
@@ -151,13 +152,38 @@ export function bootstrapLegacyStore(db: DatabaseSyncLike, hippoRoot: string, ho
   return entries.length > 0;
 }
 
-/** Reads in those of `names` that have no row here, but for those this store removed; how many
- * landed. A file whose row exists is left alone, so an edit never lands. Any other file stays out:
- * an older release left the files of memories it removed. */
+// Hippo rewrites these in a layer folder and they never get a row, so each would stay unread.
+const OWN_FILE_STARTS = MACHINE_FILES.filter((name) => name.endsWith('*.md')).map((name) =>
+  name.slice(0, -'*.md'.length),
+);
+
+/** The memory files in the layer folders whose id has no row here and was not removed; opens none. */
+export function unreadFiles(db: DatabaseSyncLike, { hippoRoot }: StoreFiles): string[] {
+  const names = Object.values(Layer).flatMap((layer) => {
+    const dir = layerDir(hippoRoot, layer);
+    return fs.existsSync(dir) ? fs.readdirSync(dir).map((file) => `${layer}/${file}`) : [];
+  });
+  const held = idsWithRows(db);
+  const rowless = names.filter(
+    (name) =>
+      name.endsWith('.md') &&
+      !held.has(path.basename(name, '.md')) &&
+      !OWN_FILE_STARTS.some((start) => name.startsWith(start)),
+  );
+  // The removed ids take a scan of the audit log, so a start with nothing new never asks.
+  if (rowless.length === 0) return [];
+  const removed = idsRemovedHere(db);
+  return rowless.filter((name) => !removed.has(path.basename(name, '.md')));
+}
+
+/** Reads in those of `names` that have no row here, but for those this store removed and those that
+ * `keep` drops; how many landed. A file whose row exists is left alone, so an edit never lands. Any
+ * other file stays out: an older release left the files of memories it removed. */
 export function importNewFiles(
   db: DatabaseSyncLike,
   { hippoRoot, host }: StoreFiles,
   names: readonly string[],
+  keep: (entries: MemoryEntry[]) => MemoryEntry[] = (entries) => entries,
 ): number {
   const held = idsKnownHere(db);
   const shared = new Set(names);
@@ -168,16 +194,19 @@ export function importNewFiles(
     // Another command can have written one since, and a copied file carries the first one's id.
     const known = idsKnownHere(db);
     const entries = found.filter(({ id }) => !known.has(id) && known.add(id));
-    return importLegacyEntries(db, hippoRoot, host, entries, 'importNewFiles');
+    return importLegacyEntries(db, hippoRoot, host, keep(entries), 'importNewFiles');
   });
+}
+
+function idsWithRows(db: DatabaseSyncLike): Set<string> {
+  // SAFETY: memories.id is the primary key.
+  const rows = db.prepare(`SELECT id FROM memories`).all() as Array<{ id: string }>;
+  return new Set(rows.map((row) => row.id));
 }
 
 /** Every id this store holds, removed or let fade. */
 function idsKnownHere(db: DatabaseSyncLike): Set<string> {
-  const rows = db.prepare(`SELECT id FROM memories`).all() as Array<{ id: string }>;
-  const known = idsRemovedHere(db);
-  for (const { id } of rows) known.add(id);
-  return known;
+  return new Set([...idsWithRows(db), ...idsRemovedHere(db)]);
 }
 
 /** Returns how many landed: a rejected value is skipped. */

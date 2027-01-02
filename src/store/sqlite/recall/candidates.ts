@@ -501,6 +501,7 @@ export function listTextsHolding(
       supersededBy: row.superseded_by,
       supersededAt: row.superseded_at,
       confidence: row.confidence,
+      artifactRef: row.artifact_ref,
     });
   }
   return [...byId.values()];

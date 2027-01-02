@@ -1,12 +1,12 @@
 diff --git a/src/surface/cli/hooks/codex-session-end-worker.ts b/src/surface/cli/hooks/codex-session-end-worker.ts
-index dcc46a322..239ab117a 100644
+index 9443b750d..1044db081 100644
 --- a/src/surface/cli/hooks/codex-session-end-worker.ts
 +++ b/src/surface/cli/hooks/codex-session-end-worker.ts
-@@ -138,7 +138,7 @@ async function captureCodexRollout(
+@@ -179,7 +179,7 @@ async function captureCodexRollout(
    }
    // The Codex wrapper passes no session id, so the rollout file names the session.
    const digestOpts = {
--    key: sessionFromName(transcriptPath),
+-    key: sessionId,
 +    key: path.basename(transcriptPath, '.jsonl'),
      // Releases up to 3.42.0 keyed the digest by the whole file name.
      heldKey: path.basename(transcriptPath, '.jsonl'),

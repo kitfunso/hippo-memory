@@ -10,6 +10,7 @@ import {
   type MemoryEntry,
   USER_MESSAGE_TAG,
 } from '../../../base/memory/entry.js';
+import { isAgentWorded } from '../../../base/memory/agent-words.js';
 import { dumpFrontmatter } from '../../../base/util/yaml.js';
 import { type DatabaseSyncLike, CONSOLIDATION_RUNS_KEPT } from '../../../db/index.js';
 import { oncePerStore, type StoreAt } from '../../../db/connect.js';
@@ -38,6 +39,7 @@ import { cachedStatement } from '../../../db/statement-cache.js';
 import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
 import { PRIVATE_DIR } from '../../../host/private-dir.js';
 import { META_KEY, getMetaNumber } from '../../../db/meta.js';
+import { isChatOpen } from './open-chats.js';
 
 const SCORE_DECIMALS = 3;
 
@@ -103,8 +105,12 @@ function writeChangedConflictMirrors(hippoRoot: string, changed: readonly Memory
   }
 }
 
-export function writeMarkdownMirror(hippoRoot: string, entry: MemoryEntry): void {
-  writeListedMirror(hippoRoot, entry, new Map(), new Set());
+export function writeMarkdownMirror(
+  db: DatabaseSyncLike,
+  hippoRoot: string,
+  entry: MemoryEntry,
+): void {
+  writeListedMirror(db, hippoRoot, entry, new Map(), new Set());
 }
 
 // Every layer, Trace included: `writeMarkdownMirror` writes any layer, and a stale trace mirror is
@@ -128,16 +134,28 @@ const LISTING_MIN_BATCH = 64;
 /** The names in each listed layer folder; a layer with no listing is probed file by file. */
 type LayerListing = ReadonlyMap<Layer, ReadonlySet<string>>;
 
+/** Whether the note has no file yet and gets none now: a chat's note waits for the end of its chat,
+ * and what the agent said by itself never gets one. A file that is there already is kept up to date. */
+function staysOut(db: DatabaseSyncLike, hippoRoot: string, entry: MemoryEntry): boolean {
+  const { id, sourceSessionId } = entry;
+  const waits = sourceSessionId ? isChatOpen(db, sourceSessionId) : false;
+  return (waits || isAgentWorded(entry)) && listEntryMirrorPaths(hippoRoot, id).length === 0;
+}
+
 /** writeMarkdownMirror for many entries; returns the ids whose files now hold what their entry
- * shares. A file that fails is warned about and the rest still land. */
-function writeMarkdownMirrors(hippoRoot: string, entries: Iterable<MemoryEntry>): string[] {
+ * shares, or wait. A file that fails is warned about and the rest still land. */
+function writeMarkdownMirrors(
+  db: DatabaseSyncLike,
+  hippoRoot: string,
+  entries: Iterable<MemoryEntry>,
+): string[] {
   const written: string[] = [];
   writeBestEffort('markdown mirrors', () => {
     const listed = listedLayers(hippoRoot, entries);
     const made = new Set<string>();
     for (const entry of entries) {
       try {
-        writeListedMirror(hippoRoot, entry, listed, made);
+        writeListedMirror(db, hippoRoot, entry, listed, made);
         written.push(entry.id);
       } catch (err) {
         log.warnThenSample(
@@ -159,7 +177,7 @@ export function writeRowMirrors(
   hippoRoot: string,
   entries: Iterable<MemoryEntry>,
 ): string[] {
-  const written = writeMarkdownMirrors(hippoRoot, entries);
+  const written = writeMarkdownMirrors(db, hippoRoot, entries);
   if (written.length === 0) return written;
   const rows = cachedStatement(
     db,
@@ -195,11 +213,13 @@ function listedLayers(hippoRoot: string, entries: Iterable<MemoryEntry>): LayerL
  * listing or by a probe, and the entry's own file is replaced in place unless it holds the shared
  * text already, so no crash leaves it missing; `made` holds the folders already made. */
 function writeListedMirror(
+  db: DatabaseSyncLike,
   hippoRoot: string,
   entry: MemoryEntry,
   listed: LayerListing,
   made: Set<string>,
 ): void {
+  if (staysOut(db, hippoRoot, entry)) return;
   const name = `${entry.id}.md`;
   // A typed message gets no file: the transcript is its source, and a team may commit a mirror.
   const own = isUserMessage(entry) ? null : entry.layer;

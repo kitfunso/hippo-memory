@@ -1,6 +1,6 @@
 // Runs one store group's calls on sqliteStore over its own copy of a two-tenant fixture, and returns the answers and
 // the audit rows so a test can assert them.
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -179,4 +179,17 @@ export function runPackagedConformance(): void {
     // The port-only store has no batch write, so the 250-row check writes them one by one.
     30_000,
   );
+  // A store straight in the temp folder has no project name, so no other name in a pulled file could miss it.
+  const inProject = (): HippoStore => {
+    const home = folder();
+    writeFileSync(join(home, '.hippo-project.json'), '{"id":"billing-app"}');
+    initTestStore(join(home, '.hippo'));
+    return sqliteStore(join(home, '.hippo'));
+  };
+  const pulledOnly = (name: string, body: () => void): void => {
+    if (name === 'store conformance: pulled memory files') describe(name, body);
+  };
+  describe('sqliteStore in a named project', () => {
+    runStoreConformance({ describe: pulledOnly, it, expect }, inProject);
+  });
 }

@@ -27,6 +27,7 @@ import {
   type ContextView,
   type HookEnvelope,
   hasContextData,
+  personReply,
   sessionStartEnvelope,
   splitUserRules,
   toRenderItems,
@@ -68,6 +69,7 @@ async function printContext({
   args,
   flags,
   stdinText,
+  personLine,
 }: PrintContextOptions): Promise<void> {
   const rec = await startDeliveryRecorder(cliApiContext(hippoRoot, tenantId), {
     stdinText,
@@ -76,7 +78,7 @@ async function printContext({
     envSessionId: hostSessionId(),
   });
   // No try/finally: a render throw keeps its own exit code and writes no event.
-  await renderContext({ hippoRoot, tenantId, args, flags, stdinText, rec });
+  await renderContext({ hippoRoot, tenantId, args, flags, stdinText, personLine, rec });
   await flushDeliveryRecorder(rec);
 }
 
@@ -137,6 +139,8 @@ interface RenderContextOptions {
   args: string[];
   flags: CliFlags;
   stdinText: string | undefined;
+  /** What the prompt hook tells the person. */
+  personLine: string | undefined;
   rec: DeliveryRecorder | null;
 }
 
@@ -154,12 +158,13 @@ function oneOf(flags: CliFlags, name: string, values: readonly string[]): string
 }
 
 async function renderContext(options: RenderContextOptions): Promise<void> {
-  const { hippoRoot, tenantId: resolvedTenant, args, flags, stdinText, rec } = options;
+  const { hippoRoot, tenantId: resolvedTenant, args, flags, stdinText, personLine, rec } = options;
   const format = oneOf(flags, 'format', FORMATS);
   const framing = oneOf(flags, 'framing', FRAMINGS);
   const gate = await contextGate({ hippoRoot, resolvedTenant, flags, stdinText, rec });
   if (gate === null) {
     if (format === 'json') console.log(contextJson(NOTHING, args.join(' ').trim()));
+    else process.stdout.write(personReply(personLine));
     return;
   }
   const { pinnedOnly, session, budget } = gate;
@@ -188,12 +193,13 @@ async function renderContext(options: RenderContextOptions): Promise<void> {
   if (!hasContextData(result)) {
     rec?.delivered({ state: 'empty' });
     if (format === 'json') console.log(contextJson(result, query));
+    else process.stdout.write(personReply(personLine));
     return;
   }
 
   const envelope = format === 'copilot' ? sessionStartEnvelope(stdinText) : undefined;
   const view = contextView(ctx, input, result, envelope, opts.currentProject);
-  await renderContextView(view, format, query);
+  await renderContextView({ ...view, personLine }, format, query);
 }
 
 /** The prompt hook's Context: a server that already holds the model saves it the load. */
@@ -375,6 +381,23 @@ async function renderContextMarkdown(view: ContextView): Promise<void> {
   await bookContextInject(view, userRules.length + renderItems.length, estimateTokens(text));
 }
 
+/** Marks the chat before anything of this turn is saved, when the person asks for privacy. Loaded
+ * only for a prompt, so every other context call starts without it. */
+async function notePrivacy(
+  stdinText: string | undefined,
+  root: string,
+  flags: CliFlags,
+): Promise<string | undefined> {
+  const { prompt, payloadSessionId } = resolveContextSession(stdinText);
+  if (prompt === undefined || payloadSessionId === undefined) return undefined;
+  const { asksPrivate } = await import('../../api/private-asks.js');
+  if (!asksPrivate(prompt)) return undefined;
+  const { notePrivateAsk } = await import('./private-store.js');
+  const line = notePrivateAsk(payloadSessionId, root);
+  // Any other format is text for the model alone.
+  return stringFlagOrExit(flags, 'format') === 'additional-context' ? line : undefined;
+}
+
 export async function handleContext({
   hippoRoot,
   tenantId,
@@ -383,9 +406,10 @@ export async function handleContext({
 }: CommandContext): Promise<void> {
   const { text: stdinText } = await readHookStdin();
   const root = payloadCwdRoot(hippoRoot, stdinText, hookRuntime(flags));
+  const personLine = await notePrivacy(stdinText, root, flags);
   // Inside the request, so the look for old notes and the read share one open store.
   await cliHookRequest(() => {
     const storeRoot = boolFlag(flags, 'global') ? cliGlobalRoot() : hookStoreRoot(root);
-    return printContext({ hippoRoot: storeRoot, tenantId, args, flags, stdinText });
+    return printContext({ hippoRoot: storeRoot, tenantId, args, flags, stdinText, personLine });
   });
 }

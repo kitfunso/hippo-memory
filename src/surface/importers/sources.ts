@@ -34,6 +34,7 @@ import {
   knownOption,
 } from '../../base/util/json.js';
 import { identityText } from '../../base/util/same-text.js';
+import { AGENT_WORDS, isAgentWorded } from '../../base/memory/agent-words.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { FILE_MARKS } from '../../base/util/trust-tags.js';
 import { RECALL_ONLY_TAGS } from '../../base/memory/entry.js';
@@ -112,15 +113,18 @@ function pastDate(value: JsonValue | undefined, now: Date): string | undefined {
   return time <= now.getTime() ? new Date(time).toISOString() : undefined;
 }
 
-/** The pin and dates a row of an export brings. */
+/** The pin and dates a row of an export brings, and whether the agent said it by itself. */
 function keptOf(row: JsonObject, note: Answer, options: TargetedImport): Kept {
   const now = options.target.clock();
   const created = pastDate(row.created, now);
   const validFrom = pastDate(row.valid_from, now);
+  const source = isJsonString(row.source) ? row.source : '';
+  const artifactRef = isJsonString(row.artifact_ref) ? row.artifact_ref : null;
   return {
     pinned: keepsPin(row, note, options),
     ...(created && { created }),
     ...(validFrom && { validFrom }),
+    ...(isAgentWorded({ source, artifactRef }) && { artifactRef: AGENT_WORDS }),
   };
 }
 
@@ -155,11 +159,10 @@ function noteOf(row: JsonValue, options: TargetedImport): ImportChunk {
   return { ...note, was: [content], alsoStoredAs: [content, sameAs], sameAs };
 }
 
-/** Lower goes first, and the first of equal texts comes in: free before held back, and in each
- * group the pinned one. */
+/** Lower goes first, and the first of equal texts comes in: free before held back, then the person's
+ * before the agent's, then the pinned one. */
 function turnOf({ held, kept }: ImportChunk): number {
-  const unpinned = kept?.pinned ? 0 : 1;
-  return held ? 2 + unpinned : unpinned;
+  return (held ? 4 : 0) + (kept?.artifactRef ? 2 : 0) + (kept?.pinned ? 0 : 1);
 }
 
 /** The memories a JSON file lists, or undefined when it is not JSON. Throws on JSON of another

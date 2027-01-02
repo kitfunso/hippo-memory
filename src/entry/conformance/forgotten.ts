@@ -3,6 +3,7 @@ import { createMemory, type MemoryEntry } from '../../base/memory/entry.js';
 import { DEFAULT_HALF_LIFE_DAYS } from '../../base/memory/strength.js';
 import type { HippoStore } from '../../base/ports/store-index.js';
 import type { ConformanceRunner } from '../store-conformance.js';
+import { pulledFileChecks } from './pulled-files.js';
 
 const TENANT = 'conf-forgotten';
 const TEXT = 'never deploy the billing service on friday';
@@ -59,9 +60,12 @@ async function checkFinishedItems(
 
 /** `withStore` opens a fresh, empty store and closes it after the check. */
 export function forgottenChecks(
-  { describe, it, expect }: ConformanceRunner,
+  runner: ConformanceRunner,
   withStore: (run: (store: HippoStore) => Promise<void>) => Promise<void>,
 ): void {
+  // A pulled file is one more way for the words of a deleted note to come back.
+  pulledFileChecks(runner, withStore);
+  const { describe, it, expect } = runner;
   describe('store conformance: words of a deleted note', () => {
     it('keeps out a chat save with the home folder masked', () =>
       withStore(async (store) => {

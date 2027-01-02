@@ -8,6 +8,7 @@
 import { untrustedKind, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
 import { textOverlap } from '../../base/util/tokenize.js';
 import { compareEntryIdentity } from '../../base/rank/compare.js';
+import { isAgentWorded } from '../../base/memory/agent-words.js';
 import { canAutoDelete } from '../../base/memory/keep-rules.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { derivationPartitionKey } from '../../base/scope/recall-scope.js';
@@ -60,7 +61,7 @@ interface DedupRow {
   readonly strength: number;
   readonly retrievalCount: number;
   readonly tags: readonly string[];
-  readonly source: string;
+  readonly agentWorded: boolean;
   /** A replace or an invalidation took this copy out of date. */
   readonly stale: boolean;
   /** canAutoDelete's answer; whether the row backs an object is asked once, for the losers only. */
@@ -68,7 +69,7 @@ interface DedupRow {
 }
 
 function dedupRow(entry: MemoryEntry): DedupRow {
-  const { id, content, layer, strength, retrievalCount, tags, source } = entry;
+  const { id, content, layer, strength, retrievalCount, tags } = entry;
   return {
     id,
     content,
@@ -76,13 +77,15 @@ function dedupRow(entry: MemoryEntry): DedupRow {
     strength,
     retrievalCount,
     tags,
-    source,
+    agentWorded: isAgentWorded(entry),
     stale: entry.confidence === 'stale',
     deletable: canAutoDelete(entry),
   };
 }
 
-const isFileNote = (row: DedupRow): boolean => untrustedKind(row.tags) === 'file';
+// What the agent said by itself gets no file in the project, so the person's copy has to stay.
+const isFileNote = (row: DedupRow): boolean =>
+  untrustedKind(row.tags) === 'file' || row.agentWorded;
 
 /** The v1.26.3 survivor total order behind a current copy, and one not from a file: strength bucket
  * desc, then retrievalCount desc, then compareEntryIdentity. */

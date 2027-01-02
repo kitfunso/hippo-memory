@@ -11,6 +11,7 @@ import {
   storedTextKeys,
 } from '../../../base/util/same-text.js';
 import {
+  canStopRule,
   isFileCopy,
   isLiveUserRule,
   retiredBefore,
@@ -38,6 +39,7 @@ import type {
   Captures,
   TextsHoldingOptions,
 } from '../../../base/ports/store/capture.js';
+import { isAgentWorded } from '../../../base/memory/agent-words.js';
 import { listTextsHolding } from '../recall/candidates.js';
 import { EVERY_SCOPE, originInSql, saveScopeSql } from '../runtime/rule-sql.js';
 import type { SqlFragment } from '../../../db/sql.js';
@@ -57,10 +59,15 @@ function ruleStops(
   rows: readonly HeldText[],
   project: readonly string[],
   saidAt: string | undefined,
+  sharedRules: boolean | undefined,
 ): Set<string> {
   return storedTextKeys(
     rows.filter(
-      (row) => !isFileCopy(row) && !ruleReplaces(row, project) && !retiredBefore(row, saidAt),
+      (row) =>
+        canStopRule(row, project, sharedRules) &&
+        !isFileCopy(row) &&
+        !ruleReplaces(row, project) &&
+        !retiredBefore(row, saidAt),
     ),
   );
 }
@@ -73,7 +80,8 @@ function heldRows(
 ): HeldText[] {
   const texts = entries.map(identityText);
   const admit = admitRule(dedup);
-  return listTextsHolding(db, { tenantId: dedup.tenantId, texts, project: dedup.project, admit });
+  const { tenantId, project } = dedup;
+  return listTextsHolding(db, { tenantId, texts, project, admit });
 }
 
 /** The caller's rule project names when the stamped rule carries one of them, else none. */
@@ -240,18 +248,20 @@ function settleRules(
 
 /** A row this capture retired is rewritten from the store as it now stands. */
 function mirrorCaptured(
+  db: DatabaseSyncLike,
   files: StoreFiles,
   written: readonly MemoryEntry[],
   retired: ReadonlySet<string>,
 ): void {
   for (const entry of written) {
-    if (!retired.has(entry.id)) writeEntryMirrors(files.hippoRoot, entry);
+    if (!retired.has(entry.id)) writeEntryMirrors(db, files.hippoRoot, entry);
   }
   if (retired.size > 0) deferDueMirrors(files);
 }
 
 /** A message is the transcript and an item is what capture made of it, so each lane dedupes only
- * against its own rows, and a held message never stops a rule. */
+ * against its own rows, and a held message never stops a rule. What the agent said by itself has no
+ * file for the team, so it stops only the agent's own repeat. */
 function heldLanes(
   db: DatabaseSyncLike,
   entries: readonly MemoryEntry[],
@@ -259,9 +269,12 @@ function heldLanes(
 ) {
   const all = heldRows(db, entries, dedup);
   const rows = all.filter((row) => !isUserMessage(row));
+  const persons = rows.filter((row) => !isAgentWorded(row));
   return {
     rows,
+    persons,
     held: storedTextKeys(rows),
+    heldPersons: storedTextKeys(persons),
     heldMessages: storedTextKeys(all.filter(isUserMessage)),
   };
 }
@@ -282,7 +295,7 @@ function writeCapturedEntries(
   const stampedEntries = entries.map((entry) => stampOriginProject(files, entry));
   const question = captureQuestion(stampedEntries, opts);
   const outcomes = askInWrite(db, 'capture_write', question, (isForgotten) => {
-    const { rows, held, heldMessages } = heldLanes(db, entries, opts.dedup);
+    const { rows, persons, ...keys } = heldLanes(db, entries, opts.dedup);
     const each = entries.map((entry, i): CapturedOutcome => {
       const stamped = stampedEntries[i];
       // A stated rule replaces an unpinned or untagged-pin capture copy of its own project, which
@@ -291,10 +304,12 @@ function writeCapturedEntries(
         ? ruleProjectNames(stamped, opts.dedup)
         : null;
       const stops = isUserMessage(entry)
-        ? heldMessages
+        ? keys.heldMessages
         : project
-          ? ruleStops(rows, project, opts.saidAt?.[i])
-          : held;
+          ? ruleStops(persons, project, opts.saidAt?.[i], opts.dedup.sharedRules)
+          : isAgentWorded(entry)
+            ? keys.held
+            : keys.heldPersons;
       if (stops.has(duplicateKey(identityText(entry)))) return 'skipped';
       if (isForgotten(i)) return 'rejected';
       // One rejected entry must not abort the rest of this capture's entries. A person wrote a
@@ -310,7 +325,7 @@ function writeCapturedEntries(
     retired = settleRules(db, rows, rules, actor);
     return each;
   });
-  mirrorCaptured(files, written, retired);
+  mirrorCaptured(db, files, written, retired);
   if (!opts.lean && written.length > 0) {
     const remembered = written.length;
     updateStatsUnlessBusy(db, files, { remembered }, `saved ${remembered}`);

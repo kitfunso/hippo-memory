@@ -368,12 +368,13 @@ describe('dag buildDag / buildEntityProfiles partition by scope', () => {
 });
 
 describe('extract.ts storeExtractedFacts copies the source scope', () => {
-  it('facts extracted from a private-scope source carry that scope', async () => {
+  it('facts extracted from a private-scope source carry that scope and its chat', async () => {
     const home = makeRoot('derived-scope');
     const source = createMemory('Alice prefers dark mode and vim keybindings', {
       baseHalfLifeDays: DEFAULT_HALF_LIFE_DAYS,
       layer: Layer.Episodic,
       scope: 'slack:private:C1',
+      sourceSessionId: 's1',
     });
     writeEntry(home, source);
 
@@ -391,6 +392,7 @@ describe('extract.ts storeExtractedFacts copies the source scope', () => {
     expect(stored[0]!.scope).toBe('slack:private:C1');
     const persisted = loadAllEntries(home, 'default').find((e) => e.id === stored[0]!.id);
     expect(persisted!.scope).toBe('slack:private:C1');
+    expect(persisted!.sourceSessionId).toBe('s1');
   });
 });
 

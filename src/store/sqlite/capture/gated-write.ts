@@ -8,6 +8,7 @@ import { detectSecret } from '../../../base/util/secret-detect.js';
 import { auditRejectionRefusal } from '../audit/audit-event.js';
 import { stampOriginProject } from '../entries/entry-row.js';
 import { writeEntryDbOnly } from '../entries/entry-writes.js';
+import { markChatOpen } from '../folder-files/open-chats.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
 import type { GatedWriteResult } from '../../../base/ports/store/agent-import.js';
 import type { StoreFiles } from '../runtime/open.js';
@@ -30,6 +31,7 @@ export function gatedWrite(
   if (detectSecret(entry).flagged) return 'skipped:secret';
   try {
     writeEntryDbOnly(db, stampOriginProject(files, entry), opts);
+    markChatOpen(db, entry);
     return 'written';
   } catch (err) {
     if (!(err instanceof RejectedValueError)) throw err;
