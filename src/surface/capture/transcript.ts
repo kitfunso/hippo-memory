@@ -22,7 +22,7 @@ const RECENT_ASSISTANT_TURNS = 10;
 
 /** Leading markers of the lines Claude Code writes with type 'user' that no person typed: commands,
  * `!` shell input and output, task notices. */
-const CLAUDE_CODE_COMMAND_PREFIXES = [
+export const CLAUDE_CODE_COMMAND_PREFIXES = [
   '<local-command-',
   '<command-name>',
   '<command-message>',
@@ -48,7 +48,7 @@ interface TranscriptLineFlags {
 
 /** `claude -p`, the Agent SDKs and the GitHub action: a program writes these sessions' user turns.
  * promptSource cannot tell them apart, since VS Code and Desktop also stamp a typed prompt 'sdk'. */
-const SCRIPTED_CLAUDE_ENTRYPOINT = /^(?:sdk-|claude-code-github-action$)/;
+export const SCRIPTED_CLAUDE_ENTRYPOINT = /^(?:sdk-|claude-code-github-action$)/;
 
 /** How to read a scripted session's user turns; the roots read HIPPO_CAPTURE_SCRIPTED into it. */
 export interface TranscriptReadOptions {
