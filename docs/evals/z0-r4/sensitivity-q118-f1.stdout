@@ -253,7 +253,7 @@ sha256:
   d318402f348dec9fb1befef231bac41dd115a3b53cabc3c422dc499f7392f4ec  plan C:/z0-runs/r4/raise/q262-w2/run/plan.json
   50ed06358b7144e760d2319c29c0bb3e17ad2364958dccc2ed35bba268cc790b  prices C:/z0-runs/r4/prices.json
   41f96ddf53cd0ced760d9496cd495fd244b42f555bae3097230354143b95dd00  grading C:/z0-runs/r4/results/docs/evals/z0-r4/grading.json
-  fef9d154df87541a505078f7e7135b9fd669cc7e69ad4623d406159e33aaf99a  drop-list C:/Users/you/AppData/Local/Temp/claude/4ca792dff2ef35c8/178f467f-8b52-4558-ac59-26b0472a80b6/scratchpad/wt/r4rec2/docs/evals/z0-r4/drop-list-sensitivity-q118-f1.json
+  fef9d154df87541a505078f7e7135b9fd669cc7e69ad4623d406159e33aaf99a  drop-list C:/Users/skf_s/AppData/Local/Temp/claude/4ca792dff2ef35c8/178f467f-8b52-4558-ac59-26b0472a80b6/scratchpad/wt/r4rec2/docs/evals/z0-r4/drop-list-sensitivity-q118-f1.json
   0aaa43874f7260c3bd7395618a7afbf7d2aaea4f369e99e8015287d0558b66ec  off-pin C:/z0-runs/r4/batch1/q12-w1-a2/off-pin.regraded.json
   1557b05e29a020fbd1f8381a8bb91b2b48cafccb5f4282bb39f6c436cb04fdc9  off-pin C:/z0-runs/r4/batch1/q14-w1/off-pin.regraded.json
   d1d57f781970d864e2d6e2e6008fcf72fd443ec21afbb75bac7c3cb9d0a78584  off-pin C:/z0-runs/r4/batch1/q140-w1-a2/off-pin.regraded.json
