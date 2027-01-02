@@ -104,7 +104,7 @@ describe('the log gh prints', () => {
   it.each([
     ['a key', `key sk-ant-api03-${'b'.repeat(40)}`, 'b'.repeat(20)],
     ['an address', 'sent to carol@birch.dev today', 'carol@'],
-    ['an address with a colour code in it', 'by dan\u001b[31m@cedar.dev', '@cedar'],
+    ['an address with a colour code in it', 'by dan\u001b[31m@cedar.dev', 'dan'],
     ['a key behind a lone carriage return', `done\rghp_${'c'.repeat(36)}`, 'c'.repeat(20)],
     ['a key behind a zero byte', `done\u0000ghp_${'d'.repeat(36)}`, 'd'.repeat(20)],
     ['a URL password', 'dial postgres://app:hunter2!Xy9zQ@db.example.com/x', 'Xy9zQ'],
@@ -150,6 +150,7 @@ else if (state.mode === 'hang' || (state.mode === 'hang-view' && args[1] === 'vi
   process.on('SIGTERM', () => {});
   setInterval(() => {}, 1000);
 } else if (args[1] === 'list') {
+  if (state.mode === 'hang-view') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 12_000);
   const flag = (name) => args.find((a) => a.startsWith(name))?.slice(name.length);
   const kept = state.runs.filter((r) => r.conclusion === flag('--status=') && r.headBranch === flag('--branch='));
   process.stdout.write(JSON.stringify(kept));
@@ -287,10 +288,11 @@ const saved = (n: number): string => `${n} failed check${n === 1 ? '' : 's'} sav
 describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed check', () => {
   /** What the command prints with the switch off: every quiet case must print the same. */
   let quiet = '';
+  let quietErrors = '';
   beforeAll(() => {
     const p = project();
     p.switchOn(false);
-    quiet = p.learn().stdout;
+    ({ stdout: quiet, stderr: quietErrors } = p.learn());
   });
 
   const oneRun = (p: Project, run: Partial<FakeRun> = {}, log = checkLog(CAUSE)): void =>
@@ -380,7 +382,7 @@ describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed c
       const p = project();
       oneRun(p);
       const run = learn(p);
-      expect([run.status, run.stdout, p.notes()]).toEqual([0, quiet, []]);
+      expect([run.status, run.stdout, run.stderr, p.notes()]).toEqual([0, quiet, quietErrors, []]);
     },
     60_000,
   );
@@ -399,7 +401,8 @@ describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed c
     const started = Date.now();
     const run = p.learn();
     expect(run.status).toBe(0);
-    expect(Date.now() - started).toBeLessThan(35_000);
+    // The list takes 12 of them: a fresh 20 for the view would end after 32.
+    expect(Date.now() - started).toBeLessThan(28_000);
     expect(p.calls().filter((c) => c.args[1] === 'view')).toHaveLength(1);
   }, 60_000);
 
@@ -555,6 +558,23 @@ describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed c
       });
     await Promise.all([once(), once()]);
     expect(p.notes()).toHaveLength(1);
+  });
+
+  it('leaves a project store note under the name its other notes carry', () => {
+    const p = project();
+    const home = path.join(p.base, 'home');
+    const env = { HOME: home };
+    expect(hippoRun(['init', '--global'], { cwd: home, env }).status).toBe(0);
+    // The global store names projects by their remote; a project store still goes by the folder.
+    const config = '{"projectIdentity":{"remote":true}}';
+    fs.writeFileSync(path.join(home, '.hippo', 'config.json'), config);
+    p.git('remote', 'add', 'origin', 'https://github.com/alder/shop.git');
+    oneRun(p);
+    p.learn();
+    expect(hippoRun(['remember', 'Birch keeps the tax table'], { cwd: p.repo, env }).status).toBe(0);
+    const rows = loadAllEntries(p.store, 'default');
+    const stamp = (text: string) => rows.find((e) => e.content.includes(text))?.originProject;
+    expect(stamp(CAUSE)).toBe(stamp('Birch keeps'));
   });
 
   it('reads each repo of --repos into the global store, stamped with that repo', () => {

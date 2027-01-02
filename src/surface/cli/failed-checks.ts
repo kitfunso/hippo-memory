@@ -37,7 +37,7 @@ export interface FailedChecksRepo {
 }
 
 interface Step extends FailedChecksRepo {
-  /** Milliseconds left of the budget; 0 or less ends the step. */
+  /** Milliseconds left of the budget, at least 1. */
   left(): number;
   git(args: readonly string[]): string | null;
 }
@@ -45,26 +45,23 @@ interface Step extends FailedChecksRepo {
 function stepFor(repo: FailedChecksRepo): Step {
   const ends = Date.now() + BUDGET_MS;
   const runner = cliMachine().git;
-  const left = (): number => ends - Date.now();
+  // Never 0, which node reads as no limit: a call made after the end is stopped at once.
+  const left = (): number => Math.max(1, ends - Date.now());
   return {
     ...repo,
     left,
     git(args) {
-      if (left() <= 0) return null;
       const run = runner.run(args, { cwd: repo.repoPath, timeoutMs: left(), stderr: 'drop' });
       return run.ok ? run.stdout.trim() : null;
     },
   };
 }
 
-function gh(step: Step, args: readonly string[]): ReturnType<typeof processGh.run> {
-  const timeoutMs = step.left();
-  if (timeoutMs <= 0) return { ok: false, error: 'out of time' };
-  return processGh.run(args, { cwd: step.repoPath, timeoutMs });
-}
-
 function listRuns(step: Step, branch: string): CheckRun[] {
-  const listed = gh(step, runListArgs(branch));
+  const listed = processGh.run(runListArgs(branch), {
+    cwd: step.repoPath,
+    timeoutMs: step.left(),
+  });
   const since = Date.now() - step.days * 86_400_000;
   const runs = listed.ok ? parseRunList(listed.stdout, since) : null;
   if (!runs) {
@@ -137,7 +134,7 @@ async function readUnread(step: Step, runs: readonly CheckRun[], file: string): 
   let tried = 0;
   let stored = 0;
   for (const run of runs) {
-    if (tried === RUNS_AT_ONCE || step.left() <= 0) break;
+    if (tried === RUNS_AT_ONCE) break;
     if (read.some((entry) => entry.id === run.id) || !own(run)) continue;
     const saved = `${run.sha} ${run.workflow}`;
     if (read.some((entry) => entry.saved === saved)) {
@@ -145,7 +142,8 @@ async function readUnread(step: Step, runs: readonly CheckRun[], file: string): 
       continue;
     }
     tried++;
-    const view = gh(step, ['run', 'view', String(run.id), '--log-failed']);
+    const viewArgs = ['run', 'view', String(run.id), '--log-failed'];
+    const view = processGh.run(viewArgs, { cwd: step.repoPath, timeoutMs: step.left() });
     if (!view.ok) {
       if (logIsGone(view.error)) note({ id: run.id });
       else log.debug(`failed check ${run.id} not read: ${view.error}`);
