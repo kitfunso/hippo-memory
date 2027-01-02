@@ -124,7 +124,7 @@ describe('processGit without the wait', () => {
       ['rev-parse', '--verify', '--quiet', 'none'],
     ];
     for (const args of words) {
-      const given = { ...call(), input: 'x' };
+      const given = args.includes('--stdin') ? { ...call(), input: 'x' } : call();
       const [now, later] = [processGit.run(args, given), await processGit.start(args, given)];
       const seen = [now, later].map((r) => (r.ok ? r.stdout : r.status));
       expect(seen[1]).toEqual(seen[0]);
@@ -140,7 +140,8 @@ describe('processGit without the wait', () => {
   });
 
   it('gives an error, and never throws, for a late call, a bad word and no git', async () => {
-    const late = await processGit.start(['hash-object', '--stdin-paths'], { ...call(), timeoutMs: 1 });
+    const wait = ['-c', 'alias.wait=!sleep 2', 'wait'];
+    const late = await processGit.start(wait, { ...call(), timeoutMs: 300 });
     expect(late).toMatchObject({ ok: false, status: null });
     expect(await processGit.start(['log', 'a\0b'], call())).toMatchObject({ ok: false, status: null });
     vi.stubEnv('PATH', root);
