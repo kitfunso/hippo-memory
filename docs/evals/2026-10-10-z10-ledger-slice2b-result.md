@@ -22,8 +22,8 @@ What `hippo context` and `hippo session-end` print, save and exit with is unchan
 Run at `a08b39e7`, rebased on master `beb79075`, on node v24.13.0.
 
 ```
-npm --prefix C:/Users/skf_s/hippo-wt-z10c run build
-npm --prefix C:/Users/skf_s/hippo-wt-z10c run test:delivery-ledger
+npm --prefix C:/Users/you/hippo-wt-z10c run build
+npm --prefix C:/Users/you/hippo-wt-z10c run test:delivery-ledger
 ```
 
 - `npm run test:delivery-ledger`: 7 files, 137 tests, all pass. The new file is `tests/delivery-ledger-context.test.ts`.
