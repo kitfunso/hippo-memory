@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { fromHomeLabel, homeLabel } from '../lib/home-paths.mjs';
 import { isString } from './z0-records.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -79,14 +80,14 @@ function listed(hashes, role, exactlyOne) {
 
 // The report's grading and drop-list paths point at a deleted worktree, so those two come from the flags.
 export function inputArgs(hashes, files) {
-  const own = (role, label) => listed(hashes, role, false).map((h) => checkedFile(label, h.file, h.sha256, RESTORE));
+  const own = (role, label) => listed(hashes, role, false).map((h) => checkedFile(label, fromHomeLabel(h.file), h.sha256, RESTORE));
   const [prices] = listed(hashes, 'prices', true);
   const [grading] = listed(hashes, 'grading', true);
   const [dropList] = listed(hashes, 'drop-list', true);
   return {
     runs: own('runs', 'runs file'),
     plan: own('plan', 'plan file'),
-    prices: checkedFile('prices file', prices.file, prices.sha256, RESTORE),
+    prices: checkedFile('prices file', fromHomeLabel(prices.file), prices.sha256, RESTORE),
     grading: checkedFile('--grading', files.grading, grading.sha256, 'pass the grading file round 3 read (docs/evals/z0-r3/grading.json)'),
     dropList: checkedFile('--drop-list', files.dropList, dropList.sha256, 'pass the drop list round 3 read (docs/evals/z0-r3/drop-list.json)'),
     key: null,
@@ -246,8 +247,8 @@ export async function readCostByKind(args) {
   const rows = costByKind(api, f, prices);
   checkCells(rows, checks);
   return {
-    analyzer: { root: analyzer, ...gitLabel(analyzer), node: process.version, sources },
-    report: path.resolve(args.report),
+    analyzer: { root: homeLabel(analyzer), ...gitLabel(analyzer), node: process.version, sources },
+    report: homeLabel(path.resolve(args.report)),
     inputs: { runs: analyzerArgs.runs.length, plan: analyzerArgs.plan.length, matched: true },
     selfCheck: { exact: true, ...checks },
     exploratory: { cells: rows.length, note: 'p not adjusted' },

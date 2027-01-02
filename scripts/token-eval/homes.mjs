@@ -2,6 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { homeLabel } from '../lib/home-paths.mjs';
 import { REPO, HIPPO_JS, sh, git, pathKey } from './exec.mjs';
 import { HIPPO_ARMS, armEnv, childEnv, writeHippoShim, which } from './arms.mjs';
 
@@ -115,7 +116,7 @@ export function shellHippoCheck(arm, dirs, env, shell, name) {
   const r = spawnSync(shell, ['-lc', script], { cwd: dirs.work, env: childEnv(env, { keepBin: true }), encoding: 'utf8', timeout: 60_000 });
   const last = (r.stdout ?? '').trim().split('\n').pop()?.trim() ?? '';
   const ok = HIPPO_ARMS.has(arm) ? last !== 'Z0_NOT_FOUND' && last !== '' && samePath(path.dirname(last), dirs.bin) : last === 'Z0_NOT_FOUND';
-  if (!ok) throw new Error(`${name}: the agent's shell resolves hippo to ${last || `nothing (exit ${r.status}: ${(r.stderr ?? '').trim()})`}, expected ${HIPPO_ARMS.has(arm) ? dirs.bin : 'none'}; a login profile may put a hippo dir back on PATH`);
+  if (!ok) throw new Error(`${name}: the agent's shell resolves hippo to ${homeLabel(last) || `nothing (exit ${r.status}: ${(r.stderr ?? '').trim()})`}, expected ${HIPPO_ARMS.has(arm) ? homeLabel(dirs.bin) : 'none'}; a login profile may put a hippo dir back on PATH`);
   return last;
 }
 

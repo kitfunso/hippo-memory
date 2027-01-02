@@ -219,9 +219,17 @@ function selfResult({ key }: SelfKeyMint, plaintext: string): AuthCreateSelfResu
 type KeyListOptions = { active: boolean; limit?: number; after?: KeysetPosition };
 
 /** One page of the caller's tenant's keys, newest first, with the row ids a next-page cursor is
- * built from. */
-export async function authListRows(ctx: Context, opts: KeyListOptions): Promise<ApiKeyListRow[]> {
-  return listRows(ctx, ctx.store, opts);
+ * built from. `pageSize` is how many of them the caller shows, which the audit row counts. */
+export async function authListRows(
+  ctx: Context,
+  opts: KeyListOptions,
+  pageSize = Infinity,
+): Promise<ApiKeyListRow[]> {
+  const rows = await listRows(ctx, ctx.store, opts);
+  // Loaded here so no CLI verb that lists no key loads one more module.
+  const { noteKeyListing } = await import('./list-audit.js');
+  await noteKeyListing(ctx, { rows: Math.min(rows.length, pageSize), active: opts.active });
+  return rows;
 }
 
 /** Every tenant's keys in the store, live ones only unless `active` is false; the host's own
@@ -229,6 +237,8 @@ export async function authListRows(ctx: Context, opts: KeyListOptions): Promise<
 export async function authListAllTenants(ctx: Context, active: boolean): Promise<ApiKeyListItem[]> {
   requireHostAdmin(ctx, "Listing every tenant's keys");
   const rows = await ctx.store.keyWrites.listApiKeys({ active, tenantId: ALL_TENANTS });
+  const { noteKeyListing } = await import('./list-audit.js');
+  await noteKeyListing(ctx, { rows: rows.length, active, allTenants: true });
   return rows.map((row) => row.key);
 }
 

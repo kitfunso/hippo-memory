@@ -107,10 +107,8 @@ export async function handleListAuthKeys({ res, ctx, query }: AuthedRouteRequest
   }
   const limit = parseLimitParam(query.get('limit'), MAX_AUTH_KEYS_PAGE, MAX_AUTH_KEYS_PAGE);
   const after = parseCursor(query.get('cursor'), 'integer', 'integer');
-  const page = pageOf(await authListRows(ctx, { active, limit: limit + 1, after }), limit, (r) => ({
-    key: r.rowId,
-    id: r.rowId,
-  }));
+  const rows = await authListRows(ctx, { active, limit: limit + 1, after }, limit);
+  const page = pageOf(rows, limit, (r) => ({ key: r.rowId, id: r.rowId }));
   setNextCursorHeader(res, page.nextCursor);
   sendJson(
     res,

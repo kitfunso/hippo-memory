@@ -6,6 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { homeLabel } from '../lib/home-paths.mjs';
 import { SEALED, blindView, inputHashes, loadOrCreateKey, unblindRefusal } from './z0-blind.mjs';
 import { filterRecords } from './z0-filters.mjs';
 import { computeGates } from './z0-gates.mjs';
@@ -104,11 +105,11 @@ export function loadInputs(args, cwd) {
   const records = [];
   const warnings = [];
   for (const f of args.runs) {
-    const parsed = parseZ0Records(fs.readFileSync(path.resolve(cwd, f), 'utf8'), f);
+    const parsed = parseZ0Records(fs.readFileSync(path.resolve(cwd, f), 'utf8'), homeLabel(f));
     records.push(...parsed.records);
     warnings.push(...parsed.warnings);
   }
-  const planCells = args.plan.flatMap((f) => parsePlan(fs.readFileSync(path.resolve(cwd, f), 'utf8'), f));
+  const planCells = args.plan.flatMap((f) => parsePlan(fs.readFileSync(path.resolve(cwd, f), 'utf8'), homeLabel(f)));
   const prices = readJson(cwd, args.prices);
   if (!isPrices(prices['claude-code']) || !(prices.codex === undefined || isPrices(prices.codex))) {
     throw new Error(`${args.prices}: needs "claude-code" (and optionally "codex") with ${PRICE_FIELDS.join(', ')}`);
