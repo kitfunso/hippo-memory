@@ -139,8 +139,11 @@ describe('secret redaction before memory text leaves the box', () => {
       },
     };
     const at = '2026-01-02T00:00:00.000Z';
+    // A page line comes from the file, so only the mask at the send covers it.
+    const lines = [{ n: 1, text: TEXT, project: null, from: [] }];
+    const page = { builtAt: at, joinedTo: null, lines };
     await buildRulePage({
-      page: null,
+      page: { version: 1, readTo: null, nextId: 1, notes: [], page, dropped: [] },
       messages: [{ at, session: 'abcdef12', project: null, text: TEXT }],
       change: llm,
       save: () => {},
