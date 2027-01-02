@@ -47,6 +47,10 @@ export interface FakeAnswer {
   failOn?: string;
   /** With `echo`: a run's question that holds this word gets an answer that is no JSON. */
   garbleOn?: string;
+  /** With `echo`: each line of a join is the first 5 words of its note. */
+  short?: boolean;
+  /** The check of a join answers for no note. */
+  mute?: boolean;
   join?: FakeAnswer;
   /** The answer of `claude auth status`. */
   auth?: FakeAnswer;

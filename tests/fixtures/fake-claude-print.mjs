@@ -34,11 +34,13 @@ if (answer.echo && !answer.exit && stdin?.includes('\nNEW MESSAGES\n')) {
 } else if (stdin?.startsWith("Below is one user's page") && !answer.exit) {
   // The rule page's check needs an answer for each note that its prompt numbers.
   const notes = found(/^\[(\d+)\] /gm).map((m) => Number(m[1]));
-  // With `echo` the lines of the join stay as they are.
-  answer.stdout = says([answer.echo ? { notes, drop: 'one job' } : { notes, line: 1 }]);
+  // With `echo` the lines of the join stay as they are, and with `mute` no note gets an answer.
+  answer.stdout = says(answer.mute ? [] : [answer.echo ? { notes, drop: 'one job' } : { notes, line: 1 }]);
 } else if (answer.echo && !answer.exit) {
+  // With `short` a line of the join is the first 5 words of its note.
+  const cut = (rule) => (answer.short ? rule.split(' ').slice(0, 5).join(' ') : rule);
   const items = system.includes('editor')
-    ? found(/^\[(\d+)\] \d{4}-\d\d-\d\d (.+) \(applies: /gm).map(([, n, rule]) => ({ rule, from: [Number(n)] }))
+    ? found(/^\[(\d+)\] \d{4}-\d\d-\d\d (.+) \(applies: /gm).map(([, n, rule]) => ({ rule: cut(rule), from: [Number(n)] }))
     : found(/^\[\d{4}-\d\d-\d\d [^\]]*\] (.+)$/gm).map(([, text]) => ({ rule: text, applies: 'always', quote: text }));
   answer.stdout = says(items);
 }
