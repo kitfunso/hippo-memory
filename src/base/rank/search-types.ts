@@ -64,6 +64,8 @@ export interface SearchResult {
   /** Set where a recall merges the local and global stores: true when the row came from the
    * global one. */
   isGlobal?: boolean;
+  /** Set on a long note that shows by its best pieces; `entry` keeps the whole text. */
+  pieces?: { readonly text: string; readonly wholeChars: number };
 }
 
 /** What a result costs against a budget: the tokens of the text it prints as. */

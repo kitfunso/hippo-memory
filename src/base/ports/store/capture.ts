@@ -24,12 +24,22 @@ export interface Captures {
     texts: readonly string[],
     opts?: TextsHoldingOptions,
   ): Promise<HeldText[]>;
+  /** The entries in order, each without its neighbours when one of them holds the words of a note
+   * that a person deleted or rejected; `write` takes the same ones out again in its transaction. */
+  allowedNeighbours?(
+    entries: readonly MemoryEntry[],
+    opts: NeighbourCheckOptions,
+  ): Promise<MemoryEntry[]>;
 }
+
+/** What decides which deletes hold a neighbour back: the entry's own places and time. */
+export type NeighbourCheckOptions = Pick<CaptureWriteOptions, 'dedup' | 'saidAt' | 'chatStartedAt'>;
 
 /** What each Captures method does to the store; every adapter honours it. */
 export const CAPTURES_EFFECTS = {
   write: 'write',
   textsHolding: 'read',
+  allowedNeighbours: 'read',
 } as const satisfies MethodEffects<Captures>;
 
 /** Which rows a `textsHolding` read keeps beyond the tenant. */

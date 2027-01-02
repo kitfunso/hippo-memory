@@ -17,6 +17,7 @@ import { identityText } from '../../base/util/same-text.js';
 import { sourcedReviewWriterOf } from '../../domain/trust/quarantine.js';
 import type { ContextWith } from '../types.js';
 import type { ReviewGroup } from './write-screen.js';
+import { ownLeadIn } from '../../base/util/beside-line.js';
 
 type PromotionContext = ContextWith<never, ReviewGroup>;
 
@@ -67,7 +68,7 @@ function copyOf(
   const copy = createMemory(
     row.content,
     {
-      leadIn: row.leadIn,
+      leadIn: ownLeadIn(row),
       tags: withoutCaptureTags(row.tags),
       layer: row.layer,
       emotionalValence: row.emotionalValence,

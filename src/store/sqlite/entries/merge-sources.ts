@@ -39,6 +39,7 @@ import { rowsHoldingTexts } from '../sharing/copy-rows.js';
 import { readEntriesByIds } from './entry-reads.js';
 import { replaceFtsRows, upsertEntryRow } from './entry-row.js';
 import { markSummaryDirtyInTx } from './summary-dirty.js';
+import { clearReplacedNeighbours } from '../review/neighbour-cleanup.js';
 
 /** What a caller of a person's removal may add to it. */
 export interface RowRemoval extends UnaskedRemoval {
@@ -242,11 +243,19 @@ function passMarksToTwins(
   markMirrorsDue(db, keptIds);
 }
 
+/** A tenant's row `id`, and the row `newId` that supersedes it with the text `says`. */
+export interface SupersedeClaim {
+  readonly tenantId: string;
+  readonly id: string;
+  readonly newId: string;
+  readonly says: string;
+}
+
 /** Marks `id` superseded by `newId`, its summary parent dirty and its facts stale; false when the
  * row is gone or another writer got there first, and then nothing is marked. */
 export function claimSupersede(
   db: DatabaseSyncLike,
-  { tenantId, id, newId, actor }: { tenantId: string; id: string; newId: string; actor: string },
+  { tenantId, id, newId, says, actor }: SupersedeClaim & { readonly actor: string },
 ): boolean {
   const won = cachedStatement(
     db,
@@ -254,6 +263,7 @@ export function claimSupersede(
       'RETURNING dag_parent_id',
   ).get(newId, id, tenantId) as { dag_parent_id: string | null } | undefined;
   if (!won) return false;
+  clearReplacedNeighbours(db, { tenantId, id, newId, says });
   if (won.dag_parent_id) {
     markSummaryDirtyInTx(db, { summaryId: won.dag_parent_id, tenantId, actor });
   }

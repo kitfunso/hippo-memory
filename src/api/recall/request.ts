@@ -1,6 +1,8 @@
 // The recall and context input rules in one copy, so MCP and HTTP reject the same inputs with the
 // same messages. retrieveWithCliCore ranks with rankRecall under BUDGET_RANKED, then records the
 // list shown once.
+import { DEFAULT_RECALL_BUDGET } from '../../base/rank/search-types.js';
+import { cutsLongNotes, shownEntry, withPieces } from './pieces.js';
 import { BadRequestError, ForbiddenError } from '../../base/errors/api-errors.js';
 import type { SearchResult } from '../../base/rank/search-types.js';
 import {
@@ -243,11 +245,18 @@ export async function retrieveWithCliCore(
     throw new ForbiddenError('The CLI ranking core serves the host admin only');
   }
   const store = ctx.store;
+  const { query, boost } = opts;
+  const cuts = cutsLongNotes(ctx.config);
+  // A long note is priced by its pieces, so nothing is cut to the budget before they are picked.
+  const priced = cuts ? { ...core.rank, budget: Infinity, cost: undefined } : core.rank;
   const ranking = await rankRecall(
     { ...rankCtxOf(ctx), global: rankGlobal(ctx, core.sources), note: core.note },
-    { ...core.rank, query: opts.query, boost: opts.boost },
+    { ...priced, query, boost },
     BUDGET_RANKED,
   );
+  if (cuts) {
+    ranking.results = withPieces(ranking.results, query, core.rank.budget ?? DEFAULT_RECALL_BUDGET);
+  }
   const planning = await planningFor(ctx, store, opts.query);
   if ('inspect' in core) {
     core.inspect(ranking, planning?.output ?? {});
@@ -284,7 +293,8 @@ async function planningFor(
 function resultOf(ranking: RankRecallResult, shown: readonly SearchResult[]): RecallResult {
   const results = shown.map((r) => ({
     id: r.entry.id,
-    content: r.entry.content,
+    content: shownEntry(r).content,
+    ...(r.pieces && { wholeChars: r.pieces.wholeChars }),
     ...leadInField(r.entry),
     ...untrustedField(r.entry.tags),
     ...onlyYouField(r.entry.scope),
@@ -334,7 +344,9 @@ async function recordShown(
     shown.hints,
   );
   const writes = {
-    goalLog: ranking.goalRecallLog,
+    goalLog: cutsLongNotes(ctx.config)
+      ? ranking.goalRecallLog.filter((row) => ids.includes(row.memoryId))
+      : ranking.goalRecallLog,
     audit: [...(planningAudit ? [planningAudit] : []), ...hintRows, recallRow],
     strengthen: strengthenOf(ctx, ids),
     trace: traceOf(ctx, opts, core, shown.results),

@@ -19,6 +19,7 @@ import type { Rejections } from '../../base/ports/store/rejections.js';
 import type { Sharing } from '../../base/ports/store/sharing.js';
 import type { Clock } from '../../base/ports/infra.js';
 import { markStale } from '../../base/memory/stale-mark.js';
+import { ownLeadIn } from '../../base/util/beside-line.js';
 
 /** Below this length a chunk holds nothing worth recalling. */
 const MIN_IMPORT_CHARS = 10;
@@ -361,7 +362,7 @@ function isUntouched(
 ): boolean {
   return (
     SET_BY_IMPORT.every((key) => row[key] === form[key]) &&
-    !row.leadIn &&
+    !ownLeadIn(row) &&
     importerTags.every((tag) => row.tags.includes(tag)) &&
     row.tags.every((tag) => tag === CHURN_STALE_TAG || form.tags.includes(tag))
   );

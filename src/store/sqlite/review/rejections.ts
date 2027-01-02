@@ -48,6 +48,7 @@ import { READ_PAGE_ROWS } from '../../../base/util/pages.js';
 import { handleStamp } from '../runtime/handle-clock.js';
 import { parseJsonArray } from '../runtime/rows.js';
 import { EVERYWHERE, forgottenAmong, liftMarks, markForgotten } from './forgotten.js';
+import { ownLeadIn } from '../../../base/util/beside-line.js';
 
 /** Whether a row's text and lead-in hold the rejected value; a merged row's source texts have none. */
 type HoldsValue = (text: string, leadIn?: string | null) => boolean;
@@ -276,7 +277,7 @@ function applyRejection(
     row,
   );
   // An id reject of a lead-in row names that row's identity; a value reject names the content.
-  const leadIn = row?.lead_in || null;
+  const leadIn = ownLeadIn({ leadIn: row?.lead_in }) || null;
   const digest = tombstoneDigest({ content, leadIn });
   const rejectedAt = files.clock().toISOString();
   withWriteScope(db, 'reject_value_row', () => {

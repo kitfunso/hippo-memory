@@ -74,8 +74,9 @@ function swapCopies(db: DatabaseSyncLike, hippoRoot: string, swap: CopySwap): vo
     return swaps.flatMap(({ id, newId }) => {
       const row = byId.get(id);
       // The new note holds the old one's words, so the facts read out of them stay true.
-      if (row !== undefined) passFactsToTwins(db, [{ id, twinId: newId }]);
-      const won = row !== undefined && supersedeInTx(db, { tenantId, id, newId, actor });
+      if (row === undefined) return [];
+      passFactsToTwins(db, [{ id, twinId: newId }]);
+      const won = supersedeInTx(db, { tenantId, id, newId, says: row.content, actor });
       return won ? [{ ...row, supersededBy: newId }] : [];
     });
   });

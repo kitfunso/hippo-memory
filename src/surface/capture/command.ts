@@ -8,6 +8,7 @@ import {
   USER_RULE_TAG,
   type MemoryEntry,
 } from '../../base/memory/entry.js';
+import { statedText } from '../../base/session/lead-label.js';
 import { duplicateKey, storedTextKeys } from '../../base/util/same-text.js';
 import {
   endsEveryUse,
@@ -38,12 +39,12 @@ import { READ_PAGE_ROWS } from '../../base/util/pages.js';
 import {
   boldTwins,
   extractFromTexts,
+  scrubbedItems,
   isStatedRule,
-  oncePerText,
   type BoldTwin,
   type ExtractedItem,
-  statedText,
 } from './extract.js';
+import { neighbourFinder, neighbourText, withAllowedNeighbours } from './neighbours.js';
 import { followUpRules, usageLine, withFollowUpRules, type FollowUpRule } from './follow-up.js';
 import {
   type SessionTurn,
@@ -195,7 +196,8 @@ async function runCaptureCore(target: CaptureTarget, options: CaptureOptions): P
   const scrubbed = texts.map(scrub);
   const dedup = await captureDedup(target, options);
   const rules = await modelRules(target, dedup, followUps);
-  const patterned = extractFromTexts(scrubbed, userTexts, firstFollowUp);
+  const neighbours = neighbourFinder(target.config);
+  const patterned = extractFromTexts(scrubbed, userTexts, firstFollowUp, neighbours);
   const transcriptPath = read.transcriptPath ?? options.transcriptPath;
   const named = { ...options, transcriptPath, sessionId: captureSession(options, transcriptPath) };
   const messages = typedMessages(target, named, turns, scrub);
@@ -371,15 +373,6 @@ export function sessionFromName(file: string): string {
   if (name === 'events') return path.basename(path.dirname(file));
   // A Codex log is `rollout-<date>T<time>-<session id>.jsonl`.
   return name.replace(/^rollout-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-/, '');
-}
-
-/** The items with `scrub` applied to each text, as a path stores them; scrubbing can make two
- * items one, and the first stays unless a later one is the person's rule. */
-export function scrubbedItems(
-  items: readonly ExtractedItem[],
-  scrub: (text: string) => string,
-): ExtractedItem[] {
-  return oncePerText(items.map((item) => ({ ...item, content: scrub(item.content) })));
 }
 
 /** A message is the transcript and an item is what capture made of it, so each dedupes in its own
@@ -668,7 +661,8 @@ export async function captureExtractedItems(
   const { actor, lean, dedup, chatStartedAt } = options;
   const { turns: turnsFromEnd, saidAt } = plan;
   const order = { turnsFromEnd, saidAt, chatStartedAt };
-  const outcomes = await store.captures.write(plan.entries, { actor, lean, dedup, ...order });
+  const entries = await withAllowedNeighbours(store.captures, plan.entries, { dedup, ...order });
+  const outcomes = await store.captures.write(entries, { actor, lean, dedup, ...order });
   const tally: CaptureTally = { captured: 0, skipped: 0, rejected: 0 };
   const counted = new Set<number>();
   for (const slot of plan.slots) {
@@ -679,20 +673,20 @@ export async function captureExtractedItems(
   outcomes.forEach((outcome, i) => {
     if (outcome !== 'captured') return;
     keys.add(plan.keys[i]);
-    if (!options.lean) embed(plan.entries[i]);
+    if (!options.lean) embed(entries[i]);
   });
-  return { ...tally, saved: plan.entries.filter((_, i) => outcomes[i] === 'captured') };
+  return { ...tally, saved: entries.filter((_, i) => outcomes[i] === 'captured') };
 }
 
 interface PreviewStore {
-  readonly store: Pick<StoreGroups, 'rejections'>;
+  readonly store: Pick<StoreGroups, 'captures' | 'rejections'>;
   readonly config: Pick<HippoConfig, 'defaultHalfLifeDays'>;
 }
 
 /** A dry run asks the store the same rejected-value question the write's gate does, so a
  * tombstoned item previews as rejected rather than captured. */
 async function previewCapture(
-  { store: { rejections }, config }: PreviewStore,
+  { store: { captures, rejections }, config }: PreviewStore,
   options: CaptureWriteOptions,
   extracted: readonly ExtractedItem[],
   keys: ReadonlySet<string>,
@@ -715,6 +709,9 @@ async function previewCapture(
   const forgotten = question
     ? ((await rejections.forgottenAmong?.(question.tenantId, question.checks())) ?? [])
     : [];
+  const { dedup, chatStartedAt } = options;
+  const { entries, saidAt } = plan;
+  const allowed = await withAllowedNeighbours(captures, entries, { dedup, saidAt, chatStartedAt });
   extracted.forEach((item, i) => {
     const slot = plan.slots[i];
     const start = truncateCodePointSafe(item.content, 80);
@@ -727,6 +724,8 @@ async function previewCapture(
       tally.rejected++;
     } else {
       console.log(`  [capture] (${item.category}) ${item.content}`);
+      const { leadIn } = allowed[slot];
+      if (leadIn) console.log(`    ${leadIn}`);
       tally.captured++;
     }
   });
@@ -756,6 +755,7 @@ function captureEntry(
       scope: options.scope,
       sourceSessionId: options.sessionId,
       artifactRef: item.artifactRef,
+      leadIn: neighbourText(item.content, item.beside),
       baseHalfLifeDays,
     },
     options.now,

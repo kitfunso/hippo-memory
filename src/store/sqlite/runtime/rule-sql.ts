@@ -25,6 +25,7 @@ import { placeholders, type SqlFragment } from '../../../db/sql.js';
 import { notSupersededIn, quarantinedIn } from '../../../db/sql-predicates.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
 import { cachedStatement } from '../../../db/statement-cache.js';
+import { IS_BESIDE_SQL } from '../../../base/util/beside-line.js';
 import { rewardFactorAt } from '../../../db/decay-key.js';
 import { SPACE_CODES } from '../../rules/copies.js';
 
@@ -38,9 +39,9 @@ export const bareTextSql = (column: string): string =>
 const foldMark = (column: string): string => `replace(${column}, char(31), ' ')`;
 
 /** `identityText` over `memories` columns, for bareTextSql to strip the spaces: no whitespace fold
- * here. A NULL or '' lead_in gives the content. */
+ * here. A NULL or '' lead_in gives the content, as neighbours do. */
 export const IDENTITY_TEXT_SQL =
-  `(CASE WHEN COALESCE(lead_in, '') = '' THEN content ` +
+  `(CASE WHEN COALESCE(lead_in, '') = '' OR ${IS_BESIDE_SQL} THEN content ` +
   `ELSE ${foldMark('content')} || char(31) || ${foldMark('lead_in')} END)`;
 
 /** calculateRewardFactor as SQL over `memories` columns; strengthSql and the context-candidate

@@ -7,7 +7,7 @@ index cc4ffc913..06cc65c34 100644
      scope: old.scope,
      owner: old.owner,
 -    sourceSessionId: old.sourceSessionId,
-     leadIn: old.leadIn,
+     leadIn: ownLeadIn(old),
      baseHalfLifeDays: opts.baseHalfLifeDays,
    };
    const next = createMemory(content, fields, now);

@@ -5,9 +5,16 @@ import type { ContextWith, EntryContext } from '../../api/types.js';
 import { assertCallerIds, type CallerProject } from '../../api/prompt-hook.js';
 import { assertCallerProject, projectNames } from '../../base/scope/project-identity.js';
 import { scrubForSharing } from './share-scrub.js';
-import { captureExtractedItems, heldKeysOf, scrubbedItems, type CaptureTally } from './command.js';
+import { captureExtractedItems, heldKeysOf, type CaptureTally } from './command.js';
 import { detachedEmbedder } from '../../api/embeddings.js';
-import { boldTwins, extractFromTexts, type BoldTwin, type ExtractedItem } from './extract.js';
+import { neighbourFinder } from './neighbours.js';
+import {
+  boldTwins,
+  extractFromTexts,
+  scrubbedItems,
+  type BoldTwin,
+  type ExtractedItem,
+} from './extract.js';
 import { withEntryInfra } from '../entry-infra.js';
 import { withDetached } from '../../api/detached.js';
 import { itemScopes } from '../../api/personal-items.js';
@@ -69,11 +76,15 @@ export async function captureSessionTexts(
   assertSessionCapture(req);
   const scrubbed = req.texts.map(scrubForSharing);
   // Scrubbed again after extraction: bold removal can rebuild an address or key.
-  const extracted = scrubbedItems(extractFromTexts(scrubbed), scrubForSharing);
+  const neighbours = neighbourFinder(ctx.config);
+  const extracted = scrubbedItems(
+    extractFromTexts(scrubbed, undefined, undefined, neighbours),
+    scrubForSharing,
+  );
   // The newest items win, since the end of a session states where it landed.
   const items = extracted.slice(-MAX_ITEMS);
   if (items.length === 0) return { captured: 0, skipped: 0, rejected: 0 };
-  const contents = items.map((item) => item.content);
+  const contents = items.flatMap((item) => [item.content, ...sidesOf(item)]);
   const { save, scope, personal } = await itemScopes(ctx, req, contents);
   if (!save) {
     log.info(
@@ -83,9 +94,11 @@ export async function captureSessionTexts(
   }
   const twins = boldTwins(scrubbed, scrubForSharing);
   const own = new Set(personal?.items);
-  const team = items.filter((item) => !own.has(item.content));
+  const team = items
+    .filter((item) => !own.has(item.content))
+    .map((item) => (sidesOf(item).some((side) => own.has(side)) ? withoutSides(item) : item));
   const total = await captureInto(ctx, req, { items: team, twins, scope });
-  const theirs = items.filter((item) => own.has(item.content));
+  const theirs = items.filter((item) => own.has(item.content)).map(withoutSides);
   // An empty `theirs` writes nothing, whatever the scope says.
   const kept = await captureInto(ctx, req, {
     items: theirs,
@@ -99,6 +112,11 @@ export async function captureSessionTexts(
     ...(kept.captured > 0 && { personal: kept.captured }),
   };
 }
+
+const sidesOf = ({ beside }: ExtractedItem): string[] =>
+  beside ? [beside.before, beside.after].filter(Boolean) : [];
+
+const withoutSides = (item: ExtractedItem): ExtractedItem => ({ ...item, beside: undefined });
 
 interface CaptureGroup {
   readonly items: readonly ExtractedItem[];

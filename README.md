@@ -962,6 +962,18 @@ in the queue as one new item, and its source memories fade only when you approve
 review mode off. Each store has its own switch. The global store reads `review.enabled` from its own `config.json`, and
 `hippo quarantine --global` lists its queue.
 
+**Show the right sentences (opt-in, default off).** With `{"keySentences":{"enabled":true}}` in
+`.hippo/config.json`, a line that hippo saves from a chat keeps the sentence before it, and the one after it
+in the same paragraph, when the same person said them. They show in brackets above the line, and the saved
+line itself does not change. A note of more than 1,200 characters shows in `hippo recall`, MCP and HTTP as
+pieces: each sentence that fits the question, with the one before it, the one after it and the line right
+over its list. A cut inside one line or one list shows as `[...]`. Any other cut shows as `[... a new
+part]`: a title or a name above it may not hold for what follows. The last line of the note names the
+command that prints all of it, `hippo inspect <id>`. More notes fit in the same budget. Old notes stay as
+they are, and you can turn the switch off at any time. The switch of the project you are in holds for global
+notes too; with `--global`, the config of the global store holds. `hippo context` does not cut notes, and it
+shows a pinned line without its neighbours, so no other rule loses its place.
+
 **Work the queue of a team server.** An admin of the server, or a reviewer of a scope, needs no local store. Set the key for the one command: `HIPPO_API_KEY=<admin key> hippo quarantine --server https://hippo.acme.example`.
 
 **Faded memories go dormant, not gone (on by default).** Sleep moves a memory that faded

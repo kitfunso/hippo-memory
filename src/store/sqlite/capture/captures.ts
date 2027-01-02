@@ -27,6 +27,7 @@ import { passFactsToTwins } from '../entries/merge-sources.js';
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { stampOriginProject } from '../entries/entry-row.js';
+import { allowedNeighbours } from './allowed-neighbours.js';
 import { gatedWrite } from './gated-write.js';
 import { askInWrite } from '../review/forgotten.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
@@ -174,6 +175,8 @@ function saidRanks(rules: readonly WrittenRule[]): number[] {
   return rank;
 }
 
+type Successor = Pick<MemoryEntry, 'id' | 'content'>;
+
 /** A chat saved late can bring a rule that a different chat has already ended. The first correction
  * after it ended it, even if a newer rule has replaced that correction since. */
 function laterCorrection(
@@ -181,7 +184,7 @@ function laterCorrection(
   { entry, project }: WrittenRule,
   batch: ReadonlyMap<string, number>,
   saidAt: string,
-): string | undefined {
+): Successor | undefined {
   const spans = new Set([...entry.content.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]));
   const corrections = [...spans]
     .filter((span) => ruleRetires(entry, project, span))
@@ -195,7 +198,7 @@ function laterCorrection(
       ),
     );
   corrections.sort((a, b) => Date.parse(a.validFrom) - Date.parse(b.validFrom));
-  return corrections[0]?.id;
+  return corrections[0];
 }
 
 /** Turn order decides within a batch. Across chats only known times can overturn save order. */
@@ -208,8 +211,9 @@ function settleRules(
   const batch = new Map(rules.map((rule, i) => [rule.entry.id, i]));
   const rank = saidRanks(rules);
   const retired = new Set<string>();
-  const retire = (tenantId: MemoryEntry['tenantId'], id: string, newId: string): void => {
-    if (supersedeInTx(db, { tenantId, id, newId, actor })) retired.add(id);
+  const retire = (tenantId: MemoryEntry['tenantId'], id: string, by: Successor): void => {
+    const claim = { tenantId, id, newId: by.id, says: by.content, actor };
+    if (supersedeInTx(db, claim)) retired.add(id);
   };
   rules.forEach((rule, i) => {
     const { entry, project } = rule;
@@ -217,7 +221,7 @@ function settleRules(
     for (const id of copiesTheRuleReplaces(rows, entry, project)) {
       // The same words said again leave the facts read out of them true.
       passFactsToTwins(db, [{ id, twinId: newId }]);
-      retire(tenantId, id, newId);
+      retire(tenantId, id, entry);
     }
     if (project.length === 0) return;
     const saidAt = entry.validFrom === entry.created ? undefined : entry.validFrom;
@@ -225,7 +229,7 @@ function settleRules(
       for (const row of rowsNamingSpan(db, tenantId, project, span, newId)) {
         const j = batch.get(row.id);
         if (j === undefined ? saidAfter(row, saidAt) : rank[j] > rank[i]) continue;
-        if (ruleRetires(row, project, span)) retire(tenantId, row.id, newId);
+        if (ruleRetires(row, project, span)) retire(tenantId, row.id, entry);
       }
     }
     if (saidAt === undefined || retired.has(newId)) return;
@@ -279,9 +283,10 @@ function writeCapturedEntries(
   const rules: WrittenRule[] = [];
   let retired = new Set<string>();
   const actor = opts.actor ?? CLI_ACTOR;
-  const stampedEntries = entries.map((entry) => stampOriginProject(files, entry));
-  const question = captureQuestion(stampedEntries, opts);
+  const stampedAll = entries.map((entry) => stampOriginProject(files, entry));
+  const question = captureQuestion(stampedAll, opts);
   const outcomes = askInWrite(db, 'capture_write', question, (isForgotten) => {
+    const stampedEntries = allowedNeighbours(db, stampedAll, opts);
     const { rows, held, heldMessages } = heldLanes(db, entries, opts.dedup);
     const each = entries.map((entry, i): CapturedOutcome => {
       const stamped = stampedEntries[i];
@@ -318,7 +323,8 @@ function writeCapturedEntries(
   return outcomes;
 }
 
-const capturedTextsBodies: Bodies<Pick<Captures, 'textsHolding'>> = {
+const capturedTextsBodies: Bodies<Required<Omit<Captures, 'write'>>> = {
+  allowedNeighbours,
   textsHolding: (db, tenantId, texts, opts = {}) =>
     listTextsHolding(db, {
       tenantId,

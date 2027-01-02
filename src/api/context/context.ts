@@ -36,6 +36,7 @@ import {
 import { ambientAdmission, earlyGlobalRead, loadPools, userRuleReserve } from './context-pools.js';
 import { type TaskSections, loadTaskSections, pointerModes } from './context-task-state.js';
 import { DEFAULT_CONTEXT_BUDGET } from '../../base/util/limits.js';
+import { inPrompt } from '../../base/util/beside-line.js';
 
 export { DEFAULT_CONTEXT_BUDGET };
 
@@ -237,7 +238,7 @@ function contextResult(
   sections: TaskSections,
 ): ContextResult {
   return {
-    entries: recorded.items,
+    entries: recorded.items.map((item) => ({ ...item, entry: inPrompt(item.entry) })),
     tokens,
     activeSnapshot: sections.shownSnapshot ?? undefined,
     sessionHandoff: sections.shownHandoff ?? undefined,

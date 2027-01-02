@@ -1,5 +1,6 @@
 // The typed-object writes: audit rows, close, save with versions, the half-life mirror and incident open.
 
+import { clearReplacedNeighbours } from '../review/neighbour-cleanup.js';
 import { appendAuditEvents } from '../audit/audit.js';
 import { getMeta, withWriteScopeOr, type DatabaseSyncLike } from '../../../db/index.js';
 import { placeholders } from '../../../db/sql.js';
@@ -323,7 +324,10 @@ function weakenWithSave(
     return { refused: 'memory_missing', memoryId: named };
   }
   const weakened = weaken(db, held, SUPERSEDED_TAG, save.actor);
-  for (const { id } of weakened) staleFactsOf(db, { tenantId, id, actor: save.actor });
+  for (const { id } of weakened) {
+    staleFactsOf(db, { tenantId, id, actor: save.actor });
+    clearReplacedNeighbours(db, { tenantId, id, newId: save.mirror.id });
+  }
   return weakened;
 }
 

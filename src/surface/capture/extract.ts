@@ -1,4 +1,4 @@
-import { CORRECTIONS, LEAD_LABEL } from '../../base/session/lead-label.js';
+import { CORRECTIONS, statedText } from '../../base/session/lead-label.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import {
   assessAutomaticMemory,
@@ -8,8 +8,15 @@ import {
 import { CAPTURED_NOTE_TAG, ERROR_TAG } from '../../base/memory/entry.js';
 import { blankCodeSpans, strongMarkers } from '../../base/memory/markdown-delimiters.js';
 
+/** The sentences beside an item in the turn that said it, '' for none. */
+export interface Beside {
+  readonly before: string;
+  readonly after: string;
+}
+
 export interface ExtractedItem {
   content: string;
+  beside?: Beside;
   category: string;
   tags: string[];
   /** A person said it, not the agent: capture pins a rule that carries this. */
@@ -65,6 +72,20 @@ export function oncePerText(
     }
   }
   return kept;
+}
+
+/** The items with `scrub` applied to each text, as a path stores them; scrubbing can make two
+ * items one, and the first stays unless a later one is the person's rule. */
+export function scrubbedItems(
+  items: readonly ExtractedItem[],
+  scrub: (text: string) => string,
+): ExtractedItem[] {
+  const clean = items.map(({ beside, ...item }) => {
+    const text = { ...item, content: scrub(item.content) };
+    if (!beside) return text;
+    return { ...text, beside: { before: scrub(beside.before), after: scrub(beside.after) } };
+  });
+  return oncePerText(clean);
 }
 
 const DECISION_PATTERNS = [
@@ -228,7 +249,7 @@ export function leftOpen(previous: string, next: string): boolean {
 
 /** A lowercase or bracketed line, but not an enumerator like "(1)", continues the line above
  * only when that line left its sentence open. */
-function continues(line: string, previous: string | undefined): boolean {
+export function continues(line: string, previous: string | undefined): boolean {
   if (previous === undefined || !CONTINUED_LEAD.test(line) || LABEL.test(line)) return false;
   return leftOpen(previous, line);
 }
@@ -277,7 +298,7 @@ function cutOut(line: string, cuts: readonly number[]): string {
 }
 
 /** How many of the sorted `values` are at most `limit`. */
-function countUpTo(values: readonly number[], limit: number): number {
+export function countUpTo(values: readonly number[], limit: number): number {
   let low = 0;
   let high = values.length;
   while (low < high) {
@@ -370,6 +391,45 @@ function completeSentences({
   });
 }
 
+/** A sentence as `statedSentences` reads it, and its range of the prose. */
+export interface PlacedSentence {
+  readonly text: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+interface PlacedText {
+  readonly prose: string;
+  readonly sentences: readonly PlacedSentence[];
+  /** Where a part of the text, such as a quote, is left out of the prose. */
+  readonly cuts: readonly number[];
+}
+
+/** Stands for a pasted block while the cuts are counted. */
+const LEFT_OUT = '\ufffc';
+
+/** Every sentence of `text`, with the prose that the ranges of its items count in. */
+export function placedSentences(text: string): PlacedText {
+  const prose = proseOnly(text);
+  const sentences = proseBlocks(prose, boldPairs).flatMap((block) =>
+    completeSentences(block)
+      .filter(({ sentence }) => sentence !== '')
+      .map(({ sentence, at }) => {
+        const [from, to] = block.sourceOf(at, at + sentence.length);
+        return { text: sentence, from, to };
+      }),
+  );
+  const source = text.replace(PASTED_BLOCK, `${LEFT_OUT}\n`).split(/\r?\n/);
+  const cuts: number[] = [];
+  let at = 0;
+  for (const [i, line] of prose.split('\n').entries()) {
+    if (line === '' && source[i].trim() !== '') cuts.push(at);
+    at += line.length + 1;
+    if (source[i].endsWith(LEFT_OUT)) cuts.push(at);
+  }
+  return { prose, sentences, cuts };
+}
+
 // A "(" after ":" or ";" is an emoticon, and one with a quote mark on both sides is quoted text.
 function opensAside(text: string, at: number): boolean {
   const before = text[at - 1] ?? '';
@@ -414,14 +474,6 @@ function extractFromPatterns(
   if (!keyed) return null;
   const content = statedText(sentence);
   return content.length <= MAX_CHARS ? { content, category, tags: [category, 'captured'] } : null;
-}
-
-/** A sentence as capture stores it: its lead label and closing marks trimmed. */
-export function statedText(sentence: string): string {
-  return sentence
-    .replace(LEAD_LABEL, '')
-    .replace(/[.!?\s]+$/, '')
-    .trim();
 }
 
 /** The sentences a pattern reads in `text`: wrapped lines joined, bold cut, and none that starts
@@ -615,18 +667,30 @@ function extractSourced(text: string, cuts: Cutter, followUp = false, fromUser =
 /** Captures complete supported statements, each text parsed alone so a fence or heading in one never reaches the next.
  *  The first `userTexts` texts are a person's own words; on a repeat their copy wins, so it keeps `fromUser`,
  *  and a copy that is their rule wins over one that is not.
- *  From `firstFollowUp` on, those words answer the agent's work, so a statement in them can be kept as a note. */
+ *  From `firstFollowUp` on, those words answer the agent's work, so a statement in them can be kept as a note.
+ *  `neighbours`, when given, finds what stood beside each item of a text. */
 export function extractFromTexts(
   texts: readonly string[],
   userTexts = 0,
   firstFollowUp = userTexts,
+  neighbours?: (text: string) => (from: number, to: number) => Beside | undefined,
 ): ExtractedItem[] {
-  const items = texts.flatMap((text, i) =>
-    extractSourced(text, boldPairs, i >= firstFollowUp && i < userTexts, i < userTexts).map(
-      ({ item }) =>
-        i < userTexts ? { ...item, fromUser: true, turnsFromEnd: userTexts - 1 - i } : item,
-    ),
-  );
+  const items = texts.flatMap((text, i) => {
+    const found = extractSourced(
+      text,
+      boldPairs,
+      i >= firstFollowUp && i < userTexts,
+      i < userTexts,
+    );
+    const besideOf = found.length > 0 ? neighbours?.(text) : undefined;
+    return found.map(({ item, from, to }) => {
+      const beside = besideOf?.(from, to);
+      const placed = beside ? { ...item, beside } : item;
+      return i < userTexts
+        ? { ...placed, fromUser: true, turnsFromEnd: userTexts - 1 - i }
+        : placed;
+    });
+  });
   return oncePerText(latestCopies(items), (item) => assessAutomaticMemory(item.content).accepted);
 }
 

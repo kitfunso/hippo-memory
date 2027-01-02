@@ -14,6 +14,7 @@ import {
   type StrengthModel,
 } from './strength.js';
 import { isSuperseded } from './liveness.js';
+import { ownLeadIn } from '../util/beside-line.js';
 
 export const DEFAULT_SCHEMA_FIT = 0.5;
 
@@ -367,7 +368,7 @@ export function createSuccessor(
     scope: old.scope,
     owner: old.owner,
     sourceSessionId: old.sourceSessionId,
-    leadIn: old.leadIn,
+    leadIn: ownLeadIn(old),
     baseHalfLifeDays: opts.baseHalfLifeDays,
   };
   const next = createMemory(content, fields, now);

@@ -15,6 +15,7 @@ import { RECALL_RECORDING } from '../../api/recall/finish.js';
 import { sessionRing, type RingBuffer } from '../../api/recall/session-rings.js';
 import { hashQueryText } from '../../api/recall/anchoring.js';
 import { retrieveRanking } from '../../api/recall/recall.js';
+import { cutsLongNotes, withPieces } from '../../api/recall/pieces.js';
 import { fitRecall, otherProjectsLine, shownContinuity } from '../../api/recall/rows.js';
 import {
   availabilityPool,
@@ -50,6 +51,7 @@ import type {
  */
 interface RecallPresenterOptions {
   readonly ctx: Context;
+  readonly query: string;
   readonly anchorRing: RingBuffer | null;
   readonly queryHash: number;
   readonly out: RenderSlot;
@@ -181,7 +183,7 @@ function renderShownList(cut: SearchResult[], v: ShownListView): RenderedRecall 
 }
 
 function recallPresenter(budget: number, options: RecallPresenterOptions): ShowRanking {
-  const { ctx, anchorRing, queryHash, out, now } = options;
+  const { ctx, query, anchorRing, queryHash, out, now } = options;
   return (ranked, apiResult) => {
     // A copy is not a memory left out: counted, it prints a Cutoff block that takes a row's place.
     const ranking = { ...ranked, pool: dropLaterCopies(ranked.pool, (e) => e) };
@@ -192,7 +194,10 @@ function recallPresenter(budget: number, options: RecallPresenterOptions): ShowR
     const view = { hintPool, anchorRing, queryHash, ranking, paid, otherProjects, now };
     const render = (cut: SearchResult[]): RenderedRecall => renderShownList(cut, view);
     const fit = { room: paid.room, budget, floor: 1, cost: memoryCostAt(now) };
-    const rendered = fitRecall(ranking.ranked, { ...fit, render, textOf: (r) => r.text });
+    const rows = cutsLongNotes(ctx.config)
+      ? withPieces(ranking.ranked, query, paid.room)
+      : ranking.ranked;
+    const rendered = fitRecall(rows, { ...fit, render, textOf: (r) => r.text });
     out.rendered = rendered;
     return {
       ids: rendered.list.map((r) => r.entry.id),
@@ -227,6 +232,7 @@ export async function toolRecallText(ctx: Context, req: ToolRecallRequest): Prom
     toolRecallOptions(ctx, req),
     recallPresenter(budget, {
       ctx,
+      query,
       anchorRing,
       queryHash,
       out,

@@ -183,6 +183,8 @@ export type { ContinuityBlock } from '../../base/ports/store.js';
 export interface RecallResultItem {
   id: string;
   content: string;
+  /** The length of the whole note, when `content` holds pieces of it. */
+  wholeChars?: number;
   /** The conversation text that led into the memory; absent when unset. */
   leadIn?: string;
   /** The local day its words were saved, YYYY-MM-DD; absent when hippo does not know it. */

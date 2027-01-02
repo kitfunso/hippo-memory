@@ -27,7 +27,8 @@ import { summaryDirtyAudit } from '../../rules/audit-rows.js';
 import { errorMessage, log, errorFields } from '../../../base/util/log.js';
 import { auditRejectionRefusal, audit } from '../audit/audit-event.js';
 import { appendAuditEvents } from '../audit/audit.js';
-import { claimSupersede } from './merge-sources.js';
+import { claimSupersede, type SupersedeClaim } from './merge-sources.js';
+import { clearReplacedNeighbours } from '../review/neighbour-cleanup.js';
 import { readEntriesByIds } from './entry-reads.js';
 import {
   stampOriginProject,
@@ -477,29 +478,24 @@ export function renameEntrySourceAndOrigin(
   return Number(done.changes ?? 0);
 }
 
-/** A tenant's row `id` and the row `newId` that supersedes it. */
-interface SupersedeEntryOptions {
-  readonly tenantId: string;
-  readonly id: string;
-  readonly newId: string;
-}
-
-/** Marks `id` superseded by `newId`; false when another writer superseded it first. */
+/** Marks `id` superseded by the stored `newId`; false when another writer superseded it first. */
 export function supersedeEntry(
   db: DatabaseSyncLike,
-  { tenantId, id, newId }: SupersedeEntryOptions,
+  { tenantId, id, newId }: Omit<SupersedeClaim, 'says'>,
 ): boolean {
   const result = cachedStatement(
     db,
     `UPDATE memories SET superseded_by = ? WHERE id = ? AND tenant_id = ? AND ${notSupersededIn()}`,
   ).run(newId, id, tenantId);
-  return Number(result.changes ?? 0) !== 0;
+  if (Number(result.changes ?? 0) === 0) return false;
+  clearReplacedNeighbours(db, { tenantId, id, newId });
+  return true;
 }
 
 /** claimSupersede in the caller's transaction, with the supersede audit row. */
 export function supersedeInTx(
   db: DatabaseSyncLike,
-  claim: SupersedeEntryOptions & { actor: string },
+  claim: SupersedeClaim & { actor: string },
 ): boolean {
   if (!claimSupersede(db, claim)) return false;
   const { tenantId, id, newId, actor } = claim;
@@ -763,7 +759,8 @@ export function commitSupersede(
   auditingRefusal(db, actor, () =>
     withWriteScope(db, 'supersede', () => {
       assertMayChange(db, write, oldId);
-      if (!claimSupersede(db, { tenantId, id: oldId, newId: successor.id, actor })) {
+      const claim = { tenantId, id: oldId, newId: successor.id, says: successor.content, actor };
+      if (!claimSupersede(db, claim)) {
         throw new ConflictError(`Memory ${oldId} already superseded by another writer`);
       }
       writeEntryDbOnly(db, successor, { actor, afterWrite });

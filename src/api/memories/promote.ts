@@ -45,6 +45,7 @@ import {
   screenWrite,
   type ReviewGroup,
 } from './write-screen.js';
+import { ownLeadIn, withoutNeighbours } from '../../base/util/beside-line.js';
 
 /** `globalId` names the copy in the global store; on a shared store nothing is copied and it
  * equals `sourceId`. */
@@ -119,7 +120,7 @@ export async function promote(
  * row gets its folder back. */
 function globalCopyOf(local: StoreHome, entry: MemoryEntry): MemoryEntry {
   return {
-    ...entry,
+    ...withoutNeighbours(entry),
     id: generateId('g'),
     source: `promoted:${local.folder}`,
     originProject: sharedOrigin(local, entry),
@@ -284,7 +285,7 @@ async function supersedeScreened(
   const tags = withoutCaptureTags(overrides.tags ?? [...searchTags(target.tags)]);
   const verdict = screenWrite(ctx.actor, {
     // The successor keeps the old row's lead-in, and recall shows it above the new content.
-    text: { content: newContent, leadIn: target.leadIn },
+    text: { content: newContent, leadIn: ownLeadIn(target) },
     tags,
     scope: target.scope ?? null,
     untrusted: false,

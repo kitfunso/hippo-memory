@@ -6,9 +6,12 @@ import type { ForgottenCheck } from '../../../base/ports/store/rejections.js';
 import { audit } from '../audit/audit-event.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
+import { barredNeighbours } from '../capture/allowed-neighbours.js';
+import { readEntriesByIds } from '../entries/entry-reads.js';
 import { replaceFtsRows } from '../entries/entry-row.js';
 import { updateStatsUnlessBusy } from '../entries/index-and-stats.js';
 import type { StoreFiles } from '../runtime/open.js';
+import { ownLeadIn } from '../../../base/util/beside-line.js';
 import { memoryIdOrNull } from '../../../base/memory/memory-id.js';
 import { MARK } from '../../../base/records/person-name.js';
 import { tombstoneDigest } from '../../../base/records/rejection-digest.js';
@@ -23,6 +26,7 @@ import {
 import { heldTexts } from '../../../base/util/same-text.js';
 import { markGraphDirty } from '../graph/graph-queue.js';
 import { forgottenAmong, saidAfter } from '../review/forgotten.js';
+import { clearNeighboursOf, keepsNeighbours } from '../review/neighbour-cleanup.js';
 import { rejectedValues } from '../review/rejection.js';
 import { liveColumns, quoted } from './change-recorder.js';
 import { isNoteTable, placeOf } from './person-places.js';
@@ -219,7 +223,7 @@ function noteText(row: Row) {
   if (!isStringValue(content)) return undefined;
   return {
     content,
-    leadIn: isStringValue(lead_in) ? lead_in : null,
+    leadIn: isStringValue(lead_in) ? (ownLeadIn({ leadIn: lead_in }) ?? null) : null,
     source: isStringValue(source) ? source : '',
     ...placement(note),
   };
@@ -346,10 +350,29 @@ function undoChanges(
   for (const change of allowed.reverse()) if (!isRefusal(change)) restore(change);
   settleVectors(db, allowed, notes);
   reindex(db, tenantId, [...notes.values()]);
+  dropBarredNeighbours(db, tenantId, ids, deletion);
   markMirrorsDue(db, ids);
   refreshGraph(db, tenantId, ids);
   const lostColumns = [...run.lost];
   return { restored, missed, stayed, records, owners, barred, barredRecords, lostColumns };
+}
+
+/** A sentence beside a line can have been deleted since, and the line comes back without it. */
+function dropBarredNeighbours(
+  db: DatabaseSyncLike,
+  tenantId: string,
+  ids: readonly string[],
+  { deletedAt: saidAt, projectNames }: DeleteContext,
+): void {
+  if (!keepsNeighbours(db)) return;
+  const rows = [...readEntriesByIds(db, ids, tenantId).values()];
+  const checks = rows.map((row) => ({ row, projectNames, saidAt }));
+  const barred = barredNeighbours(db, tenantId, checks);
+  clearNeighboursOf(
+    db,
+    tenantId,
+    rows.filter((_, i) => barred[i]).map((row) => row.id),
+  );
 }
 
 /** The notes `changes` touched, each with the row it was before the first of them. */

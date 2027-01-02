@@ -9,6 +9,7 @@ import {
   type JsonValue,
 } from '../../base/util/json.js';
 import type { LineLog } from '../../base/util/log.js';
+import { statedText } from '../../base/session/lead-label.js';
 import { duplicateKey } from '../../base/util/same-text.js';
 import { askModel } from '../../domain/llm/ask-model.js';
 import {
@@ -17,7 +18,6 @@ import {
   leftOpen,
   pickedText,
   statedSentences,
-  statedText,
   type ExtractedItem,
 } from './extract.js';
 import { scrubForSharing } from './share-scrub.js';
