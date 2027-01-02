@@ -15,6 +15,7 @@ import { ConflictError } from '../../base/errors/api-errors.js';
 import { HttpError, rethrowIfRequestExpired } from '../../base/errors/http-errors.js';
 import { RawAppendOnlyError } from '../../base/errors/raw-append-only.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
+import { leavesTombstone } from '../../base/memory/keep-rules.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { AT_RISK_BELOW, STRONG_FROM } from '../../base/memory/strength-bands.js';
@@ -109,11 +110,24 @@ function rawRefusal(id: string): ToolRefusal {
   );
 }
 
+// A pin says that a person wants the note kept, and a forget has no undo.
+const pinnedRefusal = (id: string): ToolRefusal =>
+  new ToolRefusal(
+    `${id} is pinned, so nothing was deleted. A person can delete it for good: hippo forget ${id}`,
+  );
+
+const againLine = (entry: MemoryEntry): string =>
+  leavesTombstone(entry)
+    ? 'hippo cannot undo this, and it learned these words by itself, so it now refuses them. If it was a ' +
+      'mistake, a person must run `hippo unreject` before the text can be saved again.'
+    : 'hippo cannot undo this. If it was a mistake, save the text again with hippo_remember.';
+
 export function runForgetTool(call: ToolCall): Promise<string> {
   const ctx = mcpApiContext(call.ctx);
   return refusing(async () => {
     const id = idOf(call);
     const entry = await writable(call, ctx, id);
+    if (entry.pinned) throw pinnedRefusal(id);
     const newer = await newerInReach(ctx, entry, toolProject(call, false));
     await notePrivateRead(ctx, [entry]);
     const report = await forget(ctx, id).catch((err) => {
@@ -122,7 +136,7 @@ export function runForgetTool(call: ToolCall): Promise<string> {
     const text = shownText(entry);
     const lines = [
       `Forgot ${id}: ${framedText(entry.tags, truncateWithEllipsis(text, FORGOTTEN_TEXT_CHARS, '…'))}`,
-      'hippo cannot undo this. If it was a mistake, save the text again with hippo_remember.',
+      againLine(entry),
       text.length > FORGOTTEN_TEXT_CHARS && 'The text above is cut, and the rest is gone.',
       newer !== null && `It was an old version: ${newer} replaced it and stays.`,
       ...removalLines(report, GLOBAL_STORE),

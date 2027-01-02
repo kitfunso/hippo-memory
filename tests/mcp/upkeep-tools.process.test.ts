@@ -415,6 +415,12 @@ describe('refusals', () => {
     expect(await refusal(root, () => agent('hippo_forget', { id }))).toContain(`hippo forget ${id} --archive --reason`);
   });
 
+  it.each(WAYS)('over %s, a pinned note stays, and the answer names the command of a person', async (name) => {
+    const { root, agent } = way(name);
+    const id = seed(root, { pinned: true });
+    expect(await refusal(root, () => agent('hippo_forget', { id }))).toContain(`hippo forget ${id}`);
+  });
+
   it.each(WAYS)('over %s, a replaced note is not replaced again: the answer names the newer one', async (name) => {
     const { root, agent } = way(name);
     const newer = seed(root);
@@ -442,6 +448,16 @@ describe('what a reply may hold', () => {
     const { root, agent } = way('stdio');
     const id = seed(root, { source: `agent-memory:claude-code:p-${'a1b2c3'.repeat(2)}/deploy.md#${'0'.repeat(16)}` });
     expect((await agent('hippo_forget', { id })).text).toContain('Delete it there too');
+  });
+
+  it('says that words which hippo learned stay out after a forget, and who can let them in', async () => {
+    const { root, agent } = way('stdio');
+    const id = seed(root, { source: 'git-learn' });
+    const words = readEntry(root, id)?.content ?? '';
+    const { text } = await agent('hippo_forget', { id });
+    await expect(agent('hippo_remember', { text: words })).rejects.toThrow('hippo unreject');
+    expect(text).toContain('hippo unreject');
+    expect(text).not.toContain('save the text again with hippo_remember');
   });
 
   it('says when an admin must review the new text first', async () => {
