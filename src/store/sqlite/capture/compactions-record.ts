@@ -13,7 +13,7 @@ import {
 import type { RolledBack } from '../../../db/busy.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
 import { gatedWrite } from './gated-write.js';
-import { askInWrite } from '../review/forgotten.js';
+import { askInWrite, deletedSince } from '../review/forgotten.js';
 import {
   COMPACTION_MEMORY_TAG,
   COMPACTION_SOURCE_PREFIX,
@@ -573,35 +573,17 @@ export interface SaveItemsOptions {
   readonly onPersonal?: (written: number) => void;
 }
 
-/** One check for each row, then the names in all that the record keeps: the summary, then each item,
- * as an item can stay in the record and become no row. */
-function saveChecks(
+/** Marks the record done with the items that no delete holds back. After a delete its summary goes
+ * whole: it can say the words again, and it is too long to ask the marks about. */
+function finishRecord(
   db: DatabaseSyncLike,
-  files: StoreFiles,
-  ctx: ItemContext,
-  rows: readonly string[],
-): ForgottenCheck[] {
-  const { tenantId, recordId, items, chatStartedAt: saidAt } = ctx;
-  const summary = recordId === null ? null : compactionProgress(db, tenantId, recordId)?.summary;
-  const names = [summary ?? '', ...items].map((content) => ({
-    row: { content },
-    projectNames: [],
-    saidAt,
-    onlyNames: true as const,
-  }));
-  return [...itemChecks(files, ctx, rows), ...names];
-}
-
-/** The items that stay in the record; undefined when nothing was refused, so all of it stays. */
-function itemsToKeep(
-  items: readonly string[],
-  rows: readonly string[],
-  isForgotten: (check: number) => boolean,
-): string[] | undefined {
-  const refused = new Set(rows.filter((_, i) => isForgotten(i)));
-  const [summaryNamed, ...itemNamed] = ['', ...items].map((_, i) => isForgotten(rows.length + i));
-  const kept = items.filter((item, i) => !refused.has(item) && !itemNamed[i]);
-  return kept.length === items.length && !summaryNamed ? undefined : kept;
+  { tenantId, recordId, chatStartedAt }: ItemContext,
+  kept: readonly string[],
+  itemsWritten: number,
+): void {
+  if (recordId === null) return;
+  const left = deletedSince(db, tenantId, chatStartedAt) ? kept : undefined;
+  markCompactionDone(db, tenantId, recordId, itemsWritten, left);
 }
 
 /** Items that become rows, then the record `done`, in one transaction so two sessions cannot
@@ -613,7 +595,7 @@ export function saveItems(
   const rows = writableItemRows(ctx.items, log);
 
   let finishedItems = 0;
-  const question = { tenantId: ctx.tenantId, checks: () => saveChecks(db, files, ctx, rows) };
+  const question = { tenantId: ctx.tenantId, checks: () => itemChecks(files, ctx, ctx.items) };
   const save = (
     isForgotten: (check: number) => boolean,
     rollback: <V>(value: V) => RolledBack<V>,
@@ -626,7 +608,7 @@ export function saveItems(
         return rollback(null);
       }
     }
-    const forgotten = new Set(rows.filter((_, i) => isForgotten(i)));
+    const forgotten = new Set(ctx.items.filter((_, i) => isForgotten(i)));
     const written = writeScopedRows(db, {
       files,
       ctx,
@@ -641,10 +623,8 @@ export function saveItems(
       recallBoostAblated: !files.strength.recallStrengthens,
     };
     strengthenRetrievedOn(db, written.restated, strengthen, files);
-    if (ctx.recordId !== null) {
-      const kept = itemsToKeep(ctx.items, rows, isForgotten);
-      markCompactionDone(db, ctx.tenantId, ctx.recordId, written.written.length, kept);
-    }
+    const kept = ctx.items.filter((item) => !forgotten.has(item));
+    finishRecord(db, ctx, kept, written.written.length);
     return written;
   };
   const writes = askInWrite<ItemWrites, null>(db, 'save_items', question, save);

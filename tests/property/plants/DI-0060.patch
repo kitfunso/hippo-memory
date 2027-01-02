@@ -1,0 +1,13 @@
+diff --git a/src/store/sqlite/capture/compactions-record.ts b/src/store/sqlite/capture/compactions-record.ts
+index c7c5481c7..af7b633c1 100644
+--- a/src/store/sqlite/capture/compactions-record.ts
++++ b/src/store/sqlite/capture/compactions-record.ts
+@@ -566,7 +566,7 @@ function finishRecord(
+   itemsWritten: number,
+ ): void {
+   if (recordId === null) return;
+-  const left = deletedSince(db, tenantId, chatStartedAt) ? kept : undefined;
++  const left = undefined;
+   markCompactionDone(db, tenantId, recordId, itemsWritten, left);
+ }
+ 

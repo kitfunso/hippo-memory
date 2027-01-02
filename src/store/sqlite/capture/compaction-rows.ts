@@ -235,7 +235,6 @@ export function markSnapshotSavedRow(
 interface Progress {
   readonly status: CompactionStatus;
   readonly items_written: number;
-  readonly summary: string | null;
 }
 
 export function compactionProgress(
@@ -246,7 +245,7 @@ export function compactionProgress(
   // SAFETY: the SELECT names each column of Progress.
   return cachedStatement(
     db,
-    `SELECT status, items_written, summary FROM compactions WHERE tenant_id = ? AND id = ?`,
+    `SELECT status, items_written FROM compactions WHERE tenant_id = ? AND id = ?`,
   ).get(tenantId, id) as Progress | undefined;
 }
 
@@ -257,7 +256,7 @@ export function markCompactionDone(
   itemsWritten: number,
   kept?: readonly string[],
 ): void {
-  // The full summary can repeat the refused item outside the list.
+  // The summary can say a refused item again outside the list.
   if (kept) {
     cachedStatement(
       db,
