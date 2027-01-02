@@ -1,5 +1,5 @@
 import { MemoryEntry, Layer, createMemory } from '../../base/memory/entry.js';
-import { untrustedField } from '../../domain/trust/instruction-detect.js';
+import { isVouchedFor, untrustedField } from '../../domain/trust/instruction-detect.js';
 import { calculateStrength } from '../../base/memory/strength.js';
 import { tokenize } from '../../base/util/tokenize.js';
 import { overlapPartners } from './overlap-index.js';
@@ -20,7 +20,7 @@ import {
   derivationPartitionKey,
   isPersonalScope,
 } from '../../base/scope/recall-scope.js';
-import { INSTRUCTION_LIKE_TAG, instructionIn, isVouchedFor } from '../trust/instruction-detect.js';
+import { INSTRUCTION_LIKE_TAG, instructionIn } from '../trust/instruction-detect.js';
 import { keptAsWritten, recordPhaseFailure, type SleepRun } from './run.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
 import { isSuperseded } from '../../base/memory/liveness.js';

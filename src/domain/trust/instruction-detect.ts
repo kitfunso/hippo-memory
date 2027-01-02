@@ -23,7 +23,7 @@ export function isUntrustedSource(tags: readonly string[]): boolean {
   return tags.some((t) => UNTRUSTED_TAGS.includes(t));
 }
 
-/** Whether a person stands behind the text. File and connector notes are saved as verified too. */
+/** Whether a person stands behind the text. File, connector and flagged notes can be verified too. */
 export function isVouchedFor(entry: Pick<MemoryEntry, 'confidence' | 'tags'>): boolean {
   return entry.confidence === 'verified' && !isUntrustedSource(entry.tags);
 }
