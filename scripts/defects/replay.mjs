@@ -165,7 +165,8 @@ export function initRepo(dest, runGit = run) {
 function applyPatch(dest, patchFile, plant) {
   const refused = vetPatch(patchFile, plant);
   if (refused) return { ok: false, detail: refused };
-  const init = initRepo(dest);
+  // The patch check uses one folder for every plant, since a git init costs more than the patch on Windows.
+  const init = existsSync(join(dest, '.git')) ? { ok: true } : initRepo(dest);
   if (!init.ok) return { ok: false, detail: `git init failed: ${init.tail}` };
   const files = plant.files;
   const before = fingerprints(dest, files);
@@ -523,8 +524,7 @@ function replay(root, ids, opts = {}) {
   return { results, others, notes: kept.notes, written: kept.changed };
 }
 
-function patchCopy(root, plant) {
-  const dest = mkdtempSync(join(tmpdir(), 'hippo-patch-check-'));
+function patchCopy(root, plant, dest) {
   try {
     for (const file of plant.files) {
       const from = join(root, file);
@@ -534,7 +534,7 @@ function patchCopy(root, plant) {
     }
     return applyPatch(dest, join(root, plant.patch), plant);
   } finally {
-    removeDirOfWorker(dest);
+    for (const file of plant.files) rmSync(join(dest, file), { force: true });
   }
 }
 
@@ -547,11 +547,16 @@ function checkPatches(root) {
   const ledger = readLedger(root);
   const plants = readPlants(root);
   const proved = [...ledger.rows, ...ledger.intake].filter((row) => row.state === 'proved');
-  return proved.map(({ id }) => {
-    const plant = plants.find((entry) => entry.id === id);
-    if (!plant) return noPlantEntry(id);
-    return { id, patch: plant.patch, files: plant.files, ...patchCopy(root, plant) };
-  });
+  const dest = mkdtempSync(join(tmpdir(), 'hippo-patch-check-'));
+  try {
+    return proved.map(({ id }) => {
+      const plant = plants.find((entry) => entry.id === id);
+      if (!plant) return noPlantEntry(id);
+      return { id, patch: plant.patch, files: plant.files, ...patchCopy(root, plant, dest) };
+    });
+  } finally {
+    removeDirOfWorker(dest);
+  }
 }
 
 function refreshLine({ id, patch, files }) {
