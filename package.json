@@ -114,7 +114,7 @@
     "oxfmt": "0.83.0",
     "oxlint": "^1.78.0",
     "rolldown": "1.5.1",
-    "typescript": "^5.4.0",
+    "typescript": "^7.1.2",
     "vite": "^8.3.2",
     "vitest": "^5.0.3",
     "yaml": "^2.9.1"
