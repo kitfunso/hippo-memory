@@ -33,6 +33,7 @@ const NOT_A_PLAN =
 const TOLD =
   'hippo now builds your rule page by itself after a chat, from what you type. ' +
   'It uses a few small Sonnet calls on your Claude plan. Stop it: hippo rules off';
+const TOLD_FIRST = `${TOLD} The first time it reads your last 30 days and uses more.`;
 const ASK =
   'Ask the user one time, before you start on their request: "Shall hippo build your rule page by itself after ' +
   'a chat? It uses your Claude plan." On yes run: hippo rules on. On no, or with no answer, run nothing.';
@@ -469,13 +470,18 @@ describe('the chat start', () => {
   });
 
   it.each([
-    ['the old page sentence', (): void => (writeOld(), seed('told-next', {})), `${TOLD}\n${OLD_NOTICE}`],
-    ['the 14-day line', (): void => seed('told-next'), `${TOLD}\n${STALE}`],
+    ['what the first run costs, with an old page', (): void => (writeOld(), seed('told-next', {})), TOLD_FIRST],
+    ['no 14-day line before it builds', (): void => seed('told-next'), TOLD],
     ['no 14-day line while on', (): void => seed({ since: BUILT }), undefined],
     ['the 14-day line when off', (): void => seed('off'), STALE],
-    ['the 14-day line before hippo looked', (): void => seed(), STALE],
-    ['the old page sentence while on', (): void => (writeOld(), seed({ since: BUILT }, {})), OLD_NOTICE],
-  ])('gives the person %s, one line each', (_name, arrange, message) => {
+    ['the 14-day line with no plan', (): void => seed('no-plan'), STALE],
+    ['no 14-day line before hippo looked', (): void => seed(), undefined],
+    ['no old page sentence while on', (): void => (writeOld(), seed({ since: BUILT }, {})), undefined],
+    ['no old page sentence before hippo looked', (): void => writeOld(), undefined],
+    ['the old page sentence when off', (): void => (writeOld(), seed('off', {})), OLD_NOTICE],
+    ['the old page sentence with no plan', (): void => (writeOld(), seed('no-plan', {})), OLD_NOTICE],
+    ['the old page sentence beside the question', (): void => (writeOld(), seed('ask-next', {})), OLD_NOTICE],
+  ])('T21 gives the person %s', (_name, arrange, message) => {
     vi.stubEnv('HIPPO_FAKE_NOW', OLD_AGE);
     arrange();
     expect(hook().systemMessage).toBe(message);

@@ -28,6 +28,15 @@ export interface RuleBook {
     | AutoOn;
 }
 
+/** The book before there is a file. */
+export const NO_BOOK: RuleBook = {
+  version: 2,
+  pages: {},
+  nextLine: 1,
+  readTo: null,
+  builtAt: null,
+};
+
 /** Automatic is on, for messages typed after `since`. */
 export interface AutoOn {
   readonly since: string;

@@ -6,14 +6,7 @@ import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import {
-  isBuilt,
-  latest,
-  linesOf,
-  pagesFor,
-  switchedOn,
-  type RuleBook,
-} from '../../domain/rule-page/book.js';
+import { isBuilt, latest, linesOf, pagesFor, type RuleBook } from '../../domain/rule-page/book.js';
 import { linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
@@ -37,6 +30,7 @@ const REMIND_DAYS = 14;
 const TOLD =
   'hippo now builds your rule page by itself after a chat, from what you type. ' +
   'It uses a few small Sonnet calls on your Claude plan. Stop it: hippo rules off';
+const FIRST_READ = 'The first time it reads your last 30 days and uses more.';
 const ASK =
   'Ask the user one time, before you start on their request: "Shall hippo build your rule page ' +
   'by itself after a chat? It uses your Claude plan." On yes run: hippo rules on. ' +
@@ -89,9 +83,8 @@ async function waitingState(auto: RuleBook['auto']): Promise<Waiting | undefined
   return isScriptedClaude(envClaudeEntrypoint() ?? '') ? undefined : auto;
 }
 
-/** The line that asks for a new build of old pages; none while hippo builds by itself. */
+/** The line that asks for a new build of old pages. */
 function staleLine(book: RuleBook | null, now: number): string | undefined {
-  if (switchedOn(book?.auto)) return undefined;
   // The first build can stop part way, and its pages get old too.
   const built =
     book?.builtAt ?? latest(Object.values(book?.pages ?? {}).map((p) => p.page?.builtAt));
@@ -110,9 +103,16 @@ async function newsFor(
   const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
   // `rules build` is refused with either switch off, so nothing asks for one.
   if (!capture.userMessages || !pinnedInject.enabled) return {};
-  const waiting = await waitingState(book?.auto);
+  const auto = book?.auto;
+  const waiting = await waitingState(auto);
+  // A person is asked for the typed command only when hippo will not build by itself.
+  const asks = auto === 'off' || auto === 'ask-next' || auto === 'no-plan';
   const age = notice === null ? staleLine(book, now) : `hippo: ${notice}`;
-  const rows = [waiting === 'told-next' ? TOLD : undefined, age].filter((row) => row !== undefined);
+  // An old page that no typed build has replaced makes the first run a large one.
+  const told = notice === null ? TOLD : `${TOLD} ${FIRST_READ}`;
+  const rows = [waiting === 'told-next' ? told : undefined, asks ? age : undefined].filter(
+    (row) => row !== undefined,
+  );
   return { reminder: rows.length > 0 ? rows.join('\n') : undefined, waiting };
 }
 

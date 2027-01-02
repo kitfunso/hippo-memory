@@ -9,7 +9,7 @@ import {
   type JsonValue,
 } from '../base/util/json.js';
 import { errorClassFields, errorCode, errorMessage, log } from '../base/util/log.js';
-import type { RuleBook } from '../domain/rule-page/book.js';
+import { NO_BOOK, type RuleBook } from '../domain/rule-page/book.js';
 import type { RulePage } from '../domain/rule-page/page.js';
 import { removeFile, writeFileAtomic } from '../host/atomic-write.js';
 import { takeFileLock } from '../host/file-lock.js';
@@ -192,7 +192,8 @@ export function changeBook(
   if (take.kind !== 'taken') return false;
   try {
     const file = readRuleBook(globalRoot);
-    const next = file.kind === 'book' ? change(file.book) : null;
+    const next =
+      file.kind === 'unreadable' ? null : change(file.kind === 'book' ? file.book : NO_BOOK);
     if (next !== null) writeRuleBook(globalRoot, next);
     return next !== null;
   } finally {

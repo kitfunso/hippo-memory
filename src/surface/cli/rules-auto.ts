@@ -23,6 +23,7 @@ import {
 } from '../../domain/rule-page/build.js';
 import { READ_SYSTEM, type Message, type RulePage } from '../../domain/rule-page/page.js';
 import { loadConfig } from '../../host/config-file.js';
+import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { claudeCodeLlm, claudePayer } from '../../infra/claude-code-llm.js';
 import { changeBook, hasOldPage, readRuleBook } from '../../infra/rule-page-file.js';
 import { releaseUnread, takeUnread, type UnreadChat } from '../capture/session-worker.js';
@@ -81,23 +82,39 @@ function bookOf(root: string): RuleBook | null {
   return file.kind === 'book' ? file.book : null;
 }
 
-/** Why the settings allow no call, or null. */
-function settingsRefusal({ root, tenantId }: Run): string | null {
+const keyIsSet = (): boolean => Boolean(envAnthropicApiKey() || envAnthropicAuthToken());
+
+/** Why the settings let no page be built, or null. */
+function settingsRefusal({ root, tenantId }: Pick<Run, 'root' | 'tenantId'>): string | null {
   const shared = noPageReason(tenantId);
   if (shared !== null) return shared;
   const { capture, pinnedInject } = loadConfig(root);
   if (!capture.userMessages) return 'capture.userMessages is false';
   if (!pinnedInject.enabled) return 'pinnedInject.enabled is false';
-  if (envAnthropicApiKey() || envAnthropicAuthToken()) {
-    return 'an Anthropic key or token is set, so your plan may not pay';
-  }
   return null;
+}
+
+const NEXT_START = { plan: 'told-next', login: 'ask-next', none: 'no-plan' } as const;
+
+/** At a chat's end, until hippo has decided: who pays sets what the next chat start does. */
+export async function firstLook(
+  root: string,
+  tenantId: string,
+  was: 'no-plan' | undefined,
+): Promise<void> {
+  if (settingsRefusal({ root, tenantId }) !== null) return;
+  // claude starts in this folder, which a person with project stores only does not have yet.
+  fs.mkdirSync(root, PRIVATE_DIR);
+  const next = NEXT_START[keyIsSet() ? 'none' : await claudePayer(root)];
+  if (next === was) return;
+  changeBook(root, (book) => (book.auto === was ? { ...book, auto: next } : null));
 }
 
 /** Why no call may go out now, or null; `count` 1 books the call in the same write. */
 async function callRefusal(run: Run, since: string, count: 0 | 1): Promise<string | null> {
   const set = settingsRefusal(run);
   if (set !== null) return set;
+  if (keyIsSet()) return 'an Anthropic key or token is set, so your plan may not pay';
   const payer = await claudePayer(run.root);
   const day = now().slice(0, 10);
   // Stays when the lock is held, and then a typed build works now.

@@ -58,8 +58,9 @@ export async function handleSessionEndWorker({
     return;
   }
   if (close === 'notes') yieldToTheChat();
+  const rules = ruleSwitch(flags);
   // Before the save, so a worker that dies in it still leaves the mark.
-  const rulesRoot = markForRules(flags);
+  if (rules && switchedOn(rules.auto)) markChat(flags);
   await runSessionWorker(
     stringFlag(flags, 'session-id') ?? null,
     close,
@@ -67,26 +68,35 @@ export async function handleSessionEndWorker({
     (line, opts) => appendSessionEndCloseLog(logFile, line, opts),
   );
   // A hook that runs the save itself must not wait for model calls.
-  if (rulesRoot === null || boolFlag(flags, 'no-run')) return;
-  await runSessionWorker('rule-pages', close, (mode) => runRulesIfDue(rulesRoot, tenantId, mode));
+  if (rules === null || boolFlag(flags, 'no-run')) return;
+  const { root, auto } = rules;
+  if (switchedOn(auto)) {
+    await runSessionWorker('rule-pages', close, (mode) => runRulesIfDue(root, tenantId, mode));
+  } else if (close === 'full' && (auto === undefined || auto === 'no-plan')) {
+    const { firstLook } = await import('../rules-auto.js');
+    await firstLook(root, tenantId, auto);
+  }
 }
 
 // A chat waits this long after a reply, so one run reads many messages.
 const RUN_AFTER_MS = 10 * 60_000;
 
-/** With automatic on, marks a chat of Claude Code as unread and gives the global store, else null. */
-function markForRules(flags: CliFlags): string | null {
+/** The global store and its switch, for a chat of Claude Code; null when rule pages have no part. */
+function ruleSwitch(flags: CliFlags) {
   if (envReadOnly() || stringFlag(flags, 'runtime') !== 'claude-code') return null;
   const root = cliGlobalRoot();
   const file = readRuleBook(root);
-  if (file.kind !== 'book' || !switchedOn(file.book.auto)) return null;
+  if (file.kind === 'unreadable') return null;
+  return { root, auto: file.kind === 'book' ? file.book.auto : undefined };
+}
+
+function markChat(flags: CliFlags): void {
   const id = stringFlag(flags, 'session-id');
   const transcript = stringFlag(flags, 'transcript');
   if (id && transcript) {
     const at = cliInfra().clock().toISOString();
     markUnread({ id, file: path.resolve(transcript), at });
   }
-  return root;
 }
 
 async function runRulesIfDue(root: string, tenantId: string, mode: WorkerMode): Promise<void> {

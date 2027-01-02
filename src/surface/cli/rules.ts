@@ -8,6 +8,7 @@ import {
   isBuilt,
   latest,
   linesOf,
+  NO_BOOK,
   pageAt,
   pageKey,
   pagesFor,
@@ -73,7 +74,6 @@ const NO_PLAN =
 const UNFINISHED = 'The build did not finish: run hippo rules build again';
 const PROGRESS_MS = 3_000;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
-const NO_BOOK: RuleBook = { version: 2, pages: {}, nextLine: 1, readTo: null, builtAt: null };
 
 const say = (line: string): void => console.log(line);
 const count = (n: number, one: string, many = `${one}s`): string =>
