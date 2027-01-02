@@ -580,6 +580,17 @@ describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed c
     expect(stamp(CAUSE)).toBe(stamp('Birch keeps'));
   });
 
+  it('starts no gh for hippo sleep or hippo init', () => {
+    const p = project();
+    oneRun(p);
+    const PATH = `${path.join(p.base, 'gh')}${path.delimiter}${path.join(p.base, 'tools')}`;
+    const env = { HOME: path.join(p.base, 'home'), PATH, HIPPO_SKIP_SCHEDULE: '1' };
+    for (const args of [['sleep'], ['init', '--no-hooks', '--no-schedule']]) {
+      expect(hippoRun(args, { cwd: p.repo, env }).status).toBe(0);
+    }
+    expect([p.calls(), p.notes()]).toEqual([[], []]);
+  });
+
   it('reads each repo of --repos into the global store, stamped with that repo', () => {
     const p = project();
     const home = path.join(p.base, 'home');
