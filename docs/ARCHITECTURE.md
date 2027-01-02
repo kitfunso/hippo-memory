@@ -100,15 +100,6 @@ One worker runs per chat. A request that comes meanwhile waits in `~/.hippo/sess
 
 A reply save that worked writes no log line, because the Codex wrapper prints that log at its start. A failed one writes one line and leaves the cursor, so the next close reads the same words.
 
-## Failed checks
-
-`hippo learn --git` with `failedChecks.enabled` reads the failed runs of the current branch. The parts: the `gh` port (`src/base/ports/gh.ts`), the process (`src/infra/gh-runner.ts`), the reader of `gh`'s JSON and log form (`src/domain/learn/failed-checks.ts`) and the step (`src/surface/cli/failed-checks.ts`). `learn.ts` loads the step only with the switch on, so neither init nor sleep can call it.
-
-- The note is saved by `rememberFailedCommand`, as `hippo watch` saves one, with the workflow name as the command. The log loses the job, step, time and `##[...]` marks, and the rows after each job's last `##[error]`, before `tellingPart` cuts it.
-- Secrets are masked before email addresses. The other order eats the `@host` that marks a URL password.
-- `checks-read.json` in the store names the runs already read, newest 500, under `checks-read.lock.db`. A run is written there before its note, so no later failure can save it twice. Both files are ignored by git from the first write, not through `MACHINE_FILES`, so a store with the switch off is not touched.
-- The entries are not per tenant: one run is read by one tenant of a store.
-
 ## The dashboard's reads
 
 The dashboard reads hippo.db through `DashboardReads` (src/base/ports/store/dashboard-reads.ts), served by `sqliteDashboardReads`. No read hands JavaScript a number of rows that grows with the tenant. Per-project counts come from SQL aggregates. A memory list is one sorted `LIMIT ... OFFSET` page. A project with more than 4,000 live rows draws a 64 by 32 grid per layer in place of its points. `tests/dashboard/dashboard-reads-bounded.server.test.ts` holds this: five times the rows reads the same rows. Before wave 1020g, a reader thread held an in-memory snapshot of every live row of the tenant and rebuilt it on each new snapshot id.
@@ -120,6 +111,15 @@ The dashboard reads hippo.db through `DashboardReads` (src/base/ports/store/dash
 - The snapshot id (src/api/dashboard/snapshot-clock.ts) no longer names a stored copy of the data. The id still holds for 10 s after an outside commit and for at most 5 minutes, so the UI refetches its panels as often as before. The reads are live, so inside that window a panel can show rows committed after its id.
 
 Design provenance for src/: which roadmap item or release added a behaviour, schema history, measurements and alternatives tried. Source comments keep the one-line reason; this file keeps the record, quoted from the comment it came from.
+
+## Failed checks
+
+`hippo learn --git` with `failedChecks.enabled` reads the failed runs of the current branch. The parts: the `gh` port (`src/base/ports/gh.ts`), the process (`src/infra/gh-runner.ts`), the reader of `gh`'s JSON and log form (`src/domain/learn/failed-checks.ts`) and the step (`src/surface/cli/failed-checks.ts`). `learn.ts` loads the step only with the switch on, so neither init nor sleep can call it.
+
+- The note is saved by `rememberFailedCommand`, as `hippo watch` saves one, with the workflow name as the command. The log loses the job, step, time and `##[...]` marks, and the rows after each job's last `##[error]`, before `tellingPart` cuts it.
+- Secrets are masked before email addresses. The other order eats the `@host` that marks a URL password.
+- `checks-read.json` in the store names the runs already read, newest 500, under `checks-read.lock.db`. A run is written there before its note, so no later failure can save it twice. Both files are ignored by git from the first write, not through `MACHINE_FILES`, so a store with the switch off is not touched.
+- The entries are not per tenant: one run is read by one tenant of a store.
 
 ## History moved out of src/ comments, by module
 
