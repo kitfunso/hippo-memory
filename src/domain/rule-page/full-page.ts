@@ -18,12 +18,11 @@ export const joinDue = ({ joinTry, nextId }: RulePage, today: string): boolean =
  * rule that it replaced cannot come back. */
 export function notesToJoin({ notes, page }: RulePage): Note[] {
   const lines = page?.lines ?? [];
-  const shared = (id: number): boolean => lines.filter((l) => l.from.includes(id)).length > 1;
   const seen = new Set(
     lines.flatMap((line) => {
       const mine = notes.filter((n) => line.from.includes(n.id));
       const own = byTime(mine.filter((n) => pageLine(n.rule) === line.text)).at(-1);
-      return own ? line.from.filter((id) => id === own.id || shared(id)) : line.from;
+      return own ? [own.id] : line.from;
     }),
   );
   return notes.filter((n) => seen.has(n.id));

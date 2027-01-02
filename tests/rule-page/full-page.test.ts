@@ -67,10 +67,14 @@ describe('the notes of a join', () => {
   });
 
   it('keeps a note that a second line cites', () => {
+    const notes = [note(1, 'Use tabs.'), note(2, 'Use spaces.')];
+    expect(seen([line(1, 'Use spaces.', [1, 2]), line(2, 'Indent each file.', [1])], notes)).toEqual([1, 2]);
+  });
+
+  it('leaves out a note of two lines when both stand in newer words', () => {
     const notes = [note(1, 'Use tabs.'), note(2, 'Use spaces.'), note(3, 'Indent each file.')];
-    // Each line has a note with its own words, so only the second citation keeps note 1.
     const lines = [line(1, 'Use spaces.', [1, 2]), line(2, 'Indent each file.', [1, 3])];
-    expect(seen(lines, notes)).toEqual([1, 2, 3]);
+    expect(seen(lines, notes)).toEqual([2, 3]);
   });
 });
 
