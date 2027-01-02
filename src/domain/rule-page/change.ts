@@ -10,7 +10,7 @@ import {
 } from '../../base/util/json.js';
 import { latest, linesOf } from './book.js';
 import { byTime, dropLine, lineOf, lineWith, mayStay, noteOf } from './page.js';
-import type { Line, Lose, Message, Note, RulePage } from './page.js';
+import type { Line, Message, Note, RulePage } from './page.js';
 
 const OPS = ['add', 'replace', 'remove'] as const;
 
@@ -66,19 +66,16 @@ export function changePrompt(lines: readonly Line[], messages: readonly Message[
 }
 
 /** undefined for an item that is no change, and null for one that does nothing. */
-function changeOf(entry: JsonValue, shown: Shown, lose?: Lose): Change | null | undefined {
+function changeOf(entry: JsonValue, shown: Shown): Change | null | undefined {
   if (!isJsonObject(entry) || !isJsonString(entry.quote)) return undefined;
   const { rule, quote } = entry;
   const op = knownOption(OPS, entry.do);
   if (op === undefined) return undefined;
   const line = op !== 'add' && isJsonNumber(entry.line) ? shown.lines[entry.line - 1] : undefined;
-  const noted = (said: JsonValue | undefined, lost?: Lose) =>
-    noteOf({ rule: said ?? '', applies: 'always', quote }, shown.messages, {
-      also: line?.text,
-      lose: lost,
-    });
+  const noted = (said: JsonValue | undefined) =>
+    noteOf({ rule: said ?? '', applies: 'always', quote }, shown.messages, line?.text);
   // A remove has no rule of its own, so the user's words stand for it.
-  const note = op === 'remove' ? (noted(rule) ?? noted(quote)) : noted(rule, lose);
+  const note = op === 'remove' ? (noted(rule) ?? noted(quote)) : noted(rule);
   if (note === undefined) return undefined;
   if (note === null || (op === 'replace' && line === undefined)) return null;
   return { do: op, line, note };
@@ -89,14 +86,13 @@ function changeOf(entry: JsonValue, shown: Shown, lose?: Lose): Change | null | 
 export function changesOf(
   answer: string,
   shown: Shown,
-  lose?: Lose,
 ): { readonly changes: readonly Change[]; readonly private: readonly number[] } | undefined {
   const parsed = tryParseJson(answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1));
   if (!isJsonObject(parsed) || !Array.isArray(parsed.changes) || !Array.isArray(parsed.private)) {
     return undefined;
   }
   const found = parsed.changes
-    .map((entry) => changeOf(entry, shown, lose))
+    .map((entry) => changeOf(entry, shown))
     .filter((change) => change !== undefined);
   if (found.length === 0 && parsed.changes.length > 0) return undefined;
   const changes = found

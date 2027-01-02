@@ -30,6 +30,10 @@ describe('untypedKinds', () => {
     ['Use at most 1,000 lines.', 'at most 1000 lines'],
     ['Use 3 files.', '用3個文件'],
     ['Write it in Node.js only.', 'write it in node only'],
+    ['Stop a test after 10 minutes.', 'stop a test after 10min'],
+    ['Save each file as UTF-8.', 'save each file as utf8'],
+    ['Always use Python 3.', 'always use python3'],
+    ['Always use python3.', 'always use python 3'],
   ])('lets the same thing in another spelling pass: %s', (text, typed) => {
     expect(kinds(text, typed)).toEqual([]);
   });

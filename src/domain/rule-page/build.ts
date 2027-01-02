@@ -3,7 +3,6 @@
 import { describeLlmFailure, type Llm } from '../../base/ports/llm.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
-import type { UntypedKind } from '../../base/util/typed-words.js';
 import { applyChanges, changePrompt, changesOf } from './change.js';
 import {
   CHECK_NOTES,
@@ -16,7 +15,7 @@ import {
   partsOf,
   readPrompt,
 } from './page.js';
-import type { Line, Lose, Message, Note, RulePage } from './page.js';
+import type { Line, Message, Note, RulePage } from './page.js';
 
 // The Claude Code adapter pins the model and the answer length by its flags, so this only fills the port.
 const MAX_TOKENS = 8_000;
@@ -77,19 +76,12 @@ type Answer<T> =
 
 const EMPTY: RulePage = { version: 1, readTo: null, nextId: 1, notes: [], page: null, dropped: [] };
 
-/** By kind only: the words are the thing that must not be shown. */
-function sayLost(say: BuildInput['say'], lost: readonly ReadonlySet<UntypedKind>[]): void {
-  if (lost.length === 0) return;
-  const kinds = [...new Set(lost.flatMap((set) => [...set]))].join(', ');
-  say(`Left out, because you never typed some of its words: ${lost.length} (${kinds}).`);
-}
-
 /** The one function that calls a model, so no prompt leaves without the mask. */
 async function ask<T>(
   input: BuildInput | RunInput,
   llm: Llm,
   prompt: string,
-  parse: (text: string, lose: Lose) => T | undefined,
+  parse: (text: string) => T | undefined,
   tries = TRIES,
 ): Promise<Answer<T>> {
   const { signal, say } = input;
@@ -103,12 +95,8 @@ async function ask<T>(
       signal,
     });
     if (reply.ok) {
-      const lost: ReadonlySet<UntypedKind>[] = [];
-      const value = parse(reply.text, (kinds) => lost.push(kinds));
-      if (value !== undefined) {
-        sayLost(say, lost);
-        return { kind: 'ok', value };
-      }
+      const value = parse(reply.text);
+      if (value !== undefined) return { kind: 'ok', value };
       refused = false;
     } else if (signal?.aborted) {
       return { kind: 'stop', cause: STOPPED };
@@ -166,9 +154,7 @@ async function readParts(
   for (let i = 0; i < parts.length; i += AT_ONCE) {
     const batch = parts.slice(i, i + AT_ONCE);
     const answers = await Promise.all(
-      batch.map((part) =>
-        ask(input, input.read, readPrompt(part), (t, lose) => parseNotes(t, part, 0, lose)),
-      ),
+      batch.map((part) => ask(input, input.read, readPrompt(part), (t) => parseNotes(t, part, 0))),
     );
     const stop = answers.find((a) => a.kind === 'stop');
     // A fault that hits every part must not end in an empty page.
@@ -229,7 +215,7 @@ async function checkNotes(
   const calls = Math.ceil(notes.length / CHECK_NOTES) + TRIES - 1;
   for (let i = 0; i < calls && check.open.length > 0; i++) {
     const now = check;
-    const parse = (text: string, lose: Lose) => parseCheck(text, notes, now, dropped, lose);
+    const parse = (text: string) => parseCheck(text, notes, now, dropped);
     const answer = await ask(input, input.join, checkPrompt(notes, now, dropped), parse, 1);
     if (answer.kind === 'stop') return answer;
     if (answer.kind === 'ok') check = answer.value;
@@ -249,7 +235,7 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
   let lines: readonly Line[] = [];
   if (page.notes.length > 0) {
     input.say('Joining the notes.');
-    const parse = (text: string, lose: Lose) => parseLines(text, page.notes, page.dropped, lose);
+    const parse = (text: string): Line[] | undefined => parseLines(text, page.notes, page.dropped);
     const answer = await ask(input, input.join, joinPrompt(page.notes, page.dropped), parse);
     if (answer.kind !== 'ok') {
       const cause = answer.kind === 'stop' ? answer.cause : 'the join got no usable answer';
@@ -293,7 +279,7 @@ async function changeCall(
     input,
     input.change,
     changePrompt(shown.lines, messages),
-    (text, lose) => changesOf(text, shown, lose),
+    (text) => changesOf(text, shown),
     alone ? TRIES : 1,
   );
   if (answer.kind === 'stop') return { kind: 'stopped', page, cause: answer.cause };

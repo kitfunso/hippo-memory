@@ -2,7 +2,7 @@
 // shares. It does not import rules.ts, so the worker hands it the typed build.
 import * as fs from 'node:fs';
 import type { Llm } from '../../base/ports/llm.js';
-import { envAnthropicApiKey, envAnthropicAuthToken } from '../../base/util/env.js';
+import { envNoPlanPays } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
 import {
@@ -81,7 +81,13 @@ function bookOf(root: string): RuleBook | null {
   return file.kind === 'book' ? file.book : null;
 }
 
-const keyIsSet = (): boolean => Boolean(envAnthropicApiKey() || envAnthropicAuthToken());
+/** Who would pay for a run now. */
+export async function payerNow(root: string): ReturnType<typeof claudePayer> {
+  if (envNoPlanPays()) return 'none';
+  // claude starts in this folder, which a person with project stores only does not have yet.
+  fs.mkdirSync(root, PRIVATE_DIR);
+  return claudePayer(root);
+}
 
 /** Why the settings let no page be built, or null. */
 function settingsRefusal({ root, tenantId }: Pick<Run, 'root' | 'tenantId'>): string | null {
@@ -102,9 +108,7 @@ export async function firstLook(
   was: 'no-plan' | undefined,
 ): Promise<void> {
   if (settingsRefusal({ root, tenantId }) !== null) return;
-  // claude starts in this folder, which a person with project stores only does not have yet.
-  fs.mkdirSync(root, PRIVATE_DIR);
-  const next = NEXT_START[keyIsSet() ? 'none' : await claudePayer(root)];
+  const next = NEXT_START[await payerNow(root)];
   if (next === was) return;
   changeBook(root, (book) => (book.auto === was ? { ...book, auto: next } : null));
 }
@@ -113,8 +117,7 @@ export async function firstLook(
 async function callRefusal(run: Run, since: string, count: 0 | 1): Promise<string | null> {
   const set = settingsRefusal(run);
   if (set !== null) return set;
-  if (keyIsSet()) return 'an Anthropic key or token is set, so your plan may not pay';
-  const payer = await claudePayer(run.root);
+  const payer = await payerNow(run.root);
   const day = now().slice(0, 10);
   // Stays when the lock is held, and then a typed build works now.
   let why: string | null = 'a build runs now';

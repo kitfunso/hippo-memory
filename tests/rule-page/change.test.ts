@@ -281,13 +281,15 @@ const checked = (rule: string, typed: string, lines: Line[], row: { new?: string
   const got = parseCheck(JSON.stringify([{ notes: [1], ...row }]), notes, checkStart(notes, lines), [])!;
   return got.lines.map((l) => l.text);
 };
-const SITES: readonly (readonly [string, Site])[] = [
+// The last column stands in the place of a rule with untyped words: the user's own words.
+const SITES: readonly (readonly [string, Site, string])[] = [
   [
     'an add of a run',
     async (rule, typed) => {
       const got = await run(null, [msg(1, `${ASK}. ${typed}`)], () => answer([change('add', ASK, rule)]));
       return texts(got.page);
     },
+    ASK,
   ],
   [
     'a replace of a run',
@@ -295,6 +297,7 @@ const SITES: readonly (readonly [string, Site])[] = [
       const row = change('replace', ASK, rule, 1);
       return texts((await run(paged('Ask first.', 0), [msg(1, `${ASK}. ${typed}`)], () => answer([row]))).page);
     },
+    `Ask first. (newer: "${ASK}")`,
   ],
   [
     'a note of the typed build',
@@ -302,34 +305,29 @@ const SITES: readonly (readonly [string, Site])[] = [
       const found = JSON.stringify([{ rule, applies: 'always', quote: ASK }]);
       return parseNotes(found, [msg(1, `${ASK}. ${typed}`)], 1)!.map((n) => n.rule);
     },
+    ASK,
   ],
   [
     'a line of its join',
     async (rule, typed) => parseLines(JSON.stringify([{ rule, from: [1] }]), notesOf(typed), [])!.map((l) => l.text),
+    'Ask first.',
   ],
-  ['a new line of its check', async (rule, typed) => checked(rule, typed, [], { new: rule })],
+  ['a new line of its check', async (rule, typed) => checked(rule, typed, [], { new: rule }), 'Ask first.'],
   [
     'a changed line of its check',
-    async (rule, typed) => checked(rule, typed, [line(1, 'Ask first.', [10])], { line: 1, text: rule }),
+    async (rule, typed) => checked(rule, typed, [line(1, 'Ask later.', [10])], { line: 1, text: rule }),
+    'Ask first.',
   ],
 ];
 
-describe.each(SITES)('%s', (_site, kept) => {
-  it.each(FIVE)('T41 holds no %s that nobody typed', async (_kind, rule) => {
-    expect(await kept(rule, 'thanks')).not.toContain(rule);
+describe.each(SITES)('%s', (_site, kept, own) => {
+  it.each(FIVE)('T41 holds no %s that nobody typed, and loses no rule', async (_kind, rule) => {
+    expect(await kept(rule, 'thanks')).toEqual([own]);
   });
 
   it.each(FIVE)('T42 keeps a %s that the user typed in another form', async (_kind, rule, typed) => {
     expect(await kept(rule, typed)).toContain(rule);
   });
-});
-
-it('T41 the old line stays, and the log names the kind without the words', async () => {
-  const got = await run(paged('Ask first.', 0), [msg(1, ASK)], () =>
-    answer([change('replace', ASK, 'Ask Mallory first.', 1)]),
-  );
-  expect(texts(got.page)).toEqual(['Ask first.']);
-  expect(got.said).toEqual(['Left out, because you never typed some of its words: 1 (name).']);
 });
 
 it('T42 keeps a part that only the old line holds', async () => {

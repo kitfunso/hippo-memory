@@ -18,7 +18,8 @@ import { personFileStore } from '../../src/surface/open-store.js';
 import { fakeClaudeAnswers, fakeClaudeOnPath, noClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
 import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { hippoRun } from '../_helpers/spawn-hippo.js';
+import { hippoRun, hippoRunAsync } from '../_helpers/spawn-hippo.js';
+import { waitFor } from '../_helpers/wait-for.js';
 
 const BUILT = '2026-12-05T12:00:00.000Z';
 const READ_TO = '2026-12-02T10:00:00.000Z';
@@ -105,7 +106,7 @@ const pageOf = (lines: readonly Line[] = TWO): RulePage => ({
 });
 
 const NO_PLAN =
-  'Automatic: off, because Claude Code is not signed in with a Claude plan. You can still build: hippo rules build';
+  'Automatic: off, because hippo found no login with a Claude plan. You can still build: hippo rules build';
 const ON = 'Automatic: on. hippo changes the page after a chat.';
 const STOPPED = `${ON} The last run stopped on 10 Dec: `;
 const stoppedBy = (why: string) => ({ since: BUILT, stopped: { at: NOW, why } });
@@ -176,6 +177,7 @@ describe('hippo rules on', () => {
       NOT_A_PLAN,
     ],
     ['no answer in 10 seconds', answers({ hang: true }), NOT_A_PLAN],
+    ['a key beside a plan login', (): void => void vi.stubEnv('ANTHROPIC_API_KEY', 'test-key'), NOT_A_PLAN],
     ['no claude', noClaudeOnPath, 'claude was not found'],
   ])('refuses with %s and leaves the file', (_name, arrange, said) => {
     seed('off');
@@ -297,6 +299,30 @@ describe('the switch and the other writers of the pages', () => {
     expect(onDisk().auto).toEqual(auto);
   });
 
+  it('T24 forget --person waits for the lock, then cleans the pages', async () => {
+    seed(SINCE, { bare: pageOf([line(1, 'Ask Told first.')]) });
+    const { take } = takeRulePageLock(global);
+    if (take.kind !== 'taken') throw new Error(`no lock: ${take.kind}`);
+    const wait = vi.spyOn(Atomics, 'wait').mockImplementation(() => {
+      take.lock.release();
+      return 'timed-out';
+    });
+    await forgetTold();
+    wait.mockRestore();
+    take.lock.release();
+  });
+
+  it('T24 rules on asks who pays with the lock free, so a run can save meanwhile', async () => {
+    const waitFile = path.join(dir, 'free');
+    login({ ...says(plan('pro')), waitFile });
+    const on = hippoRunAsync(['rules', 'on'], { cwd, env: process.env });
+    await waitFor(() => asked().length > 0, { what: 'the question who pays', timeoutMs: 20_000 });
+    const held = fs.existsSync(path.join(global, 'rule-pages.json.lock'));
+    fs.writeFileSync(waitFile, '');
+    await on;
+    expect(held).toBe(false);
+  });
+
   const emptied = (auto: NonNullable<Auto>): RuleBook => ({
     version: 2,
     pages: {},
@@ -320,6 +346,12 @@ describe('the switch and the other writers of the pages', () => {
     );
     expect(onDisk()).toEqual(emptied(kept));
     expect(fs.existsSync(oldPagePath(global))).toBe(false);
+  });
+
+  it('forget names no page when the file holds only the switch', () => {
+    seed('off', {});
+    expect(ok('forget')).toBe('No page yet, so nothing to delete.\n');
+    expect(onDisk()).toEqual(emptied('off'));
   });
 
   it('forget turns a file that it cannot read into one that is off, and says so', () => {

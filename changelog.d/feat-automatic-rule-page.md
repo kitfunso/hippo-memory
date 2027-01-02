@@ -6,7 +6,7 @@
   - With an API key, a Console login, Amazon Bedrock, Google Vertex or no login it never runs. `hippo rules build` works as before.
   - `hippo rules` ends with a line that says if it is on, and why the last run stopped.
 - **After the update the first run builds your page from the last 30 days.** This one build uses more of your plan than a normal run, and the line at the chat start says so.
-- **A line never holds what you did not type.** hippo throws a page line away when it has a mail address, a home folder, a path, a name or a number that is not in your messages.
+- **A line never holds a name, a number, a path or an address that you did not type.** When Claude writes one, hippo puts your own words in the line.
 
 ### Changed
 
@@ -15,6 +15,7 @@
 ### Known limitations
 
 - hippo makes at most 300 such calls a day. When your plan is at its limit and has paid extra usage, a call can use that.
+- When Claude gives no answer for a message each time, all pages wait for it, for 30 days at most. `hippo rules` shows the cause, and `hippo rules build` still works.
 - A run joins no lines. When two lines say nearly the same, `hippo rules build` joins them.
 - A rule in a slash command or in a pasted block is not read.
 - A chat whose terminal you close in the middle of a reply is read when you go on with it, or by `hippo rules build`.

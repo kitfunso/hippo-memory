@@ -29,6 +29,10 @@ const AFTER_SENTENCE = /(?<=[.!?:])\s+/;
 const sameSpelling = (text: string): string =>
   words(text.replace(/['’]s(?!\p{L})/gu, '').replace(/(?<=\d),(?=\d{3}(?!\d))/g, ''));
 
+/** "10min" is "10 min", and "utf8" is "UTF-8". */
+const digitsApart = (text: string): string =>
+  text.replace(/(?<=\d)(?=\p{L})|(?<=\p{L})(?=\d)/gu, ' ');
+
 function kindOf(token: string, isFirst: boolean): UntypedKind | undefined {
   if (maskEmails(token) !== token) return 'address';
   if (maskHomePaths(token) !== token) return 'home';
@@ -40,8 +44,8 @@ function kindOf(token: string, isFirst: boolean): UntypedKind | undefined {
 /** The kinds of names, addresses, numbers and paths in `text` that `typed` does not hold. It gives
  * no words back, so a log can print the answer. */
 export function untypedKinds(text: string, typed: string): ReadonlySet<UntypedKind> {
-  const held = sameSpelling(typed);
-  const isTyped = (part: string): boolean => held.includes(sameSpelling(part));
+  const held = digitsApart(sameSpelling(typed));
+  const isTyped = (part: string): boolean => held.includes(digitsApart(sameSpelling(part)));
   const kinds = new Set<UntypedKind>();
   for (const sentence of text.split(AFTER_SENTENCE)) {
     const tokens = sentence.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token));

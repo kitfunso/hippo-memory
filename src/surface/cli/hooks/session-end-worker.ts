@@ -1,6 +1,6 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { envCaptureScripted, envReadOnly } from '../../../base/util/env.js';
+import { envCaptureScripted, envNoPlanPays, envReadOnly } from '../../../base/util/env.js';
 import { switchedOn } from '../../../domain/rule-page/book.js';
 import { readRuleBook } from '../../../infra/rule-page-file.js';
 import { cliGlobalRoot } from '../cli-global.js';
@@ -60,7 +60,8 @@ export async function handleSessionEndWorker({
   if (close === 'notes') yieldToTheChat();
   const rules = ruleSwitch(flags);
   // Before the save, so a worker that dies in it still leaves the mark.
-  if (rules && switchedOn(rules.auto)) markChat(flags);
+  // No plan paid for this chat, so no later run on a plan may read it.
+  if (rules && switchedOn(rules.auto) && !envNoPlanPays()) markChat(flags);
   await runSessionWorker(
     stringFlag(flags, 'session-id') ?? null,
     close,

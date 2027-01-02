@@ -7,11 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonObject } from '../../src/base/util/json.js';
 import { switchedOn, type AutoOn, type RuleBook } from '../../src/domain/rule-page/book.js';
 import type { RulePage } from '../../src/domain/rule-page/page.js';
-import { cleanPersonFiles } from '../../src/infra/files/person-files.js';
-import { oldPagePath, readRuleBook, takeRulePageLock, writeRuleBook } from '../../src/infra/rule-page-file.js';
-import { personFileStore } from '../../src/surface/open-store.js';
+import { oldPagePath, readRuleBook, writeRuleBook } from '../../src/infra/rule-page-file.js';
 import { fakeClaudeAnswers, fakeClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
-import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
+import { pageLockHeldUntilWait } from '../_helpers/page-lock-held.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { hippoRun, hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { waitFor } from '../_helpers/wait-for.js';
@@ -229,6 +227,8 @@ describe('a run and the typed build', () => {
   });
 });
 
+const NO_PLAN_PAYS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX'];
+
 describe('who pays', () => {
   it('T3 the question who pays and the call read the same settings in the same folder', () => {
     worker(chat(inA, WALRUS));
@@ -237,15 +237,25 @@ describe('who pays', () => {
     expect(new Set(seen.map(([isCall]) => isCall))).toEqual(new Set([true, false]));
   });
 
-  it.each([
-    ['ANTHROPIC_API_KEY', (): void => void vi.stubEnv('ANTHROPIC_API_KEY', 'test-key')],
-    ['ANTHROPIC_AUTH_TOKEN', (): void => void vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'test-token')],
+  it.each<[string, () => void]>([
+    ...NO_PLAN_PAYS.map((name): [string, () => void] => [name, () => void vi.stubEnv(name, '1')]),
     ['a login that names no plan', (): void => answerWith({ auth: login({ ...PLAN, subscriptionType: 'ultra' }) })],
-  ])('T3 makes no call with %s', (_name, arrange) => {
+  ])('T3 makes no call for a chat that waits, with %s', (_name, arrange) => {
+    const waits = chat(inA, WALRUS);
+    mark(waits.id, waits.file);
     arrange();
-    worker(chat(inA, WALRUS));
+    worker(chat(inA, OTTER));
     expect([calls(), auto().read]).toEqual([[], undefined]);
     expect(auto().stopped?.why).toMatch(/plan/);
+  });
+
+  it.each(NO_PLAN_PAYS)('T3 leaves no mark for a chat that %s pays for, so no later run reads it', (name) => {
+    vi.stubEnv(name, '1');
+    worker(chat(inA, WALRUS));
+    expect([marks(), calls()]).toEqual([[], []]);
+    vi.stubEnv(name, '');
+    worker(chat(inA, OTTER));
+    expect([calls().length, holding(WALRUS), holding(OTTER)]).toEqual([1, 0, 1]);
   });
 
   const config = (value: JsonObject) => (): void =>
@@ -636,9 +646,9 @@ describe('the first look', () => {
     expect([onDisk().auto, calls(), marks()]).toEqual([state, [], []]);
   });
 
-  it.each(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'])('T13 %s is no plan, with no start of claude', (name) => {
+  it.each(NO_PLAN_PAYS)('T13 %s is no plan, with no start of claude', (name) => {
     neverSet();
-    vi.stubEnv(name, 'test-value');
+    vi.stubEnv(name, '1');
     worker(chat(inA, WALRUS));
     expect([onDisk().auto, starts()]).toEqual(['no-plan', []]);
   });
@@ -742,53 +752,13 @@ describe('the whole way of a person, through the hooks', () => {
   });
 });
 
-// In the hippo process only: it holds the page's lock itself and frees it at its first wait.
-const HELD_UNTIL_WAIT = `
-import { createRequire } from 'node:module';
-if (process.argv[1] === process.env.HIPPO) {
-  const { DatabaseSync } = createRequire(process.env.HIPPO)('node:sqlite');
-  const db = new DatabaseSync(process.env.HELD);
-  db.exec('BEGIN IMMEDIATE');
-  const wait = Atomics.wait;
-  let held = true;
-  Atomics.wait = (...args) => {
-    if (held) db.close();
-    held = false;
-    return wait(...args);
-  };
-}
-`;
-
 describe('the wait for the lock of the page', () => {
-  function heldUntilWait(): void {
-    const taken = takeRulePageLock(global).take;
-    if (taken.kind === 'taken') taken.lock.release();
-    const preload = path.join(dir, 'held.mjs');
-    fs.writeFileSync(preload, HELD_UNTIL_WAIT);
-    vi.stubEnv('NODE_OPTIONS', `--import=${pathToFileURL(preload).href}`);
-    vi.stubEnv('HIPPO', HIPPO_BIN);
-    vi.stubEnv('HELD', path.join(global, 'rule-pages.json.lock'));
-  }
+  const heldUntilWait = (): void => pageLockHeldUntilWait(global, dir);
 
   it.each([[['drop', '7']], [['on']], [['off']], [['forget']]])('T24 rules %j waits, then works', (words) => {
     seed({}, { [A]: paged([7, 'Use tabs.']) });
     heldUntilWait();
     rules(...words);
-  });
-
-  it('T24 forget --person waits, then cleans the pages', async () => {
-    seed({}, { [A]: paged([7, 'Ask Told first.']) });
-    const store = await personFileStore(global, 'default');
-    const { take } = takeRulePageLock(global);
-    if (take.kind !== 'taken') throw new Error(`no lock: ${take.kind}`);
-    const wait = vi.spyOn(Atomics, 'wait').mockImplementation(() => {
-      take.lock.release();
-      return 'timed-out';
-    });
-    cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Told'], store });
-    wait.mockRestore();
-    take.lock.release();
-    expect(lines(A).join()).not.toContain('Told');
   });
 
   it('T24 a run waits, so a paid answer is not lost', () => {

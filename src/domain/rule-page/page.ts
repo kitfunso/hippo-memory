@@ -14,7 +14,7 @@ import { duplicateKey } from '../../base/util/same-text.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { CJK_LETTERS } from '../../base/util/tokenize.js';
 import { DATE_PREFIX_CHARS, estimateTokens } from '../../base/util/token-text.js';
-import { untypedKinds, words, type UntypedKind } from '../../base/util/typed-words.js';
+import { untypedKinds, words } from '../../base/util/typed-words.js';
 import { isInjectedRule } from '../trust/instruction-detect.js';
 
 /** One message the user typed, with paste blocks out and secrets masked. */
@@ -151,15 +151,9 @@ ${part.map(item).join('\n\n')}
 Answer with JSON only: [{"rule": "...", "applies": "...", "date": "YYYY-MM-DD", "quote": "..."}]`;
 }
 
-/** Told the kinds of each line or note that is thrown away, never its words. */
-export type Lose = (kinds: ReadonlySet<UntypedKind>) => void;
-
 /** False for a text that holds a name, number, path or address that `typed` does not. */
-function wasTyped(text: string, typed: readonly string[], lose: Lose | undefined): boolean {
-  const kinds = untypedKinds(text, typed.join('\n'));
-  if (kinds.size > 0) lose?.(kinds);
-  return kinds.size === 0;
-}
+const wasTyped = (text: string, typed: readonly string[]): boolean =>
+  untypedKinds(text, typed.join('\n')).size === 0;
 
 /** The messages that hold the quote, oldest first; none for a quote too short to prove a thing. */
 function holdersOf(quote: string, messages: readonly Message[]): Message[] {
@@ -170,14 +164,12 @@ function holdersOf(quote: string, messages: readonly Message[]): Message[] {
 }
 
 /** The note that one answer item gives; undefined when it is not a note, and null when its quote is
- * in no message of the part or its rule holds untyped words. `also` counts as typed. */
+ * in no message of the part. `old` is the line that it changes. For a rule with untyped words, the
+ * user's own words stand: no check may lose a rule. */
 export function noteOf(
   entry: JsonValue,
   part: readonly Message[],
-  {
-    also = '',
-    lose,
-  }: { readonly also?: string | undefined; readonly lose?: Lose | undefined } = {},
+  old = '',
 ): Omit<Note, 'id'> | null | undefined {
   if (!isJsonObject(entry)) return undefined;
   const { rule, applies, quote } = entry;
@@ -189,9 +181,15 @@ export function noteOf(
   };
   if (fields.rule === '') return null;
   const held = holdersOf(fields.quote, part);
-  const typed = [...part.map((m) => m.text), also];
-  if (held.length === 0 || !wasTyped(fields.rule, typed, lose)) return null;
-  return { ...fields, at: held[held.length - 1].at, project: ownerOf(held) };
+  if (held.length === 0) return null;
+  const said = old === '' ? fields.quote : `${old} (newer: "${fields.quote}")`;
+  const isTyped = wasTyped(fields.rule, [...part.map((m) => m.text), old]);
+  return {
+    ...fields,
+    rule: isTyped ? fields.rule : said,
+    at: held[held.length - 1].at,
+    project: ownerOf(held),
+  };
 }
 
 /** The notes of one read answer, numbered from `nextId`; undefined is no usable answer. */
@@ -199,13 +197,10 @@ export function parseNotes(
   answer: string,
   part: readonly Message[],
   nextId: number,
-  lose?: Lose,
 ): Note[] | undefined {
   const list = tryParseJsonList(answer);
   if (list === undefined) return undefined;
-  const found = list
-    .map((entry) => noteOf(entry, part, { lose }))
-    .filter((note) => note !== undefined);
+  const found = list.map((entry) => noteOf(entry, part)).filter((note) => note !== undefined);
   if (found.length === 0 && list.length > 0) return undefined;
   return found.filter((note) => note !== null).map((note, i) => ({ id: nextId + i, ...note }));
 }
@@ -266,20 +261,17 @@ function lineProject(named: string | null, cited: readonly Note[]): string | nul
 }
 
 /** The line that one join item gives, with the notes it cites; undefined when it is not a line, and
- * null when its text may not print or holds words that no shown note does. */
-export function lineOf(
-  entry: JsonValue,
-  dated: readonly Note[],
-  lose?: Lose,
-): Found | null | undefined {
+ * null when its text may not print. The newest note stands for words that no shown note holds. */
+export function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null | undefined {
   if (!isJsonObject(entry) || !hasText(entry.rule) || !Array.isArray(entry.from)) {
     return undefined;
   }
   const cited = entry.from.filter(isJsonNumber).flatMap((i) => dated[i - 1] ?? []);
-  const text = pageLine(entry.rule);
   if (cited.length === 0) return undefined;
-  const typed = (): string[] => dated.flatMap((n) => [n.quote, n.rule, n.project ?? '']);
-  if (text === null || !wasTyped(text, typed(), lose)) return null;
+  const typed = dated.flatMap((n) => [n.quote, n.rule, n.project ?? '']);
+  const newest = byTime(cited)[cited.length - 1];
+  const text = pageLine(wasTyped(entry.rule, typed) ? entry.rule : newest.rule);
+  if (text === null) return null;
   const named = isJsonString(entry.project) ? entry.project : null;
   const from = cited.map((note) => note.id);
   return { line: { text, project: lineProject(named, cited), from }, cited };
@@ -291,12 +283,11 @@ export function parseLines(
   answer: string,
   notes: readonly Note[],
   dropped: RulePage['dropped'],
-  lose?: Lose,
 ): Line[] | undefined {
   const list = tryParseJsonList(answer);
   if (list === undefined) return undefined;
   const dated = byTime(notes);
-  const found = list.map((entry) => lineOf(entry, dated, lose)).filter((l) => l !== undefined);
+  const found = list.map((entry) => lineOf(entry, dated)).filter((l) => l !== undefined);
   if (found.length === 0 && list.length > 0) return undefined;
   const stays = found.filter((l) => l !== null).filter((l) => mayStay(l, dropped));
   return stays.map(({ line }, i) => ({ n: i + 1, ...line }));
@@ -407,21 +398,13 @@ export function lineWith(
   line: Line,
   mine: readonly number[],
   text: JsonValue | undefined,
-  {
-    dated,
-    dropped,
-    lose,
-  }: {
-    readonly dated: readonly Note[];
-    readonly dropped: RulePage['dropped'];
-    readonly lose?: Lose | undefined;
-  },
+  { dated, dropped }: { readonly dated: readonly Note[]; readonly dropped: RulePage['dropped'] },
 ): Line | undefined {
   const had = numbersOf(line, dated);
   const newer = Math.max(...mine) >= Math.max(...had);
   const rule = newer && hasText(text) ? text : line.text;
   const from = [...new Set([...had, ...mine])];
-  const next = lineOf({ rule, from, project: line.project }, dated, lose);
+  const next = lineOf({ rule, from, project: line.project }, dated);
   return next && mayStay(next, dropped) ? { n: line.n, ...next.line } : undefined;
 }
 
@@ -450,7 +433,6 @@ export function parseCheck(
   notes: readonly Note[],
   check: Check,
   dropped: RulePage['dropped'],
-  lose?: Lose,
 ): Check | undefined {
   const list = tryParseJsonList(answer);
   if (list === undefined) return undefined;
@@ -467,7 +449,7 @@ export function parseCheck(
     if (mine.length === 0) continue;
     if (hasText(entry.new)) {
       const item = { rule: entry.new, from: mine, project: entry.project ?? null };
-      const made = lineOf(item, dated, lose);
+      const made = lineOf(item, dated);
       if (made && mayStay(made, dropped)) {
         lines.push({ n: lines.length + 1, ...made.line });
       } else {
@@ -476,8 +458,7 @@ export function parseCheck(
     } else if (isJsonNumber(entry.line)) {
       // Only a line that the model saw: a line of this answer has no number yet.
       if (check.lines[entry.line - 1] === undefined) continue;
-      const about = { dated, dropped, lose };
-      const next = lineWith(lines[entry.line - 1], mine, entry.text, about);
+      const next = lineWith(lines[entry.line - 1], mine, entry.text, { dated, dropped });
       if (next === undefined) refused += mine.length;
       else lines[entry.line - 1] = next;
     } else if (!isJsonString(entry.drop) || !reasonHolds(entry.drop, mine, check.lines, dated)) {

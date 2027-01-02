@@ -32,7 +32,7 @@ import {
 import { loadConfig } from '../../host/config-file.js';
 import { tryReadJsonFile } from '../../host/json-file.js';
 import { resolveCommand } from '../../host/spawn-argv.js';
-import { claudeCodeLlm, claudePayer } from '../../infra/claude-code-llm.js';
+import { claudeCodeLlm } from '../../infra/claude-code-llm.js';
 import {
   deleteRulePages,
   hasOldPage,
@@ -51,7 +51,7 @@ import { cliGlobalRoot } from './cli-global.js';
 import { CliExit, fail } from './exit.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import { printError } from './output.js';
-import { buildPages, type Due, type TypedBuild } from './rules-auto.js';
+import { buildPages, payerNow, type Due, type TypedBuild } from './rules-auto.js';
 import { FIRST_READ, noPageReason, oldPageNotice } from './session-rules.js';
 import { workingFolder } from './shared.js';
 
@@ -69,7 +69,7 @@ const NOT_A_PLAN =
   'Claude Code is not signed in with a Claude plan, so automatic stays off. ' +
   'hippo rules build works with your key.';
 const NO_PLAN =
-  'Automatic: off, because Claude Code is not signed in with a Claude plan. ' +
+  'Automatic: off, because hippo found no login with a Claude plan. ' +
   'You can still build: hippo rules build';
 const UNFINISHED = 'The build did not finish: run hippo rules build again';
 const PROGRESS_MS = 3_000;
@@ -231,7 +231,9 @@ function switchOnly(file: RulePageFile): RuleBook | undefined {
 async function forget(globalRoot: string): Promise<void> {
   await locked(globalRoot, () => {
     const file = readRuleBook(globalRoot);
-    const { pages, old } = deleteRulePages(globalRoot, switchOnly(file));
+    const { pages: found, old } = deleteRulePages(globalRoot, switchOnly(file));
+    // The file can hold the switch alone.
+    const pages = found && (file.kind !== 'book' || Object.keys(file.book.pages).length > 0);
     if (pages) say(`Deleted your rule pages and their notes: ${rulePagesPath(globalRoot)}`);
     if (old) say(`Deleted your old page: ${oldPagePath(globalRoot)}`);
     if (!pages && !old) say('No page yet, so nothing to delete.');
@@ -241,10 +243,11 @@ async function forget(globalRoot: string): Promise<void> {
 
 /** `hippo rules on`: the login that pays now is the one the person says yes to. */
 async function turnOn(globalRoot: string): Promise<void> {
-  await locked(globalRoot, async () => {
+  // Asked before the lock: the answer can take 10 seconds, and a run waits only one.
+  const who = await payerNow(globalRoot);
+  if (who === 'none') fail(NOT_A_PLAN);
+  await locked(globalRoot, () => {
     const book = storedBook(globalRoot) ?? NO_BOOK;
-    const who = await claudePayer(globalRoot);
-    if (who === 'none') fail(NOT_A_PLAN);
     const was = switchedOn(book.auto);
     const since = was?.since ?? cliInfra().clock().toISOString();
     const { anyLogin: _before, ...fields } = was ?? { since };
