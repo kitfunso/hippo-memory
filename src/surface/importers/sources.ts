@@ -15,10 +15,11 @@ import {
   oldCursorRows,
   oldMarkdownRows,
   rowsHolding,
+  scopedChunks,
+  SERVER_SCOPE,
   splitMarkdownFrontmatter,
   withoutRows,
 } from './markdown-parse.js';
-import { scopedChunks, SERVER_SCOPE } from './export-scope.js';
 import {
   fenceOf,
   type MarkdownItem,
@@ -41,10 +42,7 @@ import { FILE_MARKS } from '../../base/util/trust-tags.js';
 import { RECALL_ONLY_TAGS } from '../../base/memory/entry.js';
 import { detectInstructionIn } from '../../domain/trust/instruction-detect.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
-import {
-  isQuarantineScope,
-  UNTRUSTED_TAGS,
-} from '../../base/scope/recall-scope.js';
+import { isQuarantineScope, UNTRUSTED_TAGS } from '../../base/scope/recall-scope.js';
 
 const JSON_FILE = /\.json$/i;
 

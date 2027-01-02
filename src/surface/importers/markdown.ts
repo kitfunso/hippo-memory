@@ -9,7 +9,7 @@ import {
   importEntriesInto,
 } from './core.js';
 import { itemChunk } from './sources.js';
-import { scopedChunks } from './export-scope.js';
+import { scopedChunks } from './markdown-parse.js';
 
 const SLUG_MAX_CHARS = 50;
 

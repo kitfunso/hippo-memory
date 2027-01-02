@@ -3,7 +3,7 @@
 import { framedText } from '../../domain/trust/instruction-detect.js';
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
-import { toWire } from '../../base/memory/memory-wire.js';
+import { scopeField, toWire } from '../../base/memory/memory-wire.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
@@ -28,7 +28,6 @@ import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
 import { cliGlobalRoot } from './cli-global.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
-import { scopeField } from '../importers/export-scope.js';
 
 export async function handleSync({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
