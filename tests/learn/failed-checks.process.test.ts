@@ -93,6 +93,10 @@ describe('the log gh prints', () => {
     expect(exitCodeOf('Process completed with exit code 2.')).toBe(2);
   });
 
+  it('takes the prefixes off a line that holds a line separator', () => {
+    expect(plainCheckLog(at('test', 'one\u2028two'))).toBe('one\u2028two');
+  });
+
   it('keeps a job that has no error mark whole', () => {
     expect(plainCheckLog([at('test', 'one'), at('test', 'two')].join('\n'))).toBe('one\ntwo');
   });
@@ -101,6 +105,8 @@ describe('the log gh prints', () => {
     ['a key', `key sk-ant-api03-${'b'.repeat(40)}`, 'b'.repeat(20)],
     ['an address', 'sent to carol@birch.dev today', 'carol@'],
     ['an address with a colour code in it', 'by dan\u001b[31m@cedar.dev', '@cedar'],
+    ['a key behind a lone carriage return', `done\rghp_${'c'.repeat(36)}`, 'c'.repeat(20)],
+    ['a key behind a zero byte', `done\u0000ghp_${'d'.repeat(36)}`, 'd'.repeat(20)],
     ['a URL password', 'dial postgres://app:hunter2!Xy9zQ@db.example.com/x', 'Xy9zQ'],
     ['the start of that password', 'dial postgres://app:hunter2!Xy9zQ@db.example.com/x', 'hunter2'],
   ])('masks %s', (_what, line, secret) => {
@@ -139,6 +145,7 @@ fs.appendFileSync(__dirname + '/calls.jsonl', JSON.stringify(call) + '\\n');
 const fail = (text, code) => { process.stderr.write(text + '\\n'); process.exit(code); };
 if (state.mode === 'signed-out') fail('To get started with GitHub CLI, please run:  gh auth login', 4);
 else if (state.mode === 'not-json') process.stdout.write('<html>');
+else if (state.mode === 'huge' && args[1] === 'view') process.stdout.write('x'.repeat(33 * 1024 * 1024));
 else if (state.mode === 'hang' || (state.mode === 'hang-view' && args[1] === 'view')) {
   process.on('SIGTERM', () => {});
   setInterval(() => {}, 1000);
@@ -480,6 +487,14 @@ describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed c
     p.gh(runs, { 6: checkLog(CAUSE) });
     expect(p.learn().stdout).toBe(quiet);
     expect(p.learn().stdout).toContain(saved(1));
+  });
+
+  it('does not fetch a log again that is too large to take in', () => {
+    const p = project();
+    p.gh([{ databaseId: 11, headSha: p.head }], {}, 'huge');
+    expect(p.learn().stdout).toBe(quiet);
+    expect(p.learn().stdout).toBe(quiet);
+    expect(p.calls().filter((c) => c.args[1] === 'view')).toHaveLength(1);
   });
 
   it('does not save a run again after its save failed', () => {

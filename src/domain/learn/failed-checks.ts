@@ -16,7 +16,7 @@ const OWN_EVENTS: readonly string[] = ['push', 'pull_request', 'schedule', 'work
 const NAME_CHARS = 100;
 const LISTED_RUNS = 30;
 /** A job's output row: `job TAB step TAB [BOM][time ]text`; the later rows of one error have no time. */
-const ROW = /^([^\t]*)\t[^\t]*\t\uFEFF?(\d{4}-\d\d-\d\dT[\d:.]+Z ?)?(.*)$/;
+const ROW = /^([^\t]*)\t[^\t]*\t\uFEFF?(\d{4}-\d\d-\d\dT[\d:.]+Z ?)?(.*)$/s;
 const MARK = /##\[[^\]]*\]/g;
 const CONTROLS = /[^\P{Cc}\t\n]/gu;
 
@@ -86,8 +86,9 @@ function cutAfterLastError(rows: readonly LogRow[]): LogRow[] {
 
 /** The log without what GitHub puts around each line, its secrets masked before anything cuts it. */
 export function plainCheckLog(raw: string): string {
-  // Colour codes first: one can stand inside a token or an address and hide it.
-  const clean = stripVTControlCharacters(raw.replace(/\r\n/g, '\n')).replace(CONTROLS, '');
+  // Colour codes go: one can stand inside a token. Other controls become a space, so that none
+  // glues a word to the key behind it.
+  const clean = stripVTControlCharacters(raw.replace(/\r\n/g, '\n')).replace(CONTROLS, ' ');
   const text = cutAfterLastError(clean.split('\n').map(logRow))
     .map((row) => row.text.replace(MARK, ''))
     .filter((line) => line.trim() !== '')
