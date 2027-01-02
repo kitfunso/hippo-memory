@@ -365,7 +365,7 @@ const SILENT = {
   ...silent('reads outside files or transcripts, not stored rows', 'capture import learn watch'),
   ...silent(
     'runs a server, or a hook whose text comes from the MCP or context path',
-    'mcp serve dashboard hook codex-run',
+    'mcp serve connect dashboard hook codex-run',
   ),
   ...silent('session hooks and workers, which print status lines', 'session-end __session-end-worker pre-compact'),
   ...silent(

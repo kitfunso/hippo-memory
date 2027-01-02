@@ -130,6 +130,8 @@ export const EXTRACTED_TAG = 'extracted';
 
 export const COMPACTION_MEMORY_TAG = 'compaction-memory';
 export const COMPACTION_SOURCE_PREFIX = 'compaction:';
+/** A note a chat app saved; what a chat app reads of the home store starts with this. */
+export const CHAT_SOURCE_PREFIX = 'chat-app:';
 
 /** Tag on a standing rule: capture's rule category, and a 'Rule:' item of a compaction summary. */
 export const RULE_TAG = 'rule';
@@ -350,7 +352,7 @@ export interface SuccessorOptions {
 }
 
 /** The row that replaces `old`, created at `now`: source, scope, owner, session, lead-in and a stamped
- * origin carry over. */
+ * origin carry over. Words written on this PC are not a chat app's, so that source does not. */
 export function createSuccessor(
   old: MemoryEntry,
   content: string,
@@ -361,7 +363,7 @@ export function createSuccessor(
     layer: opts.layer ?? old.layer,
     tags: withoutCaptureTags(opts.tags ?? old.tags),
     pinned: opts.pinned ?? old.pinned,
-    source: old.source,
+    source: old.source.startsWith(CHAT_SOURCE_PREFIX) ? 'cli' : old.source,
     confidence: 'verified',
     tenantId: opts.tenantId,
     scope: old.scope,

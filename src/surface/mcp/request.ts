@@ -33,6 +33,8 @@ import {
   PROTOCOL_VERSIONS,
 } from './protocol.js';
 import { TOOLS, TOOLS_BY_NAME, ARGS_CHECKED_BY_API, WRITE_TOOLS } from './tools.js';
+import { chatToolDefinitions, chatToolRun } from './chat-tools.js';
+import { instructionsFor } from './chat-text.js';
 import { READ_ONLY_REFUSAL } from '../../base/errors/read-only.js';
 import { canWrite, VIEWER_REFUSAL } from '../../base/scope/role.js';
 import { readOnlyOf, sharedStoreOf } from '../../api/types.js';
@@ -165,6 +167,12 @@ function toolRun<S extends RequiredStore>(name: string, ctx: McpContext<S>): Too
 
 // ── Request handling ──
 
+/** What a handshake reply adds for this caller; the key is absent for everybody but a chat app. */
+function greeting(ctx: McpCaller | undefined): { instructions?: string } {
+  const instructions = instructionsFor(ctx);
+  return instructions === undefined ? {} : { instructions };
+}
+
 /** The newest version we speak that is not newer than the client's offer. */
 function negotiatedVersion(offered: JsonValue | undefined): string {
   const dated = isJsonString(offered) && /^\d{4}-\d{2}-\d{2}$/.test(offered);
@@ -216,21 +224,25 @@ async function callTool<S extends RequiredStore>(
 ): Promise<McpResponse> {
   const nameValue = params?.name;
   const toolName = isJsonString(nameValue) ? nameValue : '';
-  const tool = TOOLS_BY_NAME.get(toolName);
+  const chatList = ctx.chatApp && chatToolDefinitions();
+  const tool = chatList ? chatList.find((t) => t.name === toolName) : TOOLS_BY_NAME.get(toolName);
   if (!tool) {
     return errorReply(id, INVALID_PARAMS, `Unknown tool: ${toolName.slice(0, 128)}`);
   }
   // The same refusal a ported tool gives when it reaches hippo.db, so a client handles one shape.
-  const run = toolRun(toolName, ctx);
+  const run = chatList ? chatToolRun(toolName, ctx) : toolRun(toolName, ctx);
   if (run === undefined) return errorReply(id, INTERNAL_ERROR, STORE_NOT_PORTED_MESSAGE);
-  const refusal = writeRefusal(toolName, ctx) ?? sharedStoreRefusal(toolName, ctx);
+  // A shared store is closed to a chat app, whatever project header or transport it arrives with.
+  const gated = chatList ? { ...ctx, project: undefined, stdio: undefined } : ctx;
+  const refusal = writeRefusal(toolName, ctx) ?? sharedStoreRefusal(toolName, gated);
   if (refusal !== undefined) return errorResult(id, refusal);
   const argumentsValue = params?.arguments;
   if (argumentsValue !== undefined && argumentsValue !== null && !isJsonObject(argumentsValue)) {
     return errorReply(id, INVALID_PARAMS, `${toolName}: arguments must be an object`);
   }
   const toolArgs = isJsonObject(argumentsValue) ? argumentsValue : {};
-  const problems = validateToolArgs(tool.inputSchema, toolArgs, ARGS_CHECKED_BY_API.get(toolName));
+  const checkedByApi = chatList ? undefined : ARGS_CHECKED_BY_API.get(toolName);
+  const problems = validateToolArgs(tool.inputSchema, toolArgs, checkedByApi);
   if (problems.length > 0) return invalidArgs(id, toolName, problems);
   let output: string;
   try {
@@ -253,7 +265,9 @@ export async function handleMcpRequest<S extends RequiredStore>(
 ): Promise<McpResponse | null> {
   const { id, method } = req;
   if (requestVersion(req) !== undefined) {
-    if (method === 'server/discover') return modernReply(req, resultReply(id, DISCOVERY));
+    if (method === 'server/discover') {
+      return modernReply(req, resultReply(id, { ...DISCOVERY, ...greeting(ctx) }));
+    }
     // The version that a request names for itself has neither.
     if (method === 'initialize' || method === 'ping') return methodNotFound(req);
   }
@@ -277,6 +291,7 @@ async function answer<S extends RequiredStore>(
         protocolVersion: negotiatedVersion(params?.protocolVersion),
         capabilities: { tools: {} },
         serverInfo: SERVER_INFO,
+        ...greeting(ctx),
       });
 
     case 'ping':
@@ -286,6 +301,7 @@ async function answer<S extends RequiredStore>(
       return null;
 
     case 'tools/list': {
+      if (ctx?.chatApp) return resultReply(id, { tools: chatToolDefinitions() });
       return resultReply(id, {
         tools: TOOLS.filter((t) => ctx === undefined || ctx.tools.has(t.name)),
       });

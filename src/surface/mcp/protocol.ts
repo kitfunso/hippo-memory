@@ -21,6 +21,7 @@ import type { HippoStore } from '../../base/ports/store-index.js';
 import type { OptionalGroup, RequiredStore, StoreWith } from '../../base/ports/store.js';
 import type { ContextWith, ProjectWriteGate } from '../../api/types.js';
 import type { CallerState } from '../../api/callers.js';
+import type { ChatApp } from '../../api/recall/chat-recall.js';
 import type { InfraPorts } from '../../base/ports/infra.js';
 import type { DetachedWork } from '../../domain/search/detached-work.js';
 
@@ -98,6 +99,8 @@ export interface McpCaller<S extends RequiredStore = RequiredStore> {
   hostAdmin?: true;
   localKey?: true;
   owner?: string; // copied by mcpActor so MCP task state keys the same as REST
+  /** Set when the other end is a chat app: it gets its own tool list and reads only its places. */
+  chatApp?: ChatApp;
   project?: CallerProject; // from X-Hippo-Project on a shared store: stamps writes, filters reads, keys outcomes
   /** The store this transport's calls run on. */
   store: S;

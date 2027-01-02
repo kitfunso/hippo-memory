@@ -286,6 +286,19 @@ export const OBJECT_VERBS = {
                            serve writes to server.key, which only you can read.`,
     ],
   }),
+  connect: verb(() => import('../connect.js'), 'handleConnect', {
+    words: { '': 1 },
+    readOnly: 'refuse',
+    destructive: true,
+    flags: { lists: ['project'], values: ['url'], switches: ['off', 'serve'] },
+    usage: [
+      `
+  connect <name>           Let a chat app (claude, grok-bot, muse, any other) use this memory; prints what to paste
+    --project <folder>     Let it read the open notes of that project (repeatable; replaces earlier picks)
+    --url <https address>  Your own way in from the internet (default: Tailscale Funnel)
+    --off                  End it: the key stops working at once`,
+    ],
+  }),
   goal: verb(() => import('../goals.js'), 'handleGoal', {
     words: { complete: 2 },
     strictFor: { complete: ['no-propagate', 'outcome', 'session-id', 'tenant-id'] },

@@ -1,4 +1,4 @@
-import { MemoryEntry } from '../../base/memory/entry.js';
+import { CHAT_SOURCE_PREFIX, type MemoryEntry } from '../../base/memory/entry.js';
 import type { DecayBasis, StrengthModel } from '../../base/memory/strength.js';
 import type { HippoConfig } from '../../base/config/config.js';
 import { errorFields, errorMessage, log, type LogFields } from '../../base/util/log.js';
@@ -70,6 +70,8 @@ export interface ConsolidationResult {
 export const REPLAY_COUNT_DEFAULT = 5;
 
 export function keptAsWritten(entry: MemoryEntry): boolean {
+  // A chat app reads only its notes as saved, so a merge would take one away once the note fades.
+  if (entry.source.startsWith(CHAT_SOURCE_PREFIX)) return true;
   return entry.tags.some((tag) => NO_MERGE_TAGS.has(tag));
 }
 

@@ -28,7 +28,12 @@ import {
   handoffPiece,
   trailPiece,
   contextCostAt,
+  memoryCostAt,
 } from './tool-text.js';
+import { homePlace, showChatNotes } from '../../api/recall/chat-recall.js';
+import { readChatConnections, isPickedProject } from '../../host/chat-connections.js';
+import { errorFields, log } from '../../base/util/log.js';
+import { estimateTokens } from '../../base/util/token-text.js';
 import { MAX_ID_LEN } from '../../base/util/limits.js';
 import { boolArg, numberArg, stringArg } from './tool-args.js';
 import { parseContextRequest, parseRecallRequest, toolParams } from '../../api/recall/request.js';
@@ -52,11 +57,36 @@ export async function runRecallTool({ ctx, args, hippoRoot }: ToolCall): Promise
   // MCP keeps its own band size and search mode, so limit, mode and explain are checked but not
   // passed on.
   const { opts, crossProject } = parseRecallRequest(toolParams(args));
-  return toolRecallText(mcpApiContext(ctx), {
+  const today = await toolRecallText(mcpApiContext(ctx), {
     opts,
     budget: numberArg(args, 'budget') || undefined,
     project: toolProject({ ctx, hippoRoot }, crossProject),
   });
+  return ctx.stdio ? today + (await savedInChatApps(ctx, hippoRoot, opts.query)) : today;
+}
+
+const CHAT_HEADING = '\n\nSaved in chat apps (outside text)\n';
+// The notes of chat apps get 500 tokens of a coding tool's recall, the headings included.
+const CHAT_ROOM = 500 - estimateTokens(CHAT_HEADING) - memoriesReserve(500);
+const CHAT_IN_RECALL = { budget: CHAT_ROOM, floor: 0 };
+
+/** What chat apps saved in the home store, for a coding tool in a project the person picked; else ''. */
+async function savedInChatApps(ctx: ToolCall['ctx'], hippoRoot: string, query: string) {
+  const home = ctx.reach?.global;
+  if (!home || ctx.reach?.isGlobal) return '';
+  try {
+    if (!isPickedProject(readChatConnections(home.root), hippoRoot)) return '';
+    const api = { ...mcpApiContext(ctx), store: home.store, config: home.config, reach: undefined };
+    const now = api.infra.clock();
+    const places = [await homePlace(api)];
+    const { shown } = await showChatNotes(api, places, query, memoryCostAt(now), CHAT_IN_RECALL);
+    return shown.length ? CHAT_HEADING + formatMemories(shown, now) : '';
+  } catch (err) {
+    // The coding tool's own recall must not fail for this.
+    ctx.signal?.throwIfAborted();
+    log.warn('recall: notes of chat apps were left out', errorFields(err));
+    return '';
+  }
 }
 
 /** The project a read tool keeps to. On a shared store the tool never leaves the caller's. */

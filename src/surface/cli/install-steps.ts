@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import type { InstallResult } from '../hooks-install/rules/json-hooks.js';
 import { CODEX_TRUST_LINE, installJsonHooks } from '../hooks-install/json-hooks.js';
-import { envPathDirs, envSkipSchedule } from '../../base/util/env.js';
+import { envPathDirs, envSkipSchedule, envSystemRoot } from '../../base/util/env.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { packageRoot } from '../../host/package-root.js';
 import { processHomes } from '../../host/agent-homes.js';
@@ -31,7 +31,11 @@ const inNpxCache = (dir: string): boolean => dir.split(/[\\/]/).includes('_npx')
 
 /** npx puts its cache folder on PATH for one run, so a hook or a daily run that starts `hippo` later
  * would find none; true, after saying so, unless PATH also has an installed hippo. */
-export function skipsUnderNpx(skipped: string, root: string = packageRoot()): boolean {
+export function skipsUnderNpx(
+  skipped: string,
+  root: string = packageRoot(),
+  again = 'hippo init',
+): boolean {
   if (!inNpxCache(root)) return false;
   const names = process.platform === 'win32' ? ['hippo.cmd', 'hippo.exe'] : ['hippo'];
   const installed = envPathDirs().some(
@@ -40,7 +44,7 @@ export function skipsUnderNpx(skipped: string, root: string = packageRoot()): bo
   if (installed) return false;
   console.log(
     `   This hippo came from npx and is on PATH for this run only, so ${skipped}. ` +
-      'Run npm install -g hippo-memory, then hippo init again.',
+      `Run npm install -g hippo-memory, then ${again} again.`,
   );
   return true;
 }
@@ -160,7 +164,7 @@ const SCHEDULER_CALL: ExecFileSyncOptionsWithStringEncoding = {
 
 /** Runs one scheduler program from argv with no shell; tests hand in a stand-in so no real
  * schtasks or crontab runs. */
-type RunScheduler = (
+export type RunProgram = (
   file: string,
   args: readonly string[],
   opts: ExecFileSyncOptionsWithStringEncoding,
@@ -183,7 +187,7 @@ function warnSchedulerTimedOut(command: string): void {
 
 export function setupDailySchedule(
   globalRoot: string,
-  run: RunScheduler = execFileSync,
+  run: RunProgram = execFileSync,
   platform: NodeJS.Platform = process.platform,
 ): void {
   // Checked here, not per caller, so init, init --scan and setup all honour it.
@@ -224,7 +228,7 @@ function leftAlone(taskName: string, run: string, runnerDir: string): boolean {
   return true;
 }
 
-function scheduleOnWindows(taskName: string, runnerDir: string, run: RunScheduler): void {
+function scheduleOnWindows(taskName: string, runnerDir: string, run: RunProgram): void {
   const cmd = buildDailyRunnerCommand(runnerDir, 'win32');
   const wanted = buildWindowsTaskRun(cmd);
   let old: ReturnType<typeof readWindowsTask> = null;
@@ -280,7 +284,7 @@ function hasNoCrontabYet<E>(err: E): boolean {
 }
 
 /** The user's crontab; a user with none has an empty one, and any other failure throws. */
-function readCrontab(run: RunScheduler): string {
+function readCrontab(run: RunProgram): string {
   try {
     return run('crontab', ['-l'], SCHEDULER_CALL);
   } catch (err) {
@@ -375,7 +379,7 @@ function reconcileCrontab(existing: string, marker: string, cmd: string): Cronta
   return { kind: 'write', text: text.endsWith('\n') ? text : `${text}\n`, said };
 }
 
-function scheduleOnCrontab(taskName: string, cmd: string, run: RunScheduler): void {
+function scheduleOnCrontab(taskName: string, cmd: string, run: RunProgram): void {
   const marker = `# hippo:${taskName}`;
   try {
     const plan = reconcileCrontab(readCrontab(run), marker, cmd);
@@ -398,5 +402,62 @@ function scheduleOnCrontab(taskName: string, cmd: string, run: RunScheduler): vo
     // No permission or no crontab program: print the line for the user to add by hand.
     console.log(`   To schedule the machine-level daily runner, add to crontab (crontab -e):`);
     console.log(`   ${dailyCronLine(cmd, marker)}`);
+  }
+}
+
+const CONNECT_MARKER = '# hippo:hippo-connect';
+const RUN_VALUE = [
+  'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+  '/v',
+  'hippo-connect',
+];
+// Windows does not run a longer value.
+const RUN_VALUE_MAX = 260;
+
+/** Starts the chat server of `home` at each sign-in, or with `on` false no longer. Returns what the person must know
+ * when that did not work, else ''. */
+export function startAtSignIn(
+  home: string,
+  on: boolean,
+  run: RunProgram,
+  platform: NodeJS.Platform,
+): string {
+  const failed = on
+    ? 'After a restart of this PC the connection does not come back by itself: run the same command again.'
+    : 'The start at sign-in could not be taken away. It does nothing while no app is connected.';
+  if (envSkipSchedule()) return `HIPPO_SKIP_SCHEDULE=1. ${failed}`;
+  const command = buildDailyRunnerCommand(home, platform, undefined, 'connect --serve');
+  const line = `${command} >> connect.log 2>&1`;
+  const value = buildWindowsTaskRun(line);
+  const isWindows = platform === 'win32';
+  const tooLong = isWindows && value.length > RUN_VALUE_MAX;
+  if (hasUnsafeRunnerPathChars(home, platform) || tooLong) return failed;
+  try {
+    if (isWindows) {
+      const args = on
+        ? ['add', ...RUN_VALUE, '/t', 'REG_SZ', '/d', value, '/f']
+        : ['delete', ...RUN_VALUE, '/f'];
+      run(
+        path.win32.join(envSystemRoot() ?? 'C:\\Windows', 'System32', 'reg.exe'),
+        args,
+        SCHEDULER_CALL,
+      );
+      return '';
+    }
+    const old = readCrontab(run);
+    const isOurs = (text: string): boolean =>
+      !/^\s*#/.test(text) && markerAt(text, CONNECT_MARKER) >= 0;
+    const others = old
+      .split('\n')
+      .filter((text) => !isOurs(text))
+      .join('\n');
+    const kept = others === '' || others.endsWith('\n') ? others : `${others}\n`;
+    const input = on ? `${kept}@reboot ${line} ${CONNECT_MARKER}\n` : kept;
+    if (input !== old) run('crontab', ['-'], { ...SCHEDULER_CALL, input });
+    return '';
+  } catch (err) {
+    log.debug(`the start at sign-in: ${errorMessage(err)}`, errorFields(err));
+    // reg.exe fails too for a value that is gone already.
+    return isWindows && !on ? '' : failed;
   }
 }

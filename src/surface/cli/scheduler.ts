@@ -40,20 +40,21 @@ export function buildDailyRunnerCommand(
   projectDir: string,
   platform: NodeJS.Platform = process.platform,
   pathDirs: readonly string[] = platform === 'win32' ? [] : runnerPathDirs(),
+  words = 'daily-runner',
 ): string {
   const { resolve } = platform === 'win32' ? path.win32 : path.posix;
   const resolved = resolve(projectDir.replace(/\\/g, '/')).replace(/\\/g, '/');
   const defaultRoot = resolve(realpathOrSelf(processHomes().home), HIPPO_DIR).replace(/\\/g, '/');
   const named = resolved !== defaultRoot;
   if (platform === 'win32') {
-    return `cd /d "${resolved}" && ${named ? `set "HIPPO_HOME=${resolved}" && ` : ''}hippo daily-runner`;
+    return `cd /d "${resolved}" && ${named ? `set "HIPPO_HOME=${resolved}" && ` : ''}hippo ${words}`;
   }
   const dirs = pathDirs.filter(
     (dir) => !dir.includes(':') && !hasUnsafeRunnerPathChars(dir, platform),
   );
   return (
     `cd "${resolved}" && ${named ? `HIPPO_HOME="${resolved}" ` : ''}` +
-    `PATH="${[...dirs, '$PATH'].join(':')}" hippo daily-runner`
+    `PATH="${[...dirs, '$PATH'].join(':')}" hippo ${words}`
   );
 }
 
