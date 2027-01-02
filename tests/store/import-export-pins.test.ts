@@ -7,7 +7,7 @@ import { runCli } from '../../src/cli.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
-import { isTakenByItself, type MemoryEntry } from '../../src/base/memory/entry.js';
+import type { MemoryEntry } from '../../src/base/memory/entry.js';
 import { loadAllEntries, writeEntry } from '../_helpers/root-forms.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { CONTENT_PREVIEW_CHARS } from '../../src/base/util/token-text.js';
@@ -89,18 +89,6 @@ describe('hippo import of the pins and dates of an export', () => {
     ]);
     // An old note must not age out on its first day.
     for (const e of stored(next)) expect(e.lastRetrieved >= started).toBe(true);
-  });
-
-  it.each<[string, JsonObject, boolean]>([
-    ['a note of the person', {}, false],
-    ['a line from a session', { source: 'capture' }, true],
-    ['a digest', { tags: ['session-digest'] }, true],
-    ['a Slack message', { tags: ['source:slack'] }, true],
-    ['a saved chat message', { tags: ['user-message'] }, true],
-    ['a fact that sleep made', { dag_level: 1 }, true],
-  ])('says of %s if hippo took it by itself, so that a chat app does not read it', async (_name, change, taken) => {
-    await importRows([row(RULE, change)]);
-    expect(stored().map(isTakenByItself)).toEqual([taken]);
   });
 
   it.each<[string, JsonObject, string[]]>([

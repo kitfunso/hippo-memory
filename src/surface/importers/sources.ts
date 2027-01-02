@@ -36,7 +36,7 @@ import {
 import { identityText } from '../../base/util/same-text.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { FILE_MARKS } from '../../base/util/trust-tags.js';
-import { isTakenByItself, RECALL_ONLY_TAGS } from '../../base/memory/entry.js';
+import { RECALL_ONLY_TAGS } from '../../base/memory/entry.js';
 import { detectInstructionIn } from '../../domain/trust/instruction-detect.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
 import {
@@ -77,17 +77,12 @@ function isHeldRow(row: JsonValue): boolean {
 /** What holds `row` back, or undefined for a note that nothing does. What would raise trust stays
  * behind, since a file cannot vouch for itself. */
 function heldBack(row: JsonObject): HeldBack | undefined {
-  const tags = Array.isArray(row.tags) ? row.tags.filter(isJsonString) : [];
-  const source = isJsonString(row.source) ? row.source : '';
-  const kept: string[] = HOLDING_TAGS.filter((tag) => tags.includes(tag));
-  const taken = Boolean(row.dag_level) || isTakenByItself({ source, tags });
-  // The import takes the old source away, so a tag has to say that no person typed this.
-  if (taken && !isTakenByItself({ source: '', tags: kept })) kept.push('auto-captured');
+  const tags = Array.isArray(row.tags) ? row.tags : [];
   const lower = knownOption(LOWER_CONFIDENCE, row.confidence);
   const held: HeldBack = {
     scope: isJsonString(row.scope) && row.scope !== '' ? row.scope : null,
     confidence: lower ?? 'observed',
-    tags: kept,
+    tags: HOLDING_TAGS.filter((tag) => tags.includes(tag)),
     staleMarks:
       lower === 'stale' ? [INVALIDATED_TAG, SUPERSEDED_TAG].filter((m) => tags.includes(m)) : [],
   };

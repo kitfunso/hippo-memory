@@ -427,7 +427,11 @@ describe('what a chat app reads of a picked project', () => {
     ['the trace of a session', [note(HID, { source: 'auto-promote' })]],
     ['a merged row that names no sources', [note(HID, merged)]],
     ['a merged row whose sources faded', [note(HID, { ...merged, parents: ['mem_faded'] })]],
-    ['a merged row that was exported and imported', [note(`[Consolidated from 2 related memories]\n\n${HID}`)]],
+    ['a note that came by hippo import', [note(HID, { source: 'import:file' })]],
+    [
+      'a merged row that hippo dormant restore brought back',
+      [note(`[Consolidated from 2 related memories]\n\n${HID}`, { source: 'consolidation', confidence: 'verified' })],
+    ],
     ['a fact', [note(HID, { dagLevel: 1 })]],
     ['a fact of an old release', [note(HID, { extractedFrom: 'mem_source' })]],
     ['a summary', [note(HID, { dagLevel: 2 })]],

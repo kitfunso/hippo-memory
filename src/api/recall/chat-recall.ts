@@ -1,11 +1,6 @@
 // What a chat app may read from this PC: the notes chat apps saved and the open notes of picked projects.
 
-import {
-  CHAT_SOURCE_PREFIX,
-  EXTRACTED_TAG,
-  isTakenByItself,
-  type MemoryEntry,
-} from '../../base/memory/entry.js';
+import { CHAT_SOURCE_PREFIX, EXTRACTED_TAG, type MemoryEntry } from '../../base/memory/entry.js';
 import { BUNDLE_HEADER } from '../../base/memory/memory-quality.js';
 import { isRetired } from '../../base/memory/merged-row.js';
 import type { EntryNarrowing } from '../../base/ports/store/reports.js';
@@ -51,6 +46,9 @@ export interface ChatApp {
 /** The most notes one place gives, newest first; a hidden row uses none of it. */
 export const CHAT_PLACE_CAP = 5000;
 const CHAT_BUDGET_TOKENS = 1500;
+/** What hippo took from sessions and commands by itself: it can hold a key or the person's typed words. */
+const HIDDEN_SOURCES: readonly string[] = ['tool-failure', 'capture', 'autolearn', 'auto-promote'];
+const HIDDEN_TAG = /^(source:|(user-message|session-digest|compaction-memory|auto-captured)$)/;
 
 type Rule = (row: MemoryEntry) => boolean;
 
@@ -62,9 +60,9 @@ const unhidden: Rule = (row) => row.scope === null && !isRetired(row) && !detect
 const asWritten: Rule = (row) =>
   !row.dagLevel &&
   !row.extractedFrom &&
-  // An import or a restore takes the other marks of a merged row away.
-  !BUNDLE_HEADER.test(row.content) &&
-  (row.source !== 'consolidation' || row.confidence === 'verified');
+  // `hippo dormant restore` marks a merged row as verified too; a person's own text over it has no such head.
+  (row.source !== 'consolidation' ||
+    (row.confidence === 'verified' && !BUNDLE_HEADER.test(row.content)));
 
 const chatNote: Rule = (row) =>
   row.source.startsWith(CHAT_SOURCE_PREFIX) &&
@@ -75,7 +73,10 @@ const chatNote: Rule = (row) =>
 const projectNote: Rule = (row) =>
   // A note of no project is a home note that `hippo sync` copied down.
   row.originProject !== '' &&
-  !isTakenByItself(row) &&
+  !row.tags.some((tag) => HIDDEN_TAG.test(tag)) &&
+  !HIDDEN_SOURCES.includes(row.source) &&
+  // A file does not say which of its notes were private, captured or merged before.
+  !row.source.startsWith('import:') &&
   // A copy no longer says what it was made from.
   !isSharedCopy(row) &&
   asWritten(row) &&
