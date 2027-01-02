@@ -611,7 +611,7 @@ What the agent says by itself stays on your PC, because it can repeat something 
 - **In a shared folder** (`"sharedStore": true`) hippo does not save the lessons, the digest and the handoff. The memories of a compaction go to your home store, and the rules among them come back at each chat start in that project. A text that you give to `hippo capture` goes there too. `hippo recall <words> --global` finds all these notes.
 - **On two computers of your own:** when you carry `.hippo` from one to the other with Git, the second one gets what you typed or saved. It no longer gets what the agent said by itself, the memories of a compaction and the agent's own notes. To bring every note there, copy the whole `.hippo` folder ([the steps](docs/moving-a-project.md)). That is a move, so the two do not sync after it. `hippo export <file>` and `hippo import --file <file>` add the notes to a store that is there already, without most tags and their source. What the agent said by itself gets no file there either.
 - **From an older version:** a note that already has a file keeps it. In a project that you share later, the team can also read what the agent said there before, because it stands in `hippo.db`.
-- **What still goes to the team:** the output of a command that failed, and a note that the agent saves or changes itself with `hippo remember`, `hippo supersede` or `hippo_remember`. So look at what it saved when you ask it to write rules down for the team: your agent knows your private rules too.
+- **What still goes to the team:** a note that the agent saves or changes itself with `hippo remember`, `hippo supersede` or `hippo_remember`. So look at what it saved when you ask it to write rules down for the team: your agent knows your private rules too.
 
 ### Slack ingestion (E1.3)
 
@@ -1525,7 +1525,7 @@ Plugin docs: [extensions/openclaw-plugin/](extensions/openclaw-plugin/). Integra
 
 ### Agent Plugin (Claude Code, VS Code and Copilot CLI)
 
-Plugin with session, prompt and compaction hooks, error auto-capture, and the `hippo-memory` MCP server (`hippo mcp`). One folder serves Claude Code, VS Code and the Copilot CLI, and GitHub's documentation for enterprise managed settings lists `extraKnownMarketplaces` and `enabledPlugins` for rolling a plugin out to Copilot. See [extensions/claude-code-plugin/](extensions/claude-code-plugin/) and [integrations/copilot.md](integrations/copilot.md).
+Plugin with session, prompt and compaction hooks, a log of failed tool calls, and the `hippo-memory` MCP server (`hippo mcp`). One folder serves Claude Code, VS Code and the Copilot CLI, and GitHub's documentation for enterprise managed settings lists `extraKnownMarketplaces` and `enabledPlugins` for rolling a plugin out to Copilot. See [extensions/claude-code-plugin/](extensions/claude-code-plugin/) and [integrations/copilot.md](integrations/copilot.md).
 
 Full integration details: [integrations/](integrations/)
 

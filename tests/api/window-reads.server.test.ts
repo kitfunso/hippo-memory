@@ -408,6 +408,8 @@ describe('the automatic captures and the write gate', () => {
       statuses.push((await send(ada, `/v1/t/${path}`, body)).status);
     }
     expect(statuses).toEqual(paths.map(() => 403));
+    const logged = "SELECT id FROM failure_log WHERE origin_project = 'locked'";
+    expect(onHandle(root, (db) => db.prepare(logged).all())).toEqual([]);
   });
 
   it('asks no gate for captureScope with two arguments', async () => {

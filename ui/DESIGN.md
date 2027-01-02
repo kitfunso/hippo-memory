@@ -14,7 +14,7 @@ Health view (never "Ledger"), Global, Unassigned, at-risk memory, origin project
 - Chips: "Rules you stated", "Failed commands", "Saved on purpose", "From teammates", "Found automatically". Row tags: "Rule you stated", "Failed command", "Saved on purpose", "From a teammate", "Found automatically".
 - Summary, counts only and never a rate: "{n} failed commands learned in this window. {linked} have a failure record. {back} came back in a later session." With none back: "None came back in a later session." With no failed commands: no summary line.
 - Meta: "{date} · {project} · recalled {n} times", "recalled 1 time" or "not recalled yet". A failed command adds "came back {t} times in {s} later sessions" (orange, only when it came back), "came back 0 times" or "no failure record". An automatic row adds its source in words. The view never says "stopped".
-- Help above the list: "Pin a lesson to approve it." plus the drawer's pin help, then "Forget deletes a lesson after 6 seconds. Its text cannot be brought back. A failed command that fails again teaches its lesson again."
+- Help above the list: "Pin a lesson to approve it." plus the drawer's pin help, then "Forget deletes a lesson after 6 seconds. Its text cannot be brought back."
 - States: "Loading lessons…" (status), "Could not load lessons: {message}" with Retry (alert, old rows stay), "Refresh failed: {message}" (alert), "No lessons in the last {days} days." with "Show the last 30 days" at 7 days, "No lessons of these kinds in the last {days} days.", "No memories yet. Lessons show up here as your agents work.", "Showing the first 500 of {total}. Pick fewer kinds or a shorter window to see the rest."
 
 ### Review words

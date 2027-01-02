@@ -2,7 +2,7 @@
 
 One memory for every agent you'll ever use. Hippo writes what you teach a coding agent into a store in your repo, and your other agents read that same store.
 
-The plugin keeps what comes up as you work, such as a rule you stated, a tool call that failed or a fact that changed, and puts it back in front of Claude Code in later sessions. It is the alternative to the hooks `hippo init` installs. Use one, not both.
+The plugin keeps what comes up as you work, such as a rule you stated or a fact that changed, and puts it back in front of Claude Code in later sessions. It is the alternative to the hooks `hippo init` installs. Use one, not both.
 
 One folder serves three clients. Claude Code reads `.claude-plugin/plugin.json`, `hooks/hooks.json` and `.mcp.json`. VS Code and the Copilot CLI read `plugin.json`, `mcp.json` and `com.github.copilot/hooks/hooks.json` as an Agent Plugins 1.0 plugin. All three read `.claude-plugin/marketplace.json` at the repository root.
 
@@ -85,7 +85,7 @@ The `UserPromptSubmit` hook runs `hippo context --pinned-only --include-recent 5
 
 The `SessionStart` hook runs `hippo session-rules`. It prints your rule page first, up to 2,200 tokens, when you have built one with `hippo rules build`. Then it prints the rules you stated to this project: the newest that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. Beside a full page fewer of them fit. It prints nothing when there is no page and no rule.
 
-### Auto-capture errors
+### Log of failed tool calls
 
 The `PostToolUseFailure` hook runs `hippo capture-error`, which reads the failure Claude Code sends on stdin and logs it for `hippo failures`: the session, the tool and hashes of the error, never its text. It makes no memory. Routine failures are counted apart from errors: interrupts, permissions you declined, "permission denied" errors from the system, searches that found nothing, and `grep`/`find`/`diff`-style commands exiting 1. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days. `hippo hook install claude-code` installs the same hook, so both install routes behave alike.
 

@@ -456,12 +456,13 @@ describe('failed-tool capture', () => {
     }
   });
 
-  it('knows an error that comes back with other numbers, in the same chat and in a later one', async () => {
+  it('knows an error that comes back with other numbers and ids, in the same chat and in a later one', async () => {
     const { dir, env } = scratch();
     try {
       initTestStore(path.join(dir, '.hippo'));
-      const again = `Exit code 1\n${BROKEN.replace('12,3', '40,9')}`;
-      await run(['capture-error'], dir, env, failed('s1'));
+      const at = (line: string, id: string) => `Exit code 1\n${BROKEN.replace('12,3', line)} at 0x${id}`;
+      const again = at('40,9', '1234abc');
+      await run(['capture-error'], dir, env, failed('s1', at('12,3', 'deadbeef')));
       await run(['capture-error'], dir, env, failed('s1', again));
       await run(['capture-error'], dir, env, failed('s2', again));
       await run(['capture-error'], dir, env, failed('s2', 'Exit code 1\nerror: no rule to make target'));

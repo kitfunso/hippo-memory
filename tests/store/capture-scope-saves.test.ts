@@ -712,6 +712,10 @@ describe('a record that cannot be read', () => {
 
 describe('a failed tool call sent to a shared store', () => {
   const outcomes = (w: World) => column(w.root, 'SELECT outcome AS v FROM failure_log');
+  const report = async (w: World) => {
+    const context = { hippoRoot: w.root, tenantId: 'default', args: [], flags: {} };
+    return (await runInProcess(() => handleFailures(context))).stdout;
+  };
 
   it('is logged and no memory, and a repeat shows in hippo failures but not in the answer', async () => {
     const w = world();
@@ -719,10 +723,20 @@ describe('a failed tool call sent to a shared store', () => {
     expect(await postFailure(w.ada, 'r1')).toEqual({ outcome: 'stored' });
     expect(await postFailure(w.bob, 'r2', 'sB')).toEqual({ outcome: 'stored' });
     expect(rowsOf(w.root)).toEqual([]);
-    const context = { hippoRoot: w.root, tenantId: 'default', args: [], flags: {} };
-    const { stdout } = await runInProcess(() => handleFailures(context));
+    const stdout = await report(w);
     expect(stdout).toMatch(/errors\s+2\s+\(1 seen before\)/);
     expect(stdout).toContain('Repeats: 1 of 2 errors first happened in another session.');
+  });
+
+  it('still shows the rows that an older hippo logged as a duplicate or not saved', async () => {
+    const w = world();
+    const old = { tenantId: 'default', sessionId: SESSION };
+    for (const outcome of ['stored', 'duplicate', 'skipped-scope'] as const) {
+      await w.ada.store.failureLog.record({ ...old, outcome });
+    }
+    const stdout = await report(w);
+    expect(stdout).toMatch(/errors\s+2/);
+    expect(stdout).toMatch(/not saved\s+1/);
   });
 
   it('throws when the log cannot be written, and the next send of it leaves one row', async () => {

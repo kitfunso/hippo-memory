@@ -1,18 +1,18 @@
 diff --git a/src/surface/capture/failure-caller.ts b/src/surface/capture/failure-caller.ts
-index 9f44dcf..9011072 100644
+index 83461d0..877aaae 100644
 --- a/src/surface/capture/failure-caller.ts
 +++ b/src/surface/capture/failure-caller.ts
-@@ -1,6 +1,7 @@
- import { BadRequestError } from '../../base/errors/api-errors.js';
+@@ -2,6 +2,7 @@ import { BadRequestError } from '../../base/errors/api-errors.js';
  import type { ContextWith, EntryContext } from '../../api/types.js';
  import type { CallerProject } from '../../api/prompt-hook.js';
+ import { admitProjectWrite } from '../../api/project-write-gate.js';
 +import { createMemory } from '../../base/memory/entry.js';
  import { scrubForSharing } from './share-scrub.js';
  import { truncateCodePointSafe } from '../../base/util/limits.js';
  import { assertRequestId, bindCaller } from './caller-session.js';
-@@ -94,6 +95,11 @@ export async function captureFailureForCaller(
-   const earlier = await failureLog.requestOutcome(ctx.tenantId, req.requestId, req.sessionId);
+@@ -96,6 +97,11 @@ export async function captureFailureForCaller(
    if (earlier !== null && earlier !== 'store-failed') return { outcome: earlier };
+   if (failure.skip === null) await admitProjectWrite(ctx, req.project);
    const outcome = failure.skip ?? 'stored';
 +  if (failure.skip === null) {
 +    const note = { tags: ['error', 'auto-captured'], source: 'tool-failure', baseHalfLifeDays: 365 };

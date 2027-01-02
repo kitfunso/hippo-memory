@@ -1,6 +1,7 @@
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import type { ContextWith, EntryContext } from '../../api/types.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
+import { admitProjectWrite } from '../../api/project-write-gate.js';
 import { scrubForSharing } from './share-scrub.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { assertRequestId, bindCaller } from './caller-session.js';
@@ -93,6 +94,7 @@ export async function captureFailureForCaller(
   const { failureLog } = ctx.store;
   const earlier = await failureLog.requestOutcome(ctx.tenantId, req.requestId, req.sessionId);
   if (earlier !== null && earlier !== 'store-failed') return { outcome: earlier };
+  if (failure.skip === null) await admitProjectWrite(ctx, req.project);
   const outcome = failure.skip ?? 'stored';
   if (earlier !== null) {
     // The request id allows one row, so a retry rewrites what an older hippo could not save.

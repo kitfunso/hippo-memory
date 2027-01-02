@@ -343,8 +343,9 @@ export const HEALTH_VERBS = {
     flags: { switches: ['global', 'json'], numbers: ['days'] },
     usage: [
       `
-  failures                 Failed tool calls capture-error saw, by outcome, and how
-                           many errors first happened in another session
+  failures                 Failed tool calls capture-error saw, by outcome, how many
+                           errors the log already held, and how many first happened
+                           in another session
     --days <n>             Window in days (default: ${DEFAULT_REPORT_WINDOW_DAYS})
     --json                 Output as JSON
     --global               Operate on the global store`,

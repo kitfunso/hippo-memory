@@ -122,7 +122,7 @@ export function payloadString(payload: JsonValue, key: 'session_id' | 'tool_name
 }
 
 /**
- * The memory text for a failure payload, or why it is not stored; a routine skip keeps its text
+ * The text of a failure payload, or why it is no error; a routine skip keeps its text
  * for the log. `scrub` runs before the cap, as a mask can be longer than what it hides. Pure. */
 export function lessonFromFailure(
   payload: JsonValue,
