@@ -25,6 +25,10 @@ export function isCodexPresent(home: string = homeDir()): boolean {
   );
 }
 
+/** Claude Code counts as installed when its config folder exists. */
+export const isClaudeCodePresent = (): boolean =>
+  fs.existsSync(claudeConfigDir(os.homedir(), processEnv()));
+
 /** The VS Code User folders that exist; Stable and Insiders keep their own, and only an edition
  * the user has run has one. */
 export function vscodeUserDirs(
@@ -71,7 +75,7 @@ function detectClaudeToCodex(home: string, exists: HomeHas): ToolDetection[] {
     {
       name: 'claude-code',
       configDir: claudeDir,
-      detected: fs.existsSync(claudeDir),
+      detected: isClaudeCodePresent(),
       kind: 'json-hook',
     },
     {

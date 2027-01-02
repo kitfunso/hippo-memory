@@ -759,7 +759,7 @@ describe('hippo setup and hippo hook with Copilot', () => {
     fs.mkdirSync(path.join(m.home, '.claude'));
     expect(await setup('--dry-run')).not.toContain('hippo rules build');
     expect((await setup()).trim().split('\n').slice(-2)).toEqual([
-      'One page of your own rules at the start of each session: hippo rules build (uses your Claude plan or key)',
+      'hippo keeps a page of your own rules: by itself on a Claude plan, or with hippo rules build on your plan or key',
       'Done. Restart your AI tool to activate the hooks.',
     ]);
   });

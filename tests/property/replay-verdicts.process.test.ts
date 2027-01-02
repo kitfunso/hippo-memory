@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatJson, type DefectRow, type Ledger } from '../../scripts/defects/ledger.mjs';
+import { formatJson, type DefectRow, type Ledger, type PlantEntry } from '../../scripts/defects/ledger.mjs';
 import {
   ASSERTION,
   FLIP_VALUE,
@@ -54,6 +54,16 @@ const TOUCH_OTHER = `diff --git a/src/other.txt b/src/other.txt
 -a
 +b
 `;
+
+const FLIP_AND_ADD = `${FLIP_VALUE}diff --git a/src/new.txt b/src/new.txt
+new file mode 100644
+--- /dev/null
++++ b/src/new.txt
+@@ -0,0 +1 @@
++new
+`;
+
+const FITS_AFTER_A_FLIP = FLIP_VALUE.replace('-good\n+bad', '-bad\n+worse');
 
 const beside = (other: string): string => `${OWNER_TEST}\n${other}\n`;
 
@@ -193,18 +203,18 @@ describe('a replay verdict', () => {
   });
 });
 
-const markProved = (root: string): void => {
+const markProved = (root: string, ids: readonly string[] = ['D-9001']): void => {
   const file = join(root, 'tests/property/defect-ledger.json');
   const ledger: Ledger = JSON.parse(readFileSync(file, 'utf8'));
-  const row: DefectRow = {
-    id: 'D-9001',
+  const rowOf = (id: string): DefectRow => ({
+    id,
     behaviour: 'the value is not good',
     sources: ['abc1234'],
     state: 'proved',
     test: OWNER_FILE,
     plant: 'tests/property/plants/D-9001.patch',
-  };
-  writeFileSync(file, formatJson({ ...ledger, rows: [row] }));
+  });
+  writeFileSync(file, formatJson({ ...ledger, rows: ids.map(rowOf) }));
 };
 
 const replayAll = (root: string, ...flags: string[]) =>
@@ -245,6 +255,21 @@ describe('replay --check-patches', () => {
       /^Fix: refresh tests\/property\/plants\/D-9001\.patch .*node scripts\/defects\/replay\.mjs D-9001/m,
     );
     expect(done.stderr).toContain('1 of 1 proved plant patches do not apply');
+  });
+
+  it('tries each patch on the clean files, never on top of the patch before it', () => {
+    const files = ['src/value.txt'];
+    const root = fixture({ patch: FLIP_AND_ADD, files: [...files, 'src/new.txt'] });
+    markProved(root, ['D-9001', 'D-9002', 'D-9003']);
+    const index = join(root, 'tests/property/plants/index.json');
+    const [plant]: PlantEntry[] = JSON.parse(readFileSync(index, 'utf8'));
+    const late = { ...plant, id: 'D-9003', patch: 'tests/property/plants/D-9003.patch', files };
+    writeFileSync(index, JSON.stringify([plant, { ...plant, id: 'D-9002' }, late]));
+    writeFileSync(join(root, late.patch), FITS_AFTER_A_FLIP);
+    const done = replayAll(root, '--check-patches');
+    expect(done.status).toBe(1);
+    expect(done.stderr.match(/^PATCH ERROR .*$/gm)).toEqual([`PATCH ERROR ${late.patch}`]);
+    expect(done.stderr).toContain('1 of 3 proved plant patches do not apply');
   });
 
   it('leaves a row that is not proved alone, and fails when no row is proved, so it never passes on zero', () => {

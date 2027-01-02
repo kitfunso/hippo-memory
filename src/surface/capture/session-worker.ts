@@ -321,6 +321,78 @@ export function saveTurnPosition(
   }
 }
 
+// The mark of a chat that waits for a run, and its name while a run holds it.
+const UNREAD = '.unread';
+const TAKEN = `${UNREAD}.taken`;
+const MARK = /^(.+)\.unread(?:\.taken)?$/;
+
+export interface UnreadChat {
+  readonly id: string;
+  /** The chat's transcript. */
+  readonly file: string;
+  /** Since when it waits, by hippo's clock. */
+  readonly at: string;
+}
+
+const markFile = (id: string, suffix: string): string => path.join(sessionsDir(), `${id}${suffix}`);
+
+/** Marks a chat as unread; a mark that is there keeps its time. */
+export function markUnread({ id, file, at }: UnreadChat): void {
+  if (!SESSION_ID_RE.test(id)) return;
+  try {
+    fs.mkdirSync(sessionsDir(), PRIVATE_DIR);
+    const how = { flag: 'wx', mode: 0o600 } as const;
+    fs.writeFileSync(markFile(id, UNREAD), JSON.stringify({ file, at }), how);
+  } catch (err) {
+    if (errorCode(err) === 'EEXIST') return;
+    logger.warn(`session worker: chat not marked: ${errorMessage(err)}`, errorFields(err));
+  }
+}
+
+function readMark(name: string): UnreadChat[] {
+  const id = MARK.exec(name)?.[1];
+  if (id === undefined) return [];
+  try {
+    const mark: unknown = JSON.parse(fs.readFileSync(path.join(sessionsDir(), name), 'utf8'));
+    if (!isObjectLike(mark) || !('file' in mark) || !('at' in mark)) return [];
+    const { file, at } = mark;
+    return isStringValue(file) && isStringValue(at) ? [{ id, file, at }] : [];
+  } catch (err) {
+    logger.debug(`session worker: mark ${name} not read`, errorFields(err));
+    return [];
+  }
+}
+
+/** The chats that wait, under either name. */
+export function unreadChats(): UnreadChat[] {
+  try {
+    return fs.readdirSync(sessionsDir()).flatMap(readMark);
+  } catch (err) {
+    if (errorCode(err) !== 'ENOENT') logger.debug('session worker: no marks', errorFields(err));
+    return [];
+  }
+}
+
+/** Takes each chat that waits by a rename, so a mark that a reply leaves meanwhile is a new one. */
+export function takeUnread(): UnreadChat[] {
+  const waiting = new Map(unreadChats().map((chat) => [chat.id, chat]));
+  for (const id of waiting.keys()) {
+    try {
+      fs.renameSync(markFile(id, UNREAD), markFile(id, TAKEN));
+    } catch (err) {
+      // ENOENT: only the taken name is there, from a run that died.
+      if (errorCode(err) !== 'ENOENT') logger.debug('session worker: not taken', errorFields(err));
+    }
+  }
+  return [...waiting.values()];
+}
+
+/** Ends a run's hold on a chat; `again` first marks one whose messages stay unread. */
+export function releaseUnread(id: string, again?: UnreadChat): void {
+  if (again) markUnread(again);
+  removeFile(markFile(id, TAKEN));
+}
+
 /** A temp file of a cursor or of a queued request that a killed process left. */
 const LEFTOVER = /\.(?:cursor\.json\.\d+(?:\.\d+)*\.tmp|queued\.\d+\.new)$/;
 const CURSOR_MAX_AGE_MS = 30 * DAY_MS;
@@ -331,7 +403,8 @@ const LEGACY_LOCK_MAX_AGE_MS = DAY_MS;
 
 /** Age limit in ms for a file in the sessions folder that a prune may remove; null for any other. */
 function pruneLimit(name: string): number | null {
-  if (name.endsWith('.cursor.json') || name.endsWith(TURNS) || LEFTOVER.test(name)) {
+  const chatFile = name.endsWith('.cursor.json') || name.endsWith(TURNS) || MARK.test(name);
+  if (chatFile || LEFTOVER.test(name)) {
     return CURSOR_MAX_AGE_MS;
   }
   return name.endsWith('.lock') ? LEGACY_LOCK_MAX_AGE_MS : null;

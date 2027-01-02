@@ -10,6 +10,7 @@ import { envPathDirs, envSkipSchedule } from '../../base/util/env.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { packageRoot } from '../../host/package-root.js';
 import { processHomes } from '../../host/agent-homes.js';
+import { isClaudeCodePresent } from '../hooks-install/detect.js';
 import { cursorHooksLogPath } from '../hooks-install/rules/shared.js';
 import {
   DAILY_TASK_NAME,
@@ -23,6 +24,27 @@ import {
   readWindowsTask,
   sameWindowsTaskRun,
 } from './scheduler.js';
+
+/** Who pays for a rule page, asked before the first chat: that chat then tells the person, and its
+ * own messages count. */
+export async function lookWhoPays(tenantId: string): Promise<void> {
+  if (!isClaudeCodePresent()) return;
+  const [{ cliGlobalRoot }, { readRuleBook }, { firstLook }] = await Promise.all([
+    import('./cli-global.js'),
+    import('../../infra/rule-page-file.js'),
+    import('./rules-auto.js'),
+  ]);
+  try {
+    const root = cliGlobalRoot();
+    const file = readRuleBook(root);
+    if (file.kind === 'unreadable') return;
+    const was = file.kind === 'book' ? file.book.auto : undefined;
+    if (was === undefined || was === 'no-plan') await firstLook(root, tenantId, was);
+  } catch (error) {
+    // The end of the first chat looks again.
+    log.debug(`rules: no first look: ${errorMessage(error)}`, errorFields(error));
+  }
+}
 
 export const RAISED_LIMITS_LINE =
   'Raised the time limits of the hippo hooks in Claude Code settings, so a busy computer does not cut them off';

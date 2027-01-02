@@ -83,7 +83,7 @@ The `UserPromptSubmit` hook runs `hippo context --pinned-only --include-recent 5
 
 ### Your rules at session start
 
-The `SessionStart` hook runs `hippo session-rules`. It prints your rule page first, up to 2,200 tokens, when you have built one with `hippo rules build`. Then it prints the rules you stated to this project: the newest that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. Beside a full page fewer of them fit. It prints nothing when there is no page and no rule.
+The `SessionStart` hook runs `hippo session-rules`. It prints the rule page of the project first, up to 2,200 tokens, when there is one. Then it prints the rules you stated to this project: the newest that fit 2,000 tokens (`pinnedInject.sessionRulesBudget`), oldest first, and a last line counts the rest. Beside a full page fewer of them fit. With automatic off it also asks you to run `hippo rules build` once when an older hippo made you one page for all projects. It prints nothing when there is no page, no rule and nothing to ask.
 
 ### Auto-capture errors
 
@@ -141,4 +141,4 @@ claude-code-plugin/
 
 Storing a memory makes no model call. The exception is `hippo sleep`, which also starts by itself after 50 new memories. It sends memory text to a model when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set, and `{"extraction":{"enabled":false}}` in the store's `config.json` turns that off.
 
-`hippo rules build` sends the messages you typed, with secrets masked, through your own Claude Code to Anthropic, or to the provider your Claude Code is set up to use. It runs only when you type it.
+`hippo rules build` sends the messages you typed, with secrets masked, through your own Claude Code to Anthropic, or to the provider your Claude Code is set up to use. On a Claude Pro, Max or Team login hippo also sends new messages by itself after a chat, until `hippo rules off`.

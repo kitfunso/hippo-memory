@@ -242,7 +242,10 @@ export const SESSION_VERBS = {
     --reason "<why>"       Reason to record (required with --archive)
     --person "<name>"      In place of <id>: show each place that names a person, in every
                            project and the global store. In a terminal you then type the name
-                           again to delete: their notes go, records stay without the name
+                           again to delete: their notes go, records stay without the name.
+                           Claude Code's own session files stay, but the rule page reads no
+                           message from before the delete. After hippo rules forget, a later
+                           hippo rules build can read the name in them again
     --also <name|user:id>  With --person: one more name, or an id that hippo saved; repeatable
     --keep <id>            With --person: a note that stays; repeatable
     --all                  With --person: list every note that goes
@@ -446,16 +449,19 @@ export const SESSION_VERBS = {
   rules: verb(() => import('../rules.js'), 'handleRules', {
     destructive: true,
     dryRun: { form: 'build', honoured: (args) => args[0] === 'build' },
-    flags: { switches: ['dry-run', 'deleted-folders'] },
+    flags: { switches: ['dry-run', 'deleted-folders', 'all'] },
     usage: [
       `
-  rules                    Show your rule page: one page of rules made from messages you typed
+  rules                    Show the rule page of this project: rules made from messages you typed there
+    --all                  Show the pages of the other projects too
     rules build            Make or refresh it. Reads your Claude Code sessions and calls your own
                            Claude Code, on your plan or key
-      --deleted-folders    Read the messages typed in folders that are deleted now
       --dry-run            Print the size and stop: no call, nothing written
-    rules drop <n>         Take line <n> off the page
-    rules forget           Delete the page and its notes`,
+    rules drop <n>         Take line <n> off its page
+    rules forget           Delete the pages, their notes and the one page of an older hippo
+    rules on               Switch automatic builds on, on your Claude plan: hippo changes the
+                           page by itself after a chat
+    rules off              Switch automatic builds off; your pages stay`,
     ],
   }),
   'session-end': verb(() => import('../hooks/session-end.js'), 'handleSessionEnd', {

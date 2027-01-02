@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { runCli } from '../../src/cli.js';
+import { noClaudeOnPath } from '../_helpers/fake-claude.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 const START = '<!-- hippo:start -->';
 
@@ -38,6 +39,7 @@ async function run(exit: number, cwd: string, ...args: string[]) {
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
   vi.stubEnv('HIPPO_HOME', path.join(home, 'global'));
+  noClaudeOnPath();
   process.chdir(cwd);
   try {
     const r = await runInProcess(() => runCli(['node', 'hippo', ...args, '--no-schedule', '--no-learn']));
@@ -130,6 +132,14 @@ describe('plain hippo init', () => {
     const hint = 'No agent config found in this project. Run `hippo setup`';
     expect(await hippo(alpha, 'init')).toContain(hint);
     expect(await hippo(beta, 'init')).not.toContain(hint);
+  });
+
+  it('adds the Claude Code hooks in a project with no agent file when Claude Code is on the machine', async () => {
+    fs.rmSync(path.join(alpha, 'CLAUDE.md'));
+    fs.mkdirSync(path.join(home, '.claude'));
+    expect(await hippo(alpha, 'init')).not.toContain('No agent config found');
+    expect(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).toContain('hippo session-rules');
+    expect(fs.existsSync(path.join(alpha, 'CLAUDE.md'))).toBe(false);
   });
 
   it('installs the OpenCode plugin on the run that patches AGENTS.md, with one block for every agent', async () => {

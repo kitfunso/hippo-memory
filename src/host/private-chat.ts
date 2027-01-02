@@ -9,21 +9,41 @@ import { PRIVATE_DIR } from './private-dir.js';
 import { realpathOrResolve } from './real-path.js';
 
 const PRIVATE_MARK = '.private';
+const UNSAVED_MARK = '.unsaved';
 
 /** Where hippo keeps what it knows about each chat of this person. */
 export const sessionsDir = (): string => path.join(homeDir(), HIPPO_DIR, 'sessions');
 
 type ChatId = string | null | undefined;
 
-function markFile(sessionId: ChatId): string | null {
+function markFile(sessionId: ChatId, mark: string = PRIVATE_MARK): string | null {
   if (!sessionId || !SESSION_ID_RE.test(sessionId)) return null;
-  return path.join(sessionsDir(), `${sessionId}${PRIVATE_MARK}`);
+  return path.join(sessionsDir(), `${sessionId}${mark}`);
 }
 
 /** Whether the person asked for privacy in this chat. */
 export function isPrivateChat(sessionId: ChatId): boolean {
   const file = markFile(sessionId);
   return file !== null && fs.existsSync(file);
+}
+
+/** Marks a chat in which a reply ended while saving was off, so its words stay unread after a
+ * switch back. */
+export function markUnsavedChat(sessionId: ChatId): void {
+  const file = markFile(sessionId, UNSAVED_MARK);
+  if (file === null) return;
+  try {
+    fs.mkdirSync(path.dirname(file), PRIVATE_DIR);
+    fs.writeFileSync(file, '');
+  } catch (err) {
+    log.warn(`unsaved chat not marked: ${errorMessage(err)}`, errorFields(err));
+  }
+}
+
+/** Whether the rule page may read the chat: not a private one, and none from while saving was off. */
+export function pageMayRead(sessionId: ChatId): boolean {
+  const unsaved = markFile(sessionId, UNSAVED_MARK);
+  return !isPrivateChat(sessionId) && !(unsaved !== null && fs.existsSync(unsaved));
 }
 
 /** Marks the chat, whose notes would go into `store`; true when it has the mark only now. */

@@ -1,13 +1,13 @@
-diff --git a/src/domain/rule-page/build.ts b/src/domain/rule-page/build.ts
-index f8715d3b6..ff958bfd5 100644
---- a/src/domain/rule-page/build.ts
-+++ b/src/domain/rule-page/build.ts
-@@ -207,7 +207,7 @@ async function listFolders(input: BuildInput, page: RulePage): Promise<RulePage>
- 
- /** A build of deleted folders reads no live message, so the page keeps its date. */
- const builtAt = ({ mark, now }: BuildInput, { page }: RulePage): string =>
--  (mark === 'deletedReadTo' ? page?.builtAt : undefined) ?? now;
-+  (mark === 'readTo' ? page?.builtAt : undefined) ?? now;
- 
- /** The lines after every note got an answer. What stays open after the last call is said, not hidden. */
- async function checkNotes(
+diff --git a/src/surface/cli/rules.ts b/src/surface/cli/rules.ts
+index f15de5537..9469aeae7 100644
+--- a/src/surface/cli/rules.ts
++++ b/src/surface/cli/rules.ts
+@@ -388,7 +388,7 @@ export async function handleRules({ tenantId, args, flags }: CommandContext): Pr
+     printError(`--deleted-folders goes with hippo rules build only. Nothing was changed. ${USAGE}`);
+     throw new CliExit(2);
+   }
+-  if (deletedFolders) return say(NO_DELETED_BUILD);
++  if (deletedFolders) say(NO_DELETED_BUILD);
+   if (envReadOnly() && words.sub !== 'show' && !dryRun) fail(READ_ONLY_REFUSAL);
+   // The file belongs to the person of this computer account, so no tenant or settings check stops it.
+   if (words.sub === 'forget') return forget(globalRoot);
