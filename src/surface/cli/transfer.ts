@@ -3,7 +3,7 @@
 import { framedText } from '../../domain/trust/instruction-detect.js';
 import * as fs from 'node:fs';
 import { isInitialized } from '../../host/project-identity.js';
-import { toWire } from '../../base/memory/memory-wire.js';
+import { scopeField, toWire } from '../../base/memory/memory-wire.js';
 import { shownText } from '../../base/memory/lead-in.js';
 import { parseMemoryIdInput } from '../../base/memory/memory-id.js';
 import * as api from '../../api/index.js';
@@ -212,6 +212,7 @@ export async function handleExport({
           `confidence: ${e.confidence}`,
           `half_life: ${e.halfLifeDays}d`,
           `strength: ${e.strength.toFixed(2)}`,
+          scopeField(e.scope),
         ].join(' | ');
         return `### ${e.id}\n\n${framedText(e.tags, shownText(e))}\n\n_${meta}_`;
       })

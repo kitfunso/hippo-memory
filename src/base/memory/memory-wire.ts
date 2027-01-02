@@ -156,3 +156,7 @@ export function fromWire(wire: MemoryWire): MemoryEntry {
   if (wire.lead_in) entry.leadIn = wire.lead_in;
   return entry;
 }
+
+/** The last field of a note's line in a Markdown export; JSON keeps a scope of any text on that one line. */
+export const scopeField = (scope: string | null | undefined): string =>
+  `scope: ${JSON.stringify(scope || null)}`;
