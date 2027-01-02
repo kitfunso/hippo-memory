@@ -37,10 +37,11 @@ const REMIND_DAYS = 14;
 const TOLD =
   'hippo now builds your rule page by itself after a chat, from what you type. ' +
   'It uses a few small Sonnet calls on your Claude plan. Stop it: hippo rules off';
-const FIRST_READ = 'The first time it reads your last 30 days and uses more.';
-const ASK =
+/** Said before the person agrees, when an old page makes the first run a large one. */
+export const FIRST_READ = 'The first time it reads your last 30 days and uses more.';
+const askText = (first: string): string =>
   'Ask the user one time, before you start on their request: "Shall hippo build your rule page ' +
-  'by itself after a chat? It uses your Claude plan." On yes run: hippo rules on. ' +
+  `by itself after a chat? It uses your Claude plan.${first}" On yes run: hippo rules on. ` +
   'On no, or with no answer, run nothing.';
 // It says "above", so it stands below the page and the typed rules.
 const LAST_CHECK =
@@ -78,6 +79,8 @@ interface SessionPage {
   readonly reminder?: string | undefined;
   /** The state that this start prints, so it can move on. */
   readonly waiting?: Waiting | undefined;
+  /** The question that the agent asks. */
+  readonly ask?: string;
 }
 
 const NO_PAGE: SessionPage = { text: '', lines: 0 };
@@ -106,7 +109,7 @@ async function newsFor(
   book: RuleBook | null,
   notice: string | null,
   now: number,
-): Promise<Pick<SessionPage, 'reminder' | 'waiting'>> {
+): Promise<Pick<SessionPage, 'reminder' | 'waiting' | 'ask'>> {
   const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
   // `rules build` is refused with either switch off, so nothing asks for one.
   if (!capture.userMessages || !pinnedInject.enabled) return {};
@@ -116,12 +119,14 @@ async function newsFor(
   const on = switchedOn(auto);
   const asks = on ? on.stopped !== undefined : auto !== undefined && auto !== 'told-next';
   const age = notice === null ? staleLine(book, now) : `hippo: ${notice}`;
-  // An old page that no typed build has replaced makes the first run a large one.
-  const told = notice === null ? TOLD : `${TOLD} ${FIRST_READ}`;
-  const rows = [waiting === 'told-next' ? told : undefined, asks ? age : undefined].filter(
-    (row) => row !== undefined,
-  );
-  return { reminder: rows.length > 0 ? rows.join('\n') : undefined, waiting };
+  const first = notice === null ? '' : ` ${FIRST_READ}`;
+  const told = waiting === 'told-next' ? TOLD + first : undefined;
+  const rows = [told, asks ? age : undefined].filter((row) => row !== undefined);
+  return {
+    reminder: rows.length > 0 ? rows.join('\n') : undefined,
+    waiting,
+    ...(waiting === 'ask-next' && { ask: askText(first) }),
+  };
 }
 
 /** `ownRoot` is the folder's own store, which can hold settings and no database. */
@@ -195,7 +200,7 @@ function moveOn(printed: Waiting, now: string): void {
 
 /** The hook's text for the agent: the page, the newest rules that fit, the last check, the question. */
 function agentText(page: SessionPage, rules: Parameters<typeof typedText>[0], budget: number) {
-  const ask = page.waiting === 'ask-next' ? ASK : '';
+  const ask = page.ask ?? '';
   const lastCheck = page.text === '' ? '' : LAST_CHECK;
   const join = (parts: readonly string[]): string =>
     parts.filter((part) => part !== '').join('\n\n');

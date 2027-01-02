@@ -59,7 +59,6 @@ export async function buildPages({ due, input, stopped, end }: PagesBuild): Prom
 
 /** What differs between `hippo rules build` and the same build in a run. */
 export interface TypedBuild {
-  readonly globalRoot: string;
   /** The book as the build found it. */
   readonly stored: RuleBook;
   readonly say: (line: string) => void;
@@ -141,15 +140,17 @@ function noteStop({ root }: Run, why: string): void {
   });
 }
 
-/** Moves `since` up to 30 days ago and drops the older read times; null when it was not saved. */
+/** Starts a run: moves `since` up to 30 days ago, drops the older read times and the last stop.
+ * null when it was not saved. */
 function rolled({ root }: Run, was: string): string | null {
   const floor = new Date(cliInfra().clock().getTime() - KEPT_MS).toISOString();
   const since = latest([was, floor]) ?? floor;
   const saved = changeBook(root, (book) => {
     const on = switchedOn(book.auto);
     if (on?.since !== was) return null;
+    const { stopped: _before, ...kept } = on;
     const read = on.read?.filter((at) => Date.parse(at) > Date.parse(since));
-    return { ...book, auto: { ...on, since, ...(read && { read }) } };
+    return { ...book, auto: { ...kept, since, ...(read && { read }) } };
   });
   return saved ? since : null;
 }
@@ -175,8 +176,7 @@ function saveAnswer(root: string, { since, key, merged }: Target, answered: Answ
     const empty = next.page === null && next.dropped.length === 0;
     const saved = empty ? from : withPage(from, key, next);
     page = pageAt(saved, key) ?? next;
-    const { stopped: _before, ...kept } = on;
-    return { ...saved, auto: { ...kept, read: [...(on.read ?? []), ...answered.read] } };
+    return { ...saved, auto: { ...on, read: [...(on.read ?? []), ...answered.read] } };
   });
   return page;
 }
@@ -243,7 +243,6 @@ async function firstBuild(run: Run, since: string): Promise<boolean> {
   let lost = false;
   let done = true;
   await run.typedBuild({
-    globalRoot: run.root,
     stored,
     say: (line) => log.debug(`rules: ${line}`),
     model: (system) => guardedModel(run, since, { system, lost: () => lost }),

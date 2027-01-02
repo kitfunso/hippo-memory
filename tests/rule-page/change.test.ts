@@ -114,6 +114,11 @@ describe('T5 a rule that the user took back stays away after the next typed buil
     expect(next.joinPrompt).toContain(`- [2026-01-02] ${back}`);
   });
 
+  it('no page yet: the page then has no lines, and no build counts as unfinished', async () => {
+    const gone = await run(null, [messages[1]], () => answer([change('remove', back)]));
+    expect(gone.page.page).toEqual({ builtAt: expect.any(String), joinedTo: null, lines: [] });
+  });
+
   it('no line yet, and the answer gives the rule: code keeps it away', async () => {
     const gone = await run(null, [messages[1]], () => answer([change('remove', back, 'Use tabs.')]));
     expect((await typedBuild(gone.page, messages, 'Use tabs.', old)).lines).toEqual([]);

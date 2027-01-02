@@ -384,6 +384,7 @@ describe('after the page of an older hippo', () => {
     const rows = [[WALRUS, 'api'] as const, ...(both ? [[BADGER, newer] as const] : [])];
     chat(api, ...rows.map(([rule]) => `${rule}.`));
     pageWith(rows);
+    await hippo(api, ['rules', 'off']);
     expect(await told(api)).toContain('hippo rules build');
 
     await hippo(api, ['rules', 'build']);

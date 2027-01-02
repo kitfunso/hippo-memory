@@ -114,12 +114,12 @@ const withLines = (page: RulePage, lines: readonly Line[], now: string): RulePag
 /** The page with one change; the same page when the change does nothing. */
 function applied(page: RulePage, change: Change, line: Line | undefined, now: string): RulePage {
   const { rule, at } = change.note;
+  const lines = page.page?.lines ?? [];
   if (change.do === 'remove' && line === undefined) {
-    return { ...page, dropped: [...page.dropped, { text: rule, at }] };
+    return withLines({ ...page, dropped: [...page.dropped, { text: rule, at }] }, lines, now);
   }
   const newest = latest(page.notes.filter((n) => line?.from.includes(n.id)).map((n) => n.at));
   if (newest !== null && Date.parse(at) < Date.parse(newest)) return page;
-  const lines = page.page?.lines ?? [];
   if (change.do === 'remove') {
     const less = dropLine(page, line!.n, at);
     return withLines(less, less.page?.lines ?? [], now);

@@ -52,7 +52,7 @@ import { CliExit, fail } from './exit.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import { printError } from './output.js';
 import { buildPages, type Due, type TypedBuild } from './rules-auto.js';
-import { noPageReason, oldPageNotice } from './session-rules.js';
+import { FIRST_READ, noPageReason, oldPageNotice } from './session-rules.js';
 import { workingFolder } from './shared.js';
 
 const USAGE =
@@ -251,6 +251,7 @@ async function turnOn(globalRoot: string): Promise<void> {
     const auto = who === 'plan' ? fields : { ...fields, anyLogin: true as const };
     writeRuleBook(globalRoot, { ...book, auto });
     say(was ? 'Automatic is on already.' : 'Automatic is on, from your next message.');
+    if (!was && oldPageNotice(globalRoot, book) !== null) say(FIRST_READ);
     if (!sessionRulesHookIsOn()) say(NO_HOOK);
   });
 }
@@ -440,7 +441,6 @@ async function build(globalRoot: string, dryRun: boolean): Promise<void> {
   const hookIsOn = sessionRulesHookIsOn();
   if (!hookIsOn) say(NO_HOOK);
   const { book, due } = await buildEveryPage({
-    globalRoot,
     stored,
     say,
     around: stoppable,

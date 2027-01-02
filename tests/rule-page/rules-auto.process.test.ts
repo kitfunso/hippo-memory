@@ -357,6 +357,12 @@ describe('the marks', () => {
     expect([lines(A), auto().stopped, marks()]).toEqual([[WALRUS], undefined, []]);
   });
 
+  it('a run that finds nothing new also ends the word of the last stop', () => {
+    seed({ stopped: { at: NOW, why: 'please log in' } });
+    worker(chat(inA));
+    expect([auto().stopped, marks()]).toEqual([undefined, []]);
+  });
+
   it('T33 runs 10 minutes after the first unread reply, or when a chat ends', () => {
     const one = chat(inA, WALRUS);
     worker(one, 'notes');

@@ -20,10 +20,10 @@ export function words(text: string): string {
 export type UntypedKind = 'address' | 'home' | 'path' | 'name' | 'number';
 
 // From a root, or with two slashes, or a file or site name. `locales/` and `.tsx` are general words.
-const PATH = /^\P{L}*[\\/]\p{L}|[\\/].*[\\/]|[\p{L}\p{N}]{2}\.\p{L}{2}/u;
+const PATH = /^\P{L}*(?:\p{L}:)?[\\/]\p{L}|[\\/].*[\\/]|[\p{L}\p{N}]{2}\.\p{L}{2}/u;
 const NAME = /^\P{L}*\p{Lu}\p{Ll}/u;
 const ENDING = /\.\p{L}+\P{L}*$/u;
-const AFTER_SENTENCE = /(?<=[.!?:;])\s+/;
+const AFTER_SENTENCE = /(?<=[.!?:])\s+/;
 
 /** "Heron's" is "Heron", and 1,000 is 1000. */
 const sameSpelling = (text: string): string =>

@@ -33,7 +33,8 @@ const NOT_A_PLAN =
 const TOLD =
   'hippo now builds your rule page by itself after a chat, from what you type. ' +
   'It uses a few small Sonnet calls on your Claude plan. Stop it: hippo rules off';
-const TOLD_FIRST = `${TOLD} The first time it reads your last 30 days and uses more.`;
+const FIRST_READ = 'The first time it reads your last 30 days and uses more.';
+const TOLD_FIRST = `${TOLD} ${FIRST_READ}`;
 const ASK =
   'Ask the user one time, before you start on their request: "Shall hippo build your rule page by itself after ' +
   'a chat? It uses your Claude plan." On yes run: hippo rules on. On no, or with no answer, run nothing.';
@@ -468,6 +469,13 @@ describe('the chat start', () => {
     login(says(plan()));
     ok('on');
     expect(onDisk().auto).toEqual({ since: NOW, anyLogin: true });
+  });
+
+  it('T21 says what the first run costs in the question and at rules on, with an old page', () => {
+    writeOld();
+    seed('ask-next', {});
+    expect(hook().hookSpecificOutput?.additionalContext).toContain(`It uses your Claude plan. ${FIRST_READ}" On yes`);
+    expect(ok('on')).toContain(`from your next message.\n${FIRST_READ}\n`);
   });
 
   it.each([

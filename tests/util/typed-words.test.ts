@@ -14,6 +14,9 @@ describe('untypedKinds', () => {
     ['number', 'Use port 127.0.0.1 here.', 'use the local port here'],
     ['path', 'Read docs/alder/plan first.', 'read the plan first'],
     ['path', 'Read alder.example first.', 'read the example first'],
+    ['path', String.raw`Keep builds in D:\alder-heron here.`, 'keep builds here'],
+    ['path', 'Keep builds in d:/alder here.', 'keep builds here'],
+    ['name', 'Never push alone; Heron approves.', 'never push alone'],
   ])('finds a %s that the user did not type: %s', (kind, text, typed) => {
     expect(kinds(text, typed)).toEqual([kind]);
   });
