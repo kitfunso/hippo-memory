@@ -267,6 +267,14 @@ describe('who pays', () => {
     hippoRun(workerArgs(one, 'full'), { cwd: inA, env: process.env });
     expect([calls(), marks().includes('ghost.unread')]).toEqual([[], true]);
   });
+
+  // No message waits here, so no call is tried: only the ask at the start keeps the missing file's mark.
+  it('T4 asks before it opens a chat file', () => {
+    seed({ calls: { day: DAY, n: 300 } });
+    ghost();
+    hippoRun(workerArgs(chat(inA), 'full'), { cwd: inA, env: process.env });
+    expect(marks().includes('ghost.unread')).toBe(true);
+  });
 });
 
 describe('what counts as read', () => {
