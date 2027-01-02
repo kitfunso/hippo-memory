@@ -560,17 +560,20 @@ describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed c
     expect(p.notes()).toHaveLength(1);
   });
 
-  it('leaves a project store note under the name its other notes carry', () => {
+  it('leaves a --repos note in a project store under the name its other notes carry', () => {
     const p = project();
-    const home = path.join(p.base, 'home');
-    const env = { HOME: home };
-    expect(hippoRun(['init', '--global'], { cwd: home, env }).status).toBe(0);
-    // The global store names projects by their remote; a project store still goes by the folder.
-    const config = '{"projectIdentity":{"remote":true}}';
-    fs.writeFileSync(path.join(home, '.hippo', 'config.json'), config);
-    p.git('remote', 'add', 'origin', 'https://github.com/alder/shop.git');
-    oneRun(p);
-    p.learn();
+    const other = path.join(p.base, 'cedar');
+    fs.mkdirSync(other);
+    const inOther = (...args: string[]): string =>
+      execFileSync('git', ['-c', 'user.name=Alder', '-c', 'user.email=alder@example.com', ...args], {
+        cwd: other,
+        encoding: 'utf8',
+      }).trim();
+    inOther('init', '-q', '-b', 'feat/pence');
+    inOther('commit', '-qm', 'start', '--allow-empty');
+    oneRun(p, { headSha: inOther('rev-parse', 'HEAD') });
+    expect(p.learn(['--repos', other]).stdout).toContain(`[cedar] ${saved(1)}`);
+    const env = { HOME: path.join(p.base, 'home') };
     expect(hippoRun(['remember', 'Birch keeps the tax table'], { cwd: p.repo, env }).status).toBe(0);
     const rows = loadAllEntries(p.store, 'default');
     const stamp = (text: string) => rows.find((e) => e.content.includes(text))?.originProject;
