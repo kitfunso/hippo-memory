@@ -14,6 +14,7 @@ import { resolveOpencodePluginPath } from '../../src/surface/hooks-install/openc
 import { jsonHookPathsOn } from '../../src/surface/hooks-install/rules/json-hooks.js';
 import { hippoCommand } from '../../src/surface/hooks-install/rules/mcp-config.js';
 import { planCodexHooks } from '../../src/surface/hooks-install/rules/codex-hooks.js';
+import { noClaudeOnPath } from '../_helpers/fake-claude.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
 
@@ -21,6 +22,7 @@ let env: FakeHomeHandle;
 
 beforeEach(() => {
   env = withFakeHome('hippo-hooks-shape-');
+  vi.stubEnv('HIPPO_HOME', path.join(env.home, '.hippo-global'));
 });
 
 afterEach(() => {
@@ -511,6 +513,7 @@ describe("Cursor's hooks.json", () => {
 
   it("is written by setup where Cursor is, also with hippo's plugin on in Claude Code, and not by a dry run", async () => {
     vi.stubEnv('CLAUDE_CONFIG_DIR', '');
+    noClaudeOnPath();
     fs.mkdirSync(path.join(env.home, '.cursor'));
     fs.mkdirSync(path.join(env.home, '.claude'));
     const plugin = JSON.stringify({ enabledPlugins: { 'hippo-memory@hippo-memory': true } });

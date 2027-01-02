@@ -9,6 +9,7 @@ import { planCodexHooks } from '../../src/surface/hooks-install/rules/codex-hook
 import { runDoctor } from '../../src/surface/cli/doctor.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
+import { noClaudeOnPath } from '../_helpers/fake-claude.js';
 import { withFakeHome, type FakeHomeHandle } from '../_helpers/with-fake-home.js';
 
 interface Handler {
@@ -339,6 +340,8 @@ describe('hippo doctor on Claude Code time limits', () => {
 });
 
 describe('the commands that raise old limits', () => {
+  beforeEach(noClaudeOnPath);
+
   it('keeps the setup sentence separate from added hooks', async () => {
     const hook = { type: 'command', command: 'hippo session-end', timeout: 5 };
     writeSettings(claudeFile(), { hooks: { SessionEnd: [{ hooks: [hook] }] } });

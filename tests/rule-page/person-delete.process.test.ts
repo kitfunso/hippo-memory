@@ -27,7 +27,7 @@ let home: string;
 let record: string;
 
 beforeEach(() => {
-  const dir = fs.realpathSync(makeRoot('person-delete', { init: false }));
+  const dir = fs.realpathSync.native(makeRoot('person-delete', { init: false }));
   home = path.join(dir, 'home');
   fs.mkdirSync(home);
   record = fakeClaudeOnPath(dir);

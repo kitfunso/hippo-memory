@@ -48,9 +48,9 @@ const named = (at: string, id: string): void =>
 
 beforeEach(() => {
   minute = 0;
-  dir = fs.realpathSync(makeRoot('pages', { init: false }));
+  dir = fs.realpathSync.native(makeRoot('pages', { init: false }));
   home = folder('home');
-  global = fs.realpathSync(makeRoot('pages-global'));
+  global = fs.realpathSync.native(makeRoot('pages-global'));
   nowhere = folder('nowhere');
   inA = folder('a');
   git(inA, 'init', '-q');

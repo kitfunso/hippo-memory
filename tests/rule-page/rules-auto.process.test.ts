@@ -673,6 +673,7 @@ describe('the whole way of a person, through the hooks', () => {
 describe('hippo init', () => {
   const init = (): void => {
     vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '');
+    fs.mkdirSync(process.env.CLAUDE_CONFIG_DIR!);
     const r = hippoRun(['init', '--no-schedule', '--no-learn', '--no-embeddings'], { cwd: inA, env: process.env });
     expect([r.status, r.status === 0 ? '' : r.stderr]).toEqual([0, '']);
   };

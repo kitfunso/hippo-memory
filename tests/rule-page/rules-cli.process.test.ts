@@ -29,9 +29,9 @@ let bare: string;
 let record: string;
 
 beforeEach(() => {
-  dir = fs.realpathSync(makeRoot('rules-cli', { init: false }));
+  dir = fs.realpathSync.native(makeRoot('rules-cli', { init: false }));
   home = path.join(dir, 'home');
-  global = fs.realpathSync(makeRoot('rules-global'));
+  global = fs.realpathSync.native(makeRoot('rules-global'));
   bare = path.join(dir, 'bare');
   // A git folder with no store and an id: a project with a name, which a typed rule can carry.
   for (const folder of [home, path.join(bare, '.git')]) fs.mkdirSync(folder, { recursive: true });
@@ -532,7 +532,7 @@ describe('the page at session start', () => {
   const storeOff = (): void => config(path.join(bare, '.hippo'), { pinnedInject: { enabled: false } });
   // `rules build` makes the global folder without a store, so no store there carries the switch.
   const noStore = (): void => {
-    global = fs.realpathSync(makeRoot('rules-no-store', { init: false }));
+    global = fs.realpathSync.native(makeRoot('rules-no-store', { init: false }));
     vi.stubEnv('HIPPO_HOME', global);
     seed();
   };

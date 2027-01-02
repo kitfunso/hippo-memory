@@ -10,6 +10,7 @@ import { envPathDirs, envSkipSchedule } from '../../base/util/env.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { packageRoot } from '../../host/package-root.js';
 import { processHomes } from '../../host/agent-homes.js';
+import { isClaudeCodePresent } from '../hooks-install/detect.js';
 import { cursorHooksLogPath } from '../hooks-install/rules/shared.js';
 import {
   DAILY_TASK_NAME,
@@ -27,6 +28,7 @@ import {
 /** Who pays for a rule page, asked before the first chat: that chat then tells the person, and its
  * own messages count. */
 export async function lookWhoPays(tenantId: string): Promise<void> {
+  if (!isClaudeCodePresent()) return;
   const [{ cliGlobalRoot }, { readRuleBook }, { firstLook }] = await Promise.all([
     import('./cli-global.js'),
     import('../../infra/rule-page-file.js'),

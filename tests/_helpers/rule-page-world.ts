@@ -46,10 +46,10 @@ export const answerWith = (extra: FakeAnswer = {}): void =>
 export function eachTestInItsOwnWorld(): void {
   beforeEach(() => {
     minute = 0;
-    dir = fs.realpathSync(makeRoot('auto', { init: false }));
+    dir = fs.realpathSync.native(makeRoot('auto', { init: false }));
     home = path.join(dir, 'home');
     fs.mkdirSync(home);
-    global = fs.realpathSync(makeRoot('auto-global'));
+    global = fs.realpathSync.native(makeRoot('auto-global'));
     inA = project('a', A);
     inB = project('b', B);
     record = fakeClaudeOnPath(dir);

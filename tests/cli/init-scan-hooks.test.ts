@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { runCli } from '../../src/cli.js';
+import { noClaudeOnPath } from '../_helpers/fake-claude.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 const START = '<!-- hippo:start -->';
 
@@ -38,6 +39,7 @@ async function run(exit: number, cwd: string, ...args: string[]) {
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
   vi.stubEnv('HIPPO_HOME', path.join(home, 'global'));
+  noClaudeOnPath();
   process.chdir(cwd);
   try {
     const r = await runInProcess(() => runCli(['node', 'hippo', ...args, '--no-schedule', '--no-learn']));

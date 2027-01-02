@@ -60,9 +60,9 @@ const says = (status: JsonValue, exit = 0): FakeAnswer => ({ stdout: JSON.string
 const login = (auth: FakeAnswer): void => fakeClaudeAnswers(dir, { auth });
 
 beforeEach(() => {
-  dir = fs.realpathSync(makeRoot('rules-switch', { init: false }));
+  dir = fs.realpathSync.native(makeRoot('rules-switch', { init: false }));
   home = path.join(dir, 'home');
-  global = fs.realpathSync(makeRoot('rules-switch-global'));
+  global = fs.realpathSync.native(makeRoot('rules-switch-global'));
   cwd = path.join(dir, 'bare');
   for (const folder of [home, path.join(cwd, '.git')]) fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(cwd, '.hippo-project.json'), JSON.stringify({ id: 'bare' }));
