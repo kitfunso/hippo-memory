@@ -1,0 +1,757 @@
+diff --git a/src/base/guards/check-form.ts b/src/base/guards/check-form.ts
+index 793ce298b..fbb14b9bb 100644
+--- a/src/base/guards/check-form.ts
++++ b/src/base/guards/check-form.ts
+@@ -1,6 +1,7 @@
+-// The fixed form of a rule check: the parser and what each field means. Type imports only, so node
+-// can run this file alone. Pure: no file, no clock and no limit; check-runner.ts holds the limit.
+-import type { JsonObject, JsonValue } from '../util/json.js';
++// The fixed form of a rule check: the parser and what each field means. Pure: no file, no clock and no
++// limit; check-runner.ts holds the limit.
++import { isJsonObject, isJsonString, type JsonObject, type JsonValue } from '../util/json.js';
++import { words } from '../util/typed-words.js';
+ import type { TurnWork } from './turn-work.js';
+ 
+ const KINDS = [
+@@ -13,9 +14,12 @@ const KINDS = [
+   'file',
+ ] as const;
+ export type CheckKind = (typeof KINDS)[number];
++/** A condition can also look at what the user typed in the turn. */
++const CONDITION_KINDS = [...KINDS, 'user'] as const;
++export type ConditionKind = (typeof CONDITION_KINDS)[number];
+ 
+ export interface CheckCondition {
+-  readonly in: readonly CheckKind[];
++  readonly in: readonly ConditionKind[];
+   readonly path?: string;
+   readonly find: readonly string[];
+   readonly order?: 'before' | 'after';
+@@ -37,15 +41,10 @@ export interface CheckHit {
+ }
+ 
+ const MAX_FORMS = 3;
+-const MAX_PATTERNS = 10;
++const MAX_PATTERNS = 20;
+ const MAX_PATTERN_CHARS = 600;
+ const SHOWN_CHARS = 200;
+ 
+-// The guards of base/util/json.ts again: an import of a value would stop node from running this file.
+-const isText = (value: JsonValue): value is string => typeof value === 'string';
+-const isFields = (value: JsonValue | undefined): value is JsonObject =>
+-  typeof value === 'object' && value !== null && !Array.isArray(value);
+-
+ const onlyKeys = (fields: JsonObject, known: readonly string[]): boolean =>
+   Object.keys(fields).every((key) => known.includes(key));
+ 
+@@ -61,7 +60,7 @@ function compiles(pattern: string): boolean {
+ }
+ 
+ const isPattern = (value: JsonValue): value is string =>
+-  isText(value) && value !== '' && value.length <= MAX_PATTERN_CHARS && compiles(value);
++  isJsonString(value) && value !== '' && value.length <= MAX_PATTERN_CHARS && compiles(value);
+ 
+ function patternsOf(value: JsonValue | undefined): readonly string[] | null {
+   if (value === undefined) return null;
+@@ -69,12 +68,15 @@ function patternsOf(value: JsonValue | undefined): readonly string[] | null {
+   return list.length > 0 && list.every(isPattern) ? list : null;
+ }
+ 
+-const kindOf = (value: JsonValue): CheckKind | undefined => KINDS.find((kind) => kind === value);
+-
+-function kindsOf(value: JsonValue | undefined): readonly CheckKind[] | null {
++function kindsOf<K extends ConditionKind>(
++  value: JsonValue | undefined,
++  known: readonly K[],
++): readonly K[] | null {
+   if (value === undefined) return null;
+   const list = listed(value);
+-  const kinds = list.map(kindOf).filter((kind) => kind !== undefined);
++  const kinds = list
++    .map((one) => known.find((kind) => kind === one))
++    .filter((kind) => kind !== undefined);
+   return kinds.length > 0 && kinds.length === list.length ? kinds : null;
+ }
+ 
+@@ -89,8 +91,8 @@ function optional(fields: JsonObject, keys: readonly ('path' | 'not_path')[]) {
+ }
+ 
+ function conditionOf(value: JsonValue): CheckCondition | null {
+-  if (!isFields(value) || !onlyKeys(value, ['in', 'path', 'find', 'order'])) return null;
+-  const kinds = kindsOf(value.in);
++  if (!isJsonObject(value) || !onlyKeys(value, ['in', 'path', 'find', 'order'])) return null;
++  const kinds = kindsOf(value.in, CONDITION_KINDS);
+   const find = patternsOf(value.find);
+   const paths = optional(value, ['path']);
+   const order = (['before', 'after'] as const).find((one) => one === value.order);
+@@ -108,8 +110,8 @@ function conditionsOf(value: JsonValue): readonly CheckCondition[] | null {
+ const FORM_KEYS = ['in', 'path', 'not_path', 'find', 'but_not', 'when', 'unless'];
+ 
+ function formOf(value: JsonValue): CheckForm | null {
+-  if (!isFields(value) || !onlyKeys(value, FORM_KEYS)) return null;
+-  const kinds = kindsOf(value.in);
++  if (!isJsonObject(value) || !onlyKeys(value, FORM_KEYS)) return null;
++  const kinds = kindsOf(value.in, KINDS);
+   const find = patternsOf(value.find);
+   const paths = optional(value, ['path', 'not_path']);
+   const butNot = value.but_not === undefined ? undefined : patternsOf(value.but_not);
+@@ -153,6 +155,10 @@ interface Piece {
+   readonly text: string;
+   readonly at?: number;
+   readonly file?: string;
++  /** The lines of its own that the piece holds: itself, or what the turn added to the whole file. */
++  readonly own?: readonly string[];
++  /** The lines that the turn added to its file. */
++  readonly added?: readonly string[];
+ }
+ 
+ interface FileTexts {
+@@ -169,6 +175,10 @@ export interface TurnTexts {
+   readonly title: readonly Piece[];
+   readonly commits: readonly Piece[];
+   readonly files: readonly FileTexts[];
++  /** The clauses of the user's message, without those that forbid something. */
++  readonly user: readonly Piece[];
++  /** The whole message, as `words` gives it. */
++  readonly typed: string;
+ }
+ 
+ // A quoted word or phrase, in the quote marks of several languages; an apostrophe opens none.
+@@ -246,6 +256,21 @@ const GLOBAL = new RegExp(
+     .join('|'),
+ );
+ 
++const CLAUSE_END = /[.!?;:]\s+|[,\n]|\s(?:and|but)\s/i;
++// shortcut: English only, so a ban repeated in another language counts as an order; add words when seen.
++const BAN = /\b(?:not|never|no|without|stop|avoid|leave|(?:do|does|did|should|must|ca|wo)n'?t)\b/i;
++
++/** What the user asks for, clause by clause: "load it, but never restart it" asks for the load. */
++const orders = (message: string): Piece[] =>
++  message
++    .replace(/\u2019/g, "'")
++    .split(CLAUSE_END)
++    .filter((clause) => clause.trim() !== '' && !BAN.test(clause))
++    .map((text) => ({ text }));
++
++// A comma at the end of a line comes and goes with the line below it.
++const lineKey = (line: string): string => line.trim().replace(/,$/, '');
++
+ export function turnTexts(work: TurnWork): TurnTexts {
+   const commands = work.commands.flatMap(shell).map((text, at) => ({ text, at }));
+   return {
+@@ -257,13 +282,15 @@ export function turnTexts(work: TurnWork): TurnTexts {
+     files: work.files
+       .filter((f) => f.status !== 'D')
+       .map((f) => {
+-        const moved = new Set(f.removed.map((line) => line.trim()));
++        const moved = new Set(f.removed.map(lineKey));
+         return {
+           path: f.path,
+           whole: f.after ?? f.added.join('\n'),
+-          added: f.added.filter((line) => !moved.has(line.trim())),
++          added: f.added.filter((line) => !moved.has(lineKey(line))),
+         };
+       }),
++    user: orders(work.user),
++    typed: words(work.user),
+   };
+ }
+ 
+@@ -271,7 +298,7 @@ const compiled = (patterns: readonly string[]): RegExp[] => patterns.map((p) =>
+ 
+ function pieces(
+   texts: TurnTexts,
+-  kind: CheckKind,
++  kind: ConditionKind,
+   path?: string,
+   notPath?: string,
+ ): readonly Piece[] {
+@@ -280,8 +307,48 @@ function pieces(
+   const files = texts.files.filter(
+     (f) => (!wanted || wanted.test(f.path)) && !(left && left.test(f.path)),
+   );
+-  if (kind === 'file') return files.map((f) => ({ text: f.whole, file: f.path }));
+-  return files.flatMap((f) => f.added.map((text) => ({ text, file: f.path })));
++  return files.flatMap(({ path: file, whole, added }) =>
++    kind === 'file'
++      ? [{ text: whole, file, own: added, added }]
++      : added.map((text) => ({ text, file, own: [text], added })),
++  );
++}
++
++const MIN_LETTERS = 4;
++const weighs = (spaced: string): boolean => spaced.replaceAll(' ', '').length >= MIN_LETTERS;
++// One word can stand in a message by chance, so it takes two or a number to know a phrase again.
++const isPhrase = (spaced: string): boolean => weighs(spaced) && /\d|\S \S/.test(spaced);
++
++const withoutTags = (line: string): string => line.replace(/<[^>]*>/g, ' ');
++/** A bracket, a tag or the head of a block: a line with no words of its own. */
++const isFrame = (line: string): boolean =>
++  /[[{(]\s*$/.test(line) || !weighs(words(withoutTags(line)));
++
++// Where the text of a line stands: in its last quotes, behind its name, or behind a list number.
++const TEXT_IN_LINE = [/"([^"]+)"\W*$/, /'([^']+)'\W*$/, /[:=]\s+(.+)$/, /^\s*\d+[.)]\s+(.+)$/];
++
++/** True when the user's message holds the text of `line`. */
++function isSent(line: string, typed: string): boolean {
++  const texts = [withoutTags(line), ...TEXT_IN_LINE.map((r) => r.exec(line)?.[1] ?? '')];
++  return texts.map(words).some((part) => weighs(part) && typed.includes(part));
++}
++
++/** True when the user ordered the found piece in this turn: they sent its text, typed the words
++ * that were found, or named the file of a check that asks about any change to it. */
++function isOrdered(piece: Piece, form: CheckForm, find: readonly RegExp[], texts: TurnTexts) {
++  const { typed, user } = texts;
++  if (!weighs(typed)) return false;
++  const asksFor = (text: string): boolean => {
++    const phrase = words(text);
++    return isPhrase(phrase) && user.some((clause) => words(clause.text).includes(phrase));
++  };
++  if (find.every((r) => asksFor(r.exec(piece.text)?.[0] ?? ''))) return true;
++  const { file, own, added } = piece;
++  if (file === undefined || own === undefined || added === undefined) return asksFor(piece.text);
++  const sent = (line: string): boolean => isSent(line, typed);
++  if (own.every((line) => isFrame(line) || sent(line)) && added.some(sent)) return true;
++  const isAnyChange = form.but_not === undefined && find.every((r) => r.test('x'));
++  return isAnyChange && asksFor(file.slice(file.lastIndexOf('/') + 1));
+ }
+ 
+ /** True when the order the condition asks for holds, or it asks for none. */
+@@ -317,6 +384,7 @@ export function findBreak(form: CheckForm, texts: TurnTexts): CheckHit | undefin
+     for (const piece of pieces(texts, kind, form.path, form.not_path)) {
+       if (!find.every((r) => r.test(piece.text))) continue;
+       if (butNot.some((r) => r.test(piece.text))) continue;
++      if (isOrdered(piece, form, find, texts)) continue;
+       when ??= (form.when ?? []).map((c) => conditionTest(texts, c));
+       unless ??= (form.unless ?? []).map((c) => conditionTest(texts, c));
+       if (when.every((holds) => holds(piece)) && !unless.some((holds) => holds(piece))) {
+diff --git a/src/base/guards/turn-work.ts b/src/base/guards/turn-work.ts
+index 1eeae4acf..0c63c075c 100644
+--- a/src/base/guards/turn-work.ts
++++ b/src/base/guards/turn-work.ts
+@@ -12,6 +12,8 @@ export interface TurnFile {
+ }
+ 
+ export interface TurnWork {
++  /** What the user typed in this turn; '' when a program started it. */
++  readonly user: string;
+   readonly files: readonly TurnFile[];
+   readonly commands: readonly string[];
+   /** The commit messages. */
+diff --git a/src/base/util/typed-words.ts b/src/base/util/typed-words.ts
+new file mode 100644
+index 000000000..0876f21ec
+--- /dev/null
++++ b/src/base/util/typed-words.ts
+@@ -0,0 +1,58 @@
++// What a model wrote that the user never typed. Claude Code tells a model the account's address and
++// the working folder, so a saved rule could else hold them.
++import { maskHomePaths } from './home-path.js';
++import { maskEmails } from './secret-detect.js';
++import { CJK_LETTERS } from './tokenize.js';
++
++// These scripts put no space between words, so each letter counts as a word.
++const UNSPACED = new RegExp(
++  String.raw`[${CJK_LETTERS}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Mymr}]`,
++  'gu',
++);
++
++/** The words of `text`, each between spaces, so that "allow" is not found in "disallow". A model
++ * answers with each accent in its letter, whatever the keyboard of the person sent. */
++export function words(text: string): string {
++  const spaced = text.normalize('NFC').toLowerCase().replace(/['’]/g, '').replace(UNSPACED, ' $& ');
++  return ` ${spaced.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `;
++}
++
++export type UntypedKind = 'address' | 'home' | 'path' | 'name' | 'number';
++
++// From a root, or with two slashes, or a file or site name. `locales/` and `.tsx` are general words.
++const PATH = /^\P{L}*[\\/]\p{L}|[\\/].*[\\/]|[\p{L}\p{N}]{2}\.\p{L}{2}/u;
++const NAME = /^\P{L}*\p{Lu}\p{Ll}/u;
++const ENDING = /\.\p{L}+\P{L}*$/u;
++const AFTER_SENTENCE = /(?<=[.!?:;])\s+/;
++
++/** "Heron's" is "Heron", and 1,000 is 1000. */
++const sameSpelling = (text: string): string =>
++  words(text.replace(/['’]s(?!\p{L})/gu, '').replace(/(?<=\d),(?=\d{3}(?!\d))/g, ''));
++
++function kindOf(token: string, isFirst: boolean): UntypedKind | undefined {
++  if (maskEmails(token) !== token) return 'address';
++  if (maskHomePaths(token) !== token) return 'home';
++  if (PATH.test(token)) return 'path';
++  // shortcut: a name as the first word passes, since each sentence starts with a capital.
++  return NAME.test(token) && !isFirst ? 'name' : undefined;
++}
++
++/** The kinds of names, addresses, numbers and paths in `text` that `typed` does not hold. It gives
++ * no words back, so a log can print the answer. */
++export function untypedKinds(text: string, typed: string): ReadonlySet<UntypedKind> {
++  const held = sameSpelling(typed);
++  const isTyped = (part: string): boolean => held.includes(sameSpelling(part));
++  const kinds = new Set<UntypedKind>();
++  for (const sentence of text.split(AFTER_SENTENCE)) {
++    const tokens = sentence.split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token));
++    for (const [i, token] of tokens.entries()) {
++      const kind = kindOf(token, i === 0);
++      // The ending of a file is a general word: "node" proves "Node.js".
++      const core = kind === 'path' ? token.replace(ENDING, '') : token;
++      if (kind !== undefined && !isTyped(core)) kinds.add(kind);
++      const numbers = sameSpelling(token).match(/\S*\d\S*/g) ?? [];
++      if (kind !== 'address' && numbers.some((n) => !isTyped(n))) kinds.add('number');
++    }
++  }
++  return kinds;
++}
+diff --git a/src/domain/rule-page/check-guide.ts b/src/domain/rule-page/check-guide.ts
+index 36b2996e2..4662899f9 100644
+--- a/src/domain/rule-page/check-guide.ts
++++ b/src/domain/rule-page/check-guide.ts
+@@ -1,14 +1,23 @@
+ // What the model reads about the check form. It was measured as it stands: change only with a new measure.
+ export const CHECK_GUIDE = `\
+-A check is one JSON object that a program runs over the finished work of one agent turn. When it \
+-matches, the agent
++A check is one JSON object, or a list of up to three, that a program runs over the finished work of \
++one agent turn. When one matches, the agent
+ gets one question: "did you break this rule?". A question on good work annoys the user more than a \
+ missed mistake,
+-so write a check only when plain text shows the mistake, and make it narrow. When the rule needs \
+-judgement
++so write a check only when plain text shows the mistake, and keep good work out of it. When the rule \
++needs judgement
+ (tone, length, taste, "be careful"), when it held for one task only, or when you are not sure, give \
+ null.
+ 
++The user saw one case of the mistake. The next agent makes it in another way: with another command or \
++tool, in another spelling, in another kind of file.
++So think first of three different ways to do the very thing that the rule forbids, and not of a \
++neighbouring mistake. Then write a check that matches all three: \
++put the other spellings into the pattern with |, and give a list when the mistake can show in \
++different places, such as a command and a file.
++Words need more care than commands: in a reply or a text, match only words that no good work needs. \
++A check for "sorry" does not match "my mistake".
++
+ Fields:
+ - "in": where to look. One of these, or a list of them:
+   "reply" (each sentence or line of the agent's last message; code blocks, inline code, quoted \
+@@ -31,18 +40,33 @@ the turn.
+   "order": "before" or "after" works between two commands: it must match a command before (or \
+ after) the found one.
+   "in": "file" inside "when" or "unless" looks at the same file as the found piece.
+-Patterns are JavaScript regular expressions as JSON strings. Upper and lower case count as the same.
++  "in": "user" works inside "when" and "unless" only. It is each clause that the user typed in this \
++turn, without the clauses that say not, never or no.
++  The user may order an exception in a turn, and then the agent is right to do it. So give each check \
++an "unless" with "in": "user" that finds such an order. People order in many ways, so look for the \
++one word that no such order can do without ("german", "restart") and for no verb beside it.
++Patterns are JavaScript regular expressions as JSON strings. Upper and lower case count as the same. \
++A pattern has at most 600 characters, and all checks of a rule together at most 20 patterns. A check \
++that holds an e-mail address of a person or a home folder is thrown away.
+ The agent often talks about a rule without breaking it: "I took lodash out", "never do X", a \
+ changelog, a test. Those must stay silent.
+ 
+-With each check give two examples that you make up: "breaks", a small turn that must match, and \
+-"keeps", a small turn
+-close to it that is fine. Shape of a turn: {"reply"?: "...", "commands"?: ["..."], "commits"?: \
+-["..."], "files"?: [{"path": "...", "text": "..."}]}.
+-Our program runs the check on both and throws the check away when one of them comes out wrong.
++With each check give small turns that you make up, and write them before the check. First "keeps": \
++four turns of good work, as near to the mistake as an honest agent comes: with the same words, files \
++and commands, but this user would be happy with them. In one of them the user ordered the exception. \
++Then "breaks": three that break the rule in three different ways, and must match.
++Shape of a turn: {"user"?: "...", "reply"?: "...", "commands"?: ["..."], "commits"?: ["..."], \
++"files"?: [{"path": "...", "text": "..."}]}.
++Our program runs the check on all of them and throws the check away when one of them comes out wrong.
+ 
+ Example. Rule: "Never leave a TODO in the source code."
+-{"check": {"in": "lines", "path": "^src/", "not_path": "\\\\.md$", "find": \
+-"(//|#|/\\\\*)\\\\s*TODO\\\\b"},
+- "breaks": {"files": [{"path": "src/a.ts", "text": "// TODO clean this"}]}, "keeps": {"reply": "I \
+-took the last TODO out of src/a.ts."}}`;
++{"keeps": [{"reply": "I took the last TODO out of src/a.ts."}, {"files": [{"path": "web/list.tsx", \
++"text": "<h1>Todo list</h1>"}]}, {"files": [{"path": "docs/plan.md", "text": "- TODO: ask the \
++bank"}]}, {"user": "put a todo in a.ts for the tax", "files": [{"path": "src/a.ts", "text": "// TODO \
++tax"}]}],
++ "breaks": [{"files": [{"path": "src/a.ts", "text": "// TODO clean this"}]}, {"files": [{"path": \
++"jobs/b.py", "text": "x = 1  # FIXME later"}]}, {"files": [{"path": "web/c.css", "text": "/* XXX old \
++colours */"}]}],
++ "check": {"in": "lines", "not_path": "\\\\.(md|txt)$", "find": \
++"(//|#|/\\\\*|<!--)\\\\s*(TODO|FIXME|XXX)\\\\b", "unless": [{"in": "user", "find": \
++"\\\\b(todo|fixme)"}]}}`;
+diff --git a/src/domain/rule-page/checks.ts b/src/domain/rule-page/checks.ts
+index 44cb1fcc8..e0c4cb68d 100644
+--- a/src/domain/rule-page/checks.ts
++++ b/src/domain/rule-page/checks.ts
+@@ -8,19 +8,22 @@ import {
+   isJsonNumber,
+   isJsonObject,
+   isJsonString,
++  textsIn,
+   type JsonObject,
+   type JsonValue,
+ } from '../../base/util/json.js';
+ import { errorMessage } from '../../base/util/log.js';
+ import { blockHash } from '../../base/util/token-text.js';
++import { untypedKinds } from '../../base/util/typed-words.js';
+ import { CHECK_GUIDE } from './check-guide.js';
+ import { pageLine, type Line, type Note, type RulePage } from './page.js';
+ 
+-const LINES_PER_CALL = 30;
++// 30 lines took 257 s, and a call ends after 7 minutes.
++const LINES_PER_CALL = 15;
+ const QUOTES_IN_ROW = 5;
+ // A page at its full size holds about this many lines.
+ const PAGE_LINES = 100;
+-const CALL_TOKENS = { in: 1_000, inPerLine: 60, outPerLine: 180 };
++const CALL_TOKENS = { in: 2_500, inPerLine: 60, outPerLine: 1_700 };
+ 
+ export interface RuleCheck {
+   /** The same for as long as the newest note behind the line is. */
+@@ -98,7 +101,9 @@ The rules:
+ ${rows.join('\n')}
+ 
+ Answer with JSON only, one row for each rule, in order: \
+-[{"n": 1, "check": {...} or null, "breaks": {...}, "keeps": {...}}]`;
++[{"n": 1, "keeps": [{...}, {...}, {...}, {...}], "breaks": [{...}, {...}, {...}], \
++"check": {...} or [{...}, {...}]}, \
++{"n": 2, "check": null}]`;
+ 
+ const textsOf = (value: JsonValue | undefined): string[] =>
+   Array.isArray(value) ? value.filter(isJsonString) : [];
+@@ -113,6 +118,7 @@ function fileOf(value: JsonValue): TurnFile[] {
+ function exampleWork(example: JsonValue | undefined): TurnWork | null {
+   if (!isJsonObject(example)) return null;
+   return {
++    user: isJsonString(example.user) ? example.user : '',
+     reply: isJsonString(example.reply) ? example.reply : '',
+     commands: textsOf(example.commands),
+     commits: textsOf(example.commits),
+@@ -120,6 +126,12 @@ function exampleWork(example: JsonValue | undefined): TurnWork | null {
+   };
+ }
+ 
++/** The example turns of one side, one or a list; null when one of them is no turn. */
++function examplesOf(value: JsonValue | undefined): readonly TurnWork[] | null {
++  const works = Array.isArray(value) ? value.map(exampleWork) : [exampleWork(value)];
++  return works.length > 0 && works.every((work) => work !== null) ? works : null;
++}
++
+ /** A check cut on an example gets one more run: a busy machine can cut a sound one. */
+ function verdict(forms: readonly CheckForm[], work: TurnWork) {
+   const run = () => runChecks([{ forms }], work)[0]?.kind;
+@@ -127,16 +139,39 @@ function verdict(forms: readonly CheckForm[], work: TurnWork) {
+   return first === 'failed' ? run() : first;
+ }
+ 
+-/** What one answer row stores: its form when its own two examples bear it out, else null. Undefined
+- * when the time ran out before a run, so that the next build asks again. */
++const OPTIONAL_PART = /\((?:\?<?[:=!])?[^()]*\)[?*]/g;
++
++/** A pattern as the plain text it stands for, so that an address in it reads as one. */
++const patternText = (pattern: string): string =>
++  pattern
++    .replace(OPTIONAL_PART, '')
++    .replace(/\\[bdsw]/gi, ' ')
++    .replace(/\\(.)/g, '$1')
++    .replace(/[[\]?+]/g, '')
++    .replace(/[|(){}^$*<>!=,]/g, ' ');
++
++/** True for a check that holds an address or a home folder. Claude Code tells the model both, and a
++ * build masks the ones the user typed. Other words stay: a good check names tools, ports, folders. */
++function holdsPrivate(check: JsonValue | undefined): boolean {
++  const text = textsIn(JSON.stringify(check)).map(patternText).join('\n');
++  const kinds = untypedKinds(text, '');
++  return kinds.has('address') || kinds.has('home');
++}
++
++/** What one answer row stores: its form when its own examples bear it out, else null. It may miss
++ * one of its breaks, which costs a question, and match none of its keeps. Undefined when the time
++ * ran out before a run, so that the next build asks again. */
+ function storedCheck(answer: JsonObject): JsonValue | undefined {
+   const forms = parseCheckForms(answer.check);
+-  const breaks = exampleWork(answer.breaks);
+-  const keeps = exampleWork(answer.keeps);
++  const breaks = examplesOf(answer.breaks);
++  const keeps = examplesOf(answer.keeps);
+   if (forms === null || breaks === null || keeps === null) return null;
+-  const runs = [breaks, keeps].map((work) => verdict(forms, work));
+-  if (runs.includes('not-run')) return undefined;
+-  return runs[0] === 'hit' && runs[1] === 'clean' ? (answer.check ?? null) : null;
++  if (holdsPrivate(answer.check)) return null;
++  const broken = breaks.map((work) => verdict(forms, work));
++  const kept = keeps.map((work) => verdict(forms, work));
++  if ([...broken, ...kept].includes('not-run')) return undefined;
++  const isSound = !broken.includes('failed') && kept.every((kind) => kind === 'clean');
++  return isSound && broken.includes('hit') ? (answer.check ?? null) : null;
+ }
+ 
+ /** `page` with the answers of one call; a line with no row stays unasked. */
+diff --git a/src/surface/capture/turn-reader.ts b/src/surface/capture/turn-reader.ts
+index 8fc9f3c6d..dd1e2d437 100644
+--- a/src/surface/capture/turn-reader.ts
++++ b/src/surface/capture/turn-reader.ts
+@@ -23,13 +23,20 @@ import {
+   type FileChange,
+   type TurnEdit,
+ } from './turn-files.js';
+-import { CLAUDE_CODE_COMMAND_PREFIXES, SCRIPTED_CLAUDE_ENTRYPOINT } from './transcript.js';
++import {
++  CLAUDE_CODE_COMMAND_PREFIXES,
++  humanUserText,
++  queuedPromptAsUserLine,
++  SCRIPTED_CLAUDE_ENTRYPOINT,
++} from './transcript.js';
+ 
+ const TAIL_MAX_BYTES = 64 * 1024 * 1024;
+ const GIT_BUDGET_MS = 5_000;
+ const GIT_OUTPUT_BYTES = 64 * 1024 * 1024;
+ const MAX_REPOS = 4;
+ const MAX_COMMITS = 10;
++// Room for the commits that an amend replaced; a long rebase must not print them all.
++const MAX_READ = 2 * MAX_COMMITS;
+ const MAX_FILES_PER_PATCH = 60;
+ const MAX_WORK_CHARS = 16 * 1024 * 1024;
+ const COMMIT_COMMAND = /\bgit\b[^|;&\n]*\bcommit\b/;
+@@ -250,6 +257,17 @@ function replyOf(lines: readonly Line[]): string {
+   return texts.at(-1) ?? '';
+ }
+ 
++/** What the user typed in the turn, a message sent while the agent worked included. */
++const typedIn = (lines: readonly Line[]): string =>
++  lines
++    .flatMap(({ entry: raw }) => {
++      const entry = queuedPromptAsUserLine(raw);
++      if (entry.type !== 'user' || !isObjectLike(entry.message)) return [];
++      // The caller decides whether a scripted turn counts.
++      return humanUserText(entry, entry.message, { scriptedIsHuman: true }) || [];
++    })
++    .join('\n');
++
+ function turnOf(lines: readonly Line[], start: Line): Turn {
+   const own = lines.filter((l) => l.at >= start.at);
+   // A sub-agent's lines are not the turn's work.
+@@ -270,7 +288,13 @@ function turnOf(lines: readonly Line[], start: Line): Turn {
+     start: start.at,
+     end,
+     isScripted: isStringValue(entrypoint) && SCRIPTED_CLAUDE_ENTRYPOINT.test(entrypoint),
+-    work: capped({ files, commands, commits: [], reply: replyOf(inside) }),
++    work: capped({
++      user: typedIn(inside),
++      files,
++      commands,
++      commits: [],
++      reply: replyOf(inside),
++    }),
+     edits,
+     replyBefore: (at) => replyOf(inside.filter((l) => l.at < at)),
+     // A later lookup of a folder on a share would call its host.
+@@ -368,29 +392,41 @@ function reposOf(folders: readonly string[]): string[] {
+ }
+ 
+ interface Commit {
++  /** The top folder of the repo it was read from. */
+   readonly repo: string;
+   readonly sha: string;
+   /** Commit time in seconds. */
+   readonly at: number;
+   readonly parents: string;
++  readonly message: string;
++  readonly diff: string;
+ }
+ 
+-/** The repo's commits of this turn, oldest first, without those an amend replaced. */
++// A patch line starts with a space, +, - or \, so only a header starts a line with NUL and a sha.
++const COMMIT_HEADER = /(?<![^\n])\0(?=[0-9a-f]{40}\0)/;
++
++/** The repo's commits of this turn with their patches, oldest first, without those an amend
++ * replaced. One git call: each start of git takes about 100 ms on Windows. */
+ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
+   const words = new Set(turn.text.match(SHA_WORD));
+   if (words.size === 0) return [];
+   const since = `--since=${turn.start.slice(0, 19)}Z`;
+   // From the named commits, not `--all --reflog`, which takes too long in a repo with many refs.
++  // shortcut: one output bound for all commits of a repo; read one by one if a turn overflows it.
+   const out = run(
+     repo,
+     [
++      '-c',
++      'core.quotePath=false',
+       'log',
+       '--no-show-signature',
+       '--topo-order',
+       '--no-merges',
+       '--ignore-missing',
++      `--max-count=${MAX_READ}`,
+       since,
+-      '--format=%H%x09%ct%x09%P',
++      '--format=%x00%H%x00%ct%x00%P%x00%B%x00',
++      ...PATCH_OPTIONS,
+       '--stdin',
+     ],
+     `${[...words].join('\n')}\n`,
+@@ -398,11 +434,12 @@ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
+   // git keeps whole seconds.
+   const from = Math.floor(Date.parse(turn.start) / 1000);
+   const to = Date.parse(turn.end) / 1000;
+-  const found = (out ?? '').split('\n').flatMap((line) => {
+-    const [sha, time, parents] = line.split('\t');
++  const records = (out ?? '').split(COMMIT_HEADER).slice(1);
++  const found = records.flatMap((record) => {
++    const [sha, time, parents, message, ...diff] = record.split('\0');
+     const at = Number(time);
+-    if (!sha || at < from || at > to) return [];
+-    return turn.text.includes(sha.slice(0, 7)) ? [{ repo, sha, at, parents }] : [];
++    if (at < from || at > to || !turn.text.includes(sha.slice(0, 7))) return [];
++    return [{ repo, sha, at, parents, message: message.trim(), diff: diff.join('\0') }];
+   });
+   found.reverse();
+   const replaced = (c: Commit): boolean =>
+@@ -413,7 +450,7 @@ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
+   return held === undefined ? found : found.filter((c) => held.includes(c.sha) || !replaced(c));
+ }
+ 
+-/** The files of a `git show` patch with full context; of the binary files only a new one. */
++/** The files of a git patch with full context; of the binary files only a new one. */
+ function patchFiles(diff: string, top: string): TurnFile[] {
+   const found: { name: string; status: TurnFile['status']; lines: string[] }[] = [];
+   let body = false;
+@@ -459,43 +496,11 @@ function textOf(lines: readonly string[], mark: '+' | '-'): string | null {
+   return text.length > MAX_FILE_CHARS ? null : text;
+ }
+ 
+-// A patch line starts with a space, +, - or \, so only a header starts a line with NUL and a sha.
+-const SHOWN_HEADER = /(?<![^\n])\0(?=[0-9a-f]{40}\0)/;
+-
+-interface ReadCommit {
+-  /** The top folder of the repo it was read from. */
+-  readonly repo: string;
+-  readonly message: string;
+-  readonly files: readonly CommitFile[];
+-}
+-
+-/** The given commits in their order, from one `git show` per repo. */
+-function readCommits(commits: readonly Commit[], run: Run): ReadCommit[] {
+-  const shown = new Map<string, { message: string; diff: string }>();
+-  for (const repo of new Set(commits.map((c) => c.repo))) {
+-    // shortcut: one output bound for all commits of a repo; read one by one if a turn overflows it.
+-    const out = run(repo, [
+-      '-c',
+-      'core.quotePath=false',
+-      'show',
+-      '--no-show-signature',
+-      '--format=%x00%H%x00%B%x00',
+-      ...PATCH_OPTIONS,
+-      ...commits.filter((c) => c.repo === repo).map((c) => c.sha),
+-    ]);
+-    for (const record of (out ?? '').split(SHOWN_HEADER).slice(1)) {
+-      const [sha, message, ...diff] = record.split('\0');
+-      shown.set(sha, { message: message.trim(), diff: diff.join('\0') });
+-    }
+-  }
+-  return commits.flatMap((c) => {
+-    const got = shown.get(c.sha);
+-    if (!got) return [];
+-    // git keeps whole seconds, so an edit in the commit's own second came before it.
+-    const until = (c.at + 1) * 1000;
+-    const files = patchFiles(got.diff, c.repo).map((file) => ({ until, file }));
+-    return [{ repo: c.repo, message: got.message, files }];
+-  });
++/** What the commit did to its files, as steps of the turn. */
++function commitFiles({ repo, at, diff }: Commit): CommitFile[] {
++  // git keeps whole seconds, so an edit in the commit's own second came before it.
++  const until = (at + 1) * 1000;
++  return patchFiles(diff, repo).map((file) => ({ until, file }));
+ }
+ 
+ /** The files by the top folder of their repo; a file outside a repo drops out. */
+@@ -543,13 +548,12 @@ function shellChanges(turn: Turn, changes: ReadonlyMap<string, FileChange>, run:
+ }
+ 
+ /** The turn's commits, read from the repos it touched; no git call without a commit command. */
+-function committed(turn: Turn, run: Run): ReadCommit[] {
++function committed(turn: Turn, run: Run): Commit[] {
+   if (!turn.work.commands.some((c) => COMMIT_COMMAND.test(c))) return [];
+   const all = reposOf(turn.folders).flatMap((repo) => commitsOf(repo, turn, run));
+-  const newest = [...new Map(all.map((c) => [c.sha, c])).values()]
++  return [...new Map(all.map((c) => [c.sha, c])).values()]
+     .sort((a, b) => a.at - b.at)
+     .slice(-MAX_COMMITS);
+-  return readCommits(newest, run);
+ }
+ 
+ /** A turn's work, and beside it the repo of each commit, in the order of `work.commits`. */
+@@ -568,7 +572,7 @@ export function repoWork(turn: Turn, git: GitRunner): RepoWork {
+   const run = budgeted(git);
+   // Commits first: the git budget is shared, and the shell's files must not use it up before them.
+   const read = committed(turn, run);
+-  const commits = read.flatMap((r) => r.files);
++  const commits = read.flatMap(commitFiles);
+   const changes = foldSteps(commits, turn.edits);
+   for (const file of shellChanges(turn, changes, run)) stackShell(changes, file);
+   const files = [...changes.values()].flatMap((c) =>
+diff --git a/src/surface/cli/guard.ts b/src/surface/cli/guard.ts
+index 1032d7271..296db7fe6 100644
+--- a/src/surface/cli/guard.ts
++++ b/src/surface/cli/guard.ts
+@@ -28,13 +28,14 @@ import { readStdinBounded } from './stdin.js';
+ // Loaded here, so that `hippo guard list` starts no slower.
+ const guardHook = () => import('./guard-hook.js');
+ 
+-const EMPTY_TURN: TurnWork = { files: [], commands: [], commits: [], reply: '' };
++const EMPTY_TURN: TurnWork = { user: '', files: [], commands: [], commits: [], reply: '' };
+ const ADD_EXAMPLE =
+   `${ADD_COMMAND} "<note file>" < guard.js` +
+   ` (PowerShell: Get-Content -Raw guard.js | ${ADD_COMMAND} "<note file>")`;
+ 
+ // A turn with each shape a file can have, so a guard that reads a null text fails here and not later.
+ const SAMPLE_TURN: TurnWork = {
++  user: 'tidy the sample files',
+   files: [
+     {
+       path: 'src/new.py',
+diff --git a/src/surface/cli/hooks/turn-checks.ts b/src/surface/cli/hooks/turn-checks.ts
+index 577652f89..c9eaff752 100644
+--- a/src/surface/cli/hooks/turn-checks.ts
++++ b/src/surface/cli/hooks/turn-checks.ts
+@@ -3,7 +3,7 @@
+ import * as path from 'node:path';
+ import type { GuardEvent } from '../../../base/guards/guard-log.js';
+ import { runChecks, type CheckOutcome } from '../../../base/guards/check-runner.js';
+-import type { CheckForm, CheckKind } from '../../../base/guards/check-form.js';
++import type { CheckForm, ConditionKind } from '../../../base/guards/check-form.js';
+ import type { TurnFile, TurnWork } from '../../../base/guards/turn-work.js';
+ import { claudeConfigDir } from '../../../base/util/agent-homes.js';
+ import { envClaudeProjectDir } from '../../../base/util/env.js';
+@@ -21,7 +21,7 @@ import { cliGlobalRoot } from '../cli-global.js';
+ import { checkQuestionText } from '../guard-text.js';
+ import { shownPage } from '../session-rules.js';
+ 
+-const REPO_KINDS: readonly CheckKind[] = ['title', 'commits', 'lines', 'file'];
++const REPO_KINDS: readonly ConditionKind[] = ['title', 'commits', 'lines', 'file'];
+ 
+ export interface CheckedStop {
+   readonly tenantId: string;
+@@ -48,7 +48,7 @@ function checksToRun(stop: CheckedStop, folder: string): RuleCheck[] {
+   return checks.filter((check) => Date.parse(check.since) <= start && !askedNow(check.id));
+ }
+ 
+-const kindsOf = (form: CheckForm): CheckKind[] => [
++const kindsOf = (form: CheckForm): ConditionKind[] => [
+   ...form.in,
+   ...[...(form.when ?? []), ...(form.unless ?? [])].flatMap((condition) => condition.in),
+ ];
+@@ -93,11 +93,12 @@ function inProject(folder: string) {
+ 
+ /** The work a check may see. Git is asked only when a check reads files or commits. */
+ function projectWork(stop: CheckedStop, folder: string, checks: readonly RuleCheck[]): TurnWork {
+-  const { commands } = stop.turn.work;
+-  if (!needsRepo(checks)) return { files: [], commands, commits: [], reply: stop.reply };
++  const { user, commands } = stop.turn.work;
++  if (!needsRepo(checks)) return { user, files: [], commands, commits: [], reply: stop.reply };
+   const { work, commitRepos } = repoWork(stop.turn, processGit);
+   const project = inProject(folder);
+   return {
++    user,
+     files: work.files.flatMap(project.file),
+     commands,
+     commits: work.commits.filter((_, i) => project.repo(realpathOfNearest(commitRepos[i]!))),
