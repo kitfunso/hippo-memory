@@ -97,3 +97,54 @@ describe('processGit lookup', () => {
     expect(code).toBe(0);
   });
 });
+
+describe('processGit with input', () => {
+  it('hands the input to git when stderr is dropped', () => {
+    writeFileSync(join(root, 'note.txt'), 'x');
+    const run = processGit.run(['hash-object', '--stdin'], {
+      cwd: root,
+      timeoutMs: GIT_WAIT_MS,
+      stderr: 'drop',
+      input: 'x',
+    });
+    // The id of the one-byte blob `x`; no input at all would give the empty blob's.
+    expect(run.ok && run.stdout.trim()).toBe('c1b0730e0133447badcfd47fd144e254807b06e1');
+  });
+});
+
+describe('processGit without the wait', () => {
+  const call = () => ({ cwd: root, timeoutMs: GIT_WAIT_MS, stderr: 'drop' }) as const;
+
+  it('gives what the waiting call gives, for an answer, an input and a refusal', async () => {
+    expect(processGit.run(['init', '--quiet'], call()).ok).toBe(true);
+    writeFileSync(join(root, 'note.txt'), 'x');
+    const words = [
+      ['status', '--porcelain'],
+      ['hash-object', '--stdin'],
+      ['rev-parse', '--verify', '--quiet', 'none'],
+    ];
+    for (const args of words) {
+      const given = { ...call(), input: 'x' };
+      const [now, later] = [processGit.run(args, given), await processGit.start(args, given)];
+      const seen = [now, later].map((r) => (r.ok ? r.stdout : r.status));
+      expect(seen[1]).toEqual(seen[0]);
+    }
+  });
+
+  it('starts no file monitor that the folder names', async () => {
+    expect(processGit.run(['init', '--quiet'], call()).ok).toBe(true);
+    const monitor = ['config', 'core.fsmonitor', 'echo started > monitor-started; false'];
+    expect(processGit.run(monitor, call()).ok).toBe(true);
+    expect((await processGit.start(['status', '--porcelain'], call())).ok).toBe(true);
+    expect(existsSync(join(root, 'monitor-started'))).toBe(false);
+  });
+
+  it('gives an error, and never throws, for a late call, a bad word and no git', async () => {
+    const late = await processGit.start(['hash-object', '--stdin-paths'], { ...call(), timeoutMs: 1 });
+    expect(late).toMatchObject({ ok: false, status: null });
+    expect(await processGit.start(['log', 'a\0b'], call())).toMatchObject({ ok: false, status: null });
+    vi.stubEnv('PATH', root);
+    const none = await processGit.start(['--version'], call());
+    expect(none).toMatchObject({ ok: false, status: null, error: { code: 'ENOENT' } });
+  });
+});
