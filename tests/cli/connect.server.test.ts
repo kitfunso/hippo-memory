@@ -1,8 +1,9 @@
 // `hippo connect`, with stand-ins for tailscale, crontab and reg.exe and the real chat server in this process.
 import { existsSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chatConnectionsPath, readChatConnections } from '../../src/host/chat-connections.js';
+import { chatConnectionsPath, isPickedProject, readChatConnections } from '../../src/host/chat-connections.js';
 import { cliStdioHost } from '../../src/surface/cli/api-context.js';
 import { handleConnect } from '../../src/surface/cli/connect.js';
 import type { CliFlags } from '../../src/surface/cli/flag-values.js';
@@ -126,12 +127,21 @@ describe('hippo connect', () => {
     expect(at('hc_')).toBeGreaterThan(at('funnel --bg --yes'));
     expect(text.split(keyIn(text)!)).toHaveLength(2);
     expect(text).toContain('https://pc.ts.test/mcp');
-    expect(file()!.apps.claude).toMatchObject({ projects: [realpathSync(root)] });
+    expect(file()!.apps.claude).toMatchObject({ projects: [realpathSync.native(root)] });
     expect(JSON.stringify(file())).not.toContain(keyIn(text));
     // The second time it changes the picks alone.
     const cedar = makeStore('cedar');
     expect(keyIn(await connect('claude', { project: [cedar.base] }))).toBeUndefined();
-    expect(file()!.apps.claude).toMatchObject({ projects: [realpathSync(cedar.root)], keys: [{}] });
+    expect(file()!.apps.claude).toMatchObject({ projects: [realpathSync.native(cedar.root)], keys: [{}] });
+  });
+
+  it('knows a picked project when its folder is typed in other letters', async () => {
+    const { root, base } = makeStore('birch');
+    const typed = join(dirname(base), basename(base).toUpperCase());
+    // Linux has no folder of that name.
+    const folder = existsSync(typed) ? typed : base;
+    await connect('claude', { ...OWN, project: [folder] });
+    expect([root, join(folder, '.hippo')].map((store) => isPickedProject(file(), store))).toEqual([true, true]);
   });
 
   it('takes another port for the first app when 6791 is taken, and keeps it after that', async () => {

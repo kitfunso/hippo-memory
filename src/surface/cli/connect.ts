@@ -12,6 +12,7 @@ import * as chat from '../../host/chat-connections.js';
 import { isSharedStore } from '../../host/config-file.js';
 import { ensureKeyGitignored } from '../../host/key-gitignore.js';
 import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
+import { realpathOrResolve } from '../../host/real-path.js';
 import { answersAs, freePort, hasApps, serveChat } from '../server/chat-server.js';
 import { DEFAULT_SHUTDOWN_DRAIN_MS, shutdownBoundMs } from '../server/lifecycle.js';
 import { closeToOthers } from '../server/local-key.js';
@@ -84,7 +85,7 @@ function pickedStore(folder: string): string {
   if (isSharedStore(store) || isGlobalStoreRoot(store)) {
     fail(`The store in ${folder} is not of one project, so an app cannot read it. Leave it out.`);
   }
-  return fs.realpathSync(store);
+  return realpathOrResolve(store);
 }
 
 /** The person's own address, without the /mcp that hippo adds. */

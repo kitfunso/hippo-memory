@@ -7,6 +7,7 @@ import { ignoringCodes } from '../base/util/expected-errors.js';
 import { errorFields, errorMessage, log } from '../base/util/log.js';
 import { writeSecretFile } from './atomic-write.js';
 import { takeFileLock } from './file-lock.js';
+import { realpathOrResolve } from './real-path.js';
 
 export const CHAT_APP_NAME = /^[a-z0-9][a-z0-9-]{0,29}$/;
 /** The name `hippo connect` takes, and the end of the source of every note that app saves. */
@@ -121,6 +122,6 @@ export function chatAppOfKey(value: ChatConnections, given: string): ChatAppSlug
 /** Whether the person picked the project whose own store is `storeDir` for any connected app. */
 export function isPickedProject(value: ChatConnections | undefined, storeDir: string): boolean {
   if (value === undefined) return false;
-  const real = fs.realpathSync(storeDir);
+  const real = realpathOrResolve(storeDir);
   return Object.values(value.apps).some((app) => app.projects.includes(real));
 }
