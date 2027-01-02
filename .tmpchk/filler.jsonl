@@ -1,0 +1,1000 @@
+{"id":"tidepool-1-001","project":"Tidepool","text":"Tidepool pins pnpm to 9.12.0 through the packageManager field in package.json, so Corepack gives every laptop and CI runner the same version."}
+{"id":"tidepool-1-002","project":"Tidepool","text":"Running `pnpm dev` starts Next.js on port 3100, because port 3000 clashed with the local Grafana container several of us keep running."}
+{"id":"tidepool-1-003","project":"Tidepool","text":"We turned on noUncheckedIndexedAccess in tsconfig.json after an empty timetable array crashed the lane picker; fixing the 63 resulting errors took two afternoons."}
+{"id":"tidepool-1-004","project":"Tidepool","text":"The CI workflow caches the pnpm store keyed on the hash of pnpm-lock.yaml, which cut the install step from 95 seconds to 20."}
+{"id":"tidepool-1-005","project":"Tidepool","text":"Our Dockerfile uses Next.js standalone output, shrinking the production image from 1.4 GB to about 230 MB."}
+{"id":"tidepool-1-006","project":"Tidepool","text":"ESLint blocks direct imports from `src/server` inside client components, using a no-restricted-imports rule, so database code never reaches the browser bundle."}
+{"id":"tidepool-1-007","project":"Tidepool","text":"Prettier runs only on staged files through lint-staged; formatting the whole repository in the pre-commit hook took 40 seconds and people skipped it."}
+{"id":"tidepool-1-008","project":"Tidepool","text":"Environment variables are parsed with Zod in `env.ts`, and the Tidepool build fails immediately if DATABASE_URL or SMTP_HOST is missing."}
+{"id":"tidepool-1-009","project":"Tidepool","text":"Node 22 is the version listed in .nvmrc; bump that file and the Docker base image in the same pull request."}
+{"id":"tidepool-1-010","project":"Tidepool","text":"Preview deployments get their own Postgres schema named after the pull request number, and a nightly job drops schemas for closed requests."}
+{"id":"tidepool-1-011","project":"Tidepool","text":"The bundle size check fails a pull request if first-load JavaScript for the booking page exceeds 180 kB gzipped."}
+{"id":"tidepool-1-012","project":"Tidepool","text":"Dependency updates arrive from Renovate every Monday morning, grouped by ecosystem, and patch releases merge automatically when all checks pass."}
+{"id":"tidepool-1-013","project":"Tidepool","text":"Source maps are uploaded to our error tracker during the release job and then deleted from the public build folder."}
+{"id":"tidepool-1-014","project":"Tidepool","text":"Playwright tests in Tidepool sign in once during global setup and reuse the saved storageState file, saving roughly four minutes per run."}
+{"id":"tidepool-1-015","project":"Tidepool","text":"Freeze time with `page.clock` in booking tests; several failed every evening after 21:00, when the last swim session had already passed."}
+{"id":"tidepool-1-016","project":"Tidepool","text":"Each Playwright worker creates its own pool record with a random slug, so parallel tests never compete for the same lane capacity."}
+{"id":"tidepool-1-017","project":"Tidepool","text":"We shard end-to-end tests across four CI machines, and the merged HTML report is kept as an artifact for 14 days."}
+{"id":"tidepool-1-018","project":"Tidepool","text":"Prefer getByRole over CSS selectors in Playwright; the March redesign broke 31 class-based selectors and none of the role-based ones."}
+{"id":"tidepool-1-019","project":"Tidepool","text":"Unit tests use Vitest and live beside the source file, named `*.test.ts`, while browser tests sit in the top-level `e2e` folder."}
+{"id":"tidepool-1-020","project":"Tidepool","text":"Database tests run against a real Postgres 16 container, not a mock, because mocks had hidden a missing unique constraint."}
+{"id":"tidepool-1-021","project":"Tidepool","text":"A flaky test gets tagged @quarantine and an owner the same day; anything still quarantined after two weeks is deleted or rewritten."}
+{"id":"tidepool-1-022","project":"Tidepool","text":"Accessibility checks with axe run on the booking, checkout and cancellation pages, and any serious violation fails the build."}
+{"id":"tidepool-1-023","project":"Tidepool","text":"The payment provider is stubbed in Tidepool tests by a tiny local server that can simulate declines, timeouts and duplicate webhooks."}
+{"id":"tidepool-1-024","project":"Tidepool","text":"Screenshot comparisons are generated only inside the Linux Docker image, since font rendering on macOS produced constant false differences."}
+{"id":"tidepool-1-025","project":"Tidepool","text":"Traces are recorded on the first retry only (`trace: 'on-first-retry'`), which keeps CI artifacts small but still explains most failures."}
+{"id":"tidepool-1-026","project":"Tidepool","text":"The load test script simulates 500 families booking at 07:00 on Saturday, when the school holiday sessions are released."}
+{"id":"tidepool-1-027","project":"Tidepool","text":"We chose Postgres advisory locks over Redis for booking holds, mainly because a two-person operations rota did not want another service to run."}
+{"id":"tidepool-1-028","project":"Tidepool","text":"Tidepool uses the Next.js App Router with server actions for form submissions; only webhooks and the calendar feed have route handlers."}
+{"id":"tidepool-1-029","project":"Tidepool","text":"An unpaid booking holds its place for 10 minutes, long enough for card verification without leaving lanes blocked through a lunch break."}
+{"id":"tidepool-1-030","project":"Tidepool","text":"Drizzle was picked over Prisma because we wanted to read the generated SQL and write partial indexes without workarounds."}
+{"id":"tidepool-1-031","project":"Tidepool","text":"Swimmers do not need a password: sign-in is by emailed magic link, since most people book only a few times each summer."}
+{"id":"tidepool-1-032","project":"Tidepool","text":"Each leisure trust is a tenant identified by `org_id`, and Postgres row-level security enforces the separation even if a query forgets to filter."}
+{"id":"tidepool-1-033","project":"Tidepool","text":"Times are stored as timestamptz in UTC, while each pool row keeps an IANA zone name such as Europe/London for display."}
+{"id":"tidepool-1-034","project":"Tidepool","text":"Money is held as integer pence in columns ending `_pence`; floating point values are never used for prices or refunds."}
+{"id":"tidepool-1-035","project":"Tidepool","text":"Confirmation emails go through an outbox table processed by a worker, so a mail outage delays messages but never loses a booking."}
+{"id":"tidepool-1-036","project":"Tidepool","text":"The timetable page is cached for 60 seconds, but remaining-space counts are fetched live because stale numbers caused complaints at reception."}
+{"id":"tidepool-1-037","project":"Tidepool","text":"We decided against a native mobile app for Tidepool; a fast responsive site with an add-to-home-screen prompt covers what lifeguards and swimmers need."}
+{"id":"tidepool-1-038","project":"Tidepool","text":"Feature flags live in a plain `feature_flags` table with a per-organisation override, which has been enough without buying a hosted service."}
+{"id":"tidepool-1-039","project":"Tidepool","text":"Sessions are generated 28 days ahead by a nightly job from weekly templates, letting staff edit one date without changing the pattern."}
+{"id":"tidepool-1-040","project":"Tidepool","text":"Cancelled bookings are kept with a `cancelled_at` timestamp instead of being removed, because finance needs the history for refund disputes."}
+{"id":"tidepool-1-041","project":"Tidepool","text":"Card details never touch our servers: Tidepool redirects to the provider's hosted checkout, which keeps our compliance paperwork to the shortest form."}
+{"id":"tidepool-1-042","project":"Tidepool","text":"Waiting lists offer a freed place to one person at a time for 30 minutes, which staff preferred to a first-click-wins email blast."}
+{"id":"tidepool-1-043","project":"Tidepool","text":"Postcode lookup was dropped from registration after we saw it added a third-party dependency for a field nobody used."}
+{"id":"tidepool-1-044","project":"Tidepool","text":"The `bookings` table has a partial unique index on swimmer and session where `cancelled_at` is null, preventing double booking."}
+{"id":"tidepool-1-045","project":"Tidepool","text":"Migrations follow expand then contract: add the new column, backfill in batches of 5,000, and remove the old one a release later."}
+{"id":"tidepool-1-046","project":"Tidepool","text":"Create indexes on large tables with CONCURRENTLY in a separate migration file, since it cannot run inside a transaction block."}
+{"id":"tidepool-1-047","project":"Tidepool","text":"Public API responses use cursor pagination with a default of 25 items and a hard maximum of 100."}
+{"id":"tidepool-1-048","project":"Tidepool","text":"Errors from the Tidepool API follow the problem+json format and include a stable `code` field such as `session_full`."}
+{"id":"tidepool-1-049","project":"Tidepool","text":"The POST endpoint for bookings requires an Idempotency-Key header, and repeated keys return the original response for 24 hours."}
+{"id":"tidepool-1-050","project":"Tidepool","text":"Availability is calculated by the `session_availability` view, so the website and the reception screen cannot disagree about spaces left."}
+{"id":"tidepool-1-051","project":"Tidepool","text":"PgBouncer runs in transaction mode in production, which is why we use `pg_advisory_xact_lock` and never session-level locks."}
+{"id":"tidepool-1-052","project":"Tidepool","text":"Statement timeout is set to 5 seconds for web requests and 2 minutes for the reporting role that builds monthly attendance exports."}
+{"id":"tidepool-1-053","project":"Tidepool","text":"The calendar feed at `/api/calendar/[id].ics` uses a long random identifier and can be reset by the swimmer from their profile."}
+{"id":"tidepool-1-054","project":"Tidepool","text":"Rate limiting allows five magic-link requests per email address per hour; reception staff can send one manually if a family is stuck."}
+{"id":"tidepool-1-055","project":"Tidepool","text":"Point-in-time recovery covers seven days, and we rehearse a restore on the first Tuesday of each quarter."}
+{"id":"tidepool-1-056","project":"Tidepool","text":"Dates of birth are needed for child-to-adult ratios, so Tidepool stores them but shows lifeguards only an age band."}
+{"id":"tidepool-1-057","project":"Tidepool","text":"A trigger writes every change to session capacity into `capacity_audit`, recording the old value, new value and staff member."}
+{"id":"tidepool-1-058","project":"Tidepool","text":"Inactive swimmer accounts are anonymised after 24 months by a monthly job that keeps booking counts for attendance reporting."}
+{"id":"tidepool-1-059","project":"Tidepool","text":"Double bookings of the last place were fixed by locking the session row with SELECT FOR UPDATE before counting existing bookings."}
+{"id":"tidepool-1-060","project":"Tidepool","text":"When clocks changed in October, recurring sessions shifted by an hour; we now expand templates in local time before converting to UTC."}
+{"id":"tidepool-1-061","project":"Tidepool","text":"Duplicate payment webhooks once sent two receipts, so the Tidepool handler now records each event ID in a table with a unique constraint."}
+{"id":"tidepool-1-062","project":"Tidepool","text":"Safari rejected our date strings like \"2026-05-03 09:00\", leaving the picker blank; the API now always returns full ISO 8601."}
+{"id":"tidepool-1-063","project":"Tidepool","text":"A memory leak in the email worker came from adding a new SIGTERM listener for every job; registering it once at startup fixed it."}
+{"id":"tidepool-1-064","project":"Tidepool","text":"The reception dashboard made 212 queries per load until we replaced the per-session swimmer lookup with a single joined query."}
+{"id":"tidepool-1-065","project":"Tidepool","text":"Hydration warnings on the timetable were caused by formatting times with the server's locale; passing 'en-GB' and the pool zone solved it."}
+{"id":"tidepool-1-066","project":"Tidepool","text":"Back-button resubmission created a second hold, fixed by redirecting after the server action and reusing any active hold for that swimmer."}
+{"id":"tidepool-1-067","project":"Tidepool","text":"Family bookings could exceed capacity because each child was checked separately; the whole group is now validated in one transaction."}
+{"id":"tidepool-1-068","project":"Tidepool","text":"Refunds for half-price concessions returned the full fare until we started refunding the amount stored on the booking, not the current price."}
+{"id":"tidepool-1-069","project":"Tidepool","text":"Northgate Leisure Trust reported missing emails, traced to their spam filter rejecting us until we added a DMARC record."}
+{"id":"tidepool-1-070","project":"Tidepool","text":"Searching for swimmers with apostrophes in their surnames failed because an old sanitiser stripped the character before querying; we removed it."}
+{"id":"tidepool-1-071","project":"Tidepool","text":"The nightly session generator silently skipped 29 February; a hand-written day counter was replaced with date-fns `addDays`."}
+{"id":"tidepool-1-072","project":"Tidepool","text":"After a deploy, open tabs threw chunk loading errors, so Tidepool now prompts a reload when the build ID changes."}
+{"id":"tidepool-1-073","project":"Tidepool","text":"Connection exhaustion during the Easter release was caused by creating a new database pool on every hot reload and serverless invocation."}
+{"id":"tidepool-1-074","project":"Tidepool","text":"Gala days need whole-pool closures, so staff create a blackout period that hides sessions and emails everyone already booked."}
+{"id":"tidepool-1-075","project":"Tidepool","text":"Review any pull request touching booking or payment code in pairs, even when the change looks as small as a label."}
+{"id":"tidepool-1-076","project":"Tidepool","text":"Releases go out Tuesday to Thursday before 15:00, never ahead of a weekend when pool managers cannot reach us easily."}
+{"id":"tidepool-1-077","project":"Tidepool","text":"The on-call rota swaps every Wednesday, and the handover note lists open incidents, noisy alerts and anything half-migrated."}
+{"id":"tidepool-1-078","project":"Tidepool","text":"Architecture decision records are numbered Markdown files in `docs/adr`; supersede an old one with a new file instead of editing it."}
+{"id":"tidepool-1-079","project":"Tidepool","text":"Write commit subjects in the imperative and under 72 characters, with the ticket number such as TIDE-418 at the end."}
+{"id":"tidepool-1-080","project":"Tidepool","text":"Priya Ravensdale from the Harbourside baths prefers feedback sessions on Friday mornings, before the aqua aerobics class arrives."}
+{"id":"tidepool-1-081","project":"Tidepool","text":"Staff-facing screens in Tidepool must work on the ten-year-old tablet at Millbrook Lido, so test there before adding heavy animation."}
+{"id":"tidepool-1-082","project":"Tidepool","text":"Alerts page someone only when booking failures exceed 2% over five minutes; everything else goes to the team channel."}
+{"id":"tidepool-1-083","project":"Tidepool","text":"Logs are structured JSON through pino, with a request ID and `org_id`, and email addresses are redacted by configuration."}
+{"id":"tidepool-1-084","project":"Tidepool","text":"The health check at `/api/health` runs `select 1` with a one-second timeout so the load balancer can remove broken instances."}
+{"id":"tidepool-1-085","project":"Tidepool","text":"Seed data from `pnpm db:seed` creates two fictional pools, a week of sessions and a lifeguard account for local development."}
+{"id":"tidepool-1-086","project":"Tidepool","text":"Keep interface copy at a reading age of about eleven; \"Your place is held\" tested better than \"Reservation pending\"."}
+{"id":"tidepool-1-087","project":"Tidepool","text":"Colour alone never indicates a full session on the timetable, which also shows the word Full and a crossed-out icon."}
+{"id":"tidepool-1-088","project":"Tidepool","text":"Welsh translations are stored in `messages/cy.json`, and a CI script fails if any key present in English is missing there."}
+{"id":"tidepool-1-089","project":"Tidepool","text":"The print stylesheet for the lifeguard register fits 40 swimmers on one A4 page, because poolside devices are often banned."}
+{"id":"tidepool-1-090","project":"Tidepool","text":"Rollbacks redeploy the previous container image, which works only because no migration removes anything in the same release."}
+{"id":"tidepool-1-091","project":"Tidepool","text":"Dead code is checked with knip once a week, and the person on call deletes one unused export or dependency each shift."}
+{"id":"tidepool-1-092","project":"Tidepool","text":"Incident reviews are written within three working days, name no individual as the cause, and end with at most three actions."}
+{"id":"tidepool-1-093","project":"Tidepool","text":"Opening hours imported from a trust's spreadsheet go through `scripts/import-timetable.ts`, which has a dry-run flag that is on by default."}
+{"id":"tidepool-1-094","project":"Tidepool","text":"Demo bookings for sales calls belong in the Coral Bay sandbox organisation, which resets itself every night at 02:00."}
+{"id":"tidepool-1-095","project":"Tidepool","text":"Next.js caches fetch results more aggressively than some of us expected, so every data call in Tidepool states its caching behaviour explicitly."}
+{"id":"tidepool-1-096","project":"Tidepool","text":"The swim-school module stays in the same repository as a `packages/lessons` workspace until a second product actually needs it."}
+{"id":"tidepool-1-097","project":"Tidepool","text":"QR codes on booking confirmations contain only the booking ID and a signature, letting the door scanner reject forgeries while offline."}
+{"id":"tidepool-1-098","project":"Tidepool","text":"Ask before adding a dependency over 50 kB to the client; the date picker was rewritten in-house for exactly this reason."}
+{"id":"tidepool-2-001","project":"Tidepool","text":"Priya Raman owns payments in Tidepool, including refunds, the checkout page and the nightly reconciliation job in `jobs/reconcile.ts`."}
+{"id":"tidepool-2-002","project":"Tidepool","text":"Booking engine questions go to Marek Dvorak, who wrote the lane-capacity logic and reviews every change under `src/booking/`."}
+{"id":"tidepool-2-003","project":"Tidepool","text":"Aiko Tanabe looks after the shared component library, and any new button or form field needs their approval before it lands."}
+{"id":"tidepool-2-004","project":"Tidepool","text":"Our database belongs to Samuel Okonjo: schema migrations, backups, connection pooling and the quarterly restore drill are all theirs to schedule."}
+{"id":"tidepool-2-005","project":"Tidepool","text":"Noor Haddad maintains the Playwright suite and triages flaky tests every Monday, moving repeat offenders into a quarantine folder with a linked ticket."}
+{"id":"tidepool-2-006","project":"Tidepool","text":"Product priorities are set by Lucia Ferreira, who keeps the roadmap to three active items so half-finished features stop piling up."}
+{"id":"tidepool-2-007","project":"Tidepool","text":"Customer support for Tidepool is run by Tom Whitlock, who tags incoming emails by pool site and forwards suspected bugs each afternoon."}
+{"id":"tidepool-2-008","project":"Tidepool","text":"Privacy requests land with Ingrid Solberg, who must confirm the requester's identity and reply within ten working days under our own policy."}
+{"id":"tidepool-2-009","project":"Tidepool","text":"Before Marek goes on leave, Aiko becomes the backup reviewer for booking code and gets a one-hour walkthrough of recent changes."}
+{"id":"tidepool-2-010","project":"Tidepool","text":"The school-lessons module has no clear owner since Devon Price moved to another team, so Lucia assigns its bugs case by case."}
+{"id":"tidepool-2-011","project":"Tidepool","text":"Harbourside Leisure Trust wants members to book up to fourteen days ahead, while casual swimmers keep the standard seven-day window."}
+{"id":"tidepool-2-012","project":"Tidepool","text":"Millbrook Council asked for monthly attendance exports as CSV, split by age band, delivered on the first working day of each month."}
+{"id":"tidepool-2-013","project":"Tidepool","text":"At Copperfield Baths the front desk uses a shared tablet, so staff sessions there must lock after five minutes of inactivity."}
+{"id":"tidepool-2-014","project":"Tidepool","text":"Ravensmoor Aquatics would like swim club coaches to reserve whole lanes on a repeating weekly pattern, ideally before the autumn term."}
+{"id":"tidepool-2-015","project":"Tidepool","text":"Eastgate Lido closes its outdoor pool below 12°C water temperature and wants affected bookings cancelled and refunded in one action."}
+{"id":"tidepool-2-016","project":"Tidepool","text":"Kestrel Bay Swim Centre insists that women-only sessions are clearly labelled on the timetable and never merged with general swimming."}
+{"id":"tidepool-2-017","project":"Tidepool","text":"Thornley Borough's contract requires the public booking pages to meet WCAG 2.2 AA, with an accessibility report delivered every April."}
+{"id":"tidepool-2-018","project":"Tidepool","text":"Parents told us they want to add several children to one booking without retyping the emergency contact for each child."}
+{"id":"tidepool-2-019","project":"Tidepool","text":"Lifeguard supervisors at Harbourside asked for a printable poolside register with large type, one page per session, sorted by surname."}
+{"id":"tidepool-2-020","project":"Tidepool","text":"Season pass holders complained that the confirmation email buries the session time, so it now goes in the subject line."}
+{"id":"tidepool-2-021","project":"Tidepool","text":"Wheelchair users requested that hoist availability be shown before payment, because discovering it on arrival has meant wasted journeys."}
+{"id":"tidepool-2-022","project":"Tidepool","text":"Tidepool deploys to production from `main` on Tuesdays and Thursdays between 10:00 and 15:00, never just before a weekend."}
+{"id":"tidepool-2-023","project":"Tidepool","text":"Every pull request gets its own preview environment with seeded fake data, which is torn down automatically when the branch closes."}
+{"id":"tidepool-2-024","project":"Tidepool","text":"Database migrations ship one release ahead of the code that needs them, so a rollback never leaves the app facing missing columns."}
+{"id":"tidepool-2-025","project":"Tidepool","text":"On-call rotates weekly among Marek, Samuel, Priya and Aiko, with handover at 09:30 on Wednesdays and a written summary of open issues."}
+{"id":"tidepool-2-026","project":"Tidepool","text":"A page that goes unacknowledged for fifteen minutes escalates to Lucia, who phones the backup engineer rather than sending another message."}
+{"id":"tidepool-2-027","project":"Tidepool","text":"School holiday mornings are our riskiest period, so we freeze deploys on the first two days of each half-term."}
+{"id":"tidepool-2-028","project":"Tidepool","text":"After any incident we write a blameless review within three working days and file it in `docs/incidents/` with the date as filename."}
+{"id":"tidepool-2-029","project":"Tidepool","text":"Rolling back is the first response to a broken release; debugging on production waits until customers can book again."}
+{"id":"tidepool-2-030","project":"Tidepool","text":"Feature flags live in `config/flags.ts`, and any flag older than sixty days gets a removal ticket at the next planning session."}
+{"id":"tidepool-2-031","project":"Tidepool","text":"Run `pnpm db:reset` before reproducing booking bugs locally, because stale seed sessions dated in the past will hide available slots."}
+{"id":"tidepool-2-032","project":"Tidepool","text":"The staging environment sends all email to a catch-all inbox, so testers can safely use any address without bothering real swimmers."}
+{"id":"tidepool-2-033","project":"Tidepool","text":"Smoke tests book a free session at a fictitious pool called Test Lagoon after each release and cancel it immediately."}
+{"id":"tidepool-2-034","project":"Tidepool","text":"Use `pnpm` for everything; a stray `package-lock.json` in a pull request means someone ran npm and should be removed."}
+{"id":"tidepool-2-035","project":"Tidepool","text":"Components are named in PascalCase, their files in kebab-case, for example `SessionPicker` lives in `session-picker.tsx`."}
+{"id":"tidepool-2-036","project":"Tidepool","text":"We say \"session\" for a bookable time block and \"booking\" for a swimmer's reservation, in code, database tables and interface text alike."}
+{"id":"tidepool-2-037","project":"Tidepool","text":"Money is stored as integer pence in columns ending `_pence`, after a floating-point rounding error overcharged eleven family tickets."}
+{"id":"tidepool-2-038","project":"Tidepool","text":"Times are saved in UTC and displayed in the pool's local timezone, using the helpers in `lib/time.ts` rather than raw `Date` methods."}
+{"id":"tidepool-2-039","project":"Tidepool","text":"Aiko prefers server components by default in Next.js, adding `\"use client\"` only where a component genuinely needs state or browser events."}
+{"id":"tidepool-2-040","project":"Tidepool","text":"Please keep pull requests under roughly 400 changed lines; Marek will ask for larger ones to be split before reviewing."}
+{"id":"tidepool-2-041","project":"Tidepool","text":"TypeScript runs in strict mode, and `any` is allowed only with a comment on the line above explaining why."}
+{"id":"tidepool-2-042","project":"Tidepool","text":"Error messages shown to swimmers should say what happened and what to do next, without codes, blame or the word \"invalid\"."}
+{"id":"tidepool-2-043","project":"Tidepool","text":"Commit subjects in Tidepool start with an area prefix such as `booking:` or `payments:` and stay under seventy characters."}
+{"id":"tidepool-2-044","project":"Tidepool","text":"Named exports are our habit everywhere except Next.js page and layout files, where the framework requires a default export."}
+{"id":"tidepool-2-045","project":"Tidepool","text":"SQL migrations are numbered with a timestamp prefix and never edited after merging; fixes go into a new file."}
+{"id":"tidepool-2-046","project":"Tidepool","text":"Playwright selectors should target roles and visible labels, falling back to `data-testid` only when nothing accessible identifies the element."}
+{"id":"tidepool-2-047","project":"Tidepool","text":"British spelling is used in all interface copy, so write \"cancelled\" and \"centre\", even where library defaults suggest otherwise."}
+{"id":"tidepool-2-048","project":"Tidepool","text":"Secrets live only in the hosting platform's environment settings; `.env.example` lists variable names with empty values for new starters."}
+{"id":"tidepool-2-049","project":"Tidepool","text":"Staff accounts require two-factor authentication, and pool managers who lose their device must be re-verified by Tom before a reset."}
+{"id":"tidepool-2-050","project":"Tidepool","text":"Card details never touch our servers because the payment provider's hosted fields collect them directly in the browser."}
+{"id":"tidepool-2-051","project":"Tidepool","text":"Ingrid's rule on logs: record booking IDs and user IDs, never names, emails, phone numbers or medical notes."}
+{"id":"tidepool-2-052","project":"Tidepool","text":"Medical notes entered for lessons are encrypted at column level and visible only to the assigned instructor and the site manager."}
+{"id":"tidepool-2-053","project":"Tidepool","text":"Each API route checks that the signed-in manager belongs to the requested pool; a missing check once exposed another site's register."}
+{"id":"tidepool-2-054","project":"Tidepool","text":"Login attempts are limited to five per account every ten minutes, with a friendly message pointing to the password reset link."}
+{"id":"tidepool-2-055","project":"Tidepool","text":"Dependency updates arrive weekly by automated pull request, and anything flagged high severity must be merged or explained within two days."}
+{"id":"tidepool-2-056","project":"Tidepool","text":"Production database access is read-only by default; write access is granted for one hour and recorded in the ops channel."}
+{"id":"tidepool-2-057","project":"Tidepool","text":"Personal data for accounts inactive for twenty-four months is anonymised by a monthly job, keeping attendance counts for council reporting."}
+{"id":"tidepool-2-058","project":"Tidepool","text":"Never copy production data into development; use `scripts/seed-fake.ts`, which generates plausible swimmers, sessions and payments from scratch."}
+{"id":"tidepool-2-059","project":"Tidepool","text":"Adding a third-party script to Tidepool's booking pages needs Ingrid's sign-off, since it could read what families type."}
+{"id":"tidepool-2-060","project":"Tidepool","text":"The timetable page dropped from 3.1 seconds to 800 milliseconds once we added a composite index on `pool_id` and `starts_at`."}
+{"id":"tidepool-2-061","project":"Tidepool","text":"Overbooking during the January rush came from two simultaneous requests; locking the session row with `SELECT ... FOR UPDATE` stopped it."}
+{"id":"tidepool-2-062","project":"Tidepool","text":"Serverless functions exhausted Postgres connections at 120 concurrent users until Samuel put a transaction-mode pooler in front."}
+{"id":"tidepool-2-063","project":"Tidepool","text":"Caching the weekly timetable for sixty seconds cut database reads by about 70% without anyone noticing stale availability."}
+{"id":"tidepool-2-064","project":"Tidepool","text":"Load tests show Tidepool handles 300 bookings per minute comfortably; checkout latency climbs sharply somewhere past 450."}
+{"id":"tidepool-2-065","project":"Tidepool","text":"An N+1 query in the manager dashboard issued one lookup per swimmer; a single join brought load time under one second."}
+{"id":"tidepool-2-066","project":"Tidepool","text":"Noor cut the end-to-end run from 22 to 9 minutes by sharding across four workers and reusing a saved login state."}
+{"id":"tidepool-2-067","project":"Tidepool","text":"Large pool photos uploaded by managers slowed mobile visitors, so images are now resized to 1600 pixels wide on upload."}
+{"id":"tidepool-2-068","project":"Tidepool","text":"Importing the full date library added 70 kB to the client bundle; importing individual functions recovered nearly all of it."}
+{"id":"tidepool-2-069","project":"Tidepool","text":"Watch the p95 response time of `/api/availability`; anything above 500 milliseconds for ten minutes raises a warning in the ops channel."}
+{"id":"tidepool-2-070","project":"Tidepool","text":"Monthly hosting for Tidepool runs about £640, with the managed Postgres instance accounting for slightly more than half."}
+{"id":"tidepool-2-071","project":"Tidepool","text":"SMS reminders cost roughly 4p each, so they are opt-in per site and Millbrook pays for its own usage."}
+{"id":"tidepool-2-072","project":"Tidepool","text":"Preview databases quietly added £90 to November's bill until we set them to sleep after thirty minutes idle."}
+{"id":"tidepool-2-073","project":"Tidepool","text":"Card processing fees are absorbed by the pool operator, not the swimmer, and appear as a separate line on monthly statements."}
+{"id":"tidepool-2-074","project":"Tidepool","text":"Error tracking is on a plan capped at 50,000 events a month, so noisy browser extension errors are filtered out before sending."}
+{"id":"tidepool-2-075","project":"Tidepool","text":"Before buying any new tool above £50 a month, Lucia wants a short written note explaining what it replaces."}
+{"id":"tidepool-2-076","project":"Tidepool","text":"Email sending moved to a cheaper provider in October, saving around £75 monthly with no measurable change in delivery rates."}
+{"id":"tidepool-2-077","project":"Tidepool","text":"Keeping application logs for thirty days instead of ninety halved the logging bill and has been enough for every investigation so far."}
+{"id":"tidepool-2-078","project":"Tidepool","text":"Planning happens every other Monday at 14:00 and lasts one hour; anything unestimated by then waits for the next cycle."}
+{"id":"tidepool-2-079","project":"Tidepool","text":"Stand-up is written, not spoken: post yesterday, today and blockers in the team channel before 10:00."}
+{"id":"tidepool-2-080","project":"Tidepool","text":"Lucia meets Harbourside's operations lead on the first Friday of each month and shares notes in `docs/customers/` the same day."}
+{"id":"tidepool-2-081","project":"Tidepool","text":"No meetings on Friday afternoons, a preference the whole team voted for so reviews and documentation get uninterrupted time."}
+{"id":"tidepool-2-082","project":"Tidepool","text":"The Ravensmoor lane-reservation feature must be demonstrable by 19 February 2027, ahead of their club committee vote."}
+{"id":"tidepool-2-083","project":"Tidepool","text":"Tidepool's annual penetration test is booked for the week of 8 March 2027, and no large refactors should merge during it."}
+{"id":"tidepool-2-084","project":"Tidepool","text":"Millbrook's contract renewal is due on 31 March 2027; Lucia needs uptime figures and a list of delivered requests two weeks earlier."}
+{"id":"tidepool-2-085","project":"Tidepool","text":"Summer timetables from every site are due by 1 May, so the bulk-import screen has to be working well before then."}
+{"id":"tidepool-2-086","project":"Tidepool","text":"Retrospectives run every six weeks, facilitated by a rotating volunteer, and end with no more than two actions, each with a named person."}
+{"id":"tidepool-2-087","project":"Tidepool","text":"Design reviews happen on Thursday mornings with Aiko; bring screenshots at phone width, since most swimmers book from mobiles."}
+{"id":"tidepool-2-088","project":"Tidepool","text":"Cancellations made more than two hours before a session are refunded automatically; later ones go to the site manager's discretion."}
+{"id":"tidepool-2-089","project":"Tidepool","text":"A waiting list offer holds the freed place for twenty minutes, then passes to the next swimmer and sends them a fresh email."}
+{"id":"tidepool-2-090","project":"Tidepool","text":"Children under eight cannot be booked without an accompanying adult on the same session, a rule enforced on the server."}
+{"id":"tidepool-2-091","project":"Tidepool","text":"We decided against building a native app this year; an installable web page covers what swimmers and pool staff have asked for."}
+{"id":"tidepool-2-092","project":"Tidepool","text":"Tidepool supports the latest two versions of major browsers, plus the older tablet browser still used at Copperfield's front desk."}
+{"id":"tidepool-2-093","project":"Tidepool","text":"Documentation for new joiners starts at `docs/onboarding.md`, and whoever joins most recently is expected to fix anything confusing in it."}
+{"id":"tidepool-2-094","project":"Tidepool","text":"Gift vouchers were postponed because refunds against part-used balances raised accounting questions that Priya has yet to answer."}
+{"id":"tidepool-2-095","project":"Tidepool","text":"Booking confirmation screens show a QR code, which front desk staff can scan with any camera to mark a swimmer as arrived."}
+{"id":"tidepool-2-096","project":"Tidepool","text":"Gala days are entered as whole-pool closures with a public reason, so swimmers see why sessions vanished instead of emailing support."}
+{"id":"tidepool-2-097","project":"Tidepool","text":"Lesson instructors asked to mark attendance offline, because the signal beside the Eastgate teaching pool drops constantly."}
+{"id":"larkspur-1-001","project":"Larkspur","text":"Larkspur builds with Go 1.23, pinned by the toolchain line in go.mod so laptops and CI compile with the same version."}
+{"id":"larkspur-1-002","project":"Larkspur","text":"Run `make proto` after editing anything under api/proto; it calls buf generate and writes the gRPC stubs into internal/gen."}
+{"id":"larkspur-1-003","project":"Larkspur","text":"Generated protobuf code is committed to the repository, and CI fails if regenerating it leaves a diff."}
+{"id":"larkspur-1-004","project":"Larkspur","text":"We lint with golangci-lint using .golangci.yml, with errcheck, govet, staticcheck and bodyclose enabled; new warnings block the merge."}
+{"id":"larkspur-1-005","project":"Larkspur","text":"For local development, docker compose starts Postgres 16, a single KRaft-mode Kafka broker and stripe-mock on port 12111."}
+{"id":"larkspur-1-006","project":"Larkspur","text":"Release images for Larkspur are built from a distroless base, which brought the API container down to about 28 MB."}
+{"id":"larkspur-1-007","project":"Larkspur","text":"Dependency updates arrive from Renovate every Monday morning, grouped into one pull request for minor and patch versions."}
+{"id":"larkspur-1-008","project":"Larkspur","text":"Priya Raman prefers small pull requests: anything over 400 changed lines, excluding generated code, should be split before review."}
+{"id":"larkspur-1-009","project":"Larkspur","text":"CI caches the Go module and build directories keyed on go.sum, cutting a typical Larkspur pipeline from eleven minutes to four."}
+{"id":"larkspur-1-010","project":"Larkspur","text":"Binaries report their git commit through a -ldflags variable, visible at the /version endpoint and in startup logs."}
+{"id":"larkspur-1-011","project":"Larkspur","text":"The Makefile target `make dev` uses air to rebuild the API whenever a .go file changes, excluding internal/gen."}
+{"id":"larkspur-1-012","project":"Larkspur","text":"Integration tests use testcontainers-go to start a real Postgres; we dropped sqlmock after it passed queries that Postgres rejected."}
+{"id":"larkspur-1-013","project":"Larkspur","text":"Tests needing Docker carry the `integration` build tag, so plain `go test ./...` stays under thirty seconds."}
+{"id":"larkspur-1-014","project":"Larkspur","text":"CI always runs unit tests with -race, which is how the unsynchronised map in the exchange-rate cache was caught."}
+{"id":"larkspur-1-015","project":"Larkspur","text":"Golden files for invoice PDFs live in testdata/pdf; refresh them with `go test ./internal/render -update` and eyeball the diff."}
+{"id":"larkspur-1-016","project":"Larkspur","text":"Time-dependent code takes a Clock interface, letting tests jump across month ends and leap days without sleeping."}
+{"id":"larkspur-1-017","project":"Larkspur","text":"A contract test replays recorded Stripe webhook payloads from testdata/webhooks against the handler for every event type we subscribe to."}
+{"id":"larkspur-1-018","project":"Larkspur","text":"Flaky tests get quarantined with t.Skip and a linked ticket, and Tomas Lindqvist reviews that list every second Friday."}
+{"id":"larkspur-1-019","project":"Larkspur","text":"Fuzzing the CSV bank-statement importer found a panic on rows with a trailing quote; the failing input is now a seed."}
+{"id":"larkspur-1-020","project":"Larkspur","text":"Load tests use k6 with a target of 200 invoice creations per second and a p99 below 400 ms."}
+{"id":"larkspur-1-021","project":"Larkspur","text":"Money is stored as BIGINT minor units beside a three-letter currency code; floating point is never used for amounts in Larkspur."}
+{"id":"larkspur-1-022","project":"Larkspur","text":"We chose Kafka over RabbitMQ because finance needs to replay seven days of payment events after a consumer bug."}
+{"id":"larkspur-1-023","project":"Larkspur","text":"Events leave the database through a transactional outbox table, so an invoice and its InvoiceCreated event commit or fail together."}
+{"id":"larkspur-1-024","project":"Larkspur","text":"The outbox relay polls every 250 ms using FOR UPDATE SKIP LOCKED, allowing several replicas to run without publishing each other's rows."}
+{"id":"larkspur-1-025","project":"Larkspur","text":"Larkspur is deliberately a modular monolith; only the webhook receiver is deployed separately, so Stripe deliveries survive API releases."}
+{"id":"larkspur-1-026","project":"Larkspur","text":"Internal services talk gRPC, while customers get REST through grpc-gateway generated from the same proto definitions."}
+{"id":"larkspur-1-027","project":"Larkspur","text":"Every consumer must be idempotent: it records the event ID in processed_events within the same transaction as its side effects."}
+{"id":"larkspur-1-028","project":"Larkspur","text":"Kafka messages on the payments topic are keyed by invoice ID, which keeps all events for one invoice in order."}
+{"id":"larkspur-1-029","project":"Larkspur","text":"Stripe Checkout was picked for card entry so that raw card numbers never touch our servers and PCI scope stays small."}
+{"id":"larkspur-1-030","project":"Larkspur","text":"Ledger entries are append-only; a mistake is corrected with a reversing entry, never with an UPDATE."}
+{"id":"larkspur-1-031","project":"Larkspur","text":"We use sqlc instead of an ORM because reviewers want to read the exact SQL that runs against production."}
+{"id":"larkspur-1-032","project":"Larkspur","text":"Feature flags are rows in the feature_flags table, reloaded every 30 seconds; a hosted flag service was judged unnecessary."}
+{"id":"larkspur-1-033","project":"Larkspur","text":"Schema changes follow expand-then-contract: add the column, backfill, switch reads, and drop the old one at least one release later."}
+{"id":"larkspur-1-034","project":"Larkspur","text":"Migrations are plain SQL files in db/migrations, applied by goose in a separate job before new pods start."}
+{"id":"larkspur-1-035","project":"Larkspur","text":"Indexes on large tables are created with CONCURRENTLY, which requires the goose NO TRANSACTION annotation at the top of the file."}
+{"id":"larkspur-1-036","project":"Larkspur","text":"Invoice numbers come from a per-merchant counter row, because Postgres sequences leave gaps that some tax authorities reject."}
+{"id":"larkspur-1-037","project":"Larkspur","text":"Primary keys are UUIDv7 values generated in Go, giving roughly time-ordered inserts and better B-tree locality than UUIDv4."}
+{"id":"larkspur-1-038","project":"Larkspur","text":"The API accepts an Idempotency-Key header on every POST and keeps the stored response for 24 hours."}
+{"id":"larkspur-1-039","project":"Larkspur","text":"List endpoints in Larkspur use cursor pagination with a default page size of 50 and a maximum of 200."}
+{"id":"larkspur-1-040","project":"Larkspur","text":"All timestamps are timestamptz in UTC; the merchant's time zone is applied only when rendering invoices and reports."}
+{"id":"larkspur-1-041","project":"Larkspur","text":"Production connections go through PgBouncer in transaction mode, so session-level advisory locks must not be used."}
+{"id":"larkspur-1-042","project":"Larkspur","text":"The API role has a statement_timeout of 5 seconds, while the reporting role is allowed two minutes against the read replica."}
+{"id":"larkspur-1-043","project":"Larkspur","text":"Deleting a customer sets deleted_at and scrubs personal fields, but their invoices are retained for ten years."}
+{"id":"larkspur-1-044","project":"Larkspur","text":"Validation failures return gRPC INVALID_ARGUMENT with a BadRequest detail listing each offending field, never just a free-text message."}
+{"id":"larkspur-1-045","project":"Larkspur","text":"The payments topic has 12 partitions with replication factor 3, and producers set acks=all with idempotence enabled."}
+{"id":"larkspur-1-046","project":"Larkspur","text":"Messages that fail five times are moved to a topic ending in .dlq, and `larkctl redrive` sends them back."}
+{"id":"larkspur-1-047","project":"Larkspur","text":"Row-level security on invoices filters by merchant_id, set per transaction with SET LOCAL app.merchant_id."}
+{"id":"larkspur-1-048","project":"Larkspur","text":"Currency exponents come from a table in internal/money, since yen has zero decimal places and Kuwaiti dinar has three."}
+{"id":"larkspur-1-049","project":"Larkspur","text":"Customers were once charged twice after a gateway timeout; passing our payment attempt ID as Stripe's idempotency key fixed it."}
+{"id":"larkspur-1-050","project":"Larkspur","text":"A consumer rebalance storm in March was traced to slow PDF rendering inside the poll loop; rendering now runs in a worker pool."}
+{"id":"larkspur-1-051","project":"Larkspur","text":"Duplicate webhook deliveries created duplicate receipts until we added a unique constraint on the Stripe event ID."}
+{"id":"larkspur-1-052","project":"Larkspur","text":"Stripe events can arrive out of order, so the webhook handler fetches the current PaymentIntent instead of trusting the payload."}
+{"id":"larkspur-1-053","project":"Larkspur","text":"Invoice totals were off by one cent because tax was rounded per line; we now round once per tax rate."}
+{"id":"larkspur-1-054","project":"Larkspur","text":"A goroutine leak in the gRPC client came from a missing cancel on context.WithTimeout; govet's lostcancel check now guards it."}
+{"id":"larkspur-1-055","project":"Larkspur","text":"Monthly subscriptions anchored on the 31st skipped February until billing dates were clamped to the last day of the month."}
+{"id":"larkspur-1-056","project":"Larkspur","text":"Memory climbed steadily in the export job because pgx rows were collected into a slice; it now streams straight to CSV."}
+{"id":"larkspur-1-057","project":"Larkspur","text":"Deadlocks between refunds and payouts stopped once both code paths locked the merchant balance row before touching ledger entries."}
+{"id":"larkspur-1-058","project":"Larkspur","text":"Reminder emails went out twice during a rolling deploy, so the scheduler now takes a lease row before running."}
+{"id":"larkspur-1-059","project":"Larkspur","text":"The dashboard showed overdue invoices as paid because a LEFT JOIN on payments counted failed attempts; filtering by status fixed it."}
+{"id":"larkspur-1-060","project":"Larkspur","text":"Larkspur once lost events when offsets were auto-committed before processing finished; commits are now manual and follow the database transaction."}
+{"id":"larkspur-1-061","project":"Larkspur","text":"A certificate expiry took down the sandbox for three hours, and cert-manager has renewed everything automatically since."}
+{"id":"larkspur-1-062","project":"Larkspur","text":"Structured logging uses log/slog with JSON output, and every line carries request_id and merchant_id when they are known."}
+{"id":"larkspur-1-063","project":"Larkspur","text":"Card details and email addresses are redacted by a slog handler in internal/obs before any log line is written."}
+{"id":"larkspur-1-064","project":"Larkspur","text":"OpenTelemetry trace context is copied into Kafka headers, so one trace follows a payment from API call to receipt email."}
+{"id":"larkspur-1-065","project":"Larkspur","text":"The on-call engineer is paged when outbox lag exceeds 60 seconds for five minutes in a row."}
+{"id":"larkspur-1-066","project":"Larkspur","text":"Errors are wrapped with fmt.Errorf and %w, and only the outermost gRPC interceptor logs them, avoiding triple entries."}
+{"id":"larkspur-1-067","project":"Larkspur","text":"Adaeze Okafor owns the Stripe integration and should review any change under internal/payments/stripe."}
+{"id":"larkspur-1-068","project":"Larkspur","text":"Production deploys happen Monday to Thursday; Friday releases need a second approver and a written rollback plan."}
+{"id":"larkspur-1-069","project":"Larkspur","text":"Rollbacks redeploy the previous image tag without reversing migrations, which is why each schema change must tolerate the older binary."}
+{"id":"larkspur-1-070","project":"Larkspur","text":"The staging environment of Larkspur is reset every Sunday night from an anonymised snapshot produced by scripts/scrub.sql."}
+{"id":"larkspur-1-071","project":"Larkspur","text":"Configuration comes only from environment variables, parsed once at startup into a Config struct that refuses unknown LARKSPUR_ names."}
+{"id":"larkspur-1-072","project":"Larkspur","text":"Graceful shutdown allows 25 seconds to drain gRPC calls and Kafka handlers, inside the Kubernetes grace period of 30."}
+{"id":"larkspur-1-073","project":"Larkspur","text":"Each architecture decision gets a short record in docs/adr, numbered sequentially and never edited after acceptance, only superseded."}
+{"id":"larkspur-1-074","project":"Larkspur","text":"Northwind Kettle Co., our largest sandbox merchant, has 40,000 invoices and is the standard fixture for checking slow queries."}
+{"id":"larkspur-1-075","project":"Larkspur","text":"Proto field numbers are never reused; removed fields are marked reserved, and buf breaking enforces this against main."}
+{"id":"larkspur-1-076","project":"Larkspur","text":"The nightly reconciliation job compares Stripe balance transactions with our ledger and posts any mismatch to the #larkspur-money channel."}
+{"id":"larkspur-1-077","project":"Larkspur","text":"Partial refunds are allowed up to the captured amount, checked under a row lock on the payment to stop concurrent over-refunding."}
+{"id":"larkspur-1-078","project":"Larkspur","text":"Audit history is kept in an audit_log table partitioned by month, so old partitions can be detached instead of deleted."}
+{"id":"larkspur-1-079","project":"Larkspur","text":"Exchange rates are fetched once a day at 16:15 CET and frozen onto each invoice when it is finalised."}
+{"id":"larkspur-1-080","project":"Larkspur","text":"Draft invoices can be edited freely, but a finalised one can only be voided or credited with a credit note."}
+{"id":"larkspur-1-081","project":"Larkspur","text":"New joiners should run scripts/bootstrap.sh, which installs buf, sqlc and goose at the versions listed in tools.go."}
+{"id":"larkspur-1-082","project":"Larkspur","text":"Dana Whitfield asked that commit subjects follow the pattern `area: change`, for example `ledger: reject zero-amount entries`."}
+{"id":"larkspur-1-083","project":"Larkspur","text":"Outgoing merchant webhooks from Larkspur are signed with HMAC-SHA256 and retried with exponential backoff for up to three days."}
+{"id":"larkspur-1-084","project":"Larkspur","text":"Rate limiting is a token bucket per API client, 100 requests per second with bursts of 300, returning RESOURCE_EXHAUSTED."}
+{"id":"larkspur-1-085","project":"Larkspur","text":"The pgx pool is capped at 20 connections per pod after autoscaling once exhausted the database's connection slots."}
+{"id":"larkspur-1-086","project":"Larkspur","text":"Protobuf amounts use our own Money message with int64 minor_units and currency, rather than google.type.Money with its nanos field."}
+{"id":"larkspur-1-087","project":"Larkspur","text":"A nil pointer crash on invoices without a billing address was fixed by making address rendering optional in the template."}
+{"id":"larkspur-1-088","project":"Larkspur","text":"Readiness probes check Postgres but not Kafka, since the outbox lets the API keep accepting invoices during a broker outage."}
+{"id":"larkspur-1-089","project":"Larkspur","text":"PDF files are stored in object storage under merchant and invoice IDs; Postgres holds only the path and SHA-256 checksum."}
+{"id":"larkspur-1-090","project":"Larkspur","text":"Search by customer name uses a pg_trgm GIN index, which turned a 3-second query into one taking 40 ms."}
+{"id":"larkspur-1-091","project":"Larkspur","text":"Before tagging a Larkspur release, run `make changelog`, which collects merged pull request titles since the last tag."}
+{"id":"larkspur-1-092","project":"Larkspur","text":"Code comments should explain why rather than what, and each exported package keeps its overview in a doc.go file."}
+{"id":"larkspur-1-093","project":"Larkspur","text":"The `larkctl` admin tool defaults to dry-run mode; anything that writes requires an explicit --apply flag."}
+{"id":"larkspur-1-094","project":"Larkspur","text":"Dunning retries for failed subscription payments happen on days 1, 3 and 7, after which the subscription is paused."}
+{"id":"larkspur-1-095","project":"Larkspur","text":"Profiling endpoints from net/http/pprof listen on a separate port, 6060, which is never exposed through the ingress."}
+{"id":"larkspur-1-096","project":"Larkspur","text":"Post-incident reviews are blameless, written within five working days, and filed in docs/incidents with a list of follow-up owners."}
+{"id":"larkspur-2-001","project":"Larkspur","text":"Priya Raman owns the ledger service in Larkspur, and any change to double-entry posting logic needs her review before merge."}
+{"id":"larkspur-2-002","project":"Larkspur","text":"Stripe webhook handling belongs to Tomás Ibarra, who keeps the replay scripts in tools/webhook-replay and answers questions about event ordering."}
+{"id":"larkspur-2-003","project":"Larkspur","text":"Kafka cluster upgrades are Wen Zhao's job; ask in the #larkspur-streams channel before changing partition counts or retention on any topic."}
+{"id":"larkspur-2-004","project":"Larkspur","text":"Nadia Okafor became the Larkspur product lead in March and decides which customer requests make it onto the quarterly roadmap."}
+{"id":"larkspur-2-005","project":"Larkspur","text":"For Postgres schema reviews, tag Henrik Sol first and Priya second, since Henrik maintains the migration tooling and the index naming guide."}
+{"id":"larkspur-2-006","project":"Larkspur","text":"New hire Jules Marchetti is shadowing on-call through February and should not be paged alone until they have handled two real incidents."}
+{"id":"larkspur-2-007","project":"Larkspur","text":"The gRPC API definitions live under proto/larkspur/v1, and Dmitri Vale is the only approver for breaking changes there."}
+{"id":"larkspur-2-008","project":"Larkspur","text":"Brightwater Dental wants invoice PDFs to show their practice registration number in the footer, directly below the payment terms."}
+{"id":"larkspur-2-009","project":"Larkspur","text":"Monthly statements for Copperfield Logistics must group line items by depot code, because their accounts team reconciles each depot separately."}
+{"id":"larkspur-2-010","project":"Larkspur","text":"Orchard & Finch asked for payment reminders to stop on weekends; we set their reminder_days option to Monday through Friday."}
+{"id":"larkspur-2-011","project":"Larkspur","text":"Larkspur's largest customer, Meridian Gym Group, uploads about 40,000 invoices on the first of each month, usually between 06:00 and 07:00 UTC."}
+{"id":"larkspur-2-012","project":"Larkspur","text":"Lumen Studio pays by bank transfer only and has asked us never to show them the card payment button on hosted invoices."}
+{"id":"larkspur-2-013","project":"Larkspur","text":"The finance contact at Kestrel Housing prefers one consolidated credit note per month instead of a separate note for every corrected invoice."}
+{"id":"larkspur-2-014","project":"Larkspur","text":"Halvorsen Marine needs amounts in Norwegian kroner with a space as the thousands separator, and they reject exports that use commas."}
+{"id":"larkspur-2-015","project":"Larkspur","text":"Deploys happen Monday to Thursday before 15:00 UTC; Friday releases need written sign-off from the on-call engineer and Nadia."}
+{"id":"larkspur-2-016","project":"Larkspur","text":"Every Larkspur release goes to the canary pod group first and waits 30 minutes while we watch payment error rate and consumer lag."}
+{"id":"larkspur-2-017","project":"Larkspur","text":"Rollback means redeploying the previous image tag with deploy.sh --pin; never revert a database migration as part of an emergency rollback."}
+{"id":"larkspur-2-018","project":"Larkspur","text":"On-call rotates every Tuesday at 10:00 UTC, with the outgoing engineer writing a handover note that lists open alerts and suppressed checks."}
+{"id":"larkspur-2-019","project":"Larkspur","text":"Page the secondary if a payment-capture alert stays unacknowledged for ten minutes; invoice rendering alerts can wait until working hours."}
+{"id":"larkspur-2-020","project":"Larkspur","text":"Schema changes ship in two releases: add the new column and backfill first, then drop the old one at least a week later."}
+{"id":"larkspur-2-021","project":"Larkspur","text":"During the last week of December we freeze Larkspur deploys except for security fixes and bugs that block customers from paying."}
+{"id":"larkspur-2-022","project":"Larkspur","text":"Silencing an alert requires an expiry time and a ticket link in the description, after a muted disk warning was forgotten for three weeks."}
+{"id":"larkspur-2-023","project":"Larkspur","text":"Go errors are wrapped with fmt.Errorf and %w, and messages start lowercase with the operation name, such as \"capture payment: ...\"."}
+{"id":"larkspur-2-024","project":"Larkspur","text":"Money is always stored and passed as integer minor units with a separate ISO 4217 currency code, never as floating point."}
+{"id":"larkspur-2-025","project":"Larkspur","text":"Kafka topic names follow domain.entity.event in lowercase, for example billing.invoice.finalised, and the event part is in past tense."}
+{"id":"larkspur-2-026","project":"Larkspur","text":"In Larkspur, database columns holding timestamps end in _at, are of type timestamptz, and are written in UTC only."}
+{"id":"larkspur-2-027","project":"Larkspur","text":"Table-driven tests are preferred, with each case given a short name field so that a failure output says which scenario broke."}
+{"id":"larkspur-2-028","project":"Larkspur","text":"Pull requests over roughly 400 changed lines should be split, unless the bulk is generated protobuf code or test fixtures."}
+{"id":"larkspur-2-029","project":"Larkspur","text":"Customer-facing copy uses British spelling and says \"invoice\" rather than \"bill\", including in email subjects and error messages."}
+{"id":"larkspur-2-030","project":"Larkspur","text":"Feature flags are named after the behaviour they enable, like enable_partial_refunds, and must be removed within two months of full rollout."}
+{"id":"larkspur-2-031","project":"Larkspur","text":"Context is the first argument of every function that does I/O, and storing it inside a struct is rejected in review."}
+{"id":"larkspur-2-032","project":"Larkspur","text":"Card numbers never touch Larkspur servers; the checkout page uses Stripe Elements so that only payment method IDs reach our API."}
+{"id":"larkspur-2-033","project":"Larkspur","text":"Webhook requests are rejected unless the Stripe signature verifies and the timestamp is within five minutes of server time."}
+{"id":"larkspur-2-034","project":"Larkspur","text":"Logs must not contain customer email addresses or bank details; use the customer_id field, and the log linter blocks known sensitive keys."}
+{"id":"larkspur-2-035","project":"Larkspur","text":"Production database access is read-only by default, and write access requires a ticket plus approval that expires after four hours."}
+{"id":"larkspur-2-036","project":"Larkspur","text":"Secrets are loaded from Vault at startup, and a pre-commit hook scans for anything that looks like a credential."}
+{"id":"larkspur-2-037","project":"Larkspur","text":"Internal gRPC calls between services use mutual TLS, with certificates rotated automatically every 30 days."}
+{"id":"larkspur-2-038","project":"Larkspur","text":"Refunds above 5,000 pounds need a second approver in the admin console, and the requester cannot approve their own."}
+{"id":"larkspur-2-039","project":"Larkspur","text":"Dependency updates are reviewed every second Wednesday; anything flagged critical by govulncheck is patched within 48 hours instead."}
+{"id":"larkspur-2-040","project":"Larkspur","text":"Adding a composite index on invoices(tenant_id, due_at) cut the overdue-report query in Larkspur from 4.2 seconds to 90 milliseconds."}
+{"id":"larkspur-2-041","project":"Larkspur","text":"PDF rendering was the slowest step in bulk invoicing until we reused parsed font files, which halved render time per page."}
+{"id":"larkspur-2-042","project":"Larkspur","text":"Consumer lag on the payments topic grew because one slow tenant blocked a partition; we now key by invoice_id instead of tenant_id."}
+{"id":"larkspur-2-043","project":"Larkspur","text":"Setting the pgx pool to 25 connections per pod works well, while 100 caused lock contention and higher p99 latency under load."}
+{"id":"larkspur-2-044","project":"Larkspur","text":"Profiling showed 30 percent of API CPU time went to JSON logging of full request bodies, so debug payloads are now sampled."}
+{"id":"larkspur-2-045","project":"Larkspur","text":"The nightly reconciliation job reads from the replica and processes in batches of 2,000 rows to keep replication lag below five seconds."}
+{"id":"larkspur-2-046","project":"Larkspur","text":"Stripe rate limits bit us during a bulk retry, so the retry worker is capped at 20 requests per second with jittered backoff."}
+{"id":"larkspur-2-047","project":"Larkspur","text":"Autovacuum could not keep up with the outbox table; lowering its scale factor to 0.02 stopped the table from bloating."}
+{"id":"larkspur-2-048","project":"Larkspur","text":"Load tests show one API pod handles about 600 invoice creations per second before p99 latency passes 300 milliseconds."}
+{"id":"larkspur-2-049","project":"Larkspur","text":"Kafka retention on audit topics was cut from 90 to 14 days, with older events archived to object storage, saving about 700 dollars monthly."}
+{"id":"larkspur-2-050","project":"Larkspur","text":"The Larkspur staging environment scales to zero from 20:00 to 07:00 and on weekends, which reduced its compute bill by 55 percent."}
+{"id":"larkspur-2-051","project":"Larkspur","text":"Stripe fees are Larkspur's biggest running cost, so finance wants new large accounts offered direct debit before card payments."}
+{"id":"larkspur-2-052","project":"Larkspur","text":"Log ingestion cost doubled in August after a debug flag was left on; a budget alert now fires at 80 percent of monthly spend."}
+{"id":"larkspur-2-053","project":"Larkspur","text":"Read replicas are limited to two, since a third would add roughly 900 dollars a month and current query load doesn't justify it."}
+{"id":"larkspur-2-054","project":"Larkspur","text":"Generated PDFs move to cold storage after one year and are kept for seven, matching the retention promise in customer contracts."}
+{"id":"larkspur-2-055","project":"Larkspur","text":"Sprint planning is every other Monday at 10:30 UTC, and tickets without acceptance criteria are sent back to the backlog."}
+{"id":"larkspur-2-056","project":"Larkspur","text":"Stand-up is written, not spoken: post yesterday, today and blockers in the team thread before 09:45 local time."}
+{"id":"larkspur-2-057","project":"Larkspur","text":"Incident reviews happen within five working days, focus on causes rather than blame, and each action item gets a named owner."}
+{"id":"larkspur-2-058","project":"Larkspur","text":"The partial payments feature is promised to Copperfield for 15 March, with internal code complete targeted two weeks earlier."}
+{"id":"larkspur-2-059","project":"Larkspur","text":"Wednesdays are meeting-free for the Larkspur team, apart from live incidents and interviews that candidates cannot move."}
+{"id":"larkspur-2-060","project":"Larkspur","text":"Our annual PCI self-assessment is due 30 June; Dmitri starts collecting evidence at the beginning of May."}
+{"id":"larkspur-2-061","project":"Larkspur","text":"Quarterly roadmap review with sales is on the first Thursday of the quarter, and requests must be submitted the Friday before."}
+{"id":"larkspur-2-062","project":"Larkspur","text":"Larkspur demo sessions run on alternate Fridays at 15:00, and unfinished work is welcome as long as it runs."}
+{"id":"larkspur-2-063","project":"Larkspur","text":"Idempotency keys on the CreatePayment RPC are stored for 72 hours, so a client retrying after that window can create a duplicate."}
+{"id":"larkspur-2-064","project":"Larkspur","text":"Always use the outbox table when publishing events after a database write; direct producer calls lost messages during a broker restart."}
+{"id":"larkspur-2-065","project":"Larkspur","text":"Invoice numbers are sequential per tenant without gaps, so voided invoices keep their number and are marked void rather than deleted."}
+{"id":"larkspur-2-066","project":"Larkspur","text":"Time zone bugs taught us to calculate due dates in the tenant's configured zone and only then convert to UTC for storage."}
+{"id":"larkspur-2-067","project":"Larkspur","text":"The dead-letter topic is checked each morning by whoever is on call, and messages older than three days become tickets."}
+{"id":"larkspur-2-068","project":"Larkspur","text":"Sandbox Stripe events can arrive out of order, so integration tests must not assume payment_intent.created is delivered before succeeded."}
+{"id":"larkspur-2-069","project":"Larkspur","text":"Currency conversion uses the rate captured when the invoice is finalised, and Larkspur never recalculates it at payment time."}
+{"id":"larkspur-2-070","project":"Larkspur","text":"Tomás decided we will not store our own copy of card expiry dates; the dashboard fetches them from Stripe when needed."}
+{"id":"larkspur-2-071","project":"Larkspur","text":"Generated protobuf files are committed to the repository, and CI fails if running make proto produces any difference."}
+{"id":"larkspur-2-072","project":"Larkspur","text":"Integration tests start real Postgres and Kafka containers; mocking the database was dropped after it hid a broken constraint."}
+{"id":"larkspur-2-073","project":"Larkspur","text":"Flaky tests get a ticket and a skip with an expiry date of two weeks, never a silent automatic retry."}
+{"id":"larkspur-2-074","project":"Larkspur","text":"Run make lint before pushing, because CI uses golangci-lint with the settings in .golangci.yml and fails on any warning."}
+{"id":"larkspur-2-075","project":"Larkspur","text":"The public API allows 300 requests per minute per tenant, and limit increases need Nadia's approval plus a quick load estimate."}
+{"id":"larkspur-2-076","project":"Larkspur","text":"Meridian's technical contact, Rosa Lindqvist, wants 48 hours' notice before any change that affects the bulk upload endpoint."}
+{"id":"larkspur-2-077","project":"Larkspur","text":"Wen prefers design proposals as a one-page document in docs/adr with alternatives listed, before any code is written."}
+{"id":"larkspur-2-078","project":"Larkspur","text":"Support escalations go through the #larkspur-help channel, where the on-call engineer replies within an hour during UK business hours."}
+{"id":"larkspur-2-079","project":"Larkspur","text":"Jules is rewriting the dunning email scheduler and has asked that nobody else change internal/dunning until the branch merges."}
+{"id":"larkspur-2-080","project":"Larkspur","text":"We decided against splitting Larkspur's monolithic admin API this year because the team is too small to run more services."}
+{"id":"larkspur-2-081","project":"Larkspur","text":"Database backups are restored into a scratch cluster on the first Monday of each month to prove they actually work."}
+{"id":"larkspur-2-082","project":"Larkspur","text":"Health checks must not call Stripe; an outage there once made every pod restart even though our service was fine."}
+{"id":"larkspur-2-083","project":"Larkspur","text":"The invoices table will need partitioning by creation month once it passes 200 million rows, expected sometime next year."}
+{"id":"larkspur-2-084","project":"Larkspur","text":"Email delivery moved to a separate worker so that a slow mail provider can no longer delay invoice finalisation."}
+{"id":"larkspur-2-085","project":"Larkspur","text":"Priya likes commit subjects in the imperative mood under 60 characters, with the reason for the change explained in the body."}
+{"id":"larkspur-2-086","project":"Larkspur","text":"Kestrel Housing's auditors visit in April and will need an export of every voided invoice from the previous financial year."}
+{"id":"larkspur-2-087","project":"Larkspur","text":"Henrik is on parental leave from May to August, so Wen covers migration reviews and Priya covers the indexing guide."}
+{"id":"larkspur-2-088","project":"Larkspur","text":"Exports larger than 50,000 rows run as background jobs and send a download link that expires after 24 hours."}
+{"id":"larkspur-2-089","project":"Larkspur","text":"Every new gRPC method needs a deadline set by the caller; the server rejects requests that arrive without one."}
+{"id":"larkspur-2-090","project":"Larkspur","text":"The team buys its own lunch at planning but Larkspur's budget covers one offsite a year, capped at 250 pounds per person."}
+{"id":"larkspur-2-091","project":"Larkspur","text":"Orchard & Finch are trialling recurring invoices and want the next run date visible on the customer detail screen."}
+{"id":"larkspur-2-092","project":"Larkspur","text":"Heap dumps from production can contain customer data, so they are analysed on the bastion host and deleted within a day."}
+{"id":"larkspur-2-093","project":"Larkspur","text":"Dmitri asked that abbreviations in Go names keep consistent capitals, so write tenantID and HTTPClient rather than tenantId or HttpClient."}
+{"id":"larkspur-2-094","project":"Larkspur","text":"Lumen's annual contract renews on 1 October, and Nadia wants the multi-currency work demonstrated to them by early September."}
+{"id":"larkspur-2-095","project":"Larkspur","text":"Settlement mismatches under one penny are logged and written off automatically; anything larger opens a ticket for Priya's ledger queue."}
+{"id":"larkspur-2-096","project":"Larkspur","text":"Container images are built once and promoted from staging to production unchanged, so environment differences live only in configuration."}
+{"id":"larkspur-2-097","project":"Larkspur","text":"Brightwater's office manager asked for receipts to be emailed to two addresses, which we support through the cc_contacts field."}
+{"id":"cinder-1-001","project":"Cinder","text":"Cinder loads each night's shop sales starting at 02:15 UTC, after the last store in the western region has closed its tills and uploaded its export."}
+{"id":"cinder-1-002","project":"Cinder","text":"We pin Python to 3.11.8 in `.python-version` because the Airflow constraints file we build against was generated for 3.11."}
+{"id":"cinder-1-003","project":"Cinder","text":"Running `make bootstrap` creates the virtual environment, installs pinned dependencies with `uv`, and runs `dbt deps`, so new joiners need no manual steps."}
+{"id":"cinder-1-004","project":"Cinder","text":"The team prefers `ruff format` over Black; one tool now handles linting and formatting, and the pre-commit hook dropped from nine seconds to two."}
+{"id":"cinder-1-005","project":"Cinder","text":"Airflow DAG files live in `dags/`, but business logic belongs in `cinder/`, so unit tests can import it without starting a scheduler."}
+{"id":"cinder-1-006","project":"Cinder","text":"Raw sales files land in the `cinder_raw` dataset exactly as received, with every column typed as STRING, so a bad value never blocks ingestion."}
+{"id":"cinder-1-007","project":"Cinder","text":"We chose BigQuery partitioning on `sale_date` rather than load date because analysts filter by trading day in nearly every query they write."}
+{"id":"cinder-1-008","project":"Cinder","text":"The `fct_sales` table is clustered by `store_id` then `product_sku`, which cut the bytes scanned by the weekly margin report by about 70 percent."}
+{"id":"cinder-1-009","project":"Cinder","text":"Fixed a double-counting bug: retried loads appended the same file twice. The load job now uses a deterministic job ID built from the file checksum."}
+{"id":"cinder-1-010","project":"Cinder","text":"Money is stored as NUMERIC, never FLOAT64, after Priya Nandakumar traced a 37 pence reconciliation gap to floating-point rounding in the VAT totals."}
+{"id":"cinder-1-011","project":"Cinder","text":"The fictional till vendor Brightreg sends timestamps in local shop time without an offset, so `stg_brightreg__sales` converts them using each store's timezone column."}
+{"id":"cinder-1-012","project":"Cinder","text":"Clock changes broke Cinder in October: the repeated 01:00 hour produced duplicate keys. The surrogate key now includes the till's own sequence number."}
+{"id":"cinder-1-013","project":"Cinder","text":"Every dbt model needs a `unique` and `not_null` test on its primary key before review; CI fails the pull request if either is missing."}
+{"id":"cinder-1-014","project":"Cinder","text":"Pytest markers split the suite into `unit` and `bq`; only `unit` runs on each push, while `bq` needs the sandbox project and runs nightly."}
+{"id":"cinder-1-015","project":"Cinder","text":"Test fixtures for sales rows come from `tests/factories.py`. Please extend the factory instead of pasting new CSV files into the repository."}
+{"id":"cinder-1-016","project":"Cinder","text":"CI builds only changed dbt models and their children using `dbt build --select state:modified+`, comparing against the manifest saved from the last main build."}
+{"id":"cinder-1-017","project":"Cinder","text":"An Airflow import test loads every file under `dags/` and fails if parsing takes longer than five seconds, which catches accidental database calls at import."}
+{"id":"cinder-1-018","project":"Cinder","text":"The `freezegun` library is how we fix the clock in tests; calling `datetime.now()` directly inside transformation code is treated as a review blocker."}
+{"id":"cinder-1-019","project":"Cinder","text":"Refunds are negative rows in `fct_sales`, not updates to the original sale, so yesterday's published totals never change silently."}
+{"id":"cinder-1-020","project":"Cinder","text":"We decided against streaming inserts: stores only export once a day, and batch load jobs from Cloud Storage cost us nothing extra."}
+{"id":"cinder-1-021","project":"Cinder","text":"The products API from Marlowe Retail returns at most 200 items per page; follow `next_cursor` until it is null rather than counting pages."}
+{"id":"cinder-1-022","project":"Cinder","text":"Requests to the store directory service are limited to 60 per minute, so the sync task sleeps on HTTP 429 and honours `Retry-After`."}
+{"id":"cinder-1-023","project":"Cinder","text":"Last March the catalogue sync silently stopped after page one because we read `nextCursor` instead of `next_cursor`. A contract test now covers pagination."}
+{"id":"cinder-1-024","project":"Cinder","text":"Historical product prices are kept with dbt snapshots using the `check` strategy, since the supplier's `updated_at` field does not change on price edits."}
+{"id":"cinder-1-025","project":"Cinder","text":"Late-arriving files are handled by reprocessing the previous seven days on every run; anything older needs a manual backfill with `make backfill`."}
+{"id":"cinder-1-026","project":"Cinder","text":"Backfills must run with `max_active_runs=1`, otherwise two days can merge into the same partition at once and BigQuery aborts one with a concurrency error."}
+{"id":"cinder-1-027","project":"Cinder","text":"Catchup is disabled on the `cinder_daily` DAG after an accidental unpause queued ninety runs and used most of that day's query quota."}
+{"id":"cinder-1-028","project":"Cinder","text":"Each query job has `maximum_bytes_billed` set to 50 GB, so a missing partition filter fails fast instead of producing a surprising invoice."}
+{"id":"cinder-1-029","project":"Cinder","text":"Tables in Cinder follow `stg_`, `int_`, `dim_` and `fct_` prefixes; anything without one is assumed to be scratch and is deleted after fourteen days."}
+{"id":"cinder-1-030","project":"Cinder","text":"The `dim_store` table uses type 2 history because stores move between regions, and regional managers want past sales reported under the old region."}
+{"id":"cinder-1-031","project":"Cinder","text":"An empty export from a closed shop is valid, so the file sensor expects a header-only CSV and alerts only when no file arrives at all."}
+{"id":"cinder-1-032","project":"Cinder","text":"The freshness check on raw sales warns after 26 hours and errors after 30, giving slow stores some slack without hiding a real outage."}
+{"id":"cinder-1-033","project":"Cinder","text":"Alerts go to the `#cinder-alerts` channel, but only failures in the final publish task page whoever is on call."}
+{"id":"cinder-1-034","project":"Cinder","text":"Our on-call handover happens Monday mornings; the outgoing person writes down any manual reruns in `docs/oncall-log.md` before passing over."}
+{"id":"cinder-1-035","project":"Cinder","text":"Daniel Okwuosa suggested writing architecture decision records in `docs/adr/`, numbered sequentially, and we now require one for any new external dependency."}
+{"id":"cinder-1-036","project":"Cinder","text":"The `orjson` package replaced the standard JSON module in the receipt parser, bringing a two-million-line file from four minutes down to ninety seconds."}
+{"id":"cinder-1-037","project":"Cinder","text":"Airflow's XCom is only for small values such as file paths and row counts; pass actual data through Cloud Storage or BigQuery tables."}
+{"id":"cinder-1-038","project":"Cinder","text":"We once lost an hour to a stale `target/` folder that made dbt compile an old macro. Running `dbt clean` is the first thing to try."}
+{"id":"cinder-1-039","project":"Cinder","text":"The macro `cinder_safe_divide` returns NULL on a zero denominator, and all margin and conversion ratios must use it for consistent dashboards."}
+{"id":"cinder-1-040","project":"Cinder","text":"Barcodes are strings everywhere. Casting them to integers stripped leading zeros and made 1,400 products fail to join with the catalogue."}
+{"id":"cinder-1-041","project":"Cinder","text":"Exports from the Leeds pilot shop arrived in Windows-1252, which mangled the pound sign; the reader now detects the encoding and converts to UTF-8."}
+{"id":"cinder-1-042","project":"Cinder","text":"Customer emails are hashed with SHA-256 and a salt held in Secret Manager before reaching staging, so analysts can count repeat buyers without seeing addresses."}
+{"id":"cinder-1-043","project":"Cinder","text":"Deletion requests are applied by the `erase_customer` DAG, which must finish within 72 hours and records only the request ID in its audit table."}
+{"id":"cinder-1-044","project":"Cinder","text":"Production access is read-only for people; all writes come from the pipeline's service account, which makes unexplained changes much easier to trace."}
+{"id":"cinder-1-045","project":"Cinder","text":"Developers get a personal dataset named `dev_<initials>` with tables that expire after seven days, keeping the sandbox project tidy without anyone policing it."}
+{"id":"cinder-1-046","project":"Cinder","text":"The Docker image is built once per commit and promoted from staging to production unchanged, so what we tested is exactly what runs."}
+{"id":"cinder-1-047","project":"Cinder","text":"Deploys are blocked between 01:00 and 05:00 UTC because restarting the scheduler mid-load once left a partition half written."}
+{"id":"cinder-1-048","project":"Cinder","text":"Publishing uses a swap: models build into `cinder_build`, tests run, and only then are tables copied into the `cinder_mart` dataset."}
+{"id":"cinder-1-049","project":"Cinder","text":"Schema changes in the incoming CSV are detected by comparing headers against `schemas/pos_sales.yml`; unknown columns warn, while missing ones stop the run."}
+{"id":"cinder-1-050","project":"Cinder","text":"Mei Tanaka found that `MERGE` statements without a partition predicate scanned the whole fact table, so the incremental model now sets `incremental_predicates`."}
+{"id":"cinder-1-051","project":"Cinder","text":"The incremental strategy for daily store totals is `insert_overwrite`, which replaces whole partitions and avoids matching row by row."}
+{"id":"cinder-1-052","project":"Cinder","text":"Discounts are recorded per line item, even for basket-wide vouchers, which are split in proportion to line value with the remainder on the largest line."}
+{"id":"cinder-1-053","project":"Cinder","text":"Cinder reports revenue excluding VAT by default; the gross figure is a separate column named `gross_amount_gbp` to prevent people mixing them up."}
+{"id":"cinder-1-054","project":"Cinder","text":"Exchange rates for the two Dublin shops are fetched at 18:00 the previous day and frozen, so reruns give the same sterling figures."}
+{"id":"cinder-1-055","project":"Cinder","text":"The `tenacity` retry decorator wraps outbound HTTP calls with exponential backoff and stops after five attempts; never retry a 400 response."}
+{"id":"cinder-1-056","project":"Cinder","text":"A memory crash in the ingest task was traced to loading the whole export with pandas. It now streams in chunks of 50,000 rows."}
+{"id":"cinder-1-057","project":"Cinder","text":"Type hints are checked with `mypy --strict` on the `cinder/` package only; DAG files are excluded because Airflow operators produce too much noise."}
+{"id":"cinder-1-058","project":"Cinder","text":"Please squash commits on merge and write the subject line as what changed for the data, for example \"Exclude training-mode tills from totals\"."}
+{"id":"cinder-1-059","project":"Cinder","text":"Training-mode transactions carry till number 99 and are filtered in staging, after a new starter's practice sales inflated the Harrogate shop's Saturday."}
+{"id":"cinder-1-060","project":"Cinder","text":"The nightly row-count check compares raw rows with fact rows plus rejected rows, and any difference at all fails the publish step."}
+{"id":"cinder-1-061","project":"Cinder","text":"Rejected records go to `cinder_raw.quarantine` with a `reject_reason` column instead of being dropped, so shop staff can be told what to fix."}
+{"id":"cinder-1-062","project":"Cinder","text":"Looker Studio dashboards read only from views in `cinder_mart`, which lets us rename underlying columns without breaking anyone's charts."}
+{"id":"cinder-1-063","project":"Cinder","text":"SQL style is enforced by `sqlfluff` with the BigQuery dialect: lowercase keywords, trailing commas, and no `select *` outside staging models."}
+{"id":"cinder-1-064","project":"Cinder","text":"Composer upgrades are rehearsed in staging for a full week before production, since a provider package change once altered an operator's default location."}
+{"id":"cinder-1-065","project":"Cinder","text":"All datasets sit in `europe-west2`. A test job accidentally pointed at the US multi-region fails with a confusing \"dataset not found\" message."}
+{"id":"cinder-1-066","project":"Cinder","text":"The Slack notifier swallows its own exceptions on purpose: a chat outage should never mark a successful load as failed."}
+{"id":"cinder-1-067","project":"Cinder","text":"Tomasz prefers small pull requests under 400 changed lines, and the team agreed larger ones need a walkthrough call before review starts."}
+{"id":"cinder-1-068","project":"Cinder","text":"Coverage is reported but not enforced; the team would rather have a meaningful test for each bug than chase a percentage target."}
+{"id":"cinder-1-069","project":"Cinder","text":"Every bug fix starts with a failing test named after the ticket, such as `test_cin_214_refund_without_receipt`, so the history stays searchable."}
+{"id":"cinder-1-070","project":"Cinder","text":"The SFTP download compares file size twice, thirty seconds apart, because Cinder once ingested an export while the shop was still writing it."}
+{"id":"cinder-1-071","project":"Cinder","text":"Stock keeping units changed format when the fictional customer Hollowfield Grocers joined; `product_sku` now allows letters and up to 18 characters."}
+{"id":"cinder-1-072","project":"Cinder","text":"We keep raw files in Cloud Storage for 400 days, long enough to rebuild a full year of reports plus the year-end audit period."}
+{"id":"cinder-1-073","project":"Cinder","text":"Sensors use `mode=\"reschedule\"` so a late file does not hold a worker slot; four waiting sensors once starved the whole environment."}
+{"id":"cinder-1-074","project":"Cinder","text":"Loyalty points are not calculated here. Cinder only passes basket totals to the loyalty team's table, which keeps one owner for the rules."}
+{"id":"cinder-1-075","project":"Cinder","text":"The `--fail-fast` flag is useful locally but stays off in CI, where we want the full list of broken models in one run."}
+{"id":"cinder-1-076","project":"Cinder","text":"Seed files hold only small reference data such as bank holidays and region codes; anything over a thousand rows gets a proper load job."}
+{"id":"cinder-1-077","project":"Cinder","text":"Dynamic task mapping creates one ingest task per shop, so a single bad file can be cleared and rerun without repeating the other 140."}
+{"id":"cinder-1-078","project":"Cinder","text":"The till export column `qty` can be fractional for loose goods sold by weight, a fact that broke our integer cast during the greengrocer rollout."}
+{"id":"cinder-1-079","project":"Cinder","text":"Secrets reach local development through `gcloud auth application-default login`; downloading service account key files is not allowed, even temporarily."}
+{"id":"cinder-1-080","project":"Cinder","text":"Logging is structured JSON with `run_id`, `store_id` and `file_name` on every line, which turns most investigations into a single log filter."}
+{"id":"cinder-1-081","project":"Cinder","text":"The month-end finance extract is a separate DAG triggered by a dataset update, so it never runs against a half-published night."}
+{"id":"cinder-1-082","project":"Cinder","text":"Gift card purchases count as a liability, not revenue, and are excluded from sales totals until the card is redeemed against goods."}
+{"id":"cinder-1-083","project":"Cinder","text":"Slot usage spiked because three heavy models started together; an Airflow pool named `bq_heavy` with two slots now staggers them."}
+{"id":"cinder-1-084","project":"Cinder","text":"Unit tests for SQL logic use dbt's `unit_tests` blocks, which let us check refund netting with five mock rows and no real data."}
+{"id":"cinder-1-085","project":"Cinder","text":"Any change to a published column needs a note in `CHANGELOG.md` and two weeks' notice to Fatima's analytics team before the old name disappears."}
+{"id":"cinder-1-086","project":"Cinder","text":"Window functions that deduplicate receipts order by `received_at` descending and then `file_name`, so ties resolve the same way on every rerun."}
+{"id":"cinder-1-087","project":"Cinder","text":"Lockfile updates happen on the first Tuesday of each month in one pull request, leaving urgent security patches as the only exception."}
+{"id":"cinder-1-088","project":"Cinder","text":"The healthcheck DAG runs a trivial query every hour, giving us warning of expired permissions long before the overnight load needs them."}
+{"id":"cinder-1-089","project":"Cinder","text":"Nulls in `store_region` traced back to trailing spaces in the store code; staging now applies `trim` and `upper` before any join."}
+{"id":"cinder-1-090","project":"Cinder","text":"Grafana panels track run duration, and anything over 90 minutes is investigated because the finance team expects figures by 06:00."}
+{"id":"cinder-1-091","project":"Cinder","text":"Cinder's README keeps a one-page diagram of the data flow, and whoever adds a new source is responsible for updating it in that change."}
+{"id":"cinder-1-092","project":"Cinder","text":"Disaster recovery was rehearsed by restoring `fct_sales` with BigQuery time travel, which only reaches back seven days, so weekly table snapshots cover longer gaps."}
+{"id":"cinder-1-093","project":"Cinder","text":"New shops are added through `config/stores.yaml`, not code, and a schema test rejects entries missing a timezone, currency or opening date."}
+{"id":"cinder-1-094","project":"Cinder","text":"Jupyter notebooks are welcome for exploration in `notebooks/`, but a pre-commit hook strips outputs to keep sales figures out of version control."}
+{"id":"cinder-2-001","project":"Cinder","text":"Priya Raman owns the Airflow DAGs in Cinder, and any change to schedules or retries in dags/nightly_sales.py needs her review before merging."}
+{"id":"cinder-2-002","project":"Cinder","text":"Ask Tomasz Weil about dbt models; he wrote most of the marts layer and keeps the lineage diagram in docs/lineage.md up to date."}
+{"id":"cinder-2-003","project":"Cinder","text":"Since March, Noor Haddad has been the single contact for BigQuery permissions, including new service accounts and dataset-level access for contractors."}
+{"id":"cinder-2-004","project":"Cinder","text":"Cinder's pytest fixtures belong to Ben Okafor, who asks that new sample data go in tests/fixtures/sales_small.csv rather than inline strings."}
+{"id":"cinder-2-005","project":"Cinder","text":"Ingestion from shop point-of-sale exports is Lucia Ferretti's area, especially the parsers under ingest/pos/ and their odd encoding workarounds."}
+{"id":"cinder-2-006","project":"Cinder","text":"When Priya is away, Daniel Cho covers scheduler incidents, but he should not change backfill settings without writing a note in the incident channel."}
+{"id":"cinder-2-007","project":"Cinder","text":"Marigold Grocers wants their store-level revenue report in the dashboard by 06:30 local time, because area managers read it before opening."}
+{"id":"cinder-2-008","project":"Cinder","text":"Returns should appear as separate negative rows, not netted into sales, according to Helen Park at Brightway Hardware."}
+{"id":"cinder-2-009","project":"Cinder","text":"Cinder's customer Oakridge Pharmacy asked for weekly totals that start on Sunday, unlike the Monday default used for everyone else."}
+{"id":"cinder-2-010","project":"Cinder","text":"Fernleaf Books cares most about title-level stock turnover and has twice said that hourly sales breakdowns are of no use to them."}
+{"id":"cinder-2-011","project":"Cinder","text":"The Quillon Outdoor team would like a CSV export alongside the dashboard, delivered to their SFTP folder with a header row and ISO dates."}
+{"id":"cinder-2-012","project":"Cinder","text":"Pemberton Bakeries closes its books on the 3rd of each month, so corrections to the prior month must land before then."}
+{"id":"cinder-2-013","project":"Cinder","text":"Tallis Toys expects traffic to triple in December and asked us to warn them early if the nightly load starts finishing after 05:00."}
+{"id":"cinder-2-014","project":"Cinder","text":"Deploys to production happen Tuesday and Thursday mornings only, giving the team a full working day to watch the next run's preparation."}
+{"id":"cinder-2-015","project":"Cinder","text":"Before merging a dbt change, run dbt build --select state:modified+ against the dev target and paste the row count differences into the pull request."}
+{"id":"cinder-2-016","project":"Cinder","text":"On-call rotates every Monday at 10:00, and the outgoing person writes a short handover in docs/oncall_log.md listing anything still flaky."}
+{"id":"cinder-2-017","project":"Cinder","text":"If the nightly DAG fails after 04:00, page the on-call engineer; earlier failures can rely on the two automatic retries."}
+{"id":"cinder-2-018","project":"Cinder","text":"Never rerun a whole night to fix one shop; clear only that shop's task group in Airflow so other partitions stay untouched."}
+{"id":"cinder-2-019","project":"Cinder","text":"Cinder releases are tagged by date, such as v2026.04.14, which makes it easy to match a bad output to the code that produced it."}
+{"id":"cinder-2-020","project":"Cinder","text":"A Friday hotfix in February broke the currency join, so urgent fixes now need a second reviewer even when the diff looks trivial."}
+{"id":"cinder-2-021","project":"Cinder","text":"Airflow upgrades are rehearsed on the staging environment for at least five nights before anyone touches the production scheduler."}
+{"id":"cinder-2-022","project":"Cinder","text":"Rollback means redeploying the previous tag and then running scripts/restore_partitions.py for the affected dates, in that order."}
+{"id":"cinder-2-023","project":"Cinder","text":"Alerts go to #cinder-alerts, while discussion happens in threads so the channel stays readable for whoever is on call at 3 a.m."}
+{"id":"cinder-2-024","project":"Cinder","text":"SQL keywords are written in lowercase throughout the dbt project, and sqlfluff enforces this in the pre-commit hook."}
+{"id":"cinder-2-025","project":"Cinder","text":"Staging models use the prefix stg_, intermediate ones int_, and anything customer-facing starts with fct_ or dim_."}
+{"id":"cinder-2-026","project":"Cinder","text":"Money columns end in _amount and are stored as NUMERIC, never FLOAT64, after penny drift appeared in Brightway's monthly totals."}
+{"id":"cinder-2-027","project":"Cinder","text":"Timestamps in column names end with _at and are UTC; local business dates use _date and follow the shop's own timezone."}
+{"id":"cinder-2-028","project":"Cinder","text":"Python code is formatted with ruff at a line length of 100, and reviewers are asked not to argue about whitespace."}
+{"id":"cinder-2-029","project":"Cinder","text":"Prefer CTEs with descriptive names over nested subqueries in Cinder models, even if the query ends up a few lines longer."}
+{"id":"cinder-2-030","project":"Cinder","text":"Airflow task IDs should read as verb then object, for example load_returns or validate_shop_files, to keep the graph view scannable."}
+{"id":"cinder-2-031","project":"Cinder","text":"Commit messages begin with the area touched, such as ingest: or marts:, followed by a short present-tense summary."}
+{"id":"cinder-2-032","project":"Cinder","text":"Tests are named after the behaviour they check, like test_refund_without_receipt_is_kept, rather than after the function being called."}
+{"id":"cinder-2-033","project":"Cinder","text":"Daniel prefers review comments phrased as questions, and the team has adopted this for anything that is not a clear bug."}
+{"id":"cinder-2-034","project":"Cinder","text":"Each dbt model needs a one-line description in its YAML file, or CI fails through the check in scripts/check_docs.py."}
+{"id":"cinder-2-035","project":"Cinder","text":"Customer email addresses are hashed with a salted SHA-256 during ingestion, and raw values never reach any BigQuery table."}
+{"id":"cinder-2-036","project":"Cinder","text":"Secrets live in Google Secret Manager; a key file found anywhere in the repository means rotating it, not merely deleting the commit."}
+{"id":"cinder-2-037","project":"Cinder","text":"Production datasets are read-only for people, with writes allowed only through the cinder-runner service account."}
+{"id":"cinder-2-038","project":"Cinder","text":"Contractor access expires after 90 days by default, and Noor reviews the list on the first working day of every quarter."}
+{"id":"cinder-2-039","project":"Cinder","text":"Sample data for tests must be synthetic, because a real Marigold export once sat in a branch for two weeks before anyone noticed."}
+{"id":"cinder-2-040","project":"Cinder","text":"Row-level security on fct_sales restricts each customer to their own shop_group_id, and every new view must be checked against it."}
+{"id":"cinder-2-041","project":"Cinder","text":"Logs may include shop IDs and file names but not line items, since basket contents can reveal things about individual shoppers."}
+{"id":"cinder-2-042","project":"Cinder","text":"Pharmacy data from Oakridge sits in its own dataset with a 13-month retention limit, shorter than the three years used elsewhere."}
+{"id":"cinder-2-043","project":"Cinder","text":"Uploads over SFTP are accepted only from each customer's registered IP range, so a new office needs a firewall change first."}
+{"id":"cinder-2-044","project":"Cinder","text":"Partitioning fct_sales by business_date and clustering on shop_id cut a typical dashboard query from 40 GB scanned to under 2 GB."}
+{"id":"cinder-2-045","project":"Cinder","text":"Switching the returns model to incremental with merge took its nightly runtime from 18 minutes down to about 4."}
+{"id":"cinder-2-046","project":"Cinder","text":"Loading Parquet instead of CSV made the Quillon backfill roughly three times faster and removed most type-guessing errors."}
+{"id":"cinder-2-047","project":"Cinder","text":"The slowest step is still currency conversion, which joins every line against daily rates; materialising rates as a table helped only slightly."}
+{"id":"cinder-2-048","project":"Cinder","text":"Running more than eight parallel shop loads hits BigQuery table update limits, so the Airflow pool bq_load is capped at 8."}
+{"id":"cinder-2-049","project":"Cinder","text":"Airflow's scheduler lag came from heavy imports at DAG parse time; moving pandas inside the task functions fixed it."}
+{"id":"cinder-2-050","project":"Cinder","text":"SELECT * in the int_basket_lines model was pulling a 2 KB free-text column nobody used, which doubled the bytes processed."}
+{"id":"cinder-2-051","project":"Cinder","text":"A full refresh of Cinder's marts takes about 95 minutes, so schedule one on a weekend rather than between nightly runs."}
+{"id":"cinder-2-052","project":"Cinder","text":"Profiling showed the Fernleaf parser spent most of its time detecting encodings; declaring cp1252 explicitly cut parsing to seconds."}
+{"id":"cinder-2-053","project":"Cinder","text":"Monthly BigQuery spend averages around £1,150, and Noor raises it at the planning meeting if it passes £1,500."}
+{"id":"cinder-2-054","project":"Cinder","text":"Every query in the dev target has maximum_bytes_billed set to 20 GB to stop an accidental full scan."}
+{"id":"cinder-2-055","project":"Cinder","text":"Moving raw files older than 90 days to Coldline storage saves roughly £85 a month with no effect on nightly runs."}
+{"id":"cinder-2-056","project":"Cinder","text":"The managed Airflow environment is the largest single cost, so the idle staging copy is shut down over weekends."}
+{"id":"cinder-2-057","project":"Cinder","text":"Hourly dashboard refreshes were quietly costing £300 a month before Cinder switched to one refresh after the nightly load."}
+{"id":"cinder-2-058","project":"Cinder","text":"Dev datasets expire after seven days automatically, which ended the pile of forgotten tables named after people's experiments."}
+{"id":"cinder-2-059","project":"Cinder","text":"Streaming inserts were dropped in favour of batch loads because nobody needed sales data before the following morning."}
+{"id":"cinder-2-060","project":"Cinder","text":"Buying BigQuery slot reservations was considered in May and rejected, since on-demand pricing stays cheaper at the current volume."}
+{"id":"cinder-2-061","project":"Cinder","text":"Cost labels named customer and pipeline_stage are attached to every job, making it possible to see which shop group drives spend."}
+{"id":"cinder-2-062","project":"Cinder","text":"Planning happens every other Wednesday at 14:00, capped at 45 minutes, with Tomasz keeping the notes."}
+{"id":"cinder-2-063","project":"Cinder","text":"Daily standup is written rather than spoken: post yesterday, today and blockers in the team channel before 09:30."}
+{"id":"cinder-2-064","project":"Cinder","text":"Incident reviews are held within three working days and focus on what made the mistake easy, not on who made it."}
+{"id":"cinder-2-065","project":"Cinder","text":"Lucia meets Marigold on the first Thursday of each month to collect requests, which go into the backlog labelled customer-ask."}
+{"id":"cinder-2-066","project":"Cinder","text":"The year-end change freeze runs from 15 December to 4 January, with only fixes for failed loads allowed through."}
+{"id":"cinder-2-067","project":"Cinder","text":"Tallis Toys needs the new holiday-season dashboard signed off by 20 November, leaving two weeks of real data to verify it."}
+{"id":"cinder-2-068","project":"Cinder","text":"Migration from dbt 1.7 to 1.9 is due by the end of March, and Ben has volunteered to try it first on staging."}
+{"id":"cinder-2-069","project":"Cinder","text":"Pemberton's demo of margin reporting is booked for 12 June; the cost-price feed must be loading reliably a week earlier."}
+{"id":"cinder-2-070","project":"Cinder","text":"No meetings on Friday afternoons, a rule the team agreed so that reviews and documentation actually get finished."}
+{"id":"cinder-2-071","project":"Cinder","text":"The GDPR deletion procedure must be tested end to end before the annual audit on 8 September."}
+{"id":"cinder-2-072","project":"Cinder","text":"Duplicate uploads are common when a shop's till reconnects, so ingestion deduplicates on shop_id, receipt_number and sold_at."}
+{"id":"cinder-2-073","project":"Cinder","text":"Daylight saving once produced a duplicated 01:00 hour in Cinder's reports, so all joins now happen on UTC timestamps."}
+{"id":"cinder-2-074","project":"Cinder","text":"An empty export file should fail the validate_shop_files task loudly, not load zero rows and look like a quiet trading day."}
+{"id":"cinder-2-075","project":"Cinder","text":"Schema changes from shops arrive without warning, which is why ingest compares headers against contracts/*.yml before loading anything."}
+{"id":"cinder-2-076","project":"Cinder","text":"Backfills must pass --reset-dagruns deliberately and never by habit, after a careless rerun doubled a week of Fernleaf sales."}
+{"id":"cinder-2-077","project":"Cinder","text":"Freshness checks in sources.yml warn at 26 hours and error at 30, allowing for shops that close late on Saturdays."}
+{"id":"cinder-2-078","project":"Cinder","text":"The Airflow catchup setting stays False on the nightly DAG, and historical loads go through the separate backfill_sales DAG."}
+{"id":"cinder-2-079","project":"Cinder","text":"Flaky tests are quarantined with a pytest marker named flaky and must be fixed or deleted within two weeks."}
+{"id":"cinder-2-080","project":"Cinder","text":"CI runs unit tests on every push but the BigQuery integration suite only on pull requests, to keep feedback under six minutes."}
+{"id":"cinder-2-081","project":"Cinder","text":"Gift card purchases count as liability, not revenue, until redeemed, a decision confirmed with Marigold's finance lead, Owen Bright."}
+{"id":"cinder-2-082","project":"Cinder","text":"New joiners should start with docs/first_week.md and ship a small dbt test change before picking up any pipeline work."}
+{"id":"cinder-2-083","project":"Cinder","text":"Priya likes design proposals as a single page with the rejected options listed, shared two days before any discussion."}
+{"id":"cinder-2-084","project":"Cinder","text":"Lucia asks not to be messaged about non-urgent matters before 10:00, since mornings are reserved for customer file problems."}
+{"id":"cinder-2-085","project":"Cinder","text":"Ben works Monday to Thursday, so anything needing their sign-off should be raised by Wednesday afternoon."}
+{"id":"cinder-2-086","project":"Cinder","text":"Exchange rates come from a single daily snapshot taken at 23:00 UTC and are never restated after reports have gone out."}
+{"id":"cinder-2-087","project":"Cinder","text":"Discounts applied at the till are stored per line in discount_amount, while basket-wide vouchers are apportioned by line value."}
+{"id":"cinder-2-088","project":"Cinder","text":"When a shop file arrives late, Cinder publishes the report with a visible 'partial data' banner instead of delaying everyone."}
+{"id":"cinder-2-089","project":"Cinder","text":"Store closures are recorded in seeds/shop_calendar.csv, which stops the anomaly check from flagging bank holidays as missing data."}
+{"id":"cinder-2-090","project":"Cinder","text":"The anomaly alert fires when a shop's sales differ by more than 60% from the same weekday's four-week median."}
+{"id":"cinder-2-091","project":"Cinder","text":"Helen at Brightway prefers a short phone call over email for anything that changes numbers they have already seen."}
+{"id":"cinder-2-092","project":"Cinder","text":"Tomasz wants every new metric defined once in the semantic layer, not recalculated separately inside dashboard queries."}
+{"id":"cinder-2-093","project":"Cinder","text":"Docker images pin exact package versions in requirements.lock, after an unpinned pandas release broke date parsing overnight."}
+{"id":"cinder-2-094","project":"Cinder","text":"Quarterly restore drills copy one production dataset from a snapshot into a scratch project and time how long it takes."}
+{"id":"cinder-2-095","project":"Cinder","text":"Feature flags live in config/flags.yml, and any flag older than two months gets removed or justified at planning."}
+{"id":"cinder-2-096","project":"Cinder","text":"Daniel is writing the runbook for expired SFTP host keys, the cause of two Quillon delivery failures this autumn."}
+{"id":"cinder-2-097","project":"Cinder","text":"The team celebrates a month without pages by letting that month's on-call engineer pick the lunch venue."}
+{"id":"cinder-2-098","project":"Cinder","text":"Dashboard wording says 'takings' rather than 'revenue' for Oakridge, because their branch staff found the accounting term confusing."}
+{"id":"moss-1-001","project":"Moss","text":"Moss pins Flutter to 3.24.3 through a .fvmrc file at the repository root, so CI and laptops build with exactly the same SDK."}
+{"id":"moss-1-002","project":"Moss","text":"We chose SQLite over a hosted database because gardeners often check plants in greenhouses and basements where there is no signal."}
+{"id":"moss-1-003","project":"Moss","text":"The nightly Fastlane lane, beta_android, uploads to the Play internal track and skips screenshots to keep the run under fifteen minutes."}
+{"id":"moss-1-004","project":"Moss","text":"A duplicate watering reminder appeared after daylight saving changes; storing the next due date as a local calendar date instead of a UTC timestamp fixed it."}
+{"id":"moss-1-005","project":"Moss","text":"In Moss, every plant row has a UUID primary key generated on the device, which lets offline records sync later without ID collisions."}
+{"id":"moss-1-006","project":"Moss","text":"Golden tests run only on the Linux CI runner, since font rendering on macOS shifts text by a pixel and fails comparisons."}
+{"id":"moss-1-007","project":"Moss","text":"Prefer Riverpod providers over singletons; overriding a provider in tests is far easier than resetting global state between cases."}
+{"id":"moss-1-008","project":"Moss","text":"The Swift light sensor plugin estimates lux from camera exposure metadata, because iOS offers apps no direct ambient light reading."}
+{"id":"moss-1-009","project":"Moss","text":"Android's Kotlin reminder plugin re-registers all alarms on BOOT_COMPLETED, fixing reports that reminders silently stopped after a phone restarted."}
+{"id":"moss-1-010","project":"Moss","text":"Schema version 7 added a nullable pot_diameter_cm column to the plants table, leaving existing rows untouched and prompting users only when they edit."}
+{"id":"moss-1-011","project":"Moss","text":"Run dart run build_runner build --delete-conflicting-outputs after changing any Drift table, or the generated database classes will be stale."}
+{"id":"moss-1-012","project":"Moss","text":"The species lookup endpoint, GET /v2/species, returns at most 25 results per page and uses a cursor parameter rather than page numbers."}
+{"id":"moss-1-013","project":"Moss","text":"Moss stores photos as files in the app documents directory and keeps only their relative paths in SQLite, which keeps backups small."}
+{"id":"moss-1-014","project":"Moss","text":"Crashes on older Samsung phones came from decoding full-size camera images; passing cacheWidth: 1080 to Image.file solved the memory spikes."}
+{"id":"moss-1-015","project":"Moss","text":"Decision: no user accounts in the first release. Tamsin argued that sign-up screens would lose people before they added a single plant."}
+{"id":"moss-1-016","project":"Moss","text":"Integration tests seed the database from test/fixtures/greenhouse.sql, which contains twelve plants covering every watering interval edge case."}
+{"id":"moss-1-017","project":"Moss","text":"CocoaPods builds broke after upgrading Xcode until we raised the iOS deployment target in the Podfile to 15.0."}
+{"id":"moss-1-018","project":"Moss","text":"Watering intervals are stored as whole days in interval_days; hour precision was dropped because nobody in user interviews asked for it."}
+{"id":"moss-1-019","project":"Moss","text":"Use conventional commit prefixes in Moss, since the changelog script reads feat and fix lines to draft release notes."}
+{"id":"moss-1-020","project":"Moss","text":"The weather service rate limit is 60 requests per minute, so the client caches each forecast by rounded coordinates for three hours."}
+{"id":"moss-1-021","project":"Moss","text":"Foreign keys are off by default in SQLite, so the database opens with PRAGMA foreign_keys = ON to stop orphaned watering logs."}
+{"id":"moss-1-022","project":"Moss","text":"Priyesh traced a slow home screen to one query per plant card; a single join with the latest care event cut load time to 80 milliseconds."}
+{"id":"moss-1-023","project":"Moss","text":"Keep platform channel method names in pigeons/care_api.dart and regenerate with Pigeon, rather than typing matching strings in Swift and Kotlin."}
+{"id":"moss-1-024","project":"Moss","text":"Before tagging a release, the Moss checklist requires a manual upgrade test from the previous store version with a populated database."}
+{"id":"moss-1-025","project":"Moss","text":"Fastlane match keeps iOS signing certificates in a separate private repository, so new developers never create their own distribution certificates by hand."}
+{"id":"moss-1-026","project":"Moss","text":"Flaky reminder tests stopped once we injected a Clock object instead of calling DateTime.now inside the scheduler."}
+{"id":"moss-1-027","project":"Moss","text":"Android 13 requires the POST_NOTIFICATIONS runtime permission; we ask after the first plant is saved, when the reason is obvious to users."}
+{"id":"moss-1-028","project":"Moss","text":"Analyzer warnings fail CI: the workflow runs flutter analyze --fatal-infos, and analysis_options.yaml enables the unawaited_futures lint."}
+{"id":"moss-1-029","project":"Moss","text":"Deleting a plant is a soft delete using deleted_at, giving users a 30-day window to restore it from the Compost screen."}
+{"id":"moss-1-030","project":"Moss","text":"The Moss API returns errors as JSON with a stable code field; the app switches on that code, never on the message text."}
+{"id":"moss-1-031","project":"Moss","text":"An off-by-one in the fertiliser calendar skipped February 29; replacing manual day arithmetic with calendar-aware date addition fixed it."}
+{"id":"moss-1-032","project":"Moss","text":"Version numbers come from pubspec.yaml alone; the Fastlane lanes read it, so nobody edits Info.plist or build.gradle versions directly."}
+{"id":"moss-1-033","project":"Moss","text":"We rejected Firebase Cloud Messaging for watering reminders because local notifications work offline and require no server to know anyone's schedule."}
+{"id":"moss-1-034","project":"Moss","text":"Widget tests for the plant list must call tester.pumpAndSettle after scrolling, otherwise the lazily built cards are not found."}
+{"id":"moss-1-035","project":"Moss","text":"Species data ships as a prebuilt 4 MB SQLite file in assets, copied on first launch instead of inserting 3,000 rows one by one."}
+{"id":"moss-1-036","project":"Moss","text":"Moss uses write-ahead logging so the home screen widget can read the database while the app is saving a care event."}
+{"id":"moss-1-037","project":"Moss","text":"On iOS, only 64 local notifications can be pending, so the scheduler queues the soonest 50 and refills whenever the app opens."}
+{"id":"moss-1-038","project":"Moss","text":"Please keep pull requests under roughly 400 changed lines; Ileana reviews the native plugin code and large diffs stall for days."}
+{"id":"moss-1-039","project":"Moss","text":"The export feature writes a zip holding plants.json and a photos folder, with a formatVersion field so future importers can adapt."}
+{"id":"moss-1-040","project":"Moss","text":"Gradle builds on CI dropped from eleven minutes to six after enabling the build cache and caching the ~/.gradle directory between runs."}
+{"id":"moss-1-041","project":"Moss","text":"Migration tests open saved database files from versions 3 through 6 and upgrade each, catching a missing default before users did."}
+{"id":"moss-1-042","project":"Moss","text":"A white flash on launch in dark mode was fixed by adding a values-night/styles.xml with a dark window background."}
+{"id":"moss-1-043","project":"Moss","text":"Times shown in the Moss care log follow the device's 12 or 24 hour setting through MediaQuery.alwaysUse24HourFormatOf."}
+{"id":"moss-1-044","project":"Moss","text":"Idempotency matters on sync: POST /v2/care-events accepts the client's event UUID and returns the existing record if it was already received."}
+{"id":"moss-1-045","project":"Moss","text":"Our minimum supported Android version is API 26, which lets the Kotlin code use notification channels without compatibility branches."}
+{"id":"moss-1-046","project":"Moss","text":"Camera permission denial used to leave a blank screen; the photo step now offers the gallery picker and a link to system settings."}
+{"id":"moss-1-047","project":"Moss","text":"Choose plain SVG icons over an icon font for plant categories, because designer Oren can replace one without regenerating anything."}
+{"id":"moss-1-048","project":"Moss","text":"The test coverage floor for lib/scheduling is 90 percent, higher than elsewhere, since a silent mistake there can kill someone's plants."}
+{"id":"moss-1-049","project":"Moss","text":"Moss records soil moisture as a three-choice answer (dry, damp, wet) after testers found a percentage slider impossible to judge."}
+{"id":"moss-1-050","project":"Moss","text":"Hot reload does not pick up changes in Swift plugin code; stop the app and rebuild, or you will debug the old binary."}
+{"id":"moss-1-051","project":"Moss","text":"The index on care_events(plant_id, occurred_at) exists for the history screen, which was scanning the whole table for long-time users."}
+{"id":"moss-1-052","project":"Moss","text":"Secrets for the weather service live in CI environment variables and reach the build through --dart-define-from-file, never committed source."}
+{"id":"moss-1-053","project":"Moss","text":"When a toxic-to-pets flag is unknown, show \"No information\" instead of \"Safe\"; a missing value must never read as reassurance."}
+{"id":"moss-1-054","project":"Moss","text":"Double-tapping Save once created twin plants in Moss, so the button now disables itself until the insert completes."}
+{"id":"moss-1-055","project":"Moss","text":"Localisation strings live in lib/l10n/app_en.arb, and CI fails if any other language file is missing a key present there."}
+{"id":"moss-1-056","project":"Moss","text":"Bluetooth soil probes were postponed: supporting three vendor protocols would cost more than the whole reminder system did."}
+{"id":"moss-1-057","project":"Moss","text":"The server stores timestamps as UTC ISO 8601 strings, while reminder preferences keep a local time such as 08:30 with no zone."}
+{"id":"moss-1-058","project":"Moss","text":"Screenshots for both stores come from fastlane screenshots using a demo database with plants named after fictional customer Larkfield Nursery's stock."}
+{"id":"moss-1-059","project":"Moss","text":"Riverpod's autoDispose was closing the photo upload mid-transfer; calling ref.keepAlive until completion stopped the lost uploads."}
+{"id":"moss-1-060","project":"Moss","text":"Sync conflicts on a plant's nickname resolve by latest updated_at, but care events are merged, because both people may really have watered it."}
+{"id":"moss-1-061","project":"Moss","text":"Accessibility check for Moss: every watering button needs a semantic label including the plant name, not just \"Water\"."}
+{"id":"moss-1-062","project":"Moss","text":"R8 stripped a class our Kotlin plugin loaded by reflection; a keep rule in proguard-rules.pro fixed the release-only crash."}
+{"id":"moss-1-063","project":"Moss","text":"Commit pubspec.lock and Podfile.lock. Letting them float once pulled a new image picker release that broke cropping on a Friday."}
+{"id":"moss-1-064","project":"Moss","text":"The home screen widget is written natively in SwiftUI and Jetpack Glance, reading a small JSON snapshot the Flutter side writes."}
+{"id":"moss-1-065","project":"Moss","text":"Customer feedback from Fernleigh Community Garden led to shared plant lists being planned as export and import first, with live sync later."}
+{"id":"moss-1-066","project":"Moss","text":"To reset onboarding during development, long-press the version number on the Settings screen of a debug build."}
+{"id":"moss-1-067","project":"Moss","text":"Moss avoids third-party analytics SDKs; a local counter table answers most product questions, and users can attach it to support emails voluntarily."}
+{"id":"moss-1-068","project":"Moss","text":"Imported photos kept appearing sideways until we applied the EXIF orientation before resizing instead of discarding the metadata."}
+{"id":"moss-1-069","project":"Moss","text":"The staging API has its own base URL set in config/staging.json, and debug builds show a yellow ribbon when pointed there."}
+{"id":"moss-1-070","project":"Moss","text":"Seasonal adjustment multiplies the watering interval by 1.5 in winter, using latitude to decide which months count in each hemisphere."}
+{"id":"moss-1-071","project":"Moss","text":"SQLite cannot alter a column type, so the migration to integer cents for supply prices rebuilt the table inside one transaction."}
+{"id":"moss-1-072","project":"Moss","text":"Unit tests use an in-memory database through NativeDatabase.memory, which keeps the full suite of 600 tests under forty seconds."}
+{"id":"moss-1-073","project":"Moss","text":"A Moss user's 900-photo library exposed slow export; streaming files into the zip rather than buffering them fixed the crash."}
+{"id":"moss-1-074","project":"Moss","text":"If pod install fails on Apple silicon, check that Ruby comes from the project's .ruby-version and then run bundle exec pod install."}
+{"id":"moss-1-075","project":"Moss","text":"The team prefers one screen per folder under lib/features, with its providers and widgets beside it, over grouping files by type."}
+{"id":"moss-1-076","project":"Moss","text":"Search uses an FTS5 table over common and Latin names, so typing monst finds Monstera deliciosa without a network call."}
+{"id":"moss-1-077","project":"Moss","text":"Back navigation on Android lost half-written care notes; a PopScope confirmation now appears whenever the text field has unsaved changes."}
+{"id":"moss-1-078","project":"Moss","text":"Staged rollout is the rule for Moss: 10 percent on day one, then everyone after 48 hours without a crash-rate increase."}
+{"id":"moss-1-079","project":"Moss","text":"The identify-by-photo idea was shelved after a trial labelled 4 of 20 common houseplants wrongly, including a toxic lily."}
+{"id":"moss-1-080","project":"Moss","text":"Notification taps opened the home screen on cold start until we read getNotificationAppLaunchDetails before building the router."}
+{"id":"moss-1-081","project":"Moss","text":"API changes must stay backward compatible for two app releases, because many people leave automatic updates switched off."}
+{"id":"moss-1-082","project":"Moss","text":"Dependabot opens dependency updates on Mondays, and whoever is on triage that week merges or closes them by Wednesday."}
+{"id":"moss-1-083","project":"Moss","text":"Why is the scheduler pure Dart? So the same logic runs on both platforms and tests need no emulator."}
+{"id":"moss-1-084","project":"Moss","text":"Font scaling at 200 percent clipped the plant cards in Moss; replacing fixed heights with minimum constraints fixed the layout."}
+{"id":"moss-1-085","project":"Moss","text":"The database file is included in iCloud and Android auto backup, but the bundled species file is excluded since it can be recreated."}
+{"id":"moss-1-086","project":"Moss","text":"Never run fastlane release from a laptop; the lane checks for the CI variable and stops if it is absent."}
+{"id":"moss-1-087","project":"Moss","text":"A foreign plant list with semicolons broke CSV import, so the importer now detects the delimiter from the header line."}
+{"id":"moss-1-088","project":"Moss","text":"Moss treats \"snooze\" as moving only the current reminder; the underlying interval stays unchanged unless the user snoozes three times in a row."}
+{"id":"moss-1-089","project":"Moss","text":"Logs written through our AppLogger drop nicknames and photo paths, so a shared diagnostic file reveals nothing personal."}
+{"id":"moss-1-090","project":"Moss","text":"The plugin example apps under packages/*/example are the fastest way to debug native code without launching all of Moss."}
+{"id":"moss-1-091","project":"Moss","text":"An endless sync loop came from the server rewriting updated_at on unchanged records; it now compares content before touching the timestamp."}
+{"id":"moss-1-092","project":"Moss","text":"Haptic feedback on marking a plant watered tested well, so keep it light and respect the system vibration setting."}
+{"id":"moss-1-093","project":"Moss","text":"The App Store rejected build 41 for a vague camera usage string; NSCameraUsageDescription now says photos are used to track plant growth."}
+{"id":"moss-1-094","project":"Moss","text":"Store money, such as potting supply costs, as integers with an ISO currency code; floating-point totals showed stray fractions."}
+{"id":"moss-1-095","project":"Moss","text":"New joiners should run make bootstrap first, which installs FVM, fetches packages, runs code generation and sets up the git hooks."}
+{"id":"moss-1-096","project":"Moss","text":"The pre-commit hook formats only staged Dart files, because reformatting the whole tree once buried a real fix in noise."}
+{"id":"moss-1-097","project":"Moss","text":"Friday releases are off the table for Moss, a habit adopted after version 1.3 shipped a broken reminder over a long weekend."}
+{"id":"moss-2-001","project":"Moss","text":"Priya Raman owns the Flutter layer of Moss, including navigation and state management, and reviews any pull request that touches lib/ui before it merges."}
+{"id":"moss-2-002","project":"Moss","text":"The Swift plugin for reading ambient light belongs to Tomas Eklund. Ask him before changing anything under ios/Classes/LuxReader.swift."}
+{"id":"moss-2-003","project":"Moss","text":"Kotlin background work is Adaeze Obi's area, especially the WorkManager job that schedules watering reminders on Android."}
+{"id":"moss-2-004","project":"Moss","text":"For database questions, go to Hollis Grant, who wrote the SQLite migration runner and keeps the schema diagram in docs/schema.md up to date."}
+{"id":"moss-2-005","project":"Moss","text":"Release management rotates monthly in Moss: whoever holds it cuts the branch, writes the store notes and watches crash reports for the first 48 hours."}
+{"id":"moss-2-006","project":"Moss","text":"Customer emails are triaged by Mei Tanaka every weekday morning; bugs get a ticket the same day, and feature ideas go on the monthly wishlist board."}
+{"id":"moss-2-007","project":"Moss","text":"Illustrations of plants are drawn by freelancer Bruno Costa, who needs two weeks' notice and delivers SVG files with a 24-pixel safe margin."}
+{"id":"moss-2-008","project":"Moss","text":"Fernwell Nurseries, our largest business customer, wants a CSV export of watering history for all 340 of their display plants."}
+{"id":"moss-2-009","project":"Moss","text":"A common request from apartment gardeners is a vacation mode that pauses reminders and produces a one-page care sheet for whoever is plant-sitting."}
+{"id":"moss-2-010","project":"Moss","text":"Greta Holm, a long-time user with low vision, asked for larger care icons and confirmed that the current 16-point labels are unreadable for her."}
+{"id":"moss-2-011","project":"Moss","text":"The Juniper Street Library uses Moss on a shared tablet and needs it to work fully offline, since their back room has no Wi-Fi."}
+{"id":"moss-2-012","project":"Moss","text":"Orchid growers from the Larkspur Society want misting schedules in hours, not days, for plants kept in terrariums."}
+{"id":"moss-2-013","project":"Moss","text":"Several customers in Australia complained that seasonal advice assumes northern hemisphere months. Season logic must use the device's latitude when location is allowed."}
+{"id":"moss-2-014","project":"Moss","text":"Office manager Dalia Mansour at Brightquay Offices wants to assign plants to coworkers so reminders reach only the person responsible that week."}
+{"id":"moss-2-015","project":"Moss","text":"Never deploy on Fridays. Store reviews can finish overnight, and nobody wants a phased rollout starting while half the team is away."}
+{"id":"moss-2-016","project":"Moss","text":"Android releases go out in stages of 5, 20, 50 and 100 percent, with at least a full day between steps."}
+{"id":"moss-2-017","project":"Moss","text":"To ship an iOS beta, run `fastlane ios beta` from a clean main branch; it bumps the build number and uploads to TestFlight."}
+{"id":"moss-2-018","project":"Moss","text":"On-call for Moss runs Monday to Monday, with handover notes posted in the team channel before 10:00 UK time."}
+{"id":"moss-2-019","project":"Moss","text":"If the reminder sync server alerts overnight, acknowledge within 15 minutes and check disk space first, because log growth caused the last two incidents."}
+{"id":"moss-2-020","project":"Moss","text":"Rollback for a bad Android build means halting the staged rollout in Play Console, then shipping a hotfix with a higher versionCode."}
+{"id":"moss-2-021","project":"Moss","text":"Before every release, someone installs the previous store version, adds three plants, then upgrades to confirm no data disappears."}
+{"id":"moss-2-022","project":"Moss","text":"Phased release stays switched on for iOS updates, so a serious crash can be paused before it reaches everyone over the seven days."}
+{"id":"moss-2-023","project":"Moss","text":"Hotfixes branch from the release tag, never from main, and get cherry-picked back the same afternoon."}
+{"id":"moss-2-024","project":"Moss","text":"Screenshots for both stores are generated by the `screenshots` lane; editing them by hand caused mismatched German captions in version 2.3."}
+{"id":"moss-2-025","project":"Moss","text":"Dart files use snake_case names and one public widget per file, so plant_card.dart contains PlantCard and nothing else exported."}
+{"id":"moss-2-026","project":"Moss","text":"In Moss copy we say \"water\" and \"feed\", never \"irrigate\" or \"fertilise\", because testers found the formal words cold."}
+{"id":"moss-2-027","project":"Moss","text":"Commit subjects start with an area tag such as [ios], [android], [db] or [ui], followed by an imperative verb."}
+{"id":"moss-2-028","project":"Moss","text":"Prefer early returns over nested conditionals in Kotlin; Adaeze will ask for a rewrite if a function indents past three levels."}
+{"id":"moss-2-029","project":"Moss","text":"The accent green is #4F7A4A. Use it for primary buttons only, not for status text, where it gets confused with \"healthy\"."}
+{"id":"moss-2-030","project":"Moss","text":"Database columns holding times end in _at and store UTC milliseconds, for example last_watered_at."}
+{"id":"moss-2-031","project":"Moss","text":"Product copy uses British spelling in the source strings, and the en_US file overrides words such as colour and fertiliser labels."}
+{"id":"moss-2-032","project":"Moss","text":"Feature flags are named after the behaviour they enable, like enable_shared_gardens, and are deleted within two releases of full rollout."}
+{"id":"moss-2-033","project":"Moss","text":"Error messages should say what the user can do next. \"Couldn't save. Free some storage and try again\" is the model to follow."}
+{"id":"moss-2-034","project":"Moss","text":"Tests are named as sentences describing behaviour, such as \"skips reminder when plant is archived\", instead of repeating method names."}
+{"id":"moss-2-035","project":"Moss","text":"Signing certificates live in a private repository managed by Fastlane match; nobody keeps a copy on a personal laptop."}
+{"id":"moss-2-036","project":"Moss","text":"Photos of plants stay on the device unless the user turns on backup, and location metadata is stripped before any upload."}
+{"id":"moss-2-037","project":"Moss","text":"Analytics events must never include plant nicknames, because people often name plants after relatives or partners."}
+{"id":"moss-2-038","project":"Moss","text":"Access to Play Console and App Store Connect is reviewed every quarter, and contractors are removed the day their contract ends."}
+{"id":"moss-2-039","project":"Moss","text":"All Moss accounts with publishing rights require a hardware security key; SMS codes are not accepted."}
+{"id":"moss-2-040","project":"Moss","text":"Debug logs redact email addresses, and the Logger wrapper in core/log.dart is the only approved way to write them."}
+{"id":"moss-2-041","project":"Moss","text":"A new third-party SDK needs sign-off from Hollis and an updated privacy manifest before it can appear in pubspec.yaml or a podspec."}
+{"id":"moss-2-042","project":"Moss","text":"Customer database exports sent for support must be deleted within 14 days, with the deletion noted on the ticket."}
+{"id":"moss-2-043","project":"Moss","text":"Cold start on a mid-range Android phone dropped from 2.8 to 1.6 seconds after plant images were loaded lazily."}
+{"id":"moss-2-044","project":"Moss","text":"Scrolling stutter in the garden list came from decoding full-size photos; 300-pixel thumbnails fixed it."}
+{"id":"moss-2-045","project":"Moss","text":"Adding an index on reminders(plant_id, due_at) cut the home screen query from 180 ms to 9 ms."}
+{"id":"moss-2-046","project":"Moss","text":"Battery complaints traced to the light meter sampling ten times a second. Two samples a second gives the same reading."}
+{"id":"moss-2-047","project":"Moss","text":"Wrapping bulk imports in a single SQLite transaction made restoring 500 plants take 2 seconds instead of 40."}
+{"id":"moss-2-048","project":"Moss","text":"The animated watering can cost about 12 frames per second on older iPhones until it was wrapped in a RepaintBoundary."}
+{"id":"moss-2-049","project":"Moss","text":"APK size for Moss grew to 61 MB, mostly unused font weights; shipping only regular and bold saved 7 MB."}
+{"id":"moss-2-050","project":"Moss","text":"Android may delay inexact alarms by an hour or more in Doze, so reminder copy says \"today\" instead of promising a time."}
+{"id":"moss-2-051","project":"Moss","text":"Enabling write-ahead logging stopped the occasional \"database is locked\" error when background sync ran during editing."}
+{"id":"moss-2-052","project":"Moss","text":"Calling the platform channel once per plant was slow on iOS; batching all IDs into one call removed the visible pause."}
+{"id":"moss-2-053","project":"Moss","text":"Hosting for reminder sync and photo backup costs about £210 a month, and anything above £300 should be raised at the planning meeting."}
+{"id":"moss-2-054","project":"Moss","text":"Plant identification is billed per lookup at 2p each, so free accounts are capped at five lookups a month."}
+{"id":"moss-2-055","project":"Moss","text":"The Apple developer fee renews every March on the company card held by Nadia Ferreira, who also approves new subscriptions."}
+{"id":"moss-2-056","project":"Moss","text":"macOS CI minutes are the biggest build expense. Run iOS builds only when files under ios/ or pubspec.lock change."}
+{"id":"moss-2-057","project":"Moss","text":"Crash reporting stays on the free tier by sampling non-fatal errors at 10 percent."}
+{"id":"moss-2-058","project":"Moss","text":"Bruno's illustration budget is £1,200 per quarter, enough for roughly fifteen new species drawings."}
+{"id":"moss-2-059","project":"Moss","text":"Backups older than 90 days move to cold storage, which trimmed the storage bill by about a third."}
+{"id":"moss-2-060","project":"Moss","text":"The budget for test devices allows one new low-end Android phone each year; the next purchase replaces the cracked Samsung."}
+{"id":"moss-2-061","project":"Moss","text":"Translation into French and German is priced per word, so send strings in monthly batches to avoid the agency's minimum charge."}
+{"id":"moss-2-062","project":"Moss","text":"Stand-up is at 09:45 on Tuesdays and Thursdays only; on other days, post a short written update instead."}
+{"id":"moss-2-063","project":"Moss","text":"Sprint planning happens every second Monday and is capped at one hour, with Priya keeping time."}
+{"id":"moss-2-064","project":"Moss","text":"Retrospectives end with no more than two action items, each with a named owner and a date."}
+{"id":"moss-2-065","project":"Moss","text":"Fernwell's CSV export is promised for 15 February 2027; Hollis flagged that timezone handling is the risky part."}
+{"id":"moss-2-066","project":"Moss","text":"The spring release of Moss must reach both stores by 8 March, ahead of the Green Days garden fair."}
+{"id":"moss-2-067","project":"Moss","text":"Design review is Wednesday afternoon. Bring a recording from a real phone, not a simulator or a static mock-up."}
+{"id":"moss-2-068","project":"Moss","text":"Google's target SDK requirement is checked every June so the upgrade is finished well before the August cut-off."}
+{"id":"moss-2-069","project":"Moss","text":"A quarterly customer call with three or four users is run by Mei; engineers take turns listening without pitching fixes."}
+{"id":"moss-2-070","project":"Moss","text":"The accessibility audit is booked with Oakline Consulting for 12 April, and VoiceOver labels should be complete a week earlier."}
+{"id":"moss-2-071","project":"Moss","text":"No meetings on Wednesday mornings. That block is reserved for focused work and nobody books over it."}
+{"id":"moss-2-072","project":"Moss","text":"Annual planning is set for 21 January 2027 in the upstairs room, with the roadmap draft due from Nadia a week before."}
+{"id":"moss-2-073","project":"Moss","text":"Widgets were postponed until after the spring release, a decision made so Tomas could finish the light meter calibration first."}
+{"id":"moss-2-074","project":"Moss","text":"Lesson from version 2.1: a migration that renamed a column without copying data wiped care notes for 63 users."}
+{"id":"moss-2-075","project":"Moss","text":"Moss will not add social feeds. Customers asked for reminders that work, and moderation would swallow the team's time."}
+{"id":"moss-2-076","project":"Moss","text":"We chose SQLite over a cloud-first store so that adding and watering plants never depends on a connection."}
+{"id":"moss-2-077","project":"Moss","text":"Daylight saving changes once fired duplicate reminders, so scheduling tests now run with the clock set to late March and late October."}
+{"id":"moss-2-078","project":"Moss","text":"Archiving a plant keeps its history. Permanent deletion is a separate action behind a confirmation that names the plant."}
+{"id":"moss-2-079","project":"Moss","text":"Notification permission is requested after the first plant is saved, which raised acceptance from 41 to 67 percent in testing."}
+{"id":"moss-2-080","project":"Moss","text":"The default watering interval for unknown species is seven days, with a prompt to check the soil before pouring."}
+{"id":"moss-2-081","project":"Moss","text":"Flutter upgrades wait for the first patch release, after 2025's early upgrade broke the camera plugin on Android 10."}
+{"id":"moss-2-082","project":"Moss","text":"New joiners should start with docs/setup.md, which covers the Xcode version, the JDK 17 requirement and how to seed sample plants."}
+{"id":"moss-2-083","project":"Moss","text":"Support replies go out in the customer's language where possible; Mei handles English and Japanese, and Tomas covers Swedish."}
+{"id":"moss-2-084","project":"Moss","text":"Moss supports iOS 16 and Android 8 as minimum versions; dropping either needs a look at active-user numbers first."}
+{"id":"moss-2-085","project":"Moss","text":"Toxicity warnings for pets come from a reviewed list kept by Dalia's vet contact, Dr. Imre Varga, not from automatic lookup."}
+{"id":"moss-2-086","project":"Moss","text":"Shared gardens resolve conflicting edits by keeping the latest watering entry from each person rather than overwriting the whole plant record."}
+{"id":"moss-2-087","project":"Moss","text":"Flaky golden tests usually mean someone regenerated images on macOS; only the Linux CI job should update them."}
+{"id":"moss-2-088","project":"Moss","text":"Temperatures follow the device locale, but users can override Celsius or Fahrenheit under Settings, Units."}
+{"id":"moss-2-089","project":"Moss","text":"Uninstall surveys showed people leave when reminders pile up, so overdue tasks now collapse into one summary notification."}
+{"id":"moss-2-090","project":"Moss","text":"Beta testers get builds on Tuesdays and have until Friday noon to report problems through the in-app feedback button."}
+{"id":"moss-2-091","project":"Moss","text":"The reminder sync API is versioned in the path, and /v1 stays alive until fewer than 2 percent of devices call it."}
+{"id":"moss-2-092","project":"Moss","text":"Onboarding was cut from five screens to two because most testers swiped past without reading."}
+{"id":"moss-2-093","project":"Moss","text":"Room names are free text with suggestions, not a fixed list, since customers keep plants in places like stairwells and caravans."}
+{"id":"moss-2-094","project":"Moss","text":"Priya prefers review comments phrased as questions, and marks optional suggestions with \"nit:\" so authors know they can merge."}
+{"id":"moss-2-095","project":"Moss","text":"Every incident gets a blameless write-up in docs/incidents within three working days, even when no customer noticed."}
+{"id":"quarry-1-001","project":"Quarry","text":"Quarry pins Terraform to 1.9.5 in `.terraform-version`, and CI fails any plan run with a different minor version so state files never get silently upgraded."}
+{"id":"quarry-1-002","project":"Quarry","text":"Run `make bootstrap` after cloning; it installs tflint, helm, kubeconform and pre-commit at the versions listed in `tools.lock`."}
+{"id":"quarry-1-003","project":"Quarry","text":"We chose one Terraform state file per environment and region, because a single shared state made Priya's networking changes block everyone else's applies for hours."}
+{"id":"quarry-1-004","project":"Quarry","text":"Helm charts live under `charts/`, one directory per service, and every chart must inherit labels from the `quarry-common` library chart."}
+{"id":"quarry-1-005","project":"Quarry","text":"Fixed the flaky `test_ingress_annotations` case by sorting rendered manifests by kind and name before comparing them with the golden files."}
+{"id":"quarry-1-006","project":"Quarry","text":"GitHub Actions runners for Quarry use the `ubuntu-24.04` image explicitly; `ubuntu-latest` once moved under us and broke the Python packaging step."}
+{"id":"quarry-1-007","project":"Quarry","text":"The service catalog API returns at most 200 entries per page, and clients must follow the `next_cursor` field instead of guessing offsets."}
+{"id":"quarry-1-008","project":"Quarry","text":"Tomasz prefers small pull requests under 400 changed lines; larger Terraform refactors should be split into a move-only commit and a behaviour change."}
+{"id":"quarry-1-009","project":"Quarry","text":"Our Postgres primary for the catalog runs version 16, with `max_connections` set to 300 and PgBouncer in transaction mode in front of it."}
+{"id":"quarry-1-010","project":"Quarry","text":"Alert rules are stored as YAML in `monitoring/rules/`, never edited in the Grafana UI, so every threshold change has a reviewer and a history."}
+{"id":"quarry-1-011","project":"Quarry","text":"Why Argo CD instead of pushing from CI: cluster credentials stay inside the cluster, and drift shows up as OutOfSync within three minutes."}
+{"id":"quarry-1-012","project":"Quarry","text":"The nightly backup job failed silently for six days because the CronJob had `concurrencyPolicy: Forbid` and one hung pod blocked every later run."}
+{"id":"quarry-1-013","project":"Quarry","text":"Adding `activeDeadlineSeconds: 3600` to long-running batch jobs is now mandatory, and the chart linter rejects any CronJob template that omits it."}
+{"id":"quarry-1-014","project":"Quarry","text":"In Quarry, secrets reach pods through External Secrets Operator, which refreshes from the cloud secret manager every 15 minutes."}
+{"id":"quarry-1-015","project":"Quarry","text":"Golden file updates require `make golden UPDATE=1`, and reviewers should read the resulting diff line by line instead of approving it wholesale."}
+{"id":"quarry-1-016","project":"Quarry","text":"The `deploys` table is partitioned by month, and partitions older than 18 months are detached and exported to object storage as Parquet."}
+{"id":"quarry-1-017","project":"Quarry","text":"Never run `terraform apply` from a laptop against production; the only allowed path is the `apply-prod` workflow with two approvals."}
+{"id":"quarry-1-018","project":"Quarry","text":"A memory leak in our custom metrics exporter came from creating a new HTTP client per scrape; reusing one client held usage near 80 MiB."}
+{"id":"quarry-1-019","project":"Quarry","text":"Mei decided that every Grafana dashboard needs an owner tag, so abandoned panels can be traced to a team before anyone deletes them."}
+{"id":"quarry-1-020","project":"Quarry","text":"Docker layer caching cut the average Quarry image build from 11 minutes to 4, mostly by copying `requirements.txt` before the application source."}
+{"id":"quarry-1-021","project":"Quarry","text":"The `/healthz` endpoint only checks that the process is alive, while `/readyz` also pings the database, so a Postgres blip does not restart pods."}
+{"id":"quarry-1-022","project":"Quarry","text":"Integration tests spin up a disposable kind cluster with two worker nodes, which takes about 90 seconds on the standard CI runner."}
+{"id":"quarry-1-023","project":"Quarry","text":"Customer Halvorsen Freight needs all their data kept in the `eu-north` region, so their namespace has a node affinity rule enforcing it."}
+{"id":"quarry-1-024","project":"Quarry","text":"Module versions are referenced by git tag, never by branch, after a merge to `main` unexpectedly changed staging's load balancer settings."}
+{"id":"quarry-1-025","project":"Quarry","text":"To debug a stuck Helm release, check `helm history` first; a status of pending-upgrade usually means a runner was cancelled mid-deploy."}
+{"id":"quarry-1-026","project":"Quarry","text":"The catalog API rejects service names longer than 40 characters because they are reused as Kubernetes label values and DNS prefixes."}
+{"id":"quarry-1-027","project":"Quarry","text":"Quarry's Python helper scripts are formatted and linted with ruff only; we dropped black and flake8 to keep one configuration in `pyproject.toml`."}
+{"id":"quarry-1-028","project":"Quarry","text":"Database migrations must be backward compatible for one release: add the column first, backfill in batches of 5000, drop the old one later."}
+{"id":"quarry-1-029","project":"Quarry","text":"Ingress returned 502 during rollouts until we added a 10-second `preStop` sleep, giving the load balancer time to deregister terminating pods."}
+{"id":"quarry-1-030","project":"Quarry","text":"Cost reports are generated every Monday at 07:00 UTC and grouped by the `team` label, so unlabeled resources appear under \"orphaned\"."}
+{"id":"quarry-1-031","project":"Quarry","text":"We keep architecture decision records in `docs/adr/`, numbered sequentially, and superseded ones stay in place with a link to their replacement."}
+{"id":"quarry-1-032","project":"Quarry","text":"Renovate opens dependency PRs on the first Tuesday of the month, grouped by ecosystem, to stop the daily noise Daniel complained about."}
+{"id":"quarry-1-033","project":"Quarry","text":"The production cluster autoscaler is capped at 40 nodes; hitting the cap pages the platform on-call rather than silently leaving pods Pending."}
+{"id":"quarry-1-034","project":"Quarry","text":"Trivy scans block merges on critical vulnerabilities only, with exceptions recorded in `.trivyignore` alongside an expiry date and a reason."}
+{"id":"quarry-1-035","project":"Quarry","text":"Loki retention is 30 days for application logs and 365 days for audit logs, configured as separate tenant overrides."}
+{"id":"quarry-1-036","project":"Quarry","text":"A wildcard certificate expired on a Saturday because cert-manager's DNS solver lost permission on the zone; we now alert 21 days before expiry."}
+{"id":"quarry-1-037","project":"Quarry","text":"Quarry reviewers expect `terraform plan` output posted as a PR comment, truncated at 60,000 characters with the full log attached as an artifact."}
+{"id":"quarry-1-038","project":"Quarry","text":"Choosing NATS over Kafka for platform events was deliberate: volume is under 500 messages per second and nobody wanted to run brokers with that much tuning."}
+{"id":"quarry-1-039","project":"Quarry","text":"The `audit_events` table has no update or delete grants for the application role, which keeps history append-only even if the service misbehaves."}
+{"id":"quarry-1-040","project":"Quarry","text":"Unit tests for Terraform modules use `terraform test` with mocked providers, so they run without cloud access and finish in under a minute."}
+{"id":"quarry-1-041","project":"Quarry","text":"Ana likes runbooks that start with the exact command to run, followed by expected output, and only then the background explanation."}
+{"id":"quarry-1-042","project":"Quarry","text":"Resource requests are set from the 95th percentile of two weeks of usage; we deliberately leave CPU limits off to avoid throttling."}
+{"id":"quarry-1-043","project":"Quarry","text":"The duplicate-deploy bug was caused by GitHub retrying a webhook; the receiver now stores `X-GitHub-Delivery` IDs and ignores repeats for 24 hours."}
+{"id":"quarry-1-044","project":"Quarry","text":"Every namespace gets a default-deny NetworkPolicy from the `tenant-base` chart, so new services must declare their egress destinations explicitly."}
+{"id":"quarry-1-045","project":"Quarry","text":"Workflows authenticate to the cloud using OIDC federation, which let us delete the last long-lived deploy credential from repository settings."}
+{"id":"quarry-1-046","project":"Quarry","text":"The API paginates audit queries by `(created_at, id)`, since sorting on timestamp alone skipped rows written in the same millisecond."}
+{"id":"quarry-1-047","project":"Quarry","text":"Set `HELM_DIFF_USE_UPGRADE_DRY_RUN=true` when previewing charts that use `lookup`, otherwise the diff shows resources being recreated that will not change."}
+{"id":"quarry-1-048","project":"Quarry","text":"Kestrel Labs, our pilot customer, gets new platform releases one week before anyone else and reports problems in a shared issue board."}
+{"id":"quarry-1-049","project":"Quarry","text":"If tflint complains about an unused variable in Quarry, remove it rather than adding an ignore comment; unused inputs confused three new joiners."}
+{"id":"quarry-1-050","project":"Quarry","text":"Grafana panels showing latency should plot p50, p95 and p99 together, because averages hid a slow database replica for two weeks."}
+{"id":"quarry-1-051","project":"Quarry","text":"We rejected a service mesh last spring: mutual TLS alone did not justify the sidecar memory across roughly 300 pods."}
+{"id":"quarry-1-052","project":"Quarry","text":"The image registry cleanup keeps the last 20 tags per repository plus anything currently deployed, checked against the cluster before deleting."}
+{"id":"quarry-1-053","project":"Quarry","text":"Jobs that need more than 6 GB of memory run on the `quarry-heavy` self-hosted runner pool, which scales to zero overnight."}
+{"id":"quarry-1-054","project":"Quarry","text":"DNS lookups were timing out under load until we deployed NodeLocal DNSCache and lowered `ndots` to 2 for chatty services."}
+{"id":"quarry-1-055","project":"Quarry","text":"The catalog's `owner` field is required and must match a GitHub team slug; a nightly check opens an issue for slugs that disappear."}
+{"id":"quarry-1-056","project":"Quarry","text":"Pre-commit runs `terraform fmt`, `yamllint` and `actionlint`; CI repeats them because not everyone installs the hooks."}
+{"id":"quarry-1-057","project":"Quarry","text":"Restoring the catalog database was rehearsed in March and took 47 minutes, mostly replaying WAL, against a recovery target of one hour."}
+{"id":"quarry-1-058","project":"Quarry","text":"Feature flags for platform behaviour are plain keys in each environment's `values.yaml`, since a flag service felt like overkill for twelve switches."}
+{"id":"quarry-1-059","project":"Quarry","text":"Smoke tests after each Quarry deploy call five read-only endpoints and roll back automatically if any responds slower than two seconds."}
+{"id":"quarry-1-060","project":"Quarry","text":"Terraform `for_each` is preferred over `count` for subnets, after removing one list item forced three unrelated subnets to be rebuilt."}
+{"id":"quarry-1-061","project":"Quarry","text":"The rate limiter allows 100 requests per minute per client and answers 429 with a `Retry-After` header measured in seconds."}
+{"id":"quarry-1-062","project":"Quarry","text":"Jonas wrote `scripts/drain-node.sh` to respect PodDisruptionBudgets and wait 30 seconds between nodes during manual upgrades."}
+{"id":"quarry-1-063","project":"Quarry","text":"Kubernetes upgrades happen one minor version at a time, staging first, with at least a week of soak before production follows."}
+{"id":"quarry-1-064","project":"Quarry","text":"Because kubeconform lacked our custom resource schemas, invalid ExternalSecret manifests passed CI until we generated schemas into `schemas/`."}
+{"id":"quarry-1-065","project":"Quarry","text":"Commit subjects follow Conventional Commits, and the release workflow builds the Quarry changelog from `feat` and `fix` entries."}
+{"id":"quarry-1-066","project":"Quarry","text":"An unindexed foreign key on `deploys.service_id` made the history page take 8 seconds; creating the index concurrently brought it to 90 milliseconds."}
+{"id":"quarry-1-067","project":"Quarry","text":"Preview environments are created for pull requests labelled `preview` and destroyed after 72 hours of inactivity to control spend."}
+{"id":"quarry-1-068","project":"Quarry","text":"Error responses from our APIs use a JSON body with `code`, `message` and `request_id`, and support should always ask for the last one."}
+{"id":"quarry-1-069","project":"Quarry","text":"The `quarry` CLI is written in Go because a single static binary was easier to hand to application teams than a Python environment."}
+{"id":"quarry-1-070","project":"Quarry","text":"Prometheus ran out of disk when someone added `request_path` as a metric label; cardinality over 100,000 series now triggers a warning."}
+{"id":"quarry-1-071","project":"Quarry","text":"Fatima asked that on-call handover happen Wednesdays at 14:00, so nobody inherits a fresh incident on a Monday morning."}
+{"id":"quarry-1-072","project":"Quarry","text":"Chart versions must be bumped in the same PR as any template change, enforced by `ct lint` with `check-version-increment` enabled."}
+{"id":"quarry-1-073","project":"Quarry","text":"The state bucket has object versioning and a 90-day lifecycle on old versions, which saved us after an interrupted `state mv`."}
+{"id":"quarry-1-074","project":"Quarry","text":"Load tests use k6 scripts in `tests/load/`, with a baseline of 250 virtual users for ten minutes against staging only."}
+{"id":"quarry-1-075","project":"Quarry","text":"Timezones bit us: the maintenance window script compared local time to UTC and skipped patching in Brightwater Health's cluster all summer."}
+{"id":"quarry-1-076","project":"Quarry","text":"Staging data is synthetic, generated by `make seed`, which creates 50 services and 2,000 deploy records with fixed random seeds."}
+{"id":"quarry-1-077","project":"Quarry","text":"Our GitHub Actions are pinned to full commit SHAs rather than tags, with the human-readable version kept in a trailing comment."}
+{"id":"quarry-1-078","project":"Quarry","text":"Sidecar containers for log shipping were replaced by a Vector DaemonSet, freeing about 12 GB of memory across the production cluster."}
+{"id":"quarry-1-079","project":"Quarry","text":"The Quarry docs site rebuilds only when files under `docs/` or `mkdocs.yml` change, using a path filter on the workflow."}
+{"id":"quarry-1-080","project":"Quarry","text":"HorizontalPodAutoscaler and a hard-coded `replicas` field fought each other on every sync, so charts now omit `replicas` when autoscaling is enabled."}
+{"id":"quarry-1-081","project":"Quarry","text":"Deleting a service through the API is a soft delete; rows keep a `deleted_at` value and can be restored for 30 days."}
+{"id":"quarry-1-082","project":"Quarry","text":"Lwazi's rule for incident reviews: record what the responder could see at the time, not what became obvious afterwards."}
+{"id":"quarry-1-083","project":"Quarry","text":"Terraform plans slowed to 14 minutes until we split DNS records into their own stack with `-refresh=false` on pull request runs."}
+{"id":"quarry-1-084","project":"Quarry","text":"The team writes Quarry variable descriptions as full sentences, because `terraform-docs` copies them straight into each module's README."}
+{"id":"quarry-1-085","project":"Quarry","text":"Contract tests between the CLI and catalog API live in `tests/contract/` and run against the previous two released CLI versions."}
+{"id":"quarry-1-086","project":"Quarry","text":"A node pool change once evicted every ingress controller at once; topology spread constraints now keep replicas across three zones."}
+{"id":"quarry-1-087","project":"Quarry","text":"Connection strings are assembled from separate host, port and database values, which made switching to the read replica a one-line change."}
+{"id":"quarry-1-088","project":"Quarry","text":"Grafana is upgraded only after exporting all dashboards, since a past major version quietly dropped our custom table column formatting."}
+{"id":"quarry-1-089","project":"Quarry","text":"Prefer `kubectl diff` over reading rendered YAML by eye when reviewing hotfixes; it caught a missing toleration during the October outage."}
+{"id":"quarry-1-090","project":"Quarry","text":"The merge queue batches up to five PRs, and a failing batch is bisected automatically so one bad change does not stall the rest."}
+{"id":"quarry-1-091","project":"Quarry","text":"New engineers should start with `docs/first-week.md`, which walks through deploying a hello-world service to the sandbox namespace."}
+{"id":"quarry-1-092","project":"Quarry","text":"Webhook payloads larger than 1 MB are rejected with 413, a limit we documented after Orchard Retail's monorepo events kept failing."}
+{"id":"quarry-1-093","project":"Quarry","text":"Our error budget for the catalog API is 99.9% monthly availability; burning half of it in a week freezes non-urgent releases."}
+{"id":"quarry-1-094","project":"Quarry","text":"Sandbox clusters shut down at 20:00 on weekdays and stay off weekends, saving roughly a third of the non-production compute bill."}
+{"id":"quarry-1-095","project":"Quarry","text":"When the Quarry repo's CI queue backs up, check for runaway matrix jobs first; `max-parallel: 6` is the agreed ceiling."}
+{"id":"quarry-2-001","project":"Quarry","text":"Priya Nandakumar owns the Terraform state backend for Quarry, and any change to the S3 bucket or lock table needs her approval before merge."}
+{"id":"quarry-2-002","project":"Quarry","text":"Ask Tomas Verhoeven about Grafana: he maintains all dashboard JSON under observability/dashboards and reviews new panels on Thursdays."}
+{"id":"quarry-2-003","project":"Quarry","text":"The ingress controller belongs to Mei-Ling Sato, who wants every annotation change tested in staging for at least one full business day."}
+{"id":"quarry-2-004","project":"Quarry","text":"Since March, Kwame Boateng has been the named owner of the GitHub Actions runners, including the autoscaling group and its weekly image rebuild."}
+{"id":"quarry-2-005","project":"Quarry","text":"Helm chart reviews in Quarry go to Ingrid Halvorsen first, especially anything touching the shared library chart called quarry-common."}
+{"id":"quarry-2-006","project":"Quarry","text":"When cost questions come up, Rafael Quintero is the person to ask because they reconcile the cloud bill against team tags every month."}
+{"id":"quarry-2-007","project":"Quarry","text":"New joiners get paired with Anouk Desrosiers for their first two weeks, starting with the onboarding checklist in docs/first-day.md."}
+{"id":"quarry-2-008","project":"Quarry","text":"Database backups are Femi Adeyemi's area; they run a restore drill on the first Tuesday of each month and record the duration."}
+{"id":"quarry-2-009","project":"Quarry","text":"Brightwater Logistics wants maintenance announced five working days ahead, sent to their operations mailbox rather than to individual contacts."}
+{"id":"quarry-2-010","project":"Quarry","text":"Customers at Larkspur Health require that their workloads stay in the Frankfurt region, including log storage and every backup copy."}
+{"id":"quarry-2-011","project":"Quarry","text":"Orchard & Finch asked for a read-only Grafana folder showing their request latency and error rate, without any other tenant's data."}
+{"id":"quarry-2-012","project":"Quarry","text":"The retail client Pellmont freezes all changes from 20 November to 2 January, so their namespace is skipped during rollouts then."}
+{"id":"quarry-2-013","project":"Quarry","text":"Vantrell Energy prefers monthly uptime reports as CSV, because their procurement team loads the numbers straight into an internal spreadsheet."}
+{"id":"quarry-2-014","project":"Quarry","text":"Quarry's largest tenant, Halloway Media, wants autoscaling headroom doubled before their spring awards livestream, with a rehearsal one week earlier."}
+{"id":"quarry-2-015","project":"Quarry","text":"Feedback from Cobalt Ferry: their developers find preview environments useful but want them kept alive for 72 hours instead of 24."}
+{"id":"quarry-2-016","project":"Quarry","text":"Single sign-on with their own identity provider is the top request from Nimbus Orchards, planned for the second quarter."}
+{"id":"quarry-2-017","project":"Quarry","text":"Production deploys happen Monday to Thursday before 15:00 UTC; anything later waits unless the incident commander explicitly approves it."}
+{"id":"quarry-2-018","project":"Quarry","text":"Run terraform plan with -lock-timeout=5m in pipelines, since short lock collisions between nightly drift checks and merges are common."}
+{"id":"quarry-2-019","project":"Quarry","text":"Before upgrading a node pool in Quarry, raise maxUnavailable only after confirming every critical deployment has a PodDisruptionBudget."}
+{"id":"quarry-2-020","project":"Quarry","text":"On-call handover takes place Mondays at 10:00, and the outgoing engineer lists open alerts, silences and half-finished changes in handover.md."}
+{"id":"quarry-2-021","project":"Quarry","text":"Alert silences must carry an expiry of 24 hours or less and a ticket number in the comment field."}
+{"id":"quarry-2-022","project":"Quarry","text":"Rollbacks use helm rollback to the previous revision first; reverting the Git commit follows once the service is healthy again."}
+{"id":"quarry-2-023","project":"Quarry","text":"Paging is reserved for customer-visible symptoms, so disk-usage warnings below 85 percent go to the team channel instead."}
+{"id":"quarry-2-024","project":"Quarry","text":"Every Quarry release gets a canary at 5 percent traffic for thirty minutes before the pipeline promotes it further."}
+{"id":"quarry-2-025","project":"Quarry","text":"After the August outage, we check certificate expiry dates during each on-call shift, even though cert-manager renews them automatically."}
+{"id":"quarry-2-026","project":"Quarry","text":"Secondary on-call is expected to respond within 30 minutes, and only joins when the primary asks or misses two pages."}
+{"id":"quarry-2-027","project":"Quarry","text":"Terraform module names use kebab-case, while variables and outputs use snake_case; the linter in CI rejects anything else."}
+{"id":"quarry-2-028","project":"Quarry","text":"Branches are named type/ticket-summary, for example fix/QRY-412-ingress-timeout, so the board can link them automatically."}
+{"id":"quarry-2-029","project":"Quarry","text":"Kubernetes resources in Quarry carry three labels at minimum: team, service and cost-center, enforced by an admission policy."}
+{"id":"quarry-2-030","project":"Quarry","text":"Commit subjects stay under 72 characters and use the imperative mood, such as \"Add retention rule for audit logs\"."}
+{"id":"quarry-2-031","project":"Quarry","text":"YAML files are indented with two spaces, and anchors are avoided because reviewers found them hard to follow in Helm values."}
+{"id":"quarry-2-032","project":"Quarry","text":"Dashboard titles follow the pattern Service / Signal, like \"Checkout / Latency\", which keeps the Grafana search list sorted sensibly."}
+{"id":"quarry-2-033","project":"Quarry","text":"Prefer explicit for_each over count in Terraform, because removing one list item with count once recreated four unrelated security groups."}
+{"id":"quarry-2-034","project":"Quarry","text":"Documentation for Quarry is written in British English, with dates in ISO format and times always given in UTC."}
+{"id":"quarry-2-035","project":"Quarry","text":"Environment names are exactly dev, staging and prod; please don't introduce variants like stg or production in new files."}
+{"id":"quarry-2-036","project":"Quarry","text":"Shell scripts begin with set -euo pipefail and must pass shellcheck, including the small ones embedded in workflow steps."}
+{"id":"quarry-2-037","project":"Quarry","text":"Third-party GitHub Actions are pinned to a full commit SHA, and Dependabot proposes the updates for a human to review."}
+{"id":"quarry-2-038","project":"Quarry","text":"CI authenticates to the cloud through OIDC federation, so long-lived access credentials should never be added to repository settings."}
+{"id":"quarry-2-039","project":"Quarry","text":"Production kubectl access is granted through a two-hour elevation request, approved by someone other than the person asking."}
+{"id":"quarry-2-040","project":"Quarry","text":"Containers in Quarry run as non-root with a read-only root filesystem; exceptions need a written reason in the chart's README."}
+{"id":"quarry-2-041","project":"Quarry","text":"Secrets reach pods through External Secrets Operator, which syncs from the cloud secret manager every fifteen minutes."}
+{"id":"quarry-2-042","project":"Quarry","text":"Public S3 buckets are blocked at the account level, and static assets are served through the CDN with origin access control."}
+{"id":"quarry-2-043","project":"Quarry","text":"The main branch requires two approvals for changes under terraform/iam, compared with one approval everywhere else in the repository."}
+{"id":"quarry-2-044","project":"Quarry","text":"Vulnerability findings rated critical by the image scanner must be patched or formally accepted within seven calendar days."}
+{"id":"quarry-2-045","project":"Quarry","text":"Network policies default to deny in every tenant namespace, so new services must declare both their ingress and egress rules."}
+{"id":"quarry-2-046","project":"Quarry","text":"Audit logs are retained for 400 days in a separate account where platform engineers have read access but cannot delete."}
+{"id":"quarry-2-047","project":"Quarry","text":"Laptops used for Quarry administration need disk encryption and a hardware security key before the VPN profile is issued."}
+{"id":"quarry-2-048","project":"Quarry","text":"Slow Terraform plans were traced to one oversized root module; splitting networking out cut plan time from eleven minutes to three."}
+{"id":"quarry-2-049","project":"Quarry","text":"Raising the CoreDNS replicas from two to five removed the intermittent lookup timeouts seen during the morning traffic ramp."}
+{"id":"quarry-2-050","project":"Quarry","text":"The CPU limit on the API gateway caused throttling at p99, so we kept the request at 500m and removed the limit."}
+{"id":"quarry-2-051","project":"Quarry","text":"Caching Docker layers in the registry brought the average Quarry build down from fourteen minutes to six."}
+{"id":"quarry-2-052","project":"Quarry","text":"Load tests showed checkout latency climbs sharply above 1,800 requests per second, mainly because the database connection pool saturates."}
+{"id":"quarry-2-053","project":"Quarry","text":"Grafana queries over thirty days were timing out until Tomas added recording rules that pre-aggregate request rates every minute."}
+{"id":"quarry-2-054","project":"Quarry","text":"Setting ndots to 2 in chatty pods cut DNS query volume by roughly 60 percent with no application changes."}
+{"id":"quarry-2-055","project":"Quarry","text":"JVM services were being OOM-killed with heap at 80 percent of the container limit; 65 percent has held steadily since."}
+{"id":"quarry-2-056","project":"Quarry","text":"Image pulls on fresh nodes dropped from ninety seconds to twenty after we switched the base to a distroless image."}
+{"id":"quarry-2-057","project":"Quarry","text":"Running integration tests in four parallel shards saves about nine minutes, but adding an eighth shard gave almost no further gain."}
+{"id":"quarry-2-058","project":"Quarry","text":"Prometheus memory usage halved once the request_id label was dropped from HTTP metrics, where it had created millions of series."}
+{"id":"quarry-2-059","project":"Quarry","text":"NAT gateway charges fell by about 1,200 pounds a month after adding VPC endpoints for S3 and the container registry."}
+{"id":"quarry-2-060","project":"Quarry","text":"Dev clusters scale to zero worker nodes from 20:00 to 07:00 and all weekend, saving roughly a third of their cost."}
+{"id":"quarry-2-061","project":"Quarry","text":"Logs at debug level cost us 3,400 pounds in one week during June, so production now defaults to info."}
+{"id":"quarry-2-062","project":"Quarry","text":"Spot instances handle CI runners and batch jobs only; customer-facing services stay on reserved capacity."}
+{"id":"quarry-2-063","project":"Quarry","text":"Unattached volumes are tagged by a weekly job and deleted after 30 days unless someone adds a keep label."}
+{"id":"quarry-2-064","project":"Quarry","text":"Quarry's monthly cloud budget is 48,000 pounds, with an alert to Rafael at 80 percent of forecast spend."}
+{"id":"quarry-2-065","project":"Quarry","text":"The metrics retention period is 15 days locally and 13 months downsampled, a compromise chosen to control storage spend."}
+{"id":"quarry-2-066","project":"Quarry","text":"Cross-zone traffic is the surprise item on the bill, so topology-aware routing is enabled for the busiest internal services."}
+{"id":"quarry-2-067","project":"Quarry","text":"Before buying another one-year savings plan, wait for the Pellmont capacity review so we don't commit to unused compute."}
+{"id":"quarry-2-068","project":"Quarry","text":"Standup is at 09:45 and limited to fifteen minutes; longer debugging discussions move to a separate call straight afterwards."}
+{"id":"quarry-2-069","project":"Quarry","text":"Fridays have no scheduled meetings, which the team protects for upgrades to local tooling, documentation and small cleanups."}
+{"id":"quarry-2-070","project":"Quarry","text":"Architecture decisions are recorded as short files in docs/adr, numbered sequentially and discussed at the fortnightly Wednesday review."}
+{"id":"quarry-2-071","project":"Quarry","text":"Retrospectives run every second Friday afternoon as the one agreed exception to meeting-free Fridays, capped at 45 minutes."}
+{"id":"quarry-2-072","project":"Quarry","text":"The Kubernetes 1.34 upgrade must finish by 28 February, leaving two weeks of slack before extended support pricing begins."}
+{"id":"quarry-2-073","project":"Quarry","text":"Larkspur Health's compliance audit starts on 14 April, and evidence of access reviews needs to be collected by 31 March."}
+{"id":"quarry-2-074","project":"Quarry","text":"Quarry's quarterly disaster recovery exercise is booked for 9 June, with a four-hour recovery target for the Frankfurt region."}
+{"id":"quarry-2-075","project":"Quarry","text":"Incident reviews happen within three working days, stay blameless, and end with no more than three actions, each with an owner."}
+{"id":"quarry-2-076","project":"Quarry","text":"Planning uses two-week sprints starting on Tuesdays, with about 20 percent of capacity held back for unplanned support work."}
+{"id":"quarry-2-077","project":"Quarry","text":"Holiday requests covering on-call weeks should be swapped directly with a colleague and then updated in the rota file."}
+{"id":"quarry-2-078","project":"Quarry","text":"Mei-Ling presents the platform roadmap to account managers on the last Monday of each month, using plain language and no diagrams of clusters."}
+{"id":"quarry-2-079","project":"Quarry","text":"Kwame prefers review requests with a short description of risk and rollback, and will send back pull requests that lack either."}
+{"id":"quarry-2-080","project":"Quarry","text":"Ingrid likes Helm values documented inline with a comment above each key, not collected in a separate reference page."}
+{"id":"quarry-2-081","project":"Quarry","text":"Femi would rather be phoned than messaged for anything involving data loss, at any hour, even when not on call."}
+{"id":"quarry-2-082","project":"Quarry","text":"Anouk is learning the networking stack this quarter and should be added as a second reviewer on VPC changes."}
+{"id":"quarry-2-083","project":"Quarry","text":"Priya is away from 3 to 17 May, and Rafael will approve state backend changes during that period."}
+{"id":"quarry-2-084","project":"Quarry","text":"A lesson from July: run helm template and diff the output, because a renamed value silently removed the memory requests."}
+{"id":"quarry-2-085","project":"Quarry","text":"Deleting a Terraform workspace never removes the cloud resources, so destroy them first or they keep costing money unnoticed."}
+{"id":"quarry-2-086","project":"Quarry","text":"Readiness probes should not call downstream services; one payment provider blip once marked every Quarry pod unready at the same moment."}
+{"id":"quarry-2-087","project":"Quarry","text":"Keep the Argo CD sync policy manual for prod, while dev and staging sync automatically from main."}
+{"id":"quarry-2-088","project":"Quarry","text":"The status page is updated within 15 minutes of declaring an incident, even if the only message is that investigation has started."}
+{"id":"quarry-2-089","project":"Quarry","text":"Scheduled workflows are offset from the top of the hour, after queued jobs delayed the 02:00 backup check by forty minutes."}
+{"id":"quarry-2-090","project":"Quarry","text":"Makefile targets are the agreed entry point for local work: make plan, make lint and make preview cover most daily tasks."}
+{"id":"quarry-2-091","project":"Quarry","text":"Halloway Media's account lead is Saoirse Brennan, who collects their feature requests and brings them to planning once a sprint."}
+{"id":"quarry-2-092","project":"Quarry","text":"The old Jenkins server is read-only now and will be switched off on 30 April once Vantrell's last job has moved."}
+{"id":"quarry-2-093","project":"Quarry","text":"Quarry preview environments are created by adding the preview label to a pull request and are destroyed when it closes."}
+{"id":"quarry-2-094","project":"Quarry","text":"Error budgets are set at 99.9 percent monthly availability; when half is spent, risky changes need a second reviewer."}
+{"id":"quarry-2-095","project":"Quarry","text":"Timezone confusion caused a missed maintenance window for Cobalt Ferry, so calendar invitations now include the UTC time in the title."}
+{"id":"top-01","project":"Tidepool","text":"New starters should run pnpm install, then pnpm db:seed, which creates three fake pools (Harbour, Elm Street, Northgate) with two weeks of bookable lanes."}
+{"id":"top-02","project":"Tidepool","text":"The slot picker must work by keyboard alone: arrow keys move between times, Enter books. Playwright covers this in e2e/slot-picker-keyboard.spec.ts, so don't skip it."}
+{"id":"top-03","project":"Tidepool","text":"Family booking sits behind the flag family_passes in flags.ts. It is on for Elm Street only until Priya confirms the refund flow handles partial cancellations."}
+{"id":"top-04","project":"Tidepool","text":"We delete guest bookings' names and phone numbers 90 days after the swim date. The nightly job keeps anonymised counts for the council's usage report."}
+{"id":"top-05","project":"Tidepool","text":"Incident 14 lesson: two swimmers got the last lane slot because we checked capacity outside the transaction. Booking now locks the session row with SELECT FOR UPDATE."}
+{"id":"top-06","project":"Tidepool","text":"Store session times as timestamptz and show them in the pool's own zone, never the browser's. The clock-change weekend broke the 01:30 aqua class listing once."}
+{"id":"top-07","project":"Tidepool","text":"Release notes go in CHANGELOG.md, written for pool front-desk staff. Say \"you can now move a booking\", not \"added PATCH endpoint\"."}
+{"id":"top-08","project":"Tidepool","text":"If Playwright tests hang locally, check nothing else is using port 3000. The config reuses an existing server and will happily test the wrong app."}
+{"id":"top-09","project":"Tidepool","text":"Our SMS reminders come from Pingwell. Contact Dana Okoro there for delivery problems, and quote account TP-204; the generic support form takes about a week."}
+{"id":"top-10","project":"Larkspur","text":"First-week task for newcomers: trace one invoice from the CreateInvoice gRPC call through the invoice.created Kafka topic to the ledger table, then write down anything confusing."}
+{"id":"top-11","project":"Larkspur","text":"PDF invoices must be tagged for screen readers, with a real table for line items. Mateus checks each template change with NVDA before it merges."}
+{"id":"top-12","project":"Larkspur","text":"The flag stripe_payment_element controls the new checkout path. Roll it out 5%, 25%, then 100%, waiting two full business days between steps."}
+{"id":"top-13","project":"Larkspur","text":"Invoices and ledger entries are kept for seven years. Raw Stripe webhook payloads are purged after 30 days, so copy anything needed for a dispute before then."}
+{"id":"top-14","project":"Larkspur","text":"After the duplicate-charge incident in March, every Stripe call must send an idempotency key built from invoice ID and attempt number. Reviewers block merges without it."}
+{"id":"top-15","project":"Larkspur","text":"Due dates are calendar dates with no time zone; timestamps are UTC. Overdue reminders fire at 09:00 in the customer's billing zone, not ours."}
+{"id":"top-16","project":"Larkspur","text":"Any proto change that renames or removes a field needs a release note under Breaking in docs/releases.md and two weeks' warning to the dashboard team."}
+{"id":"top-17","project":"Larkspur","text":"Run make dev to start Postgres and Kafka in Docker. If consumers sit idle, the topics probably weren't created, so run make topics."}
+{"id":"top-18","project":"Larkspur","text":"Our bank file partner is Quillon Financial. Settlement questions go to Ren Adebayo, who only answers the shared mailbox on weekdays before 16:00 London time."}
+{"id":"top-19","project":"Cinder","text":"New joiners get read-only BigQuery access on day one and write access to the cinder_dev dataset only after pairing on one backfill."}
+{"id":"top-20","project":"Cinder","text":"Dashboard charts fed by Cinder must not rely on red and green alone. We add up and down arrows to the sales change columns in the mart tables."}
+{"id":"top-21","project":"Cinder","text":"The Airflow variable use_new_returns_model switches between returns_v1 and returns_v2 in dbt. Keep both until month-end totals match for two months running."}
+{"id":"top-22","project":"Cinder","text":"Raw till exports in the landing bucket expire after 60 days; aggregated daily sales are kept indefinitely. Customer emails are hashed before they reach any mart."}
+{"id":"top-23","project":"Cinder","text":"The 8 May gap happened because a shop uploaded an empty CSV and the task still succeeded. load_sales now fails if row count is zero."}
+{"id":"top-24","project":"Cinder","text":"Sales days are defined in each shop's local time. A sale at 00:30 in Lisbon belongs to that date, even if UTC says otherwise."}
+{"id":"top-25","project":"Cinder","text":"Tell the finance team before shipping any change that alters historical figures. The note in RELEASES.md should name the affected tables and date range."}
+{"id":"top-26","project":"Cinder","text":"Set AIRFLOW_HOME to .airflow inside the repo and run pytest tests/dags first. A DAG import error otherwise only shows up in the web UI."}
+{"id":"top-27","project":"Cinder","text":"Till data comes from Brackenpoint POS. Their technical contact is Sunniva Hale; schema changes are supposedly announced a month ahead, but verify with them each quarter."}
+{"id":"top-28","project":"Moss","text":"New developers should install the app on both a real Android phone and an iPhone in week one, because watering notifications behave differently on simulators."}
+{"id":"top-29","project":"Moss","text":"Every plant photo needs a text label for VoiceOver and TalkBack, defaulting to the plant's nickname. Buttons must still fit at 200% text size."}
+{"id":"top-30","project":"Moss","text":"The light meter is behind the flag light_meter_beta. Keep it off on Android until the Kotlin plugin gives sensible readings on low-end camera sensors."}
+{"id":"top-31","project":"Moss","text":"Plant diaries live only in SQLite on the phone. If a user deletes their account, we also remove server backups within 14 days."}
+{"id":"top-32","project":"Moss","text":"Version 2.3 wiped reminders for some users after a schema migration. Every migration now gets a test that upgrades a saved database from the previous release."}
+{"id":"top-33","project":"Moss","text":"Schedule watering reminders by local wall-clock time, so 08:00 stays 08:00 after travel or clock changes. Reschedule all pending notifications when the zone changes."}
+{"id":"top-34","project":"Moss","text":"Store release notes are at most three short lines, friendly, with no jargon. Fastlane reads them from fastlane/metadata, so edit them there, not in the console."}
+{"id":"top-35","project":"Moss","text":"On a fresh Mac, run bundle install before any Fastlane command, then pod install inside ios/. Using the system Ruby causes confusing signing errors."}
+{"id":"top-36","project":"Moss","text":"Species data is licensed from Fernhollow Botanic Data. Ask for Theo Marsh about wrong care advice; the licence renews every September."}
+{"id":"top-37","project":"Quarry","text":"New platform engineers shadow one on-call week before joining the rota, and their first pull request should fix something confusing in docs/onboarding.md."}
+{"id":"top-38","project":"Quarry","text":"Grafana dashboards need labelled line styles as well as colours, since two team members are colour-blind. Copy the panel settings from the service-health template."}
