@@ -1,7 +1,7 @@
 // Removes the text hippo made from a source, sleep-merged rows and extracted facts, in the source's
 // own removal. Leaf module: delete-and-batch.ts and raw-archive.ts both call it.
 import { RejectedValueError } from '../../../base/errors/api-errors.js';
-import { takenOver } from '../../../base/memory/keep-rules.js';
+import { saidAgain, takenOver } from '../../../base/memory/keep-rules.js';
 import type { MemoryEntry } from '../../../base/memory/entry.js';
 import {
   isFactEdit,
@@ -34,6 +34,7 @@ import {
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { deleteMemoryOnlyGraphRows } from '../graph/graph-writes.js';
 import { handleSqlStamp } from '../runtime/handle-clock.js';
+import type { StoreModel } from '../runtime/open.js';
 import { tagsOf } from '../runtime/rule-sql.js';
 import { rowsHoldingTexts } from '../sharing/copy-rows.js';
 import { readEntriesByIds } from './entry-reads.js';
@@ -198,17 +199,18 @@ export function passFactsToTwins(
 
 type TwinTarget = { readonly id: string; readonly twinId?: string };
 
-/** Call it before the deletes, in their transaction: it reads the twins' marks and tags, and the
- * function it returns passes those and the facts of each twin that went to the row that stays. */
+/** Call it before the deletes, in their transaction: it reads each twin, and the function it returns
+ * passes the marks, tags, facts and sayings of each twin that went to the row that stays. */
 export function twinHandover(
   db: DatabaseSyncLike,
   targets: readonly TwinTarget[],
+  rules: StoreModel,
 ): (went: readonly TwinTarget[]) => void {
   const ids = targets.flatMap(({ id, twinId }) => (twinId === undefined ? [] : [id]));
   const before = readEntriesByIds(db, ids, ALL_TENANTS);
   return (went) => {
     passFactsToTwins(db, went);
-    passMarksToTwins(db, went, before);
+    passMarksToTwins(db, went, before, rules);
   };
 }
 
@@ -217,25 +219,44 @@ function passMarksToTwins(
   db: DatabaseSyncLike,
   went: readonly TwinTarget[],
   before: ReadonlyMap<string, MemoryEntry>,
+  { clock, strength }: StoreModel,
 ): void {
   const stays = went.flatMap(({ twinId }) => twinId ?? []);
   const kept = readEntriesByIds(db, stays, ALL_TENANTS);
   const changed = new Map<string, MemoryEntry>();
+  const now = clock();
   for (const { id, twinId = '' } of went) {
     const row = changed.get(twinId) ?? kept.get(twinId);
     const gone = before.get(id);
-    const taken = row && gone && takenOver(row, gone);
-    if (row && taken) changed.set(row.id, { ...row, ...taken });
+    if (!row || !gone) continue;
+    const taken = takenOver(row, gone);
+    const marked = taken ? { ...row, ...taken } : row;
+    const next = saidAgain(marked, gone, now, strength) ?? (taken ? marked : null);
+    if (next) changed.set(row.id, next);
   }
   const rows = [...changed.values()];
   const update = cachedStatement(
     db,
-    `UPDATE memories SET tags_json = ?, outcome_positive = ?, outcome_negative = ?, updated_at = ?
+    `UPDATE memories SET tags_json = ?, outcome_positive = ?, outcome_negative = ?, earliest_at = ?,
+       retrieval_count = ?, half_life_days = ?, last_retrieved = ?, strength = ?, emotional_valence = ?,
+       updated_at = ?
      WHERE id = ?`,
   );
   for (const row of rows) {
     const tags = JSON.stringify(row.tags);
-    update.run(tags, row.outcomePositive, row.outcomeNegative, handleSqlStamp(db), row.id);
+    update.run(
+      tags,
+      row.outcomePositive,
+      row.outcomeNegative,
+      row.earliestAt ?? null,
+      row.retrievalCount,
+      row.halfLifeDays,
+      row.lastRetrieved,
+      row.strength,
+      row.emotionalValence,
+      handleSqlStamp(db),
+      row.id,
+    );
   }
   const keptIds = rows.map((row) => row.id);
   replaceFtsRows(db, rows, keptIds);

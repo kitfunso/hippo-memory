@@ -5,15 +5,17 @@ import {
   CHURN_STALE_TAG,
   COMPACTION_MEMORY_TAG,
   EXTRACTED_TAG,
+  markRetrieved,
   RECALL_ONLY_TAGS,
   REFINED_TAG,
   USER_RULE_TAG,
   type MemoryEntry,
 } from './entry.js';
 import { isQuarantineScope, isSuperseded } from './liveness.js';
+import { oldestSavedAt } from './saved-day.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from './stale-mark.js';
-import { calculateStrength, type StrengthModel } from './strength.js';
-import { searchTags } from '../util/trust-tags.js';
+import { calculateStrength, EMOTIONAL_MULTIPLIERS, type StrengthModel } from './strength.js';
+import { searchTags, UNTRUSTED_TAGS } from '../util/trust-tags.js';
 
 /** An imported agent memory is kept for good: the agent's note file is its record. It needs its
  * tool's tag and a source with that tool's prefix, since merge copies source tags onto rows
@@ -112,4 +114,36 @@ export function takenOver(
   const same = good === (kept.outcomePositive ?? 0) && bad === (kept.outcomeNegative ?? 0);
   if (same && added.length === 0) return null;
   return { tags: [...kept.tags, ...added], outcomePositive: good, outcomeNegative: bad };
+}
+
+// Only `remember` rows count: an import, a capture or sleep itself can read one saying twice.
+function isSaying(row: MemoryEntry): boolean {
+  return (
+    (row.source === 'cli' || row.source === 'cli-global') &&
+    row.confidence !== 'stale' &&
+    !row.tags.some((t) => OWN_ROW_TAGS.has(t) || UNTRUSTED_TAGS.includes(t))
+  );
+}
+
+/** `kept` with the first date and one more recall when it and `gone`, a copy of its text, were both
+ * saved by `remember`; null otherwise. */
+export function saidAgain(
+  kept: MemoryEntry,
+  gone: MemoryEntry,
+  now: Date,
+  model: StrengthModel,
+): MemoryEntry | null {
+  if (!isSaying(kept) || !isSaying(gone)) return null;
+  const weight = (row: MemoryEntry): number => EMOTIONAL_MULTIPLIERS[row.emotionalValence];
+  const both: MemoryEntry = {
+    ...kept,
+    // One saying can be an --error; its `error` tag comes along, so its weight must too.
+    emotionalValence: (weight(gone) > weight(kept) ? gone : kept).emotionalValence,
+    earliestAt: oldestSavedAt([kept.id, gone.id], [kept, gone]) ?? kept.earliestAt,
+    retrievalCount: Math.max(kept.retrievalCount, gone.retrievalCount),
+    halfLifeDays: Math.max(kept.halfLifeDays, gone.halfLifeDays),
+  };
+  const later = Math.max(Date.parse(kept.lastRetrieved), Date.parse(gone.lastRetrieved));
+  const [next] = markRetrieved([both], new Date(later), model);
+  return { ...next, strength: calculateStrength(next, now, model) };
 }

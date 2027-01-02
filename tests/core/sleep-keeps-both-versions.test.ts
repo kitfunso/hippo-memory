@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { Layer } from '../../src/base/memory/entry.js';
+import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
+import { savedAt } from '../../src/base/memory/saved-day.js';
+import { calculateStrength, PRODUCTION_STRENGTH } from '../../src/base/memory/strength.js';
 import { heldTexts } from '../../src/base/util/same-text.js';
 import { DAY_MS } from '../../src/base/util/time.js';
 import { consolidate } from '../../src/index.js';
@@ -194,4 +197,144 @@ it('a dry run counts the merges the real run writes', async () => {
   };
   expect(await counts(true)).toEqual([2, 1]);
   expect(await counts(false)).toEqual([2, 1]);
+});
+
+describe('a note said again in the same words', () => {
+  interface Cases {
+    repeats: { id: string; sayings: string[] }[];
+    lookalikes: { id: string; a: string; b: string }[];
+  }
+  const fixture = new URL('../fixtures/said-twice-cases.json', import.meta.url);
+  const { repeats, lookalikes }: Cases = JSON.parse(readFileSync(fixture, 'utf8'));
+  const store = (name: string): string => makeRoot(name, { config: { replay: { count: 0 } } });
+  const saidDaysAgo = (content: string, days: number, over: Partial<MemoryEntry> = {}): MemoryEntry => {
+    const at = new Date(Date.now() - days * DAY_MS).toISOString();
+    return { ...createMemory(content), created: at, lastRetrieved: at, validFrom: at, ...over };
+  };
+  const write = (root: string, ...rows: MemoryEntry[]): void => {
+    for (const row of rows) writeEntry(root, row);
+  };
+  const sleep = async (root: string): Promise<MemoryEntry[]> => {
+    await sleepWholeStore(apiCtx(root), { noShare: true });
+    return loadAllEntries(root, 'default');
+  };
+  const sayAll = (root: string, sayings: readonly string[]): MemoryEntry[] => {
+    const rows = sayings.map((text, i) => saidDaysAgo(text, (sayings.length - 1 - i) * 3));
+    write(root, ...rows);
+    return rows;
+  };
+
+  it.each(repeats)('$id stays once, stronger, with the first date', async ({ sayings }) => {
+    const root = store('said-again');
+    const said = sayAll(root, sayings);
+    const [first, newest] = [said[0], said[said.length - 1]];
+
+    const rows = await sleep(root);
+
+    expect(rows).toHaveLength(1);
+    expect(savedAt(rows[0])).toBe(first.created);
+    expect(rows[0].retrievalCount).toBe(sayings.length - 1);
+    expect(rows[0].halfLifeDays).toBe(newest.halfLifeDays + 2 * (sayings.length - 1));
+    const now = new Date();
+    expect(calculateStrength(rows[0], now, PRODUCTION_STRENGTH)).toBeGreaterThanOrEqual(
+      calculateStrength(newest, now, PRODUCTION_STRENGTH),
+    );
+  });
+
+  it.each(lookalikes)('$id keeps both look-alikes as they were', async ({ a, b }) => {
+    const root = store('said-alike');
+    const said = sayAll(root, [a, b]);
+
+    const rows = await sleep(root);
+
+    for (const row of said) {
+      const held = rows.find((r) => r.id === row.id);
+      expect(held?.retrievalCount).toBe(0);
+      expect(held?.earliestAt ?? null).toBeNull();
+      // Sleep's merge of near texts may shorten a source's half-life; it must never lengthen it.
+      expect(held?.halfLifeDays).toBeLessThanOrEqual(row.halfLifeDays);
+    }
+  });
+
+  it.each<[string, Partial<MemoryEntry>]>([
+    ['an imported note', { source: 'import:notes' }],
+    ['a captured note', { source: 'capture' }],
+    ['a git lesson', { source: 'git-learn' }],
+    ['a stale copy', { confidence: 'stale' }],
+    ['an extracted fact', { tags: ['extracted'] }],
+    ['untrusted text', { tags: ['untrusted-origin'] }],
+  ])('%s gives no date and no gain', async (_name, over) => {
+    for (const [oldOver, newOver] of [
+      [over, {}],
+      [{}, over],
+    ]) {
+      const root = store('said-not');
+      const text = 'the nightly export runs before the ledger closes';
+      const said = [saidDaysAgo(text, 3, oldOver), saidDaysAgo(text, 0, newOver)];
+      write(root, ...said);
+
+      const rows = await sleep(root);
+
+      expect(rows).toHaveLength(1);
+      expect(rows[0].earliestAt ?? null).toBeNull();
+      expect(rows[0].retrievalCount).toBe(0);
+      expect(rows[0].halfLifeDays).toBe(said.find((r) => r.id === rows[0].id)?.halfLifeDays);
+    }
+  });
+
+  it('an older copy that recalls kept alive stays, and takes the date of its own saying and the newest saying as its anchor', async () => {
+    const root = store('said-older-kept');
+    const text = 'the warehouse sync reads from the replica';
+    const older = saidDaysAgo(text, 3, { retrievalCount: 5, halfLifeDays: 200 });
+    const newer = saidDaysAgo(text, 0);
+    write(root, older, newer);
+
+    await deduplicateStore(sqliteStore(root));
+
+    const rows = loadAllEntries(root, 'default');
+    expect(rows).toMatchObject([
+      { id: older.id, retrievalCount: 6, halfLifeDays: newer.halfLifeDays + 2, lastRetrieved: newer.created },
+    ]);
+    expect(savedAt(rows[0])).toBe(older.created);
+  });
+
+  it.each([
+    ['first', 100, 0],
+    ['last', 0, 100],
+  ])('an --error saying that came %s gives its weight to the note that stays', async (_when, error, plain) => {
+    const root = store('said-as-error');
+    const text = 'never push to the release branch on a friday';
+    // The recall makes the plain copy the one that stays.
+    const said = saidDaysAgo(text, plain, { retrievalCount: 1 });
+    write(root, saidDaysAgo(text, error, { tags: ['error'], emotionalValence: 'negative' }), said);
+
+    await deduplicateStore(sqliteStore(root));
+
+    expect(loadAllEntries(root, 'default')).toMatchObject([
+      { id: said.id, tags: ['error'], emotionalValence: 'negative', retrievalCount: 2 },
+    ]);
+  });
+
+  it('the store holds the strength of the joined note', async () => {
+    const root = store('said-long-ago');
+    const text = 'the audit export needs the signed manifest';
+    write(root, saidDaysAgo(text, 200), saidDaysAgo(text, 100));
+
+    await deduplicateStore(sqliteStore(root));
+
+    const [row] = loadAllEntries(root, 'default');
+    expect(row.strength).toBeLessThan(1);
+    expect(row.strength).toBeCloseTo(calculateStrength(row, new Date(), PRODUCTION_STRENGTH), 4);
+  });
+
+  it('a second sleep with no new saying adds nothing', async () => {
+    const root = store('said-slept-twice');
+    sayAll(root, repeats[0].sayings);
+    const counted = (rows: MemoryEntry[]) =>
+      rows.map((r) => [r.id, r.earliestAt, r.retrievalCount, r.halfLifeDays, r.lastRetrieved]);
+
+    const once = counted(await sleep(root));
+
+    expect(counted(await sleep(root))).toEqual(once);
+  });
 });

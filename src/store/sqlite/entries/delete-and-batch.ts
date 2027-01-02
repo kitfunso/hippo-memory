@@ -192,7 +192,7 @@ function deleteTargetRow(
  * went, once per id. A twin's facts, marks and tags pass to the row that stays. */
 export function deleteEntriesInBatches(
   db: DatabaseSyncLike,
-  { hippoRoot }: StoreFiles,
+  files: StoreFiles,
   targets: readonly { id: string; reason: string; twinId?: string }[],
   opts: { actor?: string; automatic?: boolean },
 ): boolean[] {
@@ -203,7 +203,7 @@ export function deleteEntriesInBatches(
         db,
         chunk.map((target) => target.id),
       );
-      const passToTwins = twinHandover(db, chunk);
+      const passToTwins = twinHandover(db, chunk, files);
       const went = chunk.filter(({ id, reason }) => {
         const row = rows.get(id);
         return row !== undefined && deleteTargetRow(db, row, { ...opts, reason }) !== null;
@@ -215,7 +215,7 @@ export function deleteEntriesInBatches(
     });
     for (const id of deleted) {
       gone.add(id);
-      purgeMirrorBestEffort(hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
+      purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'deleteEntry' });
     }
   }
   return targets.map((target) => gone.delete(target.id));

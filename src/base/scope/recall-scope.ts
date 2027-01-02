@@ -11,14 +11,15 @@ import { isQuarantineScope, QUARANTINE_SCOPE_PREFIX } from '../memory/liveness.j
 import { isPersonalScope } from '../util/same-text.js';
 import {
   CONNECTOR_SOURCE_TAGS,
-  FILE_ORIGIN_TAG,
+  INSTRUCTION_LIKE_TAG,
   UNTRUSTED_ORIGIN_TAG,
+  UNTRUSTED_TAGS,
 } from '../util/trust-tags.js';
 import { hadZeroByte, hasZeroByte } from '../util/zero-byte.js';
 
 export { isPersonalScope };
 
-export { CONNECTOR_SOURCE_TAGS, UNTRUSTED_ORIGIN_TAG };
+export { CONNECTOR_SOURCE_TAGS, INSTRUCTION_LIKE_TAG, UNTRUSTED_ORIGIN_TAG, UNTRUSTED_TAGS };
 
 export { isQuarantineScope, QUARANTINE_SCOPE_PREFIX };
 
@@ -84,19 +85,6 @@ export function isConnectorRow({
     CONNECTOR_SOURCE_TAGS.some((tag) => tags.includes(tag))
   );
 }
-
-/** What a member's flagged row in a shared scope carries: held for review on a store that reviews, else kept;
- * either way it prints framed. */
-export const INSTRUCTION_LIKE_TAG = 'instruction-like';
-
-/** Each tag that makes a row print framed. The connector ones frame rows written before
- * UNTRUSTED_ORIGIN_TAG too. */
-export const UNTRUSTED_TAGS: readonly string[] = [
-  UNTRUSTED_ORIGIN_TAG,
-  FILE_ORIGIN_TAG,
-  INSTRUCTION_LIKE_TAG,
-  ...CONNECTOR_SOURCE_TAGS,
-];
 
 interface ProjectRow {
   readonly originProject?: string | null;

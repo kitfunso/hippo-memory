@@ -13,6 +13,19 @@ export const FILE_ORIGIN_TAG = 'origin:file';
 
 export const FILE_MARKS: readonly string[] = [UNTRUSTED_ORIGIN_TAG, FILE_ORIGIN_TAG];
 
+/** What a member's flagged row in a shared scope carries: held for review on a store that reviews, else kept;
+ * either way it prints framed. */
+export const INSTRUCTION_LIKE_TAG = 'instruction-like';
+
+/** Each tag that makes a row print framed. The connector ones frame rows written before
+ * UNTRUSTED_ORIGIN_TAG too. */
+export const UNTRUSTED_TAGS: readonly string[] = [
+  UNTRUSTED_ORIGIN_TAG,
+  FILE_ORIGIN_TAG,
+  INSTRUCTION_LIKE_TAG,
+  ...CONNECTOR_SOURCE_TAGS,
+];
+
 /** The tags that search and rank read. The marks of a file note are no words of it, so they must
  * not move it in a result list. */
 export function searchTags(tags: readonly string[]): readonly string[] {
