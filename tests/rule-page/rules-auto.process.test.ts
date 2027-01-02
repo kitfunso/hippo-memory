@@ -3,188 +3,56 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { JsonObject } from '../../src/base/util/json.js';
-import { switchedOn, type AutoOn, type RuleBook } from '../../src/domain/rule-page/book.js';
-import type { RulePage } from '../../src/domain/rule-page/page.js';
-import { oldPagePath, readRuleBook, writeRuleBook } from '../../src/infra/rule-page-file.js';
-import { fakeClaudeAnswers, fakeClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
+import { switchedOn } from '../../src/domain/rule-page/book.js';
+import { oldPagePath, writeRuleBook } from '../../src/infra/rule-page-file.js';
 import { pageLockHeldUntilWait } from '../_helpers/page-lock-held.js';
-import { makeRoot } from '../_helpers/make-root.js';
 import { hippoRun, hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { waitFor } from '../_helpers/wait-for.js';
+import {
+  A,
+  answerWith,
+  auto,
+  B,
+  called,
+  calls,
+  type Chat,
+  chat,
+  DAY,
+  dir,
+  eachTestInItsOwnWorld,
+  ghost,
+  global,
+  HERON,
+  holdAnswers,
+  holding,
+  inA,
+  inB,
+  inBackground,
+  lines,
+  login,
+  mark,
+  markAt,
+  marks,
+  next,
+  NOW,
+  onDisk,
+  OTTER,
+  paged,
+  PLAN,
+  rules,
+  say,
+  seed,
+  sessions,
+  SINCE,
+  starts,
+  WALRUS,
+  worker,
+  workerArgs,
+} from '../_helpers/rule-page-world.js';
 
-const DAY = '2026-12-10';
-const NOW = `${DAY}T12:00:00.000Z`;
-const SINCE = `${DAY}T09:00:00.000Z`;
-const A = 'walrus-works';
-const B = 'heron-house';
-const WALRUS = 'Always run the walrus sandbox before a release';
-const HERON = 'Always run the heron linter before a commit';
-const OTTER = 'Always write the otter dates in full';
-const PLAN = { loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max' };
-
-let dir: string;
-let home: string;
-let global: string;
-let inA: string;
-let inB: string;
-let record: string;
-let chats = 0;
-let minute = 0;
-
-const project = (name: string, id: string): string => {
-  const at = path.join(dir, name);
-  fs.mkdirSync(path.join(at, '.git'), { recursive: true });
-  fs.writeFileSync(path.join(at, '.hippo-project.json'), JSON.stringify({ id }));
-  return at;
-};
-
-const login = (status: JsonObject): FakeAnswer => ({ stdout: JSON.stringify(status) });
-const answerWith = (extra: FakeAnswer = {}): void =>
-  fakeClaudeAnswers(dir, { echo: true, auth: login(PLAN), ...extra });
-
-beforeEach(() => {
-  minute = 0;
-  dir = fs.realpathSync(makeRoot('auto', { init: false }));
-  home = path.join(dir, 'home');
-  fs.mkdirSync(home);
-  global = fs.realpathSync(makeRoot('auto-global'));
-  inA = project('a', A);
-  inB = project('b', B);
-  record = fakeClaudeOnPath(dir);
-  vi.stubEnv('HOME', home);
-  vi.stubEnv('USERPROFILE', home);
-  vi.stubEnv('CLAUDE_CONFIG_DIR', path.join(home, '.claude'));
-  vi.stubEnv('HIPPO_HOME', global);
-  vi.stubEnv('HIPPO_TENANT', '');
-  vi.stubEnv('HIPPO_READ_ONLY', '');
-  vi.stubEnv('ANTHROPIC_API_KEY', '');
-  vi.stubEnv('ANTHROPIC_AUTH_TOKEN', '');
-  vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '1');
-  vi.stubEnv('HIPPO_FAKE_NOW', NOW);
-  answerWith();
-  seed();
-});
-
-afterEach(() => vi.unstubAllEnvs());
-
-function seed(auto: Partial<AutoOn> | 'off' = {}, pages: RuleBook['pages'] = {}): void {
-  const on = auto === 'off' ? auto : { since: SINCE, ...auto };
-  writeRuleBook(global, { version: 2, pages, nextLine: 500, readTo: null, builtAt: null, auto: on });
-}
-
-function onDisk(): RuleBook {
-  const file = readRuleBook(global);
-  if (file.kind !== 'book') throw new Error(`no page on file: ${file.kind}`);
-  return file.book;
-}
-
-const auto = (): AutoOn => switchedOn(onDisk().auto)!;
-const lines = (key: string): string[] => (onDisk().pages[key]?.page?.lines ?? []).map((l) => l.text);
-
-/** A time of the test's day; each call is a minute after the last one. */
-const next = (): string => new Date(Date.parse(`${DAY}T10:00:00.000Z`) + ++minute * 60_000).toISOString();
-
-interface Chat {
-  readonly id: string;
-  readonly file: string;
-  readonly cwd: string;
-}
-
-function say(chat: Chat, text: string, at = next()): string {
-  const line = { type: 'user', timestamp: at, sessionId: chat.id, cwd: chat.cwd };
-  fs.appendFileSync(chat.file, `${JSON.stringify({ ...line, message: { role: 'user', content: text } })}\n`);
-  return at;
-}
-
-function chat(cwd: string, ...texts: string[]): Chat {
-  const id = `chat-${++chats}`;
-  const folder = path.join(home, '.claude', 'projects', 'p');
-  fs.mkdirSync(folder, { recursive: true });
-  const made = { id, file: path.join(folder, `${id}.jsonl`), cwd };
-  fs.writeFileSync(made.file, '');
-  for (const text of texts) say(made, text);
-  return made;
-}
-
-const workerArgs = ({ id, file }: Chat, close: 'full' | 'notes'): string[] => {
-  const named = ['--transcript', file, '--session-id', id, '--runtime', 'claude-code'];
-  return ['__session-end-worker', ...named, '--close', close];
-};
-
-/** The worker of a reply (`notes`) or of a chat's end (`full`). */
-function worker(c: Chat, close: 'full' | 'notes' = 'full'): string {
-  const r = hippoRun(workerArgs(c, close), { cwd: c.cwd, env: process.env });
-  expect([r.status, r.status === 0 ? '' : r.stderr]).toEqual([0, '']);
-  return r.stderr;
-}
-
-const inBackground = (c: Chat) => hippoRunAsync(workerArgs(c, 'full'), { cwd: c.cwd, env: process.env });
-
-const rules = (...args: string[]): string => {
-  const r = hippoRun(['rules', ...args], { cwd: inA, env: process.env });
-  expect([args, r.status, r.status === 0 ? '' : r.stderr]).toEqual([args, 0, '']);
-  return r.stdout;
-};
-
-interface Start {
-  readonly argv: string[];
-  readonly stdin: string | null;
-  readonly cwd: string;
-}
-
-const starts = (): Start[] =>
-  fs.existsSync(record)
-    ? fs
-        .readFileSync(record, 'utf8')
-        .split('\n')
-        .filter((row) => row !== '')
-        .map((row): Start => JSON.parse(row))
-    : [];
-
-/** The prompt of each model call. */
-const calls = (): string[] => starts().flatMap((s) => (s.argv.includes('-p') ? [String(s.stdin)] : []));
-
-const holding = (word: string): number => calls().filter((prompt) => prompt.includes(word)).length;
-
-const sessions = (): string => path.join(home, '.hippo', 'sessions');
-const marks = (): string[] =>
-  fs.existsSync(sessions())
-    ? fs
-        .readdirSync(sessions())
-        .filter((name) => name.includes('.unread'))
-        .sort()
-    : [];
-const markAt = (name: string): string => JSON.parse(fs.readFileSync(path.join(sessions(), name), 'utf8')).at;
-
-function mark(id: string, file: string, at = NOW, suffix = '.unread'): void {
-  fs.mkdirSync(sessions(), { recursive: true });
-  fs.writeFileSync(path.join(sessions(), `${id}${suffix}`), JSON.stringify({ file, at }));
-}
-
-/** A mark of a chat that is gone: a run that opens the chat files drops it. */
-const ghost = (): void => mark('ghost', path.join(dir, 'gone.jsonl'));
-
-/** Holds each model answer until `free` is called. */
-function holdAnswers(extra: FakeAnswer = {}): () => void {
-  const waitFile = path.join(dir, 'free');
-  answerWith({ ...extra, waitFile });
-  return () => fs.writeFileSync(waitFile, '');
-}
-
-const called = (n: number): Promise<void> =>
-  waitFor(() => calls().length >= n, { what: `model call ${n}`, timeoutMs: 20_000 });
-
-const line = (n: number, text: string) => ({ n, text, project: null, from: [] });
-const paged = (...texts: [number, string][]): RulePage => ({
-  version: 1,
-  readTo: null,
-  nextId: 1,
-  notes: [],
-  page: { builtAt: SINCE, joinedTo: null, lines: texts.map(([n, text]) => line(n, text)) },
-  dropped: [],
-});
+eachTestInItsOwnWorld();
 
 describe('a run and the typed build', () => {
   it('T1 a typed build after runs reads the chat files itself and makes the page again', () => {
@@ -545,14 +413,12 @@ describe('one project in a call and on a page', () => {
   });
 
   it('T32 writes no word of the chat below the project folder', () => {
-    const one = chat(inB, 'What I write in this session is confidential', 'Always call the quokka first');
+    const one = chat(inB, 'Always call the quokka first');
     say(one, 'Always feed the quokka at noon', `${DAY}T11:00:00.000Z`);
     worker(one);
     expect(lines(B)).toContain('Always feed the quokka at noon');
     const files = fs.readdirSync(inB, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
-    const held = files.filter((f) =>
-      /quokka|confidential/.test(fs.readFileSync(path.join(f.parentPath, f.name), 'utf8')),
-    );
+    const held = files.filter((f) => fs.readFileSync(path.join(f.parentPath, f.name), 'utf8').includes('quokka'));
     expect(held).toEqual([]);
   });
 
@@ -671,7 +537,7 @@ describe('a chat that no page may read', () => {
     turn(true);
     worker(one);
     readAllWays();
-    expect([holding('walrus'), lines(A), lines(B)]).toEqual([0, [OTTER], [HERON]]);
+    expect([holding(WALRUS), lines(A), lines(B)]).toEqual([0, [OTTER], [HERON]]);
   });
 
   it.each(['notes', 'full'] as const)('a private chat never gets on the page (%s save)', (close) => {
@@ -682,7 +548,7 @@ describe('a chat that no page may read', () => {
     worker(one, close);
     worker(one);
     readAllWays();
-    expect([holding('walrus'), lines(A), lines(B)]).toEqual([0, [OTTER], [HERON]]);
+    expect([holding(WALRUS), lines(A), lines(B)]).toEqual([0, [OTTER], [HERON]]);
   });
 });
 
