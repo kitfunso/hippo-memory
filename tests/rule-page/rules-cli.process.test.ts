@@ -170,7 +170,7 @@ describe('hippo rules', () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-not-to-be-printed');
     vi.stubEnv('HIPPO_READ_ONLY', '1');
     const out = await ok('build', '--dry-run');
-    expect(out).toContain('About 4 calls');
+    expect(out).toContain('About 5 calls');
     expect(out).toContain('ANTHROPIC_API_KEY is set: that key pays.');
     expect(out).not.toContain('not-to-be-printed');
     expect([starts(), bytes(), fs.existsSync(`${rulePagePath(global)}.lock`)]).toEqual([0, null, false]);

@@ -1,6 +1,7 @@
-// The fixed form of a rule check: the parser and what each field means. Type imports only, so node
-// can run this file alone. Pure: no file, no clock and no limit; check-runner.ts holds the limit.
-import type { JsonObject, JsonValue } from '../util/json.js';
+// The fixed form of a rule check: the parser and what each field means. Pure: no file, no clock and no
+// limit; check-runner.ts holds the limit.
+import { isJsonObject, isJsonString, type JsonObject, type JsonValue } from '../util/json.js';
+import { words } from '../util/typed-words.js';
 import type { TurnWork } from './turn-work.js';
 
 const KINDS = [
@@ -13,9 +14,12 @@ const KINDS = [
   'file',
 ] as const;
 export type CheckKind = (typeof KINDS)[number];
+/** A condition can also look at what the user typed in the turn. */
+const CONDITION_KINDS = [...KINDS, 'user'] as const;
+export type ConditionKind = (typeof CONDITION_KINDS)[number];
 
 export interface CheckCondition {
-  readonly in: readonly CheckKind[];
+  readonly in: readonly ConditionKind[];
   readonly path?: string;
   readonly find: readonly string[];
   readonly order?: 'before' | 'after';
@@ -37,14 +41,9 @@ export interface CheckHit {
 }
 
 const MAX_FORMS = 3;
-const MAX_PATTERNS = 10;
+const MAX_PATTERNS = 20;
 const MAX_PATTERN_CHARS = 600;
 const SHOWN_CHARS = 200;
-
-// The guards of base/util/json.ts again: an import of a value would stop node from running this file.
-const isText = (value: JsonValue): value is string => typeof value === 'string';
-const isFields = (value: JsonValue | undefined): value is JsonObject =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const onlyKeys = (fields: JsonObject, known: readonly string[]): boolean =>
   Object.keys(fields).every((key) => known.includes(key));
@@ -61,7 +60,7 @@ function compiles(pattern: string): boolean {
 }
 
 const isPattern = (value: JsonValue): value is string =>
-  isText(value) && value !== '' && value.length <= MAX_PATTERN_CHARS && compiles(value);
+  isJsonString(value) && value !== '' && value.length <= MAX_PATTERN_CHARS && compiles(value);
 
 function patternsOf(value: JsonValue | undefined): readonly string[] | null {
   if (value === undefined) return null;
@@ -69,12 +68,15 @@ function patternsOf(value: JsonValue | undefined): readonly string[] | null {
   return list.length > 0 && list.every(isPattern) ? list : null;
 }
 
-const kindOf = (value: JsonValue): CheckKind | undefined => KINDS.find((kind) => kind === value);
-
-function kindsOf(value: JsonValue | undefined): readonly CheckKind[] | null {
+function kindsOf<K extends ConditionKind>(
+  value: JsonValue | undefined,
+  known: readonly K[],
+): readonly K[] | null {
   if (value === undefined) return null;
   const list = listed(value);
-  const kinds = list.map(kindOf).filter((kind) => kind !== undefined);
+  const kinds = list
+    .map((one) => known.find((kind) => kind === one))
+    .filter((kind) => kind !== undefined);
   return kinds.length > 0 && kinds.length === list.length ? kinds : null;
 }
 
@@ -89,8 +91,8 @@ function optional(fields: JsonObject, keys: readonly ('path' | 'not_path')[]) {
 }
 
 function conditionOf(value: JsonValue): CheckCondition | null {
-  if (!isFields(value) || !onlyKeys(value, ['in', 'path', 'find', 'order'])) return null;
-  const kinds = kindsOf(value.in);
+  if (!isJsonObject(value) || !onlyKeys(value, ['in', 'path', 'find', 'order'])) return null;
+  const kinds = kindsOf(value.in, CONDITION_KINDS);
   const find = patternsOf(value.find);
   const paths = optional(value, ['path']);
   const order = (['before', 'after'] as const).find((one) => one === value.order);
@@ -108,8 +110,8 @@ function conditionsOf(value: JsonValue): readonly CheckCondition[] | null {
 const FORM_KEYS = ['in', 'path', 'not_path', 'find', 'but_not', 'when', 'unless'];
 
 function formOf(value: JsonValue): CheckForm | null {
-  if (!isFields(value) || !onlyKeys(value, FORM_KEYS)) return null;
-  const kinds = kindsOf(value.in);
+  if (!isJsonObject(value) || !onlyKeys(value, FORM_KEYS)) return null;
+  const kinds = kindsOf(value.in, KINDS);
   const find = patternsOf(value.find);
   const paths = optional(value, ['path', 'not_path']);
   const butNot = value.but_not === undefined ? undefined : patternsOf(value.but_not);
@@ -153,6 +155,10 @@ interface Piece {
   readonly text: string;
   readonly at?: number;
   readonly file?: string;
+  /** The lines of its own that the piece holds: itself, or what the turn added to the whole file. */
+  readonly own?: readonly string[];
+  /** The lines that the turn added to its file. */
+  readonly added?: readonly string[];
 }
 
 interface FileTexts {
@@ -169,6 +175,10 @@ export interface TurnTexts {
   readonly title: readonly Piece[];
   readonly commits: readonly Piece[];
   readonly files: readonly FileTexts[];
+  /** The clauses of the user's message, without those that forbid something. */
+  readonly user: readonly Piece[];
+  /** The whole message, as `words` gives it. */
+  readonly typed: string;
 }
 
 // A quoted word or phrase, in the quote marks of several languages; an apostrophe opens none.
@@ -246,6 +256,21 @@ const GLOBAL = new RegExp(
     .join('|'),
 );
 
+const CLAUSE_END = /[.!?;:]\s+|[,\n]|\s(?:and|but)\s/i;
+// shortcut: English only, so a ban repeated in another language counts as an order; add words when seen.
+const BAN = /\b(?:not|never|no|without|stop|avoid|leave|(?:do|does|did|should|must|ca|wo)n'?t)\b/i;
+
+/** What the user asks for, clause by clause: "load it, but never restart it" asks for the load. */
+const orders = (message: string): Piece[] =>
+  message
+    .replace(/\u2019/g, "'")
+    .split(CLAUSE_END)
+    .filter((clause) => clause.trim() !== '' && !BAN.test(clause))
+    .map((text) => ({ text }));
+
+// A comma at the end of a line comes and goes with the line below it.
+const lineKey = (line: string): string => line.trim().replace(/,$/, '');
+
 export function turnTexts(work: TurnWork): TurnTexts {
   const commands = work.commands.flatMap(shell).map((text, at) => ({ text, at }));
   return {
@@ -257,13 +282,15 @@ export function turnTexts(work: TurnWork): TurnTexts {
     files: work.files
       .filter((f) => f.status !== 'D')
       .map((f) => {
-        const moved = new Set(f.removed.map((line) => line.trim()));
+        const moved = new Set(f.removed.map(lineKey));
         return {
           path: f.path,
           whole: f.after ?? f.added.join('\n'),
-          added: f.added.filter((line) => !moved.has(line.trim())),
+          added: f.added.filter((line) => !moved.has(lineKey(line))),
         };
       }),
+    user: orders(work.user),
+    typed: words(work.user),
   };
 }
 
@@ -271,7 +298,7 @@ const compiled = (patterns: readonly string[]): RegExp[] => patterns.map((p) => 
 
 function pieces(
   texts: TurnTexts,
-  kind: CheckKind,
+  kind: ConditionKind,
   path?: string,
   notPath?: string,
 ): readonly Piece[] {
@@ -280,8 +307,52 @@ function pieces(
   const files = texts.files.filter(
     (f) => (!wanted || wanted.test(f.path)) && !(left && left.test(f.path)),
   );
-  if (kind === 'file') return files.map((f) => ({ text: f.whole, file: f.path }));
-  return files.flatMap((f) => f.added.map((text) => ({ text, file: f.path })));
+  return files.flatMap(({ path: file, whole, added }) =>
+    kind === 'file'
+      ? [{ text: whole, file, own: added, added }]
+      : added.map((text) => ({ text, file, own: [text], added })),
+  );
+}
+
+const MIN_LETTERS = 4;
+const weighs = (spaced: string): boolean => spaced.replaceAll(' ', '').length >= MIN_LETTERS;
+// One word can stand in a message by chance, so it takes two or a number to know a phrase again.
+const isPhrase = (spaced: string): boolean => weighs(spaced) && /\d|\S \S/.test(spaced);
+
+const withoutTags = (line: string): string => line.replace(/<[^>]*>/g, ' ');
+/** A bracket, a tag or the head of a block: a line with no words of its own. */
+const isFrame = (line: string): boolean =>
+  /[[{(]\s*$/.test(line) || !weighs(words(withoutTags(line)));
+
+// Where the text of a line stands: in its last quotes, behind its name, or behind a list number.
+const TEXT_IN_LINE = [/"([^"]+)"\W*$/, /'([^']+)'\W*$/, /[:=]\s+(.+)$/, /^\s*\d+[.)]\s+(.+)$/];
+
+const valuesIn = (line: string): string[] => TEXT_IN_LINE.map((r) => r.exec(line)?.[1] ?? '');
+
+/** True when the user's message holds the text of `line`. */
+function isSent(line: string, typed: string): boolean {
+  return [withoutTags(line), ...valuesIn(line)]
+    .map(words)
+    .some((part) => weighs(part) && typed.includes(part));
+}
+
+/** True when the user ordered the found piece in this turn: they sent its text, typed the words
+ * that were found, or named the file of a check that asks about any change to it. */
+function isOrdered(piece: Piece, form: CheckForm, find: readonly RegExp[], texts: TurnTexts) {
+  const { typed, user } = texts;
+  if (!weighs(typed)) return false;
+  const asksFor = (text: string): boolean => {
+    const phrase = words(text);
+    return isPhrase(phrase) && user.some((clause) => words(clause.text).includes(phrase));
+  };
+  const isTyped = (found: string): boolean => [found, ...valuesIn(found)].some(asksFor);
+  if (find.every((r) => isTyped(r.exec(piece.text)?.[0] ?? ''))) return true;
+  const { file, own, added } = piece;
+  if (file === undefined || own === undefined || added === undefined) return asksFor(piece.text);
+  const sent = (line: string): boolean => isSent(line, typed);
+  if (own.every((line) => isFrame(line) || sent(line)) && added.some(sent)) return true;
+  const isAnyChange = form.but_not === undefined && find.every((r) => r.test('x'));
+  return isAnyChange && asksFor(file.slice(file.lastIndexOf('/') + 1));
 }
 
 /** True when the order the condition asks for holds, or it asks for none. */
@@ -317,6 +388,7 @@ export function findBreak(form: CheckForm, texts: TurnTexts): CheckHit | undefin
     for (const piece of pieces(texts, kind, form.path, form.not_path)) {
       if (!find.every((r) => r.test(piece.text))) continue;
       if (butNot.some((r) => r.test(piece.text))) continue;
+      if (isOrdered(piece, form, find, texts)) continue;
       when ??= (form.when ?? []).map((c) => conditionTest(texts, c));
       unless ??= (form.unless ?? []).map((c) => conditionTest(texts, c));
       if (when.every((holds) => holds(piece)) && !unless.some((holds) => holds(piece))) {

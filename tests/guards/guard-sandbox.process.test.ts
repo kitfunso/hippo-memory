@@ -5,7 +5,7 @@ import type { TurnWork } from '../../src/base/guards/turn-work.js';
 import { runGuards, type GuardOutcome } from '../../src/infra/guards/guard-sandbox.js';
 import { distUrl } from '../_helpers/agent-memories-world.js';
 
-const WORK: TurnWork = { files: [], commands: ['git push'], commits: [], reply: 'done' };
+const WORK: TurnWork = { user: 'ship it', files: [], commands: ['git push'], commits: [], reply: 'done' };
 
 const GOOD = 'function guard(ctx) { return ["saw " + ctx.commands[0]]; }';
 const ALARM: GuardOutcome = { messages: ['saw git push'] };

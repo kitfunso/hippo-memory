@@ -3,7 +3,7 @@
 import * as path from 'node:path';
 import type { GuardEvent } from '../../../base/guards/guard-log.js';
 import { runChecks, type CheckOutcome } from '../../../base/guards/check-runner.js';
-import type { CheckForm, CheckKind } from '../../../base/guards/check-form.js';
+import type { CheckForm, ConditionKind } from '../../../base/guards/check-form.js';
 import type { TurnFile, TurnWork } from '../../../base/guards/turn-work.js';
 import { claudeConfigDir } from '../../../base/util/agent-homes.js';
 import { envClaudeProjectDir } from '../../../base/util/env.js';
@@ -21,7 +21,7 @@ import { cliGlobalRoot } from '../cli-global.js';
 import { checkQuestionText } from '../guard-text.js';
 import { shownPage } from '../session-rules.js';
 
-const REPO_KINDS: readonly CheckKind[] = ['title', 'commits', 'lines', 'file'];
+const REPO_KINDS: readonly ConditionKind[] = ['title', 'commits', 'lines', 'file'];
 
 export interface CheckedStop {
   readonly tenantId: string;
@@ -48,7 +48,7 @@ function checksToRun(stop: CheckedStop, folder: string): RuleCheck[] {
   return checks.filter((check) => Date.parse(check.since) <= start && !askedNow(check.id));
 }
 
-const kindsOf = (form: CheckForm): CheckKind[] => [
+const kindsOf = (form: CheckForm): ConditionKind[] => [
   ...form.in,
   ...[...(form.when ?? []), ...(form.unless ?? [])].flatMap((condition) => condition.in),
 ];
@@ -93,11 +93,12 @@ function inProject(folder: string) {
 
 /** The work a check may see. Git is asked only when a check reads files or commits. */
 function projectWork(stop: CheckedStop, folder: string, checks: readonly RuleCheck[]): TurnWork {
-  const { commands } = stop.turn.work;
-  if (!needsRepo(checks)) return { files: [], commands, commits: [], reply: stop.reply };
+  const { user, commands } = stop.turn.work;
+  if (!needsRepo(checks)) return { user, files: [], commands, commits: [], reply: stop.reply };
   const { work, commitRepos } = repoWork(stop.turn, processGit);
   const project = inProject(folder);
   return {
+    user,
     files: work.files.flatMap(project.file),
     commands,
     commits: work.commits.filter((_, i) => project.repo(realpathOfNearest(commitRepos[i]!))),

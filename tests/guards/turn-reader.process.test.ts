@@ -303,10 +303,17 @@ describe('the commits of the turn', () => {
   });
 
   it('stops calling git when its time for all calls is spent', () => {
-    const dir = repo();
-    write(dir, 'f.txt', 'f\n');
-    const late = save(dir, 10, 'too late');
-    const turn = read([userLine(0, 'go'), commandLine(1, 'git commit -m "too late"', dir), replyLine(100, late)]);
+    const [one, two] = [repo('one'), repo('two')];
+    const shas = [one, two].map((dir) => {
+      write(dir, 'f.txt', 'f\n');
+      return save(dir, 10, basename(dir));
+    });
+    const turn = read([
+      userLine(0, 'go'),
+      commandLine(1, 'git commit -m one', one),
+      commandLine(2, 'git commit -m two', two),
+      replyLine(100, shas.join(' ')),
+    ]);
     let calls = 0;
     const slow: typeof processGit = {
       run(args, call) {
@@ -316,7 +323,7 @@ describe('the commits of the turn', () => {
         return done;
       },
     };
-    expect(withRepoWork(turn, slow)).toEqual(turn.work);
+    expect(withRepoWork(turn, slow).commits).toEqual(['one']);
     expect(calls).toBe(1);
   });
 
@@ -385,15 +392,15 @@ describe('the commits of the turn', () => {
     const calls: (string | undefined)[] = [];
     const counted: typeof processGit = {
       run(args, call) {
-        calls.push(args[0]);
+        calls.push(args.find((word) => !word.startsWith('-') && !word.includes('=')));
         return patient.run(args, call);
       },
     };
     expect(withRepoWork(turn, counted).commits).toEqual(['one repo']);
-    expect(calls).toEqual(['log', '-c']);
+    expect(calls).toEqual(['log']);
   });
 
-  it('reads each repo with one git show, and applies the commits of all repos oldest first', () => {
+  it('reads each repo with one git log, and applies the commits of all repos oldest first', () => {
     const one = repo('one');
     const two = repo('two');
     const shas = [
@@ -410,17 +417,17 @@ describe('the commits of the turn', () => {
       commandLine(2, 'git commit -m x', two),
       replyLine(100, shas.join(' ')),
     ]);
-    let shows = 0;
+    let logs = 0;
     const counted: typeof processGit = {
       run(args, call) {
-        if (args.includes('show')) shows += 1;
+        if (args.includes('log')) logs += 1;
         // A `log.showSignature` setting of the user must not reach the output.
         expect(args).toContain('--no-show-signature');
         return patient.run(args, call);
       },
     };
     expect(withRepoWork(turn, counted).commits).toEqual(['first', 'middle', 'last']);
-    expect(shows).toBe(2);
+    expect(logs).toBe(2);
   });
 
   it('does not cut a commit at a file line that looks like a header', () => {

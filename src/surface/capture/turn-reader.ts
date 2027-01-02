@@ -23,13 +23,20 @@ import {
   type FileChange,
   type TurnEdit,
 } from './turn-files.js';
-import { CLAUDE_CODE_COMMAND_PREFIXES, SCRIPTED_CLAUDE_ENTRYPOINT } from './transcript.js';
+import {
+  CLAUDE_CODE_COMMAND_PREFIXES,
+  humanUserText,
+  queuedPromptAsUserLine,
+  SCRIPTED_CLAUDE_ENTRYPOINT,
+} from './transcript.js';
 
 const TAIL_MAX_BYTES = 64 * 1024 * 1024;
 const GIT_BUDGET_MS = 5_000;
 const GIT_OUTPUT_BYTES = 64 * 1024 * 1024;
 const MAX_REPOS = 4;
 const MAX_COMMITS = 10;
+// Room for the commits that an amend replaced; a long rebase must not print them all.
+const MAX_READ = 2 * MAX_COMMITS;
 const MAX_FILES_PER_PATCH = 60;
 const MAX_WORK_CHARS = 16 * 1024 * 1024;
 const COMMIT_COMMAND = /\bgit\b[^|;&\n]*\bcommit\b/;
@@ -250,6 +257,17 @@ function replyOf(lines: readonly Line[]): string {
   return texts.at(-1) ?? '';
 }
 
+/** What the user typed in the turn, a message sent while the agent worked included. */
+const typedIn = (lines: readonly Line[]): string =>
+  lines
+    .flatMap(({ entry: raw }) => {
+      const entry = queuedPromptAsUserLine(raw);
+      if (entry.type !== 'user' || !isObjectLike(entry.message)) return [];
+      // The caller decides whether a scripted turn counts.
+      return humanUserText(entry, entry.message, { scriptedIsHuman: true }) || [];
+    })
+    .join('\n');
+
 function turnOf(lines: readonly Line[], start: Line): Turn {
   const own = lines.filter((l) => l.at >= start.at);
   // A sub-agent's lines are not the turn's work.
@@ -270,7 +288,13 @@ function turnOf(lines: readonly Line[], start: Line): Turn {
     start: start.at,
     end,
     isScripted: isStringValue(entrypoint) && SCRIPTED_CLAUDE_ENTRYPOINT.test(entrypoint),
-    work: capped({ files, commands, commits: [], reply: replyOf(inside) }),
+    work: capped({
+      user: typedIn(inside),
+      files,
+      commands,
+      commits: [],
+      reply: replyOf(inside),
+    }),
     edits,
     replyBefore: (at) => replyOf(inside.filter((l) => l.at < at)),
     // A later lookup of a folder on a share would call its host.
@@ -368,29 +392,41 @@ function reposOf(folders: readonly string[]): string[] {
 }
 
 interface Commit {
+  /** The top folder of the repo it was read from. */
   readonly repo: string;
   readonly sha: string;
   /** Commit time in seconds. */
   readonly at: number;
   readonly parents: string;
+  readonly message: string;
+  readonly diff: string;
 }
 
-/** The repo's commits of this turn, oldest first, without those an amend replaced. */
+// A patch line starts with a space, +, - or \, so only a header starts a line with NUL and a sha.
+const COMMIT_HEADER = /(?<![^\n])\0(?=[0-9a-f]{40}\0)/;
+
+/** The repo's commits of this turn with their patches, oldest first, without those an amend
+ * replaced. One git call: each start of git takes about 100 ms on Windows. */
 function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
   const words = new Set(turn.text.match(SHA_WORD));
   if (words.size === 0) return [];
   const since = `--since=${turn.start.slice(0, 19)}Z`;
   // From the named commits, not `--all --reflog`, which takes too long in a repo with many refs.
+  // shortcut: one output bound for all commits of a repo; read one by one if a turn overflows it.
   const out = run(
     repo,
     [
+      '-c',
+      'core.quotePath=false',
       'log',
       '--no-show-signature',
       '--topo-order',
       '--no-merges',
       '--ignore-missing',
+      `--max-count=${MAX_READ}`,
       since,
-      '--format=%H%x09%ct%x09%P',
+      '--format=%x00%H%x00%ct%x00%P%x00%B%x00',
+      ...PATCH_OPTIONS,
       '--stdin',
     ],
     `${[...words].join('\n')}\n`,
@@ -398,11 +434,12 @@ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
   // git keeps whole seconds.
   const from = Math.floor(Date.parse(turn.start) / 1000);
   const to = Date.parse(turn.end) / 1000;
-  const found = (out ?? '').split('\n').flatMap((line) => {
-    const [sha, time, parents] = line.split('\t');
+  const records = (out ?? '').split(COMMIT_HEADER).slice(1);
+  const found = records.flatMap((record) => {
+    const [sha, time, parents, message, ...diff] = record.split('\0');
     const at = Number(time);
-    if (!sha || at < from || at > to) return [];
-    return turn.text.includes(sha.slice(0, 7)) ? [{ repo, sha, at, parents }] : [];
+    if (at < from || at > to || !turn.text.includes(sha.slice(0, 7))) return [];
+    return [{ repo, sha, at, parents, message: message.trim(), diff: diff.join('\0') }];
   });
   found.reverse();
   const replaced = (c: Commit): boolean =>
@@ -413,7 +450,7 @@ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
   return held === undefined ? found : found.filter((c) => held.includes(c.sha) || !replaced(c));
 }
 
-/** The files of a `git show` patch with full context; of the binary files only a new one. */
+/** The files of a git patch with full context; of the binary files only a new one. */
 function patchFiles(diff: string, top: string): TurnFile[] {
   const found: { name: string; status: TurnFile['status']; lines: string[] }[] = [];
   let body = false;
@@ -459,43 +496,11 @@ function textOf(lines: readonly string[], mark: '+' | '-'): string | null {
   return text.length > MAX_FILE_CHARS ? null : text;
 }
 
-// A patch line starts with a space, +, - or \, so only a header starts a line with NUL and a sha.
-const SHOWN_HEADER = /(?<![^\n])\0(?=[0-9a-f]{40}\0)/;
-
-interface ReadCommit {
-  /** The top folder of the repo it was read from. */
-  readonly repo: string;
-  readonly message: string;
-  readonly files: readonly CommitFile[];
-}
-
-/** The given commits in their order, from one `git show` per repo. */
-function readCommits(commits: readonly Commit[], run: Run): ReadCommit[] {
-  const shown = new Map<string, { message: string; diff: string }>();
-  for (const repo of new Set(commits.map((c) => c.repo))) {
-    // shortcut: one output bound for all commits of a repo; read one by one if a turn overflows it.
-    const out = run(repo, [
-      '-c',
-      'core.quotePath=false',
-      'show',
-      '--no-show-signature',
-      '--format=%x00%H%x00%B%x00',
-      ...PATCH_OPTIONS,
-      ...commits.filter((c) => c.repo === repo).map((c) => c.sha),
-    ]);
-    for (const record of (out ?? '').split(SHOWN_HEADER).slice(1)) {
-      const [sha, message, ...diff] = record.split('\0');
-      shown.set(sha, { message: message.trim(), diff: diff.join('\0') });
-    }
-  }
-  return commits.flatMap((c) => {
-    const got = shown.get(c.sha);
-    if (!got) return [];
-    // git keeps whole seconds, so an edit in the commit's own second came before it.
-    const until = (c.at + 1) * 1000;
-    const files = patchFiles(got.diff, c.repo).map((file) => ({ until, file }));
-    return [{ repo: c.repo, message: got.message, files }];
-  });
+/** What the commit did to its files, as steps of the turn. */
+function commitFiles({ repo, at, diff }: Commit): CommitFile[] {
+  // git keeps whole seconds, so an edit in the commit's own second came before it.
+  const until = (at + 1) * 1000;
+  return patchFiles(diff, repo).map((file) => ({ until, file }));
 }
 
 /** The files by the top folder of their repo; a file outside a repo drops out. */
@@ -543,13 +548,12 @@ function shellChanges(turn: Turn, changes: ReadonlyMap<string, FileChange>, run:
 }
 
 /** The turn's commits, read from the repos it touched; no git call without a commit command. */
-function committed(turn: Turn, run: Run): ReadCommit[] {
+function committed(turn: Turn, run: Run): Commit[] {
   if (!turn.work.commands.some((c) => COMMIT_COMMAND.test(c))) return [];
   const all = reposOf(turn.folders).flatMap((repo) => commitsOf(repo, turn, run));
-  const newest = [...new Map(all.map((c) => [c.sha, c])).values()]
+  return [...new Map(all.map((c) => [c.sha, c])).values()]
     .sort((a, b) => a.at - b.at)
     .slice(-MAX_COMMITS);
-  return readCommits(newest, run);
 }
 
 /** A turn's work, and beside it the repo of each commit, in the order of `work.commits`. */
@@ -568,7 +572,7 @@ export function repoWork(turn: Turn, git: GitRunner): RepoWork {
   const run = budgeted(git);
   // Commits first: the git budget is shared, and the shell's files must not use it up before them.
   const read = committed(turn, run);
-  const commits = read.flatMap((r) => r.files);
+  const commits = read.flatMap(commitFiles);
   const changes = foldSteps(commits, turn.edits);
   for (const file of shellChanges(turn, changes, run)) stackShell(changes, file);
   const files = [...changes.values()].flatMap((c) =>

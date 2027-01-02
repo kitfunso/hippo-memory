@@ -8,19 +8,22 @@ import {
   isJsonNumber,
   isJsonObject,
   isJsonString,
+  textsIn,
   type JsonObject,
   type JsonValue,
 } from '../../base/util/json.js';
 import { errorMessage } from '../../base/util/log.js';
 import { blockHash } from '../../base/util/token-text.js';
+import { untypedKinds } from '../../base/util/typed-words.js';
 import { CHECK_GUIDE } from './check-guide.js';
 import { pageLine, type Line, type Note, type RulePage } from './page.js';
 
-const LINES_PER_CALL = 30;
+// 30 lines took 257 s, and a call ends after 7 minutes.
+const LINES_PER_CALL = 15;
 const QUOTES_IN_ROW = 5;
 // A page at its full size holds about this many lines.
 const PAGE_LINES = 100;
-const CALL_TOKENS = { in: 1_000, inPerLine: 60, outPerLine: 180 };
+const CALL_TOKENS = { in: 2_500, inPerLine: 60, outPerLine: 1_700 };
 
 export interface RuleCheck {
   /** The same for as long as the newest note behind the line is. */
@@ -98,7 +101,9 @@ The rules:
 ${rows.join('\n')}
 
 Answer with JSON only, one row for each rule, in order: \
-[{"n": 1, "check": {...} or null, "breaks": {...}, "keeps": {...}}]`;
+[{"n": 1, "keeps": [{...}, {...}, {...}, {...}], "breaks": [{...}, {...}, {...}], \
+"check": {...} or [{...}, {...}]}, \
+{"n": 2, "check": null}]`;
 
 const textsOf = (value: JsonValue | undefined): string[] =>
   Array.isArray(value) ? value.filter(isJsonString) : [];
@@ -113,11 +118,18 @@ function fileOf(value: JsonValue): TurnFile[] {
 function exampleWork(example: JsonValue | undefined): TurnWork | null {
   if (!isJsonObject(example)) return null;
   return {
+    user: isJsonString(example.user) ? example.user : '',
     reply: isJsonString(example.reply) ? example.reply : '',
     commands: textsOf(example.commands),
     commits: textsOf(example.commits),
     files: Array.isArray(example.files) ? example.files.flatMap(fileOf) : [],
   };
+}
+
+/** The example turns of one side, one or a list; null when one of them is no turn. */
+function examplesOf(value: JsonValue | undefined): readonly TurnWork[] | null {
+  const works = Array.isArray(value) ? value.map(exampleWork) : [exampleWork(value)];
+  return works.length > 0 && works.every((work) => work !== null) ? works : null;
 }
 
 /** A check cut on an example gets one more run: a busy machine can cut a sound one. */
@@ -127,16 +139,39 @@ function verdict(forms: readonly CheckForm[], work: TurnWork) {
   return first === 'failed' ? run() : first;
 }
 
-/** What one answer row stores: its form when its own two examples bear it out, else null. Undefined
- * when the time ran out before a run, so that the next build asks again. */
+const OPTIONAL_PART = /\((?:\?<?[:=!])?[^()]*\)[?*]/g;
+
+/** A pattern as the plain text it stands for, so that an address in it reads as one. */
+const patternText = (pattern: string): string =>
+  pattern
+    .replace(OPTIONAL_PART, '')
+    .replace(/\\[bdsw]/gi, ' ')
+    .replace(/\\(.)/g, '$1')
+    .replace(/[[\]?+]/g, '')
+    .replace(/[|(){}^$*<>!=,]/g, ' ');
+
+/** True for a check that holds an address or a home folder. Claude Code tells the model both, and a
+ * build masks the ones the user typed. Other words stay: a good check names tools, ports, folders. */
+function holdsPrivate(check: JsonValue | undefined): boolean {
+  const text = textsIn(JSON.stringify(check)).map(patternText).join('\n');
+  const kinds = untypedKinds(text, '');
+  return kinds.has('address') || kinds.has('home');
+}
+
+/** What one answer row stores: its form when its own examples bear it out, else null. It may miss
+ * one of its breaks, which costs a question, and match none of its keeps. Undefined when the time
+ * ran out before a run, so that the next build asks again. */
 function storedCheck(answer: JsonObject): JsonValue | undefined {
   const forms = parseCheckForms(answer.check);
-  const breaks = exampleWork(answer.breaks);
-  const keeps = exampleWork(answer.keeps);
+  const breaks = examplesOf(answer.breaks);
+  const keeps = examplesOf(answer.keeps);
   if (forms === null || breaks === null || keeps === null) return null;
-  const runs = [breaks, keeps].map((work) => verdict(forms, work));
-  if (runs.includes('not-run')) return undefined;
-  return runs[0] === 'hit' && runs[1] === 'clean' ? (answer.check ?? null) : null;
+  if (holdsPrivate(answer.check)) return null;
+  const broken = breaks.map((work) => verdict(forms, work));
+  const kept = keeps.map((work) => verdict(forms, work));
+  if ([...broken, ...kept].includes('not-run')) return undefined;
+  const isSound = !broken.includes('failed') && kept.every((kind) => kind === 'clean');
+  return isSound && broken.includes('hit') ? (answer.check ?? null) : null;
 }
 
 /** `page` with the answers of one call; a line with no row stays unasked. */

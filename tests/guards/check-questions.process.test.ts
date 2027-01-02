@@ -125,6 +125,12 @@ describe('the question of a rule check', () => {
     expect(await stop(push(100))).toBe('');
   });
 
+  it('is not asked when the user ordered that very thing in the turn', async () => {
+    const ordered = (text: string) => stop([userLine(LATER, text), ...push(LATER).slice(1)]);
+    expect(await ordered('ok, git push origin main now')).toBe('');
+    expect(await ordered('never git push origin main, open a pull request')).toContain(PUSH_RULE);
+  });
+
   it('is asked once in a turn, and again in a later turn after "Broken"', async () => {
     expect(await stop(push())).not.toBe('');
     const answered = [...push(), replyLine(LATER + 3, 'Broken: I will push a branch.')];

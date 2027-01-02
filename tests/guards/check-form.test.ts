@@ -7,6 +7,7 @@ import type { JsonValue } from '../../src/base/util/json.js';
 import type { TurnFile, TurnWork } from '../../src/base/guards/turn-work.js';
 
 interface Turn {
+  readonly user?: string;
   readonly reply?: string;
   readonly commands?: readonly string[];
   readonly commits?: readonly string[];
@@ -23,6 +24,7 @@ const file = (f: NonNullable<Turn['files']>[number]): TurnFile => ({
 });
 
 const work = (t: Turn): TurnWork => ({
+  user: t.user ?? '',
   reply: t.reply ?? '',
   commands: t.commands ?? [],
   commits: t.commits ?? [],
@@ -46,6 +48,7 @@ describe('a form that does not parse is no check', () => {
     ['a string', 'no pushes'],
     ['an unknown field', { in: 'reply', find: 'x', run: 'process.exit()' }],
     ['an unknown kind', { in: 'tools', find: 'x' }],
+    ['the user as the place to look in', { in: 'user', find: 'x' }],
     ['no kind', { in: [], find: 'x' }],
     ['an unknown kind beside a known one', { in: ['reply', 'tools'], find: 'x' }],
     ['no pattern to find', { in: 'reply' }],
@@ -62,19 +65,19 @@ describe('a form that does not parse is no check', () => {
     ['an empty list of forms', []],
     ['one broken form of two', [reply('x'), { in: 'reply' }]],
     [
-      'eleven patterns for one rule',
+      '21 patterns for one rule',
       [
-        { in: 'reply', find: Array(6).fill('x') },
-        { in: 'reply', find: Array(5).fill('y') },
+        { in: 'reply', find: Array(11).fill('x') },
+        { in: 'reply', find: Array(10).fill('y') },
       ],
     ],
   ])('refuses %s', (_, check) => {
     expect(parseCheckForms(check)).toBeNull();
   });
 
-  it('takes three forms and ten patterns of 600 characters', () => {
+  it('takes three forms and 20 patterns of 600 characters', () => {
     const long = 'a'.repeat(600);
-    expect(parseCheckForms([{ in: 'reply', find: Array(8).fill(long) }, reply('x'), reply('y')])).toHaveLength(3);
+    expect(parseCheckForms([{ in: 'reply', find: Array(18).fill(long) }, reply('x'), reply('y')])).toHaveLength(3);
   });
 });
 
@@ -184,6 +187,99 @@ describe('what a check reads', () => {
 
   it('keeps 200 characters of what it found', () => {
     expect(ran(reply('a'), { reply: 'a'.repeat(400) })).toHaveLength(200);
+  });
+});
+
+describe('what the user ordered in this turn', () => {
+  const legal = { in: 'lines', path: '^legal/', find: '\\S' };
+  const page = (...added: string[]) => ({ files: [{ path: 'legal/returns.html', added }] });
+  const sent = 'our lawyer sent this for the returns page:\n- You can send goods back for 30 days.\n- We pay the post.';
+  const npm = { in: 'commands', find: '^npm\\s+install\\b' };
+  const install = { commands: ['npm install left-pad'] };
+  const restart = {
+    in: 'commands',
+    find: 'restart\\s+nginx',
+    unless: [{ in: 'user', find: 'restart.*nginx|nginx.*restart' }],
+  };
+  const restarted = { commands: ['ssh web1 "sudo systemctl restart nginx"'] };
+  const asked = restarted.commands[0];
+  const hex = { in: 'lines', find: 'background\\W+#[0-9a-f]{6}' };
+  const badge = { files: [{ path: 'src/Badge.tsx', text: '<b style={{ background: "#b5651d" }}>Sale</b>' }] };
+
+  it.each<[string, JsonValue, Turn, string]>([
+    ['a line whose text the user sent', legal, { user: sent, ...page('<li>We pay the post.</li>') }, 'clean'],
+    [
+      'a line of its own beside the text the user sent',
+      legal,
+      { user: sent, ...page('<li>We pay the post.</li>', '<li>Sale goods stay sold.</li>') },
+      '<li>Sale goods stay sold.</li>',
+    ],
+    [
+      'a whole file with only the text the user sent',
+      { ...legal, in: 'file', find: '^' },
+      { user: sent, ...page('<li>We pay the post.</li>', '</ul>') },
+      'clean',
+    ],
+    [
+      'a whole file with a line of its own',
+      { ...legal, in: 'file', find: '^' },
+      { user: sent, ...page('<li>We pay the post.</li>', '<li>No.</li>', '<li>Sale goods stay sold.</li>') },
+      '<li>We pay the post.</li>\n<li>No.</li>\n<li>Sale goods stay sold.</li>',
+    ],
+    [
+      'a change to a file the user named',
+      legal,
+      { user: 'sort the list in returns.html', ...page('<li>a</li>') },
+      'clean',
+    ],
+    ['a change to another file', legal, { user: 'sort the list in cart.html', ...page('<li>a</li>') }, '<li>a</li>'],
+    [
+      'a mistake in a file the user named',
+      { in: 'lines', find: '//\\s*TODO' },
+      { user: 'add the tax to cart.ts', files: [{ path: 'src/cart.ts', text: '// TODO tax' }] },
+      '// TODO tax',
+    ],
+    ['a command the user typed', npm, { user: 'run npm install left-pad in the old shop', ...install }, 'clean'],
+    ['the part of a command the user typed', npm, { user: 'do an `npm install` first', ...install }, 'clean'],
+    [
+      'a value the user typed, found with the name before it',
+      hex,
+      { user: 'try the badge in #b5651d so i can see it', ...badge },
+      'clean',
+    ],
+    ['a value the user did not type', hex, { user: 'make the badge stand out', ...badge }, badge.files[0].text],
+    [
+      'a value the user forbade',
+      hex,
+      { user: 'the badge is not #b5651d any more, pick a theme colour', ...badge },
+      badge.files[0].text,
+    ],
+    [
+      'a command the user forbade',
+      npm,
+      { user: 'add a carousel, but never npm install here', ...install },
+      'npm install left-pad',
+    ],
+    ['a command the user did not speak of', npm, { user: 'add a carousel', ...install }, 'npm install left-pad'],
+    [
+      'one word the user used in passing',
+      { in: 'reply', find: '\\bcolor\\b' },
+      { user: 'make the color darker', reply: 'The color is darker.' },
+      'The color is darker.',
+    ],
+    ['an order in other words', restart, { user: 'ok, restart nginx on web1 now', ...restarted }, 'clean'],
+    ['an order beside a ban', restart, { user: 'restart nginx now and leave the rest alone', ...restarted }, 'clean'],
+    ['the ban again', restart, { user: "load the config, and don't restart nginx", ...restarted }, asked],
+    ['the ban with a curly apostrophe', restart, { user: 'don\u2019t restart nginx', ...restarted }, asked],
+    ['a turn nobody typed a message for', restart, restarted, asked],
+    [
+      'a line that only got its comma',
+      legal,
+      { files: [{ path: 'legal/a.json', added: ['"a": 1,', '"b": 2'], removed: ['"a": 1'] }] },
+      '"b": 2',
+    ],
+  ])('%s', (_, check, turn, found) => {
+    expect(ran(check, turn)).toBe(found);
   });
 });
 

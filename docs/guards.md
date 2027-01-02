@@ -14,11 +14,12 @@ There are two kinds:
 
 ## Rule checks
 
-`hippo rules build` asks your own Claude Code, in one more call, for a check for each line that has no
-answer yet. A check exists only when plain text can show the mistake, for example a push to `main`. A rule
-about tone or judgement gets none. Each check comes with two made-up examples. hippo runs the check on both
-and drops a check that does not match the first and pass the second. A failed call keeps the page, and the
-next build asks again. A line that a new build leaves the same keeps its answer.
+`hippo rules build` asks your own Claude Code for a check for each line that has no answer yet, 15 lines
+in one call. A check exists only when plain text can show the mistake, for example a push to `main`. A rule
+about tone or judgement gets none. Each check comes with made-up turns, some that break the rule and some that
+keep it. hippo runs the check on all of them and drops one that finds no break or asks about good work. It
+also drops a check that holds an e-mail address or a home folder. A failed call keeps the page, and the next
+build asks again. A line that a new build leaves the same keeps its answer.
 
 The checks run from the next turn once Claude Code has hippo hooks. hippo says so in one line, at the end
 of the build and once more when you start your next chat:
@@ -32,6 +33,9 @@ in a chat of that project.
 commands of the turn; the messages of its commits; and the files of this project that the turn changed. Of
 a picture it gets only the path, and only when the picture is new.
 It does not read files or commits of other repos, temporary folders, or Claude Code's own folder.
+
+**Your own order comes first.** hippo reads what you typed in that turn. A check does not ask about a
+thing that you ordered there, a text that you sent, or a change to a file that you named.
 
 **Which checks run.** Those of the lines that your session of this project is shown, on the same terms as
 the page: none with another tenant, a shared global store, or `pinnedInject.enabled` false.
@@ -126,6 +130,10 @@ processes, no environment variables of yours, and no `import()`.
 
 - A check only matches text. It cannot tell what a command was for, so a command that ran in another
   folder counts too.
+- An order counts for the whole turn. When you name the thing for another reason, the check can miss a
+  break in that turn.
+- hippo knows "not", "never" and "no" in English only. In another language a ban that you type again can
+  count as an order for that turn.
 - In a command, quoted text is read too: `echo "git push origin main"` can be asked about.
 - A turn with very much work, or several slow checks, can use up the time. Later checks then ask
   nothing for that turn, and `hippo doctor` counts the turn.

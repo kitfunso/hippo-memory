@@ -1,6 +1,6 @@
 ### Added
 
-- **hippo checks the finished work against the rules you typed.** `hippo rules build` now writes a small check beside each rule that plain text can show. At the end of a reply hippo runs the checks of your project and asks the agent once when one matches. Your next chat start names each new check once. One "Not broken" turns a check off, `hippo guard off <n>` stops one and `hippo guard off` stops all of them. See `docs/guards.md`.
+- **hippo checks the finished work against the rules you typed.** `hippo rules build` now writes a small check beside each rule that plain text can show. At the end of a reply hippo runs the checks of your project and asks the agent once when one matches. It does not ask about a thing that you ordered in that turn. Your next chat start names each new check once. One "Not broken" turns a check off, `hippo guard off <n>` stops one and `hippo guard off` stops all of them. See `docs/guards.md`.
 - **Lesson guards for Claude Code.** With `hippo guard on`, hippo asks the agent for a check when it writes or edits a feedback note. The first guard starts the end-of-turn check. Removing the last guard stops it. See `docs/guards.md`.
 
 ### Fixed

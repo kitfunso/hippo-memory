@@ -28,13 +28,14 @@ import { readStdinBounded } from './stdin.js';
 // Loaded here, so that `hippo guard list` starts no slower.
 const guardHook = () => import('./guard-hook.js');
 
-const EMPTY_TURN: TurnWork = { files: [], commands: [], commits: [], reply: '' };
+const EMPTY_TURN: TurnWork = { user: '', files: [], commands: [], commits: [], reply: '' };
 const ADD_EXAMPLE =
   `${ADD_COMMAND} "<note file>" < guard.js` +
   ` (PowerShell: Get-Content -Raw guard.js | ${ADD_COMMAND} "<note file>")`;
 
 // A turn with each shape a file can have, so a guard that reads a null text fails here and not later.
 const SAMPLE_TURN: TurnWork = {
+  user: 'tidy the sample files',
   files: [
     {
       path: 'src/new.py',

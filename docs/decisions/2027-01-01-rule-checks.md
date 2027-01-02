@@ -11,12 +11,13 @@ Code guards (`2026-12-24-lesson-guards.md`) let an agent write a function for a 
 ## Constraints and evidence
 
 - A question on good work costs the user more than a missed mistake.
+- In the first unseen test 9 of 25 checks caught neither bad turn. 14 of their 18 misses were another spelling of the mistake, so the model now writes three different breaks before each check.
 - Nothing a model wrote may run as code, and no turn may end late.
 - A fixture holds 21 written checks, 99 good turns and 60 bad turns that we made up. The checks ask on no good turn and catch the break of 19 of the rules (`tests/guards/check-form.test.ts`).
 
 ## Decision
 
-The model call that builds the rule page also writes, for each line that plain text can show, a check in a fixed form. hippo parses it strictly, proves it on its own two examples, keeps it on the line and runs it itself under a time limit. Checks are on by themselves; code guards stay behind `hippo guard on`. The identity of a check is the newest note behind its line, so one "Not broken" outlives a rebuild and stating the rule again starts a new check.
+The model call that builds the rule page also writes, for each line that plain text can show, a check in a fixed form. hippo parses it strictly, proves it on its own example turns, keeps it on the line and runs it itself under a time limit. Checks are on by themselves; code guards stay behind `hippo guard on`. What the user typed in a turn wins: a check never asks about a thing ordered there. The identity of a check is the newest note behind its line, so one "Not broken" outlives a rebuild and stating the rule again starts a new check.
 
 ## Alternatives considered
 

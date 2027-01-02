@@ -12,6 +12,8 @@ export interface TurnFile {
 }
 
 export interface TurnWork {
+  /** What the user typed in this turn; '' when a program started it. */
+  readonly user: string;
   readonly files: readonly TurnFile[];
   readonly commands: readonly string[];
   /** The commit messages. */

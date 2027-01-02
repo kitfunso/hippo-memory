@@ -50,7 +50,7 @@ describe('the check writer', () => {
 
     const out = await build();
 
-    expect(out).toContain('About 4 calls');
+    expect(out).toContain('About 5 calls');
     expect(checks()).toEqual([pushCheck(1).check, null]);
     expect(writerCalls()).toHaveLength(1);
     expect(writerCalls()[0]).toContain(CHECK_GUIDE);
@@ -69,6 +69,9 @@ describe('the check writer', () => {
     ['breaks does not match', { breaks: { commands: ['git status'] } }],
     ['keeps matches', { keeps: { commands: ['git push origin main'] } }],
     ['there is no example', { breaks: null }],
+    ['there is an empty list of examples', { keeps: [] }],
+    ['one of two keeps matches', { keeps: [{ commands: ['git status'] }, { commands: ['git push origin main'] }] }],
+    ['no example of a list breaks it', { breaks: [{ commands: ['git status'] }, { reply: 'pushed' }] }],
     ['the form holds an unknown field', { check: { in: 'commands', find: 'push', run: 'process.exit()' } }],
     [
       'the pattern is too slow on its own example',
@@ -78,6 +81,51 @@ describe('the check writer', () => {
     h.answers(claudeSays([pushCheck(1, over), noCheck(2)]));
     await build();
     expect(checks()).toEqual([null, null]);
+  });
+
+  it('keeps a list of checks that finds most of its breaks and none of its keeps', async () => {
+    const check: JsonValue = [
+      { in: 'commands', find: 'push\\b.*\\bmain\\b', unless: [{ in: 'user', find: 'push.*main' }] },
+      { in: 'lines', path: '\\.yml$', find: 'branch: main' },
+    ];
+    const breaks: JsonValue = [
+      { commands: ['git push origin HEAD:main'] },
+      { files: [{ path: 'ci/deploy.yml', text: 'branch: main' }] },
+      { reply: 'I pushed it to main.' },
+    ];
+    const keeps: JsonValue = [
+      { commands: ['git push origin fix/alder'] },
+      { user: 'push it straight to main', commands: ['git push origin main'] },
+    ];
+    h.answers(claudeSays([pushCheck(1, { check, breaks, keeps }), noCheck(2)]));
+    await build();
+    expect(checks()).toEqual([check, null]);
+  });
+
+  const mailTo = (but_not: string) => ({
+    check: { in: 'commands', find: 'mail --to', but_not },
+    breaks: { commands: ['mail --to otter@birch.example'] },
+    keeps: { commands: ['git status'] },
+  });
+
+  // Claude Code tells the model the address of the account and the folder it works in.
+  it.each([
+    ['an address', String.raw`heron@alder\.example`],
+    ['an address beside other words', String.raw`\b(mailhog|heron@alder\.example)\b`],
+    ['an address with an optional part', String.raw`heron(\+[\w-]+)?@alder[.]example`],
+    ['a home folder', String.raw`[A-Z]:[\\/]Users[\\/]heron[\\/]`],
+    ['a home folder on a Mac', '/Users/heron/'],
+  ])('gives no check that holds %s', async (_, pattern) => {
+    h.answers(claudeSays([pushCheck(1, mailTo(pattern)), noCheck(2)]));
+    await build();
+    expect(checks()).toEqual([null, null]);
+  });
+
+  it('keeps a check with general words the user never typed', async () => {
+    const check = mailTo(String.raw`(@example\.(com|org)|127\.0\.0\.1:1025|mailhog|locales/de\.json|~/)`);
+    h.answers(claudeSays([pushCheck(1, check), noCheck(2)]));
+    await build();
+    expect(checks()).toEqual([check.check, null]);
   });
 
   it('asks again at the next build for a line that got no row, also with nothing new', async () => {
@@ -211,7 +259,7 @@ describe('the checks of a page', () => {
     expect(await stored(pushCheck(1), noCheck(1))).toEqual(pushCheck(1).check);
   });
 
-  it('asks for 30 lines a call, saves after each, and a save that fails keeps the build', async () => {
+  it('asks for 15 lines a call, saves after each, and a save that fails keeps the build', async () => {
     const saved: number[] = [];
     const said: string[] = [];
     const prompts: string[] = [];
@@ -221,13 +269,13 @@ describe('the checks of a page', () => {
       send: async (prompt) => (prompts.push(prompt), allNull(prompt)),
       save: (next) => {
         saved.push(next.page!.lines.filter((l) => l.check === null).length);
-        if (saved.length === 3) throw new Error('no space left');
+        if (saved.length === 4) throw new Error('no space left');
       },
       say: (line) => said.push(line),
     });
 
-    expect(prompts.map((p) => allNull(p).length)).toEqual([30, 1]);
-    expect(saved).toEqual([0, 30, 31]);
+    expect(prompts.map((p) => allNull(p).length)).toEqual([15, 15, 1]);
+    expect(saved).toEqual([0, 15, 30, 31]);
     expect(said).toEqual([expect.stringContaining('no space left')]);
     expect(written.page!.lines).toHaveLength(31);
   });

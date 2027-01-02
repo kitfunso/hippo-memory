@@ -469,7 +469,7 @@ describe('the build', () => {
     const got = await run({ dryRun: true, payer: 'on your plan' });
     expect([got.reads.length, got.joinCalls, got.saved.length]).toEqual([0, 0, 0]);
     expect(got.said).toEqual([
-      'About 6 calls to your own Claude Code: about 52,000 tokens in and 37,000 out.',
+      'About 7 calls to your own Claude Code: about 58,000 tokens in and 100,000 out.',
       'on your plan',
     ]);
   });
