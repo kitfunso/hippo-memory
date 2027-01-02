@@ -14,8 +14,8 @@ The delivery ledger now writes one boundary row for each accepted call of `hippo
 Run at `03acb61d`, after the merge of master `47ab85fd`, on node v24.13.0.
 
 ```
-npm --prefix C:/Users/skf_s/hippo-wt-z10b run build
-npm --prefix C:/Users/skf_s/hippo-wt-z10b run test:delivery-ledger
+npm --prefix C:/Users/you/hippo-wt-z10b run build
+npm --prefix C:/Users/you/hippo-wt-z10b run test:delivery-ledger
 ```
 
 - `npm run test:delivery-ledger`: 6 files, 112 tests, all pass. Master removed `tests/delivery-ledger-config.test.ts` in #566.

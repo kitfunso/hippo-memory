@@ -2083,7 +2083,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning (default judge in graders/llm_judge.py and docs/DRIVER_CONTRACT.md)",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-21 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/claude-code/claude-sonnet-5/builtin/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/claude-code/claude-sonnet-5/builtin/README.md",
    "quote": "This agent passed 158 of 600 tests. Its complete run cost $1132.75, and its median task latency was 32.2 seconds."
   },
   {
@@ -2097,7 +2097,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-21 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/claude-code/claude-sonnet-5/honcho/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/claude-code/claude-sonnet-5/honcho/README.md",
    "quote": "This agent passed 215 of 600 tests. Its complete run cost $1565.82, and its median task latency was 37.9 seconds."
   },
   {
@@ -2111,7 +2111,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-21 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/claude-code/claude-sonnet-5/mem0/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/claude-code/claude-sonnet-5/mem0/README.md",
    "quote": "This agent passed 194 of 600 tests. Its complete run cost $1830.57, and its median task latency was 42.3 seconds."
   },
   {
@@ -2685,7 +2685,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-16 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/README.md",
    "quote": "| Hermes | GPT 5.6 Luna | Built-in | 394 / 600 | $61.48 | 44.4 s |"
   },
   {
@@ -2699,7 +2699,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-16 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/README.md",
    "quote": "| Hermes | GPT 5.6 Luna | Mem0 | 424 / 600 | $96.21 | 37.7 s |"
   },
   {
@@ -2713,7 +2713,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-16 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/README.md",
    "quote": "| Hermes | GPT 5.6 Luna | Honcho | 411 / 600 | $142.85 | 44.7 s |"
   },
   {
@@ -2727,7 +2727,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-16 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/README.md",
    "quote": "| Hermes | GPT 5.6 Luna | Hindsight | 417 / 600 | $84.65 | 55.3 s |"
   },
   {
@@ -2741,7 +2741,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-21 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/README.md",
    "quote": "| Hermes | GPT 5.6 Luna | Supermemory | 355 / 600 | $345.64 | 52.7 s |"
   },
   {
@@ -2755,7 +2755,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-21 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/README.md",
    "quote": "| Hermes | MiniMax M3 | Built-in | 159 / 600 | $107.03 | 51.4 s |"
   },
   {
@@ -2769,7 +2769,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-20 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/README.md",
    "quote": "| Hermes | MiniMax M3 | Mem0 | 287 / 600 | $148.02 | 47.0 s |"
   },
   {
@@ -2783,7 +2783,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-21 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/README.md",
    "quote": "| Hermes | MiniMax M3 | Honcho | 284 / 600 | $211.85 | 80.3 s |"
   },
   {
@@ -2797,7 +2797,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-21 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/README.md",
    "quote": "| Hermes | MiniMax M3 | Hindsight | 246 / 600 | $158.33 | 144.3 s |"
   },
   {
@@ -2811,7 +2811,7 @@
    "judge_model": "Azure gpt-5.6-sol, medium reasoning",
    "reported_by": "self (DolphinBench, mem0ai repo)",
    "date": "2026-09-21 (run id date)",
-   "url": "C:/Users/skf_s/hippo-bench/dolphinbench/results/README.md",
+   "url": "C:/Users/you/hippo-bench/dolphinbench/results/README.md",
    "quote": "| Hermes | MiniMax M3 | Supermemory | 120 / 600 | $497.70 | 137.5 s |"
   },
   {

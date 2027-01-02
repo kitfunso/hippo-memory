@@ -2,7 +2,8 @@
 
 Date: 20 Dec 2026. Sonnet read of record: the frozen analyzer at `z0-r5-freeze-1` (`45391b9e3`), 17 Dec 2026 18:14Z,
 after the Amendment J reruns. Opus read (descriptive, no verdict): 20 Dec 2026 09:21Z. Prereg:
-[`2026-12-10-z0-round5-prereg.md`](2026-12-10-z0-round5-prereg.md) (the frozen copy, sha256 `f3cccf1f...`), with
+[`2026-12-10-z0-round5-prereg.md`](2026-12-10-z0-round5-prereg.md) (the frozen copy, sha256 `f3cccf1f...`, is the file at
+commit `76dcbd662`; the file here since writes the home folder as `C:/Users/you`), with
 Amendments A to J (below), on top of [`2026-11-10-z0-round4-prereg.md`](2026-11-10-z0-round4-prereg.md). Read outputs
 with input hashes: [`z0-r5/read.stdout`](z0-r5/read.stdout) (the Sonnet read; "line N" below cites it) and
 [`z0-r5/read-b2.stdout`](z0-r5/read-b2.stdout) (the Opus read; cited as "b2 line N").
@@ -112,7 +113,7 @@ taught lesson applies, 0.581 [0.530, 0.639], and more on teach tasks, 1.051 [1.0
 1.117 [1.076, 1.162]. Tokens are input, cache writes, cache reads and output added with equal weight. Cache reads
 are 92% of S1's count and bill far below fresh input, so the token gap is not a money gap. Without cache reads the ratio is
 0.939 [0.903, 0.980]. Same scored records, pairing and two-level bootstrap (10,000 resamples, seed 1) as the dollar figure.
-Source: `C:/Users/skf_s/Documents/x-bookmarks/studies/card_59aa3a06d33f/study.mjs`, output `result.json` beside it.
+Source: `C:/Users/you/Documents/x-bookmarks/studies/card_59aa3a06d33f/study.mjs`, output `result.json` beside it.
 
 Records: every Sonnet arm has 913 of 913 planned records, with voids at most 0.3% and invalid at most 0.7% (lines 8-14).
 Every Opus arm has 609 of 609, with voids at most 0.7% and invalid at most 0.8% (b2 lines 7-10).
