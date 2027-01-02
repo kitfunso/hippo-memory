@@ -712,7 +712,7 @@ describe('the whole way of a person, through the hooks', () => {
     waitFor(check, { what, timeoutMs: 30_000, retryOnThrow: true });
 
   it.each<[string, boolean, string, string[]]>([
-    ['with an old page', true, `${TOLD} The first time it reads your last 30 days and uses more.`, [OTTER, WALRUS]],
+    ['with an old page', true, `${TOLD} The first time it reads your last 30 days and uses more.`, [WALRUS, OTTER]],
     ['who never had a page', false, TOLD, [OTTER]],
   ])('T21 a person %s types no command and gets a page', async (_name, old, told, page) => {
     neverSet();
