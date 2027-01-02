@@ -23,7 +23,10 @@ import {
   type RunInput,
 } from '../../domain/rule-page/build.js';
 import {
+  isFull,
   JOIN_SYSTEM,
+  joinDue,
+  notesToJoin,
   READ_SYSTEM,
   type Message,
   type RulePage,
@@ -240,19 +243,14 @@ async function buildUnread(run: Run, since: string, history: TypedHistory) {
   return done ? keys : null;
 }
 
-interface Mark {
-  readonly since: string;
-  readonly key: string;
-  readonly isDue: (page: RulePage, day: string) => boolean;
-}
-
-/** Writes today on a page that is due for a join, before any call; that page, else null. */
-function markJoin(root: string, { since, key, isDue }: Mark): RulePage | null {
+/** Writes today on a full page that is due for a join, before any call; that page, else null. */
+function markJoin(root: string, since: string, key: string): RulePage | null {
   const day = now().slice(0, 10);
   let sent: RulePage | null = null;
   const marked = changeBook(root, (book) => {
     const page = pageAt(book, key);
-    if (switchedOn(book.auto)?.since !== since || !page || !isDue(page, day)) return null;
+    if (switchedOn(book.auto)?.since !== since || !page) return null;
+    if (!isFull(linesOf([page])) || !joinDue(page, day)) return null;
     sent = { ...page, joinTry: { nextId: page.nextId, day } };
     return { ...book, pages: { ...book.pages, [key]: sent } };
   });
@@ -261,10 +259,7 @@ function markJoin(root: string, { since, key, isDue }: Mark): RulePage | null {
 
 /** Joins the lines of a full page, so that no rule falls off the session start. */
 async function joinFull(run: Run, since: string, key: string): Promise<void> {
-  // Lazy, so `hippo rules` does not load it.
-  const { isFull, joinDue, notesToJoin } = await import('../../domain/rule-page/full-page.js');
-  const isDue = (page: RulePage, day: string) => isFull(linesOf([page])) && joinDue(page, day);
-  const sent = markJoin(run.root, { since, key, isDue });
+  const sent = markJoin(run.root, since, key);
   if (sent === null) return;
   const same = (book: RuleBook | null): boolean =>
     JSON.stringify(book && pageAt(book, key)) === JSON.stringify(sent);

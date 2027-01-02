@@ -109,7 +109,7 @@ const item = (m: Message): string =>
   `[${day(m.at)} ${m.session.slice(0, SESSION_CHARS)}] ${m.text}`;
 
 /** One printed line of the page, whole and masked, or null for a text that must not print. */
-export function pageLine(text: string): string | null {
+function pageLine(text: string): string | null {
   const line = redactSecretsWide(sanitizeLogMessage(duplicateKey(text))).trim();
   return line !== '' && !isInjectedRule(line) ? line : null;
 }
@@ -492,6 +492,32 @@ export function pageText(lines: readonly Line[], budget: number): string {
 /** How many rule lines a `pageText` holds. */
 export const linesIn = (text: string): number =>
   text.split('\n').filter((line) => line.startsWith('- ')).length;
+
+// New notes after which a page is joined again.
+const JOIN_NOTES = 10;
+
+// Not `lines.length`: a line that may not print would keep the page full for ever.
+export const isFull = (lines: readonly Line[]): boolean =>
+  linesIn(pageText(lines, PAGE_TOKENS)) < linesIn(pageText(lines, Number.MAX_SAFE_INTEGER));
+
+export const joinDue = ({ joinTry, nextId }: RulePage, today: string): boolean =>
+  joinTry === undefined ||
+  nextId - joinTry.nextId >= JOIN_NOTES ||
+  (joinTry.day !== undefined && joinTry.day !== today);
+
+/** The cited notes. A line in the words of one of its notes shows the newest such note only, so a
+ * rule that it replaced cannot come back. */
+export function notesToJoin({ notes, page }: RulePage): Note[] {
+  const lines = page?.lines ?? [];
+  const seen = new Set(
+    lines.flatMap((line) => {
+      const mine = notes.filter((n) => line.from.includes(n.id));
+      const own = byTime(mine.filter((n) => pageLine(n.rule) === line.text)).at(-1);
+      return own ? [own.id] : line.from;
+    }),
+  );
+  return notes.filter((n) => seen.has(n.id));
+}
 
 /** The other lines keep their numbers and their notes. The join is told to leave the dropped lines
  * out, and code leaves out the same letters, unless a note after the drop states the rule again. */

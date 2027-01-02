@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Llm } from '../../src/base/ports/llm.js';
 import { buildRulePage, type BuildInput } from '../../src/domain/rule-page/build.js';
-import { isFull, joinDue, notesToJoin } from '../../src/domain/rule-page/full-page.js';
+import { isFull, joinDue, notesToJoin } from '../../src/domain/rule-page/page.js';
 import type { Line, Note, RulePage } from '../../src/domain/rule-page/page.js';
 
 const at = (day: number): string => new Date(Date.UTC(2026, 0, day)).toISOString();
