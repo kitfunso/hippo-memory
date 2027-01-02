@@ -1379,7 +1379,7 @@ On `heartbeat`, `block`, `review` and `complete`, a given `--run` is checked aga
 
 | Framework | Detected by | Patches |
 |-----------|------------|---------|
-| Claude Code | `CLAUDE.md` or `.claude/settings.json` | `CLAUDE.md` + 10 hook entries in `~/.claude/settings.json` (listed below) |
+| Claude Code | `~/.claude` on the machine, `CLAUDE.md` or `.claude/settings.json` | `CLAUDE.md` + 10 hook entries in `~/.claude/settings.json` (listed below) |
 | Codex | `AGENTS.md` or `.codex` | `AGENTS.md` + `UserPromptSubmit`/`SessionStart(compact)`/`PreCompact`/`PostCompact`/`Stop` hooks in Codex's `hooks.json` when Codex is installed (trust each in `/hooks`); capture at session exit is opt-in with `hippo hook install codex`, which wraps the Codex launcher |
 | Cursor | `AGENTS.md` | `AGENTS.md`, which Cursor reads from the project root; `hippo setup` and `hippo hook install cursor` also add three hooks to `~/.cursor/hooks.json` |
 | OpenClaw | `AGENTS.md` | `AGENTS.md`; the native plugin is a separate install: `openclaw plugins install hippo-memory` |
