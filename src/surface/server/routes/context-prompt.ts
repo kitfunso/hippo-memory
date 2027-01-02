@@ -11,8 +11,10 @@ import {
   envBodyTimeoutMs,
   envPromptRecallMs,
   flagSpelling,
+  noModelLine,
 } from '../../../base/util/env.js';
 import { isJsonString } from '../../../base/util/json.js';
+import { log } from '../../../base/util/log.js';
 import {
   narrowedLimits,
   RequestDeadline,
@@ -216,6 +218,10 @@ async function hookTurnText(
     await opts.promptHook.storesAt(target.root).sealedReader.readiness.ping();
   } else {
     await opts.promptHook.setUp(target.root);
+  }
+  if (hook.config.smallModel.checkRecall && hook.infra.llm === undefined) {
+    const line = noModelLine('smallModel.checkRecall is true', 'note check');
+    log.once('small-model-check-recall', 'warn', line);
   }
   return claudeHookTurn(hook, {
     stdinText,

@@ -28,6 +28,8 @@ import type { ProjectRef } from '../base/scope/project-identity.js';
 export const PROMPT_RECALL_MS = 4000;
 const RECALL_PAUSE_MS = 300_000;
 const RECALL_STORE_GRACE_MS = 250;
+// The small-model check ends this long before the recall budget, so a late model sets no recall pause.
+const ASK_END_MARGIN_MS = 500;
 const HOOK_FRAMING = 'observe';
 
 export interface RecallPause {
@@ -211,6 +213,7 @@ async function recallWithin(
   const deadline = new RequestDeadline(recall.budgetMs + RECALL_STORE_GRACE_MS);
   const ended =
     requestSignal === undefined ? stopRecall : AbortSignal.any([stopRecall, requestSignal]);
+  const askModelBy = wallMs() + recall.budgetMs - ASK_END_MARGIN_MS;
   try {
     return await withDeadline(recall.budgetMs, (budgetSignal) =>
       untilAborted(
@@ -221,7 +224,7 @@ async function recallWithin(
             signal: AbortSignal.any([budgetSignal, ended]),
             optional: true,
           }),
-          recallOpts,
+          { ...recallOpts, askModelBy },
         ),
       ),
     );

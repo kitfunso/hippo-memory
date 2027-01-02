@@ -174,6 +174,11 @@ export interface HippoConfig {
   vectorGraph: {
     maxVectors: number;
   };
+  /** Each switch lets a small model check one step. Off by default; it needs ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL.
+   *  `checkRecall`: the prompt hook asks which of the found notes help with the prompt. */
+  smallModel: {
+    checkRecall: boolean;
+  };
   /** Session capture. `followUpRules: 'model'` sends the person's scrubbed turns after the first to
    * the model llmFromEnv picks (HIPPO_LLM_BASE_URL, else ANTHROPIC_API_KEY), which picks the
    * sentences that state a lasting rule. Default 'off'. `userMessages` saves each message the person
@@ -334,6 +339,9 @@ export const DEFAULT_CONFIG: HippoConfig = {
   // About 400 MB of worker heap at the measured 1.6 to 2.3 KB a 384-dim vector.
   vectorGraph: {
     maxVectors: 200_000,
+  },
+  smallModel: {
+    checkRecall: false,
   },
   capture: {
     followUpRules: 'off',
