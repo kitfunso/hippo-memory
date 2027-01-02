@@ -500,20 +500,21 @@ const JOIN_NOTES = 10;
 export const isFull = (lines: readonly Line[]): boolean =>
   linesIn(pageText(lines, PAGE_TOKENS)) < linesIn(pageText(lines, Number.MAX_SAFE_INTEGER));
 
-export const joinDue = ({ joinTry, nextId }: RulePage, today: string): boolean =>
-  joinTry === undefined ||
-  nextId - joinTry.nextId >= JOIN_NOTES ||
-  (joinTry.day !== undefined && joinTry.day !== today);
+export const joinDue = ({ joinTry, nextId, notes, page }: RulePage, today: string): boolean =>
+  // A join reads notes only, so a line with no note would be lost.
+  (page?.lines ?? []).every((line) => notes.some((n) => line.from.includes(n.id))) &&
+  (joinTry === undefined ||
+    nextId - joinTry.nextId >= JOIN_NOTES ||
+    (joinTry.day !== undefined && joinTry.day !== today));
 
-/** The cited notes. A line in the words of one of its notes shows the newest such note only, so a
- * rule that it replaced cannot come back. */
+/** The cited notes. A line in the words of one of its notes gives that note and each newer one; the
+ * older ones are replaced, so they cannot bring a rule back. */
 export function notesToJoin({ notes, page }: RulePage): Note[] {
-  const lines = page?.lines ?? [];
   const seen = new Set(
-    lines.flatMap((line) => {
-      const mine = notes.filter((n) => line.from.includes(n.id));
-      const own = byTime(mine.filter((n) => pageLine(n.rule) === line.text)).at(-1);
-      return own ? [own.id] : line.from;
+    (page?.lines ?? []).flatMap((line) => {
+      const mine = byTime(notes.filter((n) => line.from.includes(n.id)));
+      const own = mine.map((n) => pageLine(n.rule)).lastIndexOf(line.text);
+      return mine.slice(Math.max(0, own)).map((n) => n.id);
     }),
   );
   return notes.filter((n) => seen.has(n.id));

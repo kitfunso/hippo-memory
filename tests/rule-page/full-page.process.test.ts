@@ -161,13 +161,12 @@ describe('a run on a full page', () => {
   });
 
   it('joins a page that stays full again after 10 new notes, and not after 9', () => {
-    seed();
-    worker(chat(OTTER));
-    expect([joins(), page().joinTry]).toEqual([1, { nextId: 123 }]);
+    // As a join left it: still full, with 122 as the next note.
+    seed(undefined, { nextId: 122 });
     worker(chat(...Array.from({ length: 9 }, (_, i) => `Always feed heron number ${i + 1} at noon`)));
-    expect([joins(), page().nextId]).toEqual([1, 132]);
+    expect([joins(), page().nextId]).toEqual([0, 131]);
     worker(chat('Always count the quokkas twice'));
-    expect([joins(), page().joinTry]).toEqual([2, { nextId: 133 }]);
+    expect([joins(), page().joinTry]).toEqual([1, { nextId: 132 }]);
   });
 
   it.each<[string, FakeAnswer, string]>([

@@ -39,7 +39,7 @@ A person got a rule page only when they typed `hippo rules build`. A page that n
 ## Consequences
 
 - hippo spends a small part of the user's plan with no command for each call.
-- A run joins lines only when the page is too long for one session start. It then runs the typed join and check on that page, and again after each 10 new notes while the page stays long. A join that fails is tried again the next day, or after 10 new notes. On a shorter page, two lines that say nearly the same stay until `hippo rules build`.
+- A run joins lines only when the page is too long for one session start. It then runs the typed join and check on that page, and again after each 10 new notes while the page stays long. Each call of a join may take 7 minutes. A join that fails is tried again the next day, or after 10 new notes. On a shorter page, two lines that say nearly the same stay until `hippo rules build`.
 - A chat whose terminal closes in the middle of a reply is read when it goes on, or by `hippo rules build`.
 - A rule in a slash command or in a pasted block is not read.
 - A chat that starts in the seconds before a call ends gets the page without that rule.

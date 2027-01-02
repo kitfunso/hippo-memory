@@ -48,6 +48,13 @@ describe('a full page', () => {
   });
 });
 
+describe('a line with no note', () => {
+  it('no join for a page with a line that has no note', () => {
+    const lines = [line(1, 'Use tabs.', [1]), line(2, 'Use spaces.')];
+    expect(joinDue(paged(lines, [note(1, 'Use tabs.')]), '2026-02-02')).toBe(false);
+  });
+});
+
 describe('the notes of a join', () => {
   const seen = (lines: Line[], notes: Note[]): number[] => notesToJoin(paged(lines, notes)).map((n) => n.id);
 
@@ -59,6 +66,11 @@ describe('the notes of a join', () => {
   it('keeps all notes of a line that has no note with its words', () => {
     const notes = [note(1, 'Use tabs.'), note(2, 'Indent by 4.')];
     expect(seen([line(1, 'Use tabs, indented by 4.', [1, 2])], notes)).toEqual([1, 2]);
+  });
+
+  it('keeps a note that is newer than the note with the words of the line', () => {
+    const notes = [note(1, 'Use tabs.'), note(2, 'Indent by 4.')];
+    expect(seen([line(1, 'Use tabs.', [1, 2])], notes)).toEqual([1, 2]);
   });
 
   it('takes the newest of two notes with the words of the line', () => {
