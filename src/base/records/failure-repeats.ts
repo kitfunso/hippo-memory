@@ -31,10 +31,21 @@ export interface RatedFailure {
 /** Rated failures and repeats in one session. */
 export interface SessionFailures {
   sessionId: string;
-  /** Failures hippo treats as lessons (stored, duplicate or store-failed) in the window. */
+  /** Errors in the window; a skipped failure is none. */
   failures: number;
   /** Of those, failures whose signature another session hit first. */
   repeats: number;
+}
+
+/** How many rated failures since `sinceIso` have a signature that an earlier row holds. */
+export function failuresSeenBefore(rows: readonly RatedFailure[], sinceIso: string): number {
+  const seen = new Set<string>();
+  let again = 0;
+  for (const { ts, sigHash } of rows) {
+    if (ts >= sinceIso && seen.has(sigHash)) again++;
+    seen.add(sigHash);
+  }
+  return again;
 }
 
 /** Rated failures per session since `sinceIso`, the input for repeat-error rate per arm. */

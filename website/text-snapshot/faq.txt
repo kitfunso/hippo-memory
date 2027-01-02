@@ -7,7 +7,7 @@ GitHub
 Install
 Questions about hippo
 How do I give Claude Code memory between sessions?
-Run npm install -g hippo-memory, then hippo init in the project. Init adds a short block to an existing CLAUDE.md and installs hooks that keep pinned memories in context, save your task before compaction, store failed tool calls and run hippo sleep when the session ends.
+Run npm install -g hippo-memory, then hippo init in the project. Init adds a short block to an existing CLAUDE.md and installs hooks that keep pinned memories in context, save your task before compaction, log failed tool calls and run hippo sleep when the session ends.
 How do I give Cursor memory between sessions?
 hippo init adds its instructions to AGENTS.md if the project has one, which Cursor reads. Add hippo mcp to .cursor/mcp.json and Cursor's agent gets tools to recall and store memories. hippo import --cursor .cursor/rules turns your existing rules into memories.
 How do I give Codex memory across sessions?

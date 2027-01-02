@@ -134,7 +134,7 @@ describe('caller calls under a foreign environment', () => {
         task_snapshots: 1,
         session_handoffs: 1,
         failure_log: 1,
-        memories: 3,
+        memories: 2,
         token_ledger: 1,
         session_owners: 1,
       });

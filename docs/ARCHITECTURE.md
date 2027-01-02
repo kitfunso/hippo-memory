@@ -261,7 +261,8 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - (module header): Soft warning ONLY (ROADMAP-RESEARCH.md Track J discipline note): this never filters, reorders, or suppresses a result. It surfaces a hint the calling agent may choose to act on, exactly like J1 anchoringHint / J3 planningFallacyHint / C5 suppressionSummary.
 
 ### src/surface/capture/capture-error.ts
-- (module header): Every failure, stored or not, goes to the failure log (ROADMAP CD13).
+- (module header): Every failure goes to the failure log (ROADMAP CD13) and none becomes a memory. Until January 2027 each new error was also saved as a memory. In one real store those were 9,053 of 77,948 live notes. Of the notes that sleep had joined from them, two blind readers called 1 of 100 useful.
+- `captureToolFailure`: the outcome of an error stays `stored`, because readers of the log in other repositories count that word. Repeats are counted when the log is read, so the answer never tells a person on a shared store that somebody else met the same error.
 
 ### src/surface/capture/command.ts
 - `CaptureOptions.tenantId`: L9: tenant scope for the dedup read in `cmdCaptureCore`. When provided AND `global` is false, the dedup check only considers this tenant's existing memories. Undefined preserves pre-1.12.1 host-wide dedup behaviour.
@@ -276,7 +277,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `saveDerivedSnapshot`: Per-field merge (X1): a tool-heavy tail whose only user turns are tool_result arrays derives an empty task even though the summary is non-empty.
 
 ### src/surface/capture/failure-caller.ts
-- `captureFailureForCaller`: From this release on, the `remember` audit row of the lesson names the caller's subject (`api_key:<id>`) as its actor, not the key's owner, as every other request-path writer does, so an owned key reads the rows its own capture calls caused on `GET /v1/audit`. The owner still names the session binding and the failure log row. A caller capture stores its lesson with no embed, because the server keeps the model off its request path, as lean capture does.
+- `captureFailureForCaller`: The owner names the session binding and the failure log row. It writes a log row and no memory, so it does not ask the scope rule. An error still asks the project write gate before its row, and a refusal writes no row; a skip does not ask, as before. A log error is thrown, so the client's queue sends the failure again.
 
 ### src/surface/capture/compaction-items-caller.ts
 - `saveCompactionItemsForCaller`: From this release on, the `remember` audit row of each saved item names the caller's subject, not the key's owner. Rows written before it keep the owner as their actor.
@@ -749,7 +750,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `storeExtractedFacts`: AT1 containment: a refusal is per-VALUE — one rejected fact must not drop the rest of this batch.
 
 ### src/store/failure-log.ts
-- module header: Failure log (ROADMAP CD13): every failed tool call the capture-error hook sees, stored or not.
+- module header: Failure log (ROADMAP CD13): every failed tool call the capture-error hook sees.
 - `failuresBySession`: Rated failures per session since `sinceIso`, the input for repeat-error rate per arm (CD11, CD12).
 - `FailureSummary`: Failure log totals over a window, for {@link summarizeFailures}. Counts only: a rate needs a holdout arm (CD11).
 

@@ -11,6 +11,7 @@ import { loadAllEntries } from '../_helpers/root-forms.js';
 import { runInProcess } from '../_helpers/run-in-process.js';
 import { hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { serve } from '../_helpers/store-switch.js';
+import { onHandle } from '../_helpers/test-session.js';
 
 const RULE = 'No: never run the tests on port 54325432, because my own database is there. Please fix it.';
 const ASK = 'Keep that between us, please.';
@@ -152,7 +153,7 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     expect(inHome(w)).toHaveLength(1);
   });
 
-  it('moves what cannot be read again from the chat: a compaction, an edit and a failed command', async () => {
+  it('moves what cannot be read again from the chat: a compaction and an edit', async () => {
     const w = chatWorld(options);
     w.say('user', RULE);
     w.say('assistant', 'Done.');
@@ -161,18 +162,16 @@ describe.each(ROUTES)('a private request in %s', (_name, options) => {
     const edited = w.rows().find((row) => row.content.includes('okapi') && row.source === 'capture');
     await w.hippo(['supersede', edited!.id, 'The okapi service moves to port 6100.']);
     await compaction(w, 'the lemur service needs port 7000', 'Rule: never start the gecko service before lunch');
-    await failedCommand(w);
-    // A shared folder takes no words of the agent, so there only the failed command is in it.
-    const inProject = w.rows().filter((row) => /lemur|gecko|zebra/.test(row.content));
-    expect(inProject).toHaveLength(options.config ? 1 : 3);
+    // A shared folder takes no words of the agent.
+    const inProject = w.rows().filter((row) => /lemur|gecko/.test(row.content));
+    expect(inProject).toHaveLength(options.config ? 0 : 2);
     w.say('user', ASK);
     await w.end();
     expect(w.rows()).toEqual([]);
-    expect(othersGet(w, options)).not.toMatch(/54325432|okapi|gecko|zebra/);
+    expect(othersGet(w, options)).not.toMatch(/54325432|okapi|gecko/);
     for (const words of [FACT, 'port 6100', 'lemur', 'gecko']) {
       expect(inHome(w, words).map((row) => row.originProject)).toContainEqual(OF_BIRCH);
     }
-    expect(inHome(w, 'zebra').map((row) => row.originProject)).toEqual([OF_BIRCH]);
     expect(inHome(w, 'port 6000').filter((row) => row.supersededBy === null)).toEqual([]);
   });
 
@@ -527,12 +526,14 @@ describe('a store that one person reads', () => {
 });
 
 describe('the other saves of a private chat', () => {
-  it('sends a failed tool call home', async () => {
+  it('logs a failed tool call in the home store alone', async () => {
     const w = chatWorld();
     await prompt(w, ASK);
     await failedCommand(w);
-    expect(w.rows()).toEqual([]);
-    expect(inHome(w, 'zebra')).toHaveLength(1);
+    const logged = [w.root, homeRoot(w)].map((root) =>
+      onHandle(root, (db) => db.prepare('SELECT session_id, outcome FROM failure_log').all()),
+    );
+    expect(logged).toEqual([[], [{ session_id: 's1', outcome: 'stored' }]]);
   });
 
   it('sends a compaction home', async () => {

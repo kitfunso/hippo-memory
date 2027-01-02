@@ -22,7 +22,6 @@ import { DEFAULT_HALF_LIFE_DAYS, PRODUCTION_STRENGTH } from '../../src/base/memo
 import { contentTokens } from '../../src/base/rank/prompt-recall.js';
 import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
 import { saveCompactionItemsForCaller } from '../../src/surface/capture/compaction-items-caller.js';
-import { captureFailureForCaller } from '../../src/surface/capture/failure-caller.js';
 import { captureSessionTexts } from '../../src/surface/capture/session-texts.js';
 import { recallEntryText } from '../../src/surface/cli/print.js';
 import { handleMcpRequest } from '../../src/surface/mcp/server.js';
@@ -462,7 +461,6 @@ describe('what a person asks to keep private', () => {
   const RULE = 'Run the ledger tests with pnpm before each push';
   const NEWS = 'The payout export stays in Postgres until March';
   const ITEM = 'The parser reads the date column first';
-  const LESSON = 'Bash: npm run build failed: src/ledger.ts(12,3): error TS2304: Cannot find name lock';
   const OTHER_WORDS = 'User prefers pnpm over npm';
   const NO_PERSON: Actor = { subject: 'api_key:ci', role: 'member', scopes: [] };
   const caller = { sessionId: 's1', project: PROJECT };
@@ -498,8 +496,6 @@ describe('what a person asks to keep private', () => {
     const from = { sessionId, project: PROJECT };
     await captureSessionTexts(ctx, { ...from, texts: [`We decided that ${NEWS}.`] });
     await saveCompactionItemsForCaller(ctx, { ...from, trigger: 'auto', items: [ITEM], requestId: `c-${sessionId}` });
-    const failed = { tool: 'Bash', text: LESSON, skip: null, rule: null, detailHash: null };
-    await captureFailureForCaller(ctx, { ...from, ...failed, requestId: `f-${sessionId}` });
   }
 
   it.each([
@@ -582,7 +578,7 @@ describe('what a person asks to keep private', () => {
     const { on, saved } = await server();
     await says(on('w1'), `Just for me, keep this private: ${RULE}`);
     await automatic(on('w1'));
-    expect(saved()).toEqual([OWN, OWN, OWN]);
+    expect(saved()).toEqual([OWN, OWN]);
   });
 
   it('and with each save of the agent for 24 hours, which says so each time', async () => {
@@ -611,7 +607,7 @@ describe('what a person asks to keep private', () => {
     const { on, saved } = await server();
     await saves(on('w1'), { text: OTHER_WORDS, personal: true });
     await automatic(on('w1'));
-    expect(saved()).toEqual([OWN, OWN, OWN, OWN]);
+    expect(saved()).toEqual([OWN, OWN, OWN]);
     await saves(on('w1'), { text: 'The ledger closes on Friday' });
     expect(saved()).toContain('open');
   });

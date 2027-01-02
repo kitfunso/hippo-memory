@@ -46,7 +46,7 @@ export interface InstallResult {
   /** PostCompact -> `hippo post-compact` (saves the summary's memories, tells the user how
    * many). */
   installedPostCompact: boolean;
-  /** PostToolUseFailure -> `hippo capture-error` (failed tool calls become error memories). */
+  /** PostToolUseFailure -> `hippo capture-error` (failed tool calls go to the failure log). */
   installedCaptureError: boolean;
   /** PostToolUse -> `hippo note-written` (a memory note Claude Code writes is imported at once). */
   installedNoteWritten: boolean;

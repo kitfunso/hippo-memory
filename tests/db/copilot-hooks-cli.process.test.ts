@@ -121,7 +121,7 @@ describe('hippo capture-error --runtime copilot', () => {
     ]);
   });
 
-  it('stores a real failure in the payload cwd store', async () => {
+  it('logs a real failure in the payload cwd store, and makes no memory of it', async () => {
     const r = await hippo(
       ['capture-error', '--runtime', 'copilot'],
       s.dir,
@@ -129,11 +129,10 @@ describe('hippo capture-error --runtime copilot', () => {
       copilotPayload('postToolUseFailureBuild', s.proj),
     );
     expect(r.status, r.stderr).toBe(0);
-    expect(
-      loadAllEntries(s.hippoRoot, 'default')
-        .filter((e) => e.tags.includes('error'))
-        .map((e) => e.content),
-    ).toEqual(['bash: Command failed with exit code 2: tsc reported TS2345 in src/auth/client.ts']);
+    expect(loadAllEntries(s.hippoRoot, 'default').filter((e) => e.tags.includes('error'))).toEqual([]);
+    expect(rows<FailureRow>(`SELECT session_id, tool, outcome, skip_rule FROM failure_log`)).toEqual([
+      { session_id: SESSION, tool: 'bash', outcome: 'stored', skip_rule: null },
+    ]);
   });
 });
 

@@ -293,12 +293,12 @@ export const HEALTH_VERBS = {
   }),
   'capture-error': verb(() => import('../hooks/capture-error.js'), 'handleCaptureError', {
     readOnly: 'skip',
-    needs: ['failureLog', 'lessonWrites'],
+    needs: ['failureLog'],
     flags: { values: ['format', 'runtime'] },
     usage: [
       `
-  capture-error            Store a failed tool call as an error memory (reads the Claude Code
-                           PostToolUseFailure hook payload on stdin; skips routine failures)
+  capture-error            Count a failed tool call for hippo failures; its text is not saved
+                           (reads the Claude Code PostToolUseFailure hook payload on stdin)
     --runtime copilot      The payload came from a Copilot hook: use the store of its cwd`,
     ],
   }),
@@ -343,8 +343,9 @@ export const HEALTH_VERBS = {
     flags: { switches: ['global', 'json'], numbers: ['days'] },
     usage: [
       `
-  failures                 Failed tool calls capture-error saw, by outcome, and how
-                           many errors first happened in another session
+  failures                 Failed tool calls capture-error saw, by outcome, how many
+                           errors the log already held, and how many first happened
+                           in another session
     --days <n>             Window in days (default: ${DEFAULT_REPORT_WINDOW_DAYS})
     --json                 Output as JSON
     --global               Operate on the global store`,

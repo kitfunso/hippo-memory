@@ -93,8 +93,8 @@ block has appeared in this session, run this at the start of a task:
 hippo context --auto --budget 1500
 \`\`\`
 
-The installed hooks store failed tool calls and capture the session when it
-ends, so there is nothing to record or run by hand.
+The installed hooks capture the session when it ends, so there is nothing to
+record or run by hand.
 `.trim(),
   },
   codex: {
@@ -154,6 +154,7 @@ const SHIPPED_HOOK_HASHES = new Map([
   ['13d9be84b4244ae7000b3dc4d69c4050eb62b71934c7ba5c8739bc767e776681', 'openclaw'],
   ['b6bcc2df6a1b4eece14f2a9026cbb316f3b7fc4b79c7f6c33dc718a8ffee71a7', 'opencode'],
   ['49b81d39aa63687a12eeec87c5990845a24f6d5f4ec28d9fcc4b21bf1794663b', 'pi'],
+  ['fa04a1801c7b42c03a05725f649c63be1dc965183ba0b085823b9b7211bbd3eb', 'claude-code'],
 ]);
 
 /**

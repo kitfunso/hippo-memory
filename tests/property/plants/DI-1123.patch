@@ -1,0 +1,24 @@
+diff --git a/src/surface/capture/capture-error.ts b/src/surface/capture/capture-error.ts
+index 301dcac..4b9ed0e 100644
+--- a/src/surface/capture/capture-error.ts
++++ b/src/surface/capture/capture-error.ts
+@@ -2,6 +2,7 @@
+ // failure log, which tells a repeat by its hash. It never becomes a memory, as the raw output of a
+ // failed tool is no lesson.
+ import type { ContextWith } from '../../api/types.js';
++import { createMemory } from '../../base/memory/entry.js';
+ import { failureHash } from '../../base/records/failure-repeats.js';
+ import { lessonFromFailure, payloadString } from './failure-reading.js';
+ import type { JsonValue } from '../../base/util/json.js';
+@@ -18,6 +19,11 @@ export async function captureToolFailure(
+ ): Promise<CaptureErrorOutcome> {
+   const reading = lessonFromFailure(payload);
+   const outcome = 'skip' in reading ? reading.skip : 'stored';
++  if (!('skip' in reading)) {
++    const note = { tags: ['error', 'auto-captured'], source: 'tool-failure', baseHalfLifeDays: 365 };
++    const entry = createMemory(reading.text, { ...note, tenantId }, new Date());
++    await store.entryWrites.writeEntry({ entry, actor: 'cli' });
++  }
+   const hash = (s: string | null): string | null => (s === null ? null : failureHash(s));
+   let id: number | null = null;
+   try {

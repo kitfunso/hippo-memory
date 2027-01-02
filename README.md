@@ -611,7 +611,7 @@ What the agent says by itself stays on your PC, because it can repeat something 
 - **In a shared folder** (`"sharedStore": true`) hippo does not save the lessons, the digest and the handoff. The memories of a compaction go to your home store, and the rules among them come back at each chat start in that project. A text that you give to `hippo capture` goes there too. `hippo recall <words> --global` finds all these notes.
 - **On two computers of your own:** when you carry `.hippo` from one to the other with Git, the second one gets what you typed or saved. It no longer gets what the agent said by itself, the memories of a compaction and the agent's own notes. To bring every note there, copy the whole `.hippo` folder ([the steps](docs/moving-a-project.md)). That is a move, so the two do not sync after it. `hippo export <file>` and `hippo import --file <file>` add the notes to a store that is there already, without most tags and their source. What the agent said by itself gets no file there either.
 - **From an older version:** a note that already has a file keeps it. In a project that you share later, the team can also read what the agent said there before, because it stands in `hippo.db`.
-- **What still goes to the team:** the output of a command that failed, and a note that the agent saves or changes itself with `hippo remember`, `hippo supersede` or `hippo_remember`. So look at what it saved when you ask it to write rules down for the team: your agent knows your private rules too.
+- **What still goes to the team:** the output of a command that failed under `hippo watch`, and a note that the agent saves or changes itself with `hippo remember`, `hippo supersede` or `hippo_remember`. So look at what it saved when you ask it to write rules down for the team: your agent knows your private rules too.
 
 ### Slack ingestion (E1.3)
 
@@ -869,7 +869,7 @@ hippo decide "Use CockroachDB for global services" \
 
 ### Errors last twice as long
 
-A memory stored with `--error`, or captured from a failed tool call, gets a 730-day half-life against the usual 365. We haven't measured whether that helps.
+A memory stored with `--error` gets a 730-day half-life against the usual 365. We haven't measured whether that helps.
 
 ```bash
 hippo remember "deployment failed: forgot to run migrations" --error
@@ -1297,7 +1297,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo doctor [--json]` | Check the install: Node, store, schema, sleep, agent hooks; each problem names its fix. It never changes `hippo.db`, though SQLite may leave empty `hippo.db-wal` and `hippo.db-shm` files beside it |
 | `hippo support-bundle [--out <file>] [--include-logs]` | Write a redacted JSON file for a support ticket: versions, doctor checks, config, store counts and log names, never memory text; `--include-logs` adds each log's last 200 lines, which can quote it |
 | `hippo tokens [--days n]` | Estimated tokens of memory text handed to agents, per surface, what later model calls re-read of the hook and compact-resume blocks, and what skipping unchanged hook blocks saved |
-| `hippo failures [--days n]` | Failed tool calls the capture-error hook saw, by outcome, and how many errors first happened in another session. On a shared store, `not saved` counts the lessons left out because the session read restricted notes |
+| `hippo failures [--days n]` | Failed tool calls the capture-error hook saw, by outcome, how many errors the log already held, and how many first happened in another session. On a shared store, `not saved` counts the lessons an older hippo left out because the session read restricted notes |
 | `hippo embed` | Embed all memories for semantic search |
 | `hippo embed --status` | Show embedding coverage |
 | `hippo watch -- <command> [args...]` | Run command with no shell, auto-learn from failures |
@@ -1409,8 +1409,8 @@ hippo hook install hermes        # copies the memory provider plugin into the ac
 
 This adds a `<!-- hippo:start -->` ... `<!-- hippo:end -->` block that tells the agent to:
 1. Run `hippo context --auto --budget 1500` at the start of a task. In Claude Code and Codex, whose prompt hook already injects pinned rules and matching memories, only if no hippo memory block has appeared in the session
-2. Everywhere but Claude Code, whose hooks store failed tool calls: run `hippo remember "<description of what went wrong>" --error` the moment it finds out why something failed, never as a closing step
-3. Everywhere but Claude Code, whose own auto memory does this job: run a plain `hippo remember` the moment it learns something that should outlive the session, leaving out secrets and personal details
+2. Everywhere but Claude Code, whose own auto memory does this job: run `hippo remember "<description of what went wrong>" --error` the moment it finds out why something failed, never as a closing step
+3. Everywhere but Claude Code, for the same reason: run a plain `hippo remember` the moment it learns something that should outlive the session, leaving out secrets and personal details
 4. Capture a short summary with `hippo capture --stdin` when the session ends, but only where no hook captures the session: Cursor (its block asks for it beside hippo's Cursor hooks too), OpenClaw, OpenCode, Pi, and Codex without its wrapper
 
 The block asks for nothing a hook already does, because each extra tool call re-reads the whole context. Re-running `hippo init` swaps a block an older hippo wrote for the current one, as long as nobody edited it. It leaves an edited block alone and says so, and never touches text outside the markers.
@@ -1424,7 +1424,7 @@ For Claude Code, it also adds 10 hook entries to `~/.claude/settings.json` (`$CL
 - a `PreCompact` hook that runs `hippo pre-compact` before the transcript gets summarized. It records the compaction in the store, saves a working-state snapshot (task/summary/next step) so mid-session compaction can't drop it, and asks the summariser to end its summary with a "Memories for hippo" list: the lessons, decisions and corrections from the session that should outlive it. The `SessionEnd` hook still owns extracting durable memories from the transcript.
 - a second `SessionStart` hook (matcher `compact`) that runs `hippo compact-resume`, printing that snapshot back into context right after compaction, if it is under 15 minutes old.
 - a `PostCompact` hook that runs `hippo post-compact`. It keeps the summary in the store with secrets scrubbed, and saves each item of that list as a memory: at most 10 per compaction, skipping an item an earlier compaction already saved and any item that looks like a secret. These memories fade like any other; a `Rule:` item is pinned. An item over 500 characters stays in the compaction's record only. It then prints one line, such as "Hippo saved 3 memories from this compaction and restored your task snapshot." If the store is busy, the summary waits in the store's `compactions-spool/` folder and `hippo sleep` finishes the save; `hippo doctor` names any compaction left unfinished for over 10 minutes. It also counts spool files that are waiting, stale (left by a replay that stopped) or set aside as `.bad`. The session that compacted does not have those memories injected back into its own prompts, since it just read them in the summary; `hippo recall` still finds them. The hook prints nothing when there is no store to save to. When you forget any memory, hippo empties the records of finished compactions, as they can say its words again. `hippo reject` does so too, also when no memory matched.
-- a `PostToolUseFailure` hook that runs `hippo capture-error`, which stores a failed tool call as an error memory. It skips interrupts, declined permissions and searches that found nothing, and stores a repeated failure once. It also logs every failure, stored or not, for `hippo failures`: the session, the tool and hashes of the error, never its text. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days.
+- a `PostToolUseFailure` hook that runs `hippo capture-error`, which logs every failed tool call for `hippo failures`: the session, the tool and hashes of the error, never its text. It makes no memory, since the raw output of a failed command is no lesson. To keep the cause, run `hippo remember "<what went wrong>" --error`. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days.
 - a `PostToolUse` hook that runs `hippo note-written` when Claude Code writes a memory note (a `.md` file in `projects/<name>/memory/`). A detached worker imports the notes within seconds and logs to `~/.hippo/logs/note-written.log`. An `if` filter keeps Claude Code from starting hippo for any other write.
 
 **Time limits.** See [how long Claude Code waits for each hook](integrations/claude-code.md#time-limits) and [how to update existing Codex hooks](integrations/codex.md).
@@ -1462,8 +1462,8 @@ block has appeared in this session, run this at the start of a task:
 hippo context --auto --budget 1500
 ```
 
-The installed hooks store failed tool calls and capture the session when it
-ends, so there is nothing to record or run by hand.
+The installed hooks capture the session when it ends, so there is nothing to
+record or run by hand.
 ````
 
 ### MCP Server
@@ -1525,7 +1525,7 @@ Plugin docs: [extensions/openclaw-plugin/](extensions/openclaw-plugin/). Integra
 
 ### Agent Plugin (Claude Code, VS Code and Copilot CLI)
 
-Plugin with session, prompt and compaction hooks, error auto-capture, and the `hippo-memory` MCP server (`hippo mcp`). One folder serves Claude Code, VS Code and the Copilot CLI, and GitHub's documentation for enterprise managed settings lists `extraKnownMarketplaces` and `enabledPlugins` for rolling a plugin out to Copilot. See [extensions/claude-code-plugin/](extensions/claude-code-plugin/) and [integrations/copilot.md](integrations/copilot.md).
+Plugin with session, prompt and compaction hooks, a log of failed tool calls, and the `hippo-memory` MCP server (`hippo mcp`). One folder serves Claude Code, VS Code and the Copilot CLI, and GitHub's documentation for enterprise managed settings lists `extraKnownMarketplaces` and `enabledPlugins` for rolling a plugin out to Copilot. See [extensions/claude-code-plugin/](extensions/claude-code-plugin/) and [integrations/copilot.md](integrations/copilot.md).
 
 Full integration details: [integrations/](integrations/)
 
@@ -1535,7 +1535,7 @@ Full integration details: [integrations/](integrations/)
 
 ### How do I give Claude Code memory between sessions?
 
-Run `npm install -g hippo-memory`, then `hippo init` in the project. Init adds a short block to an existing `CLAUDE.md` and installs hooks that keep pinned memories in context, save your task before compaction, store failed tool calls and run `hippo sleep` when the session ends.
+Run `npm install -g hippo-memory`, then `hippo init` in the project. Init adds a short block to an existing `CLAUDE.md` and installs hooks that keep pinned memories in context, save your task before compaction, log failed tool calls and run `hippo sleep` when the session ends.
 
 ### How do I give Cursor memory between sessions?
 

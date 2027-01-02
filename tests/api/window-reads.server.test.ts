@@ -371,7 +371,7 @@ describe('the automatic captures and the write gate', () => {
   const scopeIn = (table: 'task_snapshots' | 'session_handoffs', session: string): string =>
     onHandle(root, (db) => String(db.prepare(`SELECT scope FROM ${table} WHERE session_id = ?`).get(session)?.scope));
 
-  it('lands items, lessons, snapshots and handoffs in the scope the gate names', async () => {
+  it('lands items, snapshots and handoffs in the scope the gate names, and saves no failed call', async () => {
     const ada = person();
     const at = (name: string) => ({ session: `${ada.owner} ${name}`, project: 'pay' });
     const item = 'The zzitem export takes the row lock before closeLedger posts.';
@@ -380,7 +380,8 @@ describe('the automatic captures and the write gate', () => {
     expect(await ok(ada, '/v1/t/failure', { ...at('failure'), text: lesson })).toEqual({ outcome: 'stored' });
     await ok(ada, '/v1/t/pre-compact', at('compact'));
     expect(await ok(ada, '/v1/t/end', at('end'))).toMatchObject({ handoffWritten: true });
-    expect([savedScope('zzitem'), savedScope('zzlesson')]).toEqual([T1, T1]);
+    expect(savedScope('zzitem')).toBe(T1);
+    expect(loadAllEntries(root, 'default').filter((row) => row.content.includes('zzlesson'))).toEqual([]);
     expect(scopeIn('task_snapshots', at('compact').session)).toBe(T1);
     expect(scopeIn('session_handoffs', at('end').session)).toBe(T1);
   });
@@ -392,7 +393,6 @@ describe('the automatic captures and the write gate', () => {
     const text = 'The zzheld export takes the row lock before closeLedger posts.';
     expect(await ok(ada, '/v1/t/items', { ...at('items'), text })).toEqual({ written: 0, withheld: true });
     expect(await ok(ada, '/v1/t/items', at('empty'))).toEqual({ written: 0 });
-    expect(await ok(ada, '/v1/t/failure', { ...at('failure'), text })).toEqual({ outcome: 'skipped-scope' });
     expect(await ok(ada, '/v1/t/end', at('end'))).toMatchObject({ handoffWritten: false, withheld: true });
     const stateless = await ok(ada, '/v1/t/end', { ...at('stateless'), stateless: true });
     expect([stateless.handoffWritten, stateless.withheld]).toEqual([false, undefined]);
@@ -408,6 +408,8 @@ describe('the automatic captures and the write gate', () => {
       statuses.push((await send(ada, `/v1/t/${path}`, body)).status);
     }
     expect(statuses).toEqual(paths.map(() => 403));
+    const logged = "SELECT id FROM failure_log WHERE origin_project = 'locked'";
+    expect(onHandle(root, (db) => db.prepare(logged).all())).toEqual([]);
   });
 
   it('asks no gate for captureScope with two arguments', async () => {

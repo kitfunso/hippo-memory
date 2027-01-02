@@ -34,7 +34,7 @@ All N questions →
 How do I stop my AI coding agent from repeating the same mistakes? +
 Install hippo-memory and run hippo init in your repository. Hippo captures rules you state and failed tool calls, sends your pinned rules with your first prompt, weakens wrong memories via hippo outcome --bad, and replaces stale facts via hippo supersede. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both.
 How do I give Claude Code memory between sessions? +
-Run npm install -g hippo-memory, then hippo init in the project. Init adds a short block to an existing CLAUDE.md and installs hooks that keep pinned memories in context, save your task before compaction, store failed tool calls and run hippo sleep when the session ends.
+Run npm install -g hippo-memory, then hippo init in the project. Init adds a short block to an existing CLAUDE.md and installs hooks that keep pinned memories in context, save your task before compaction, log failed tool calls and run hippo sleep when the session ends.
 Agents
 Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site
