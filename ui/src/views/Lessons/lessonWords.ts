@@ -22,7 +22,7 @@ export const TAG_LABEL = {
 } satisfies Record<LessonOrigin, string>;
 
 export const FORGET_HELP =
-  "Forget deletes a lesson after 6 seconds. Its text cannot be brought back. A failed command that fails again teaches its lesson again.";
+  "Forget deletes a lesson after 6 seconds. Its text cannot be brought back.";
 
 export const GUARD_HELP =
   "Copy guard prompt gives you text to paste to your coding agent. It asks for a test, a lint rule or a hook that catches the same mistake next time.";

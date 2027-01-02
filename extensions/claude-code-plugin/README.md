@@ -37,7 +37,7 @@ In VS Code, type these two lines in the chat box:
 /plugin install hippo-memory@hippo-memory
 ```
 
-The Copilot CLI gets the session-start context, tool-failure capture, the pre-compact snapshot, session-end capture and the MCP server. VS Code gets the session-start context, the pre-compact snapshot, per-reply capture and the MCP server. [integrations/copilot.md](../../integrations/copilot.md) has the managed-settings block for an organisation, the store the MCP server uses, and what happens when `~/.copilot/hooks/hippo.json` is also present.
+The Copilot CLI gets the session-start context, a log of failed tool calls, the pre-compact snapshot, session-end capture and the MCP server. VS Code gets the session-start context, the pre-compact snapshot, per-reply capture and the MCP server. [integrations/copilot.md](../../integrations/copilot.md) has the managed-settings block for an organisation, the store the MCP server uses, and what happens when `~/.copilot/hooks/hippo.json` is also present.
 
 ### Local install (development)
 
@@ -87,7 +87,7 @@ The `SessionStart` hook runs `hippo session-rules`. It prints your rule page fir
 
 ### Auto-capture errors
 
-The `PostToolUseFailure` hook runs `hippo capture-error`, which reads the failure Claude Code sends on stdin and saves the tool name and error (first 200 characters) as an error memory (2x half-life), marked `observed` because nobody verified it. Routine failures are skipped: interrupts, permissions you declined, "permission denied" errors from the system, searches that found nothing, and `grep`/`find`/`diff`-style commands exiting 1. A failure already captured is not stored twice. Every failure, stored or skipped, is also logged for `hippo failures`: the session, the tool and hashes of the error, never its text. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days. `hippo hook install claude-code` installs the same hook, so both install routes behave alike.
+The `PostToolUseFailure` hook runs `hippo capture-error`, which reads the failure Claude Code sends on stdin and logs it for `hippo failures`: the session, the tool and hashes of the error, never its text. It makes no memory. Routine failures are counted apart from errors: interrupts, permissions you declined, "permission denied" errors from the system, searches that found nothing, and `grep`/`find`/`diff`-style commands exiting 1. A hash is not anonymous, since anyone who guesses an error's text can check it against the hash. The log keeps 90 days. `hippo hook install claude-code` installs the same hook, so both install routes behave alike.
 
 ### Working state and memories across compaction
 

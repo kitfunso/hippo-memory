@@ -5,7 +5,7 @@ import { scrubForSharing } from './share-scrub.js';
 import { failureHash } from '../../base/records/failure-repeats.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { type JsonValue, isJsonObjectLiteral, isJsonString } from '../../base/util/json.js';
-import type { CaptureErrorOutcome, RoutineRule } from '../../base/ports/store/rejections.js';
+import type { RoutineRule } from '../../base/ports/store/rejections.js';
 
 const COMMAND_HEAD_WORDS = 2;
 
@@ -171,8 +171,8 @@ export interface FailureReport {
   /** Scrubbed for sharing, then cut to at most FAILURE_TEXT_MAX_CHARS; null when the payload had
    * no readable error. */
   text: string | null;
-  /** Why it is not stored; null for a lesson. */
-  skip: Exclude<CaptureErrorOutcome, 'stored' | 'duplicate' | 'skipped-scope'> | null;
+  /** Why it is no error to count; null for an error. */
+  skip: 'skipped-interrupt' | 'skipped-routine' | 'skipped-invalid' | null;
   rule: RoutineRule | null;
   /** What the local failure log stores as `detail_hash` for the same payload. */
   detail_hash: string | null;

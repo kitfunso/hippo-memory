@@ -320,8 +320,7 @@ function invalidClaudeSettings(settingsPath: string): HookInstallPlan {
 }
 
 function appendCaptureErrorHook(append: AppendHook): boolean {
-  // PostToolUseFailure: a failed tool call becomes an error memory, after `hippo capture-error`
-  // drops routine failures (interrupts, declined permissions, empty searches) and repeats. Same
+  // PostToolUseFailure: `hippo capture-error` logs each failed tool call for `hippo failures`. Same
   // hook the plugin ships.
   return append(
     'PostToolUseFailure',

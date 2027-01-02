@@ -361,9 +361,9 @@ export async function handleFailures({
 function printFailureReport(summary: api.FailureSummary, heading: string): void {
   const o = summary.outcomes;
   const errors = o.stored + o.duplicate + o['store-failed'];
-  const unsaved = o['store-failed'] > 0 ? `, ${o['store-failed']} could not be saved` : '';
+  const again = summary.seenBefore;
   const rows: ReadonlyArray<readonly [string, number, string]> = [
-    ['errors', errors, `(${o.stored} new, ${o.duplicate} already in memory${unsaved})`],
+    ['errors', errors, again === undefined ? '' : `(${again} seen before)`],
     ['routine', o['skipped-routine'], ''],
     ['interrupted', o['skipped-interrupt'], ''],
     ['unreadable', o['skipped-invalid'], ''],

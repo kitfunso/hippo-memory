@@ -135,7 +135,7 @@ export interface FailureEvent {
   outcome: FailureOutcome;
   /** The routine check that skipped it, for `skipped-routine`. */
   rule?: RoutineRule | null;
-  /** Hash of the lesson text's signature, the key dedupe uses; null when the payload had no
+  /** Hash of the error text's signature, which tells a repeat; null when the payload had no
    * readable error. */
   sigHash?: string | null;
   /** Hash of the untruncated error plus the command's first two words, finer than `sigHash`. */
@@ -149,10 +149,11 @@ export interface FailureEvent {
   now?: string;
 }
 
-/** A capture-error outcome, or `store-failed` when storing the lesson threw. */
+/** A capture-error outcome, or `store-failed`, which only a hippo that saved failures wrote. */
 export type FailureOutcome = CaptureErrorOutcome | 'store-failed';
 
-/** Why a failure was not stored, or `stored`. */
+/** `stored` for an error kept in the log, else why it was skipped. Only a hippo that also saved
+ * errors as memories wrote `duplicate` and `skipped-scope`. */
 export type CaptureErrorOutcome =
   | 'stored'
   | 'duplicate'
@@ -177,4 +178,7 @@ export interface FailureSummary {
   rated: number;
   repeats: number;
   sessions: number;
+  /** Of `rated`, the errors the log already held, also from the same session. A store written
+   * before it leaves it out. */
+  seenBefore?: number;
 }

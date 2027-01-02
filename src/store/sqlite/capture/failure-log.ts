@@ -1,5 +1,5 @@
-// hippo.db's FailureLog group: every failed tool call the capture-error hook sees, stored or not,
-// each call on a handle of its own.
+// hippo.db's FailureLog group: every failed tool call the capture-error hook sees, each call on a
+// handle of its own.
 import { otherSessionsRequest } from '../../rules/request-ids.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
 import type {
@@ -13,6 +13,7 @@ import {
   RATED_OUTCOMES,
   type RatedFailure,
   failuresPerSession,
+  failuresSeenBefore,
 } from '../../../base/records/failure-repeats.js';
 import type { OnHandle } from '../runtime/open.js';
 import { bound, type Bodies } from '../runtime/bound.js';
@@ -90,6 +91,7 @@ function failureTotals(
     rated: sessions.reduce((sum, s) => sum + s.failures, 0),
     repeats: sessions.reduce((sum, s) => sum + s.repeats, 0),
     sessions: sessions.length,
+    seenBefore: failuresSeenBefore(rated, sinceIso),
   };
 }
 

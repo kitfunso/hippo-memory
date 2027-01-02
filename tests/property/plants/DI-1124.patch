@@ -1,0 +1,24 @@
+diff --git a/src/surface/capture/failure-caller.ts b/src/surface/capture/failure-caller.ts
+index 9f44dcf..9011072 100644
+--- a/src/surface/capture/failure-caller.ts
++++ b/src/surface/capture/failure-caller.ts
+@@ -1,6 +1,7 @@
+ import { BadRequestError } from '../../base/errors/api-errors.js';
+ import type { ContextWith, EntryContext } from '../../api/types.js';
+ import type { CallerProject } from '../../api/prompt-hook.js';
++import { createMemory } from '../../base/memory/entry.js';
+ import { scrubForSharing } from './share-scrub.js';
+ import { truncateCodePointSafe } from '../../base/util/limits.js';
+ import { assertRequestId, bindCaller } from './caller-session.js';
+@@ -94,6 +95,11 @@ export async function captureFailureForCaller(
+   const earlier = await failureLog.requestOutcome(ctx.tenantId, req.requestId, req.sessionId);
+   if (earlier !== null && earlier !== 'store-failed') return { outcome: earlier };
+   const outcome = failure.skip ?? 'stored';
++  if (failure.skip === null) {
++    const note = { tags: ['error', 'auto-captured'], source: 'tool-failure', baseHalfLifeDays: 365 };
++    const entry = createMemory(failure.text, { ...note, tenantId: ctx.tenantId }, new Date());
++    await ctx.store.entryWrites.writeEntry({ entry, actor: ctx.actor.subject });
++  }
+   if (earlier !== null) {
+     // The request id allows one row, so a retry rewrites what an older hippo could not save.
+     await failureLog.settleOutcome(ctx.tenantId, req.requestId, outcome);

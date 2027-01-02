@@ -294,9 +294,8 @@
       "id": "D-0029",
       "behaviour": "A tool-failure lesson now gets a vector.",
       "sources": ["796654644", "#1218", "CHANGELOG 3.7.0 Fixed: A tool-failure lesson now gets a vector."],
-      "state": "proved",
-      "test": "tests/capture/auto-capture.test.ts",
-      "plant": "tests/property/plants/D-0029.patch"
+      "state": "gone",
+      "evidence": "A tool failure makes no lesson now, so there is nothing to embed. Test: tests/capture/auto-capture.test.ts > logs a failure and makes no memory of it, in a project store and in the global one."
     },
     {
       "id": "D-0030",
@@ -2163,9 +2162,8 @@
       "sources": [
         "changelog.d/fix-who-sees-a-memory.md: A failed command in a git folder with no store is a lesson of that folder."
       ],
-      "state": "proved",
-      "test": "tests/cli/old-folder-name-notes.process.test.ts",
-      "plant": "tests/property/plants/DI-0020.patch"
+      "state": "gone",
+      "evidence": "A failed command makes no lesson now, in any folder. Test: tests/capture/auto-capture.test.ts > logs a failure and makes no memory of it, in a project store and in the global one, whose first folder has no store."
     },
     {
       "id": "DI-0021",
@@ -2919,6 +2917,22 @@
       "state": "proved",
       "test": "tests/learn/run-watched-stderr-bound.process.test.ts",
       "plant": "tests/property/plants/DI-0125.patch"
+    },
+    {
+      "id": "DI-1123",
+      "behaviour": "The raw error text of a failed tool call was saved as a memory of its own.",
+      "sources": ["changelog.d/fix-no-raw-failure-notes.md"],
+      "state": "proved",
+      "test": "tests/capture/auto-capture.test.ts",
+      "plant": "tests/property/plants/DI-1123.patch"
+    },
+    {
+      "id": "DI-1124",
+      "behaviour": "A shared store saved the raw error text of a person's failed tool call as a memory.",
+      "sources": ["changelog.d/fix-no-raw-failure-notes.md"],
+      "state": "proved",
+      "test": "tests/store/capture-scope-saves.test.ts",
+      "plant": "tests/property/plants/DI-1124.patch"
     }
   ]
 }

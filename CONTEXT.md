@@ -186,8 +186,8 @@ Every other case is unknown.
 _Avoid_: feedback, credit, result
 
 **Failure log**:
-Every failed tool call the capture-error hook sees, stored as a memory or not: outcome, session,
-tool, the routine rule that skipped it, and hashes of the error, never its text. Kept 90 days.
+Every failed tool call the capture-error hook sees: outcome, session, tool, the routine rule that
+skipped it, and hashes of the error, never its text. Kept 90 days. A failed call makes no memory.
 _Avoid_: error log, failure history
 
 **Mirror**:
@@ -200,7 +200,7 @@ _Avoid_: cache, index (for the markdown files)
 A rated failure (stored, duplicate or store-failed, from a session with an id) whose signature
 another session hit first. Repeat-error rate compares repeats per session between a hippo arm and
 a holdout arm; it is never reported as one absolute number.
-_Avoid_: duplicate (that is a lesson hippo already holds), recurrence
+_Avoid_: duplicate (an outcome of older hippos, which held the error as a lesson), recurrence
 
 **Lesson**:
 A live memory that is not raw, as the dashboard's Lessons view lists it, grouped by origin from its

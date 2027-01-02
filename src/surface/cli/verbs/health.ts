@@ -293,12 +293,12 @@ export const HEALTH_VERBS = {
   }),
   'capture-error': verb(() => import('../hooks/capture-error.js'), 'handleCaptureError', {
     readOnly: 'skip',
-    needs: ['failureLog', 'lessonWrites'],
+    needs: ['failureLog'],
     flags: { values: ['format', 'runtime'] },
     usage: [
       `
-  capture-error            Store a failed tool call as an error memory (reads the Claude Code
-                           PostToolUseFailure hook payload on stdin; skips routine failures)
+  capture-error            Count a failed tool call for hippo failures; its text is not saved
+                           (reads the Claude Code PostToolUseFailure hook payload on stdin)
     --runtime copilot      The payload came from a Copilot hook: use the store of its cwd`,
     ],
   }),

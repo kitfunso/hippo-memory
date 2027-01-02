@@ -60,9 +60,10 @@ const caller = { sessionId: SESSION, project: PROJECT };
 const postItems = (ctx: FullContext, requestId: string) =>
   saveCompactionItemsForCaller(ctx, { ...caller, trigger: 'auto', items: [ITEM], requestId });
 
-const postFailure = (ctx: FullContext, requestId: string) =>
+const postFailure = (ctx: FullContext, requestId: string, sessionId = SESSION) =>
   captureFailureForCaller(ctx, {
     ...caller,
+    sessionId,
     tool: 'Bash',
     text: LESSON,
     skip: null,
@@ -90,16 +91,6 @@ const SAVES: readonly Save[] = [
     saved: { written: 1 },
     repeated: { written: 0 },
     refused: { written: 0, withheld: true },
-    logged: [],
-  },
-  {
-    name: 'capture-error',
-    text: LESSON,
-    tags: ['error', 'auto-captured'],
-    post: postFailure,
-    saved: { outcome: 'stored' },
-    repeated: { outcome: 'duplicate' },
-    refused: { outcome: 'skipped-scope' },
     logged: [],
   },
 ];
@@ -332,16 +323,6 @@ const POSTS: ReadonlyArray<readonly [string, (ctx: FullContext, requestId: strin
     (ctx, requestId) =>
       saveCompactionItemsForCaller(ctx, { ...caller, trigger: 'auto', items: [REWORDED, UNRELATED], requestId }),
   ],
-  [
-    'capture-error',
-    async (ctx, requestId) => {
-      const failed = { ...caller, tool: 'Bash', skip: null, rule: null, detailHash: null };
-      for (const text of [REWORDED, UNRELATED]) {
-        await captureFailureForCaller(ctx, { ...failed, text, requestId: `${requestId} ${text.length}` });
-      }
-      return failed;
-    },
-  ],
 ];
 
 /** Where the two items went, and that no more than one row holds each. */
@@ -414,22 +395,10 @@ describe('the answer of a save counts what stayed personal', () => {
   const personal = (w: World) => remember(w.ada, { content: NOTE, personal: true, project: PROJECT });
   const items = (ctx: FullContext) =>
     saveCompactionItemsForCaller(ctx, { ...caller, trigger: 'auto', items: [REWORDED, UNRELATED], requestId: 'r1' });
-  const failure = (ctx: FullContext, text: string) =>
-    captureFailureForCaller(ctx, {
-      ...caller,
-      tool: 'Bash',
-      text,
-      skip: null,
-      rule: null,
-      detailHash: null,
-      requestId: `r ${text.length}`,
-    });
 
   it.each<[string, (ctx: FullContext) => Promise<object>, object]>([
     ['session texts', postTexts, { captured: 2, skipped: 0, rejected: 0, personal: 1 }],
     ['post-compact', items, { written: 2, personal: 1 }],
-    ['capture-error of the told text', (ctx) => failure(ctx, REWORDED), { outcome: 'stored', personal: 1 }],
-    ['capture-error of another text', (ctx) => failure(ctx, UNRELATED), { outcome: 'stored' }],
   ])('%s', async (_name, post, answer) => {
     const w = world();
     await bindSessionOwner(w.ada, SESSION, { startedMsAgo: 0 });
@@ -739,24 +708,40 @@ describe('a record that cannot be read', () => {
     expect((await preCompact(unreadable(w.ada))).stdout).not.toBe('');
     expect(snapshotScope(w.root)).toEqual([]);
   });
-
-  it('logs store-failed for a failed tool call, and the next send saves it in c1', async () => {
-    const w = world();
-    await read(w.ada, C1);
-    await expect(postFailure(unreadable(w.ada), 'r1')).rejects.toThrow('record unreadable');
-    expect(column(w.root, 'SELECT outcome AS v FROM failure_log')).toEqual(['store-failed']);
-    expect(await postFailure(w.ada, 'r1')).toEqual({ outcome: 'stored' });
-    expect(scopesOf(w.root)).toEqual([C1]);
-  });
 });
 
-it('hippo failures counts a lesson that was not saved on its own row', async () => {
-  const w = world();
-  await read(w.ada, C1, C2);
-  await postFailure(w.ada, 'r1');
-  const context = { hippoRoot: w.root, tenantId: 'default', args: [], flags: {} };
-  const { stdout } = await runInProcess(() => handleFailures(context));
-  expect(stdout).toMatch(/not saved\s+1\s+\(the session read restricted notes\)/);
+describe('a failed tool call sent to a shared store', () => {
+  const outcomes = (w: World) => column(w.root, 'SELECT outcome AS v FROM failure_log');
+
+  it('is logged and no memory, and a repeat shows in hippo failures but not in the answer', async () => {
+    const w = world();
+    await read(w.ada, C1, C2);
+    expect(await postFailure(w.ada, 'r1')).toEqual({ outcome: 'stored' });
+    expect(await postFailure(w.bob, 'r2', 'sB')).toEqual({ outcome: 'stored' });
+    expect(rowsOf(w.root)).toEqual([]);
+    const context = { hippoRoot: w.root, tenantId: 'default', args: [], flags: {} };
+    const { stdout } = await runInProcess(() => handleFailures(context));
+    expect(stdout).toMatch(/errors\s+2\s+\(1 seen before\)/);
+    expect(stdout).toContain('Repeats: 1 of 2 errors first happened in another session.');
+  });
+
+  it('throws when the log cannot be written, and the next send of it leaves one row', async () => {
+    const w = world();
+    const { failureLog } = w.ada.store;
+    const record = () => Promise.reject(new Error('disk says no'));
+    const broken = { ...w.ada, store: { ...w.ada.store, failureLog: { ...failureLog, record } } };
+    await expect(postFailure(broken, 'r1')).rejects.toThrow('disk says no');
+    for (const _send of [1, 2]) expect(await postFailure(w.ada, 'r1')).toEqual({ outcome: 'stored' });
+    expect(outcomes(w)).toEqual(['stored']);
+  });
+
+  it('settles the row of a send that an older hippo could not save', async () => {
+    const w = world();
+    const old = { tenantId: 'default', sessionId: SESSION, requestId: 'r1' };
+    await w.ada.store.failureLog.record({ ...old, outcome: 'store-failed' });
+    expect(await postFailure(w.ada, 'r1')).toEqual({ outcome: 'stored' });
+    expect(outcomes(w)).toEqual(['stored']);
+  });
 });
 
 /** A compaction whose record was written and whose rows were not. */

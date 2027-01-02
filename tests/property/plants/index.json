@@ -252,15 +252,6 @@
     "build": "dist"
   },
   {
-    "id": "D-0029",
-    "patch": "tests/property/plants/D-0029.patch",
-    "files": ["src/surface/capture/capture-error.ts"],
-    "owner": "tests/capture/auto-capture.test.ts",
-    "assertion": "hands each lesson it stores to the embedder once, and never a repeat",
-    "failure": "to deeply equal",
-    "build": "none"
-  },
-  {
     "id": "D-0030",
     "patch": "tests/property/plants/D-0030.patch",
     "files": ["src/store/sqlite/entries/raw-archive.ts"],
@@ -1494,15 +1485,6 @@
     "build": "dist"
   },
   {
-    "id": "DI-0020",
-    "patch": "tests/property/plants/DI-0020.patch",
-    "files": ["src/surface/cli/hooks/capture-error.ts"],
-    "owner": "tests/cli/old-folder-name-notes.process.test.ts",
-    "assertion": "is a lesson of that folder alone, and a second folder that meets it keeps its own",
-    "failure": "expected [ true, true ] to deeply equal [ true, false ]",
-    "build": "dist"
-  },
-  {
     "id": "DI-0021",
     "patch": "tests/property/plants/DI-0021.patch",
     "files": ["src/api/sleep/learn.ts"],
@@ -2284,5 +2266,23 @@
     "assertion": "a command runs on when its reader leaves, also with the code that macOS gives",
     "failure": "write ECONNRESET",
     "build": "dist"
+  },
+  {
+    "id": "DI-1123",
+    "patch": "tests/property/plants/DI-1123.patch",
+    "files": ["src/surface/capture/capture-error.ts"],
+    "owner": "tests/capture/auto-capture.test.ts",
+    "assertion": "logs a failure and makes no memory of it, in a project store and in the global one",
+    "failure": "to deeply equal []",
+    "build": "none"
+  },
+  {
+    "id": "DI-1124",
+    "patch": "tests/property/plants/DI-1124.patch",
+    "files": ["src/surface/capture/failure-caller.ts"],
+    "owner": "tests/store/capture-scope-saves.test.ts",
+    "assertion": "is logged and no memory, and a repeat shows in hippo failures but not in the answer",
+    "failure": "to deeply equal []",
+    "build": "none"
   }
 ]

@@ -1,23 +1,15 @@
 import { BadRequestError } from '../../base/errors/api-errors.js';
 import type { ContextWith, EntryContext } from '../../api/types.js';
-import { storeLesson, type LessonCaller } from './capture-error.js';
-import { itemScopes } from '../../api/personal-items.js';
-import { errorMessage, log, errorFields } from '../../base/util/log.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import { scrubForSharing } from './share-scrub.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 import { assertRequestId, bindCaller } from './caller-session.js';
 import { failureHash } from '../../base/records/failure-repeats.js';
-import { FAILURE_TEXT_MAX_CHARS } from './failure-reading.js';
-import type {
-  CaptureErrorOutcome,
-  FailureOutcome,
-  RoutineRule,
-} from '../../base/ports/store/rejections.js';
-import type { ContinuityKey } from '../../base/ports/store/types.js';
+import { FAILURE_TEXT_MAX_CHARS, type FailureReport } from './failure-reading.js';
+import type { CaptureErrorOutcome, RoutineRule } from '../../base/ports/store/rejections.js';
 import { withEntryInfra } from '../entry-infra.js';
 
-type FailureSkip = Exclude<CaptureErrorOutcome, 'stored' | 'duplicate' | 'skipped-scope'>;
+type FailureSkip = NonNullable<FailureReport['skip']>;
 
 /** failureReport's reading of the payload, read on the caller's machine, plus the id its retries
  * carry. */
@@ -34,7 +26,7 @@ export interface CallerFailureRequest {
 
 export interface CallerFailureResult {
   readonly outcome: CaptureErrorOutcome;
-  /** 1 when the lesson went to the caller's own memories. */
+  /** Never set now, as a failure makes no memory. */
   readonly personal?: number;
 }
 
@@ -89,89 +81,35 @@ function checkedFailure(req: CallerFailureRequest): CheckedFailure {
   return { skip, text: truncateCodePointSafe(scrubForSharing(text), FAILURE_TEXT_MAX_CHARS) };
 }
 
-/** A lesson keeps the restricted scope of what its session read, the person's own included, or is
- * not saved. */
-async function keepLesson(
-  ctx: ContextWith<'sessions'> & Parameters<typeof storeLesson>[0],
-  req: Pick<CallerFailureRequest, 'sessionId' | 'project'>,
-  text: string,
-  caller: Omit<LessonCaller, 'scope'>,
-): Promise<CallerFailureResult> {
-  const { save, scope, personal } = await itemScopes(ctx, req, [text]);
-  if (!save) return { outcome: 'skipped-scope' };
-  const at = personal ? personal.scope : scope;
-  const outcome = await storeLesson(ctx, text, { ...caller, scope: at });
-  return personal && outcome === 'stored' ? { outcome, personal: 1 } : { outcome };
-}
-
+/** Logs a caller's failure; it makes no memory. A log error is thrown, as the log is all that is
+ * kept. */
 export async function captureFailureForCaller(
-  given: EntryContext<ContextWith<'failureLog' | 'lessonWrites' | 'sessions'>>,
+  given: EntryContext<ContextWith<'failureLog' | 'sessions'>>,
   req: CallerFailureRequest,
 ): Promise<CallerFailureResult> {
   const ctx = withEntryInfra(given);
   const failure = checkedFailure(req);
   const key = await bindCaller(ctx, req.sessionId, req.project);
-  const earlier = await ctx.store.failureLog.requestOutcome(
-    ctx.tenantId,
-    req.requestId,
-    req.sessionId,
-  );
+  const { failureLog } = ctx.store;
+  const earlier = await failureLog.requestOutcome(ctx.tenantId, req.requestId, req.sessionId);
   if (earlier !== null && earlier !== 'store-failed') return { outcome: earlier };
-  let logged: FailureOutcome = 'store-failed';
-  try {
-    const caller = {
-      actor: ctx.actor.subject,
-      originProject: req.project.name,
-      origins: key.project,
-    };
-    const result =
-      failure.skip === null
-        ? await keepLesson(ctx, req, failure.text, caller)
-        : { outcome: failure.skip };
-    logged = result.outcome;
-    return result;
-  } finally {
-    await logOutcome(ctx, {
-      req: { ...req, text: failure.text },
-      key,
-      outcome: logged,
-      retried: earlier !== null,
-    });
+  const outcome = failure.skip ?? 'stored';
+  if (earlier !== null) {
+    // The request id allows one row, so a retry rewrites what an older hippo could not save.
+    await failureLog.settleOutcome(ctx.tenantId, req.requestId, outcome);
+    return { outcome };
   }
-}
-
-interface LogOutcomeOptions {
-  readonly req: CallerFailureRequest;
-  readonly key: ContinuityKey;
-  readonly outcome: FailureOutcome;
-  readonly retried: boolean;
-}
-
-/** Runs after the outcome in its own try, so a log error never hides the store's error or its
- * outcome. */
-async function logOutcome(
-  ctx: ContextWith<'failureLog'>,
-  { req, key, outcome, retried }: LogOutcomeOptions,
-): Promise<void> {
-  try {
-    // The request id allows one row, so a retry rewrites the first try's outcome.
-    if (retried) {
-      await ctx.store.failureLog.settleOutcome(ctx.tenantId, req.requestId, outcome);
-      return;
-    }
-    await ctx.store.failureLog.record({
-      tenantId: ctx.tenantId,
-      sessionId: req.sessionId,
-      tool: req.tool,
-      outcome,
-      rule: req.rule,
-      sigHash: req.text?.trim() ? failureHash(req.text) : null,
-      detailHash: req.detailHash,
-      ownerSubject: key.owner,
-      originProject: req.project.name,
-      requestId: req.requestId,
-    });
-  } catch (err) {
-    log.warn(`capture-error: failure not logged: ${errorMessage(err)}`, errorFields(err));
-  }
+  await failureLog.record({
+    tenantId: ctx.tenantId,
+    sessionId: req.sessionId,
+    tool: req.tool,
+    outcome,
+    rule: req.rule,
+    sigHash: failure.text?.trim() ? failureHash(failure.text) : null,
+    detailHash: req.detailHash,
+    ownerSubject: key.owner,
+    originProject: req.project.name,
+    requestId: req.requestId,
+  });
+  return { outcome };
 }

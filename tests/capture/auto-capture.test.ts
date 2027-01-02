@@ -1,6 +1,6 @@
 /**
  * Automatic capture on Claude Code hooks: what compaction mines from the
- * transcript, which failed tool calls become error memories, and that both
+ * transcript, that a failed tool call is logged and never a memory, and that both
  * install routes (`hippo init`, `hippo hook install claude-code`) wire the
  * same hooks. Found by running a real Claude Code `/compact` against
  * hippo's hooks (2026-09-24): the compaction mined Claude Code's own
@@ -14,7 +14,6 @@ import { extractFromTexts } from '../../src/surface/capture/extract.js';
 import { PRE_COMPACT_INSTRUCTION } from '../../src/surface/capture/compaction-record.js';
 import { captureToolFailure } from '../../src/surface/capture/capture-error.js';
 import { failureTarget } from '../_helpers/failure-target.js';
-import { failureSignature } from '../../src/base/records/failure-repeats.js';
 import { lessonFromFailure } from '../../src/surface/capture/failure-reading.js';
 import { getHippoRoot } from '../../src/host/project-identity.js';
 import { installJsonHooks } from '../../src/surface/hooks-install/json-hooks.js';
@@ -22,12 +21,10 @@ import { runDoctor } from '../../src/surface/cli/doctor.js';
 import { diagnosticsBodies } from '../_helpers/cli-stores.js';
 import { runCliAs } from '../_helpers/run-cli-as.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { deleteEntry, loadActiveTaskSnapshot, loadAllEntries, readEntry, writeEntry } from '../_helpers/root-forms.js';
+import { loadActiveTaskSnapshot, loadAllEntries } from '../_helpers/root-forms.js';
 import { onHandle } from '../_helpers/test-session.js';
-import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js';
 import { initTestStore } from '../_helpers/store-template.js';
 import { removeDir } from '../_helpers/remove-dir.js';
-import { both, forAll, int, pick } from '../_helpers/property.js';
 
 /** A scratch directory and a child environment rooted in it. */
 interface Scratch {
@@ -436,121 +433,73 @@ describe('failed-tool capture', () => {
     expect(textOf(error)).toBe(`Bash: ${error.replace(/\s+/g, ' ')}`.slice(0, 200));
   });
 
-  it('stores an unverified error memory once, however often it repeats, and embeds it once', async () => {
-    const { dir } = scratch();
-    try {
-      initTestStore(dir);
-      const payload = {
-        tool_name: 'Bash',
-        tool_input: { command: 'npm run build' },
-        error: 'Exit code 2\nsrc/a.ts(12,3): error TS2304: Cannot find name foo',
-      };
-      const embedded: string[] = [];
-      const target = { ...failureTarget(dir), embed: (entry: { id: string }) => embedded.push(entry.id) };
-      expect(await captureToolFailure(target, payload)).toBe('stored');
-      expect(
-        await captureToolFailure(target, {
-          ...payload,
-          error: 'Exit code 2\nsrc/a.ts(40,9): error TS2304: Cannot find name foo',
-        }),
-      ).toBe('duplicate');
-      const rows = loadAllEntries(dir, 'default');
-      expect(rows).toHaveLength(1);
-      expect(embedded).toEqual([rows[0]!.id]);
-      expect(rows[0]!.tags).toEqual(expect.arrayContaining(['error', 'auto-captured']));
-      expect(rows[0]!.confidence).toBe('observed');
-      expect(failureSignature('line 12 at 0xdeadbeef')).toBe(failureSignature('line 40 at 0x1234567'));
-    } finally {
-      removeDir(dir);
-    }
-  });
+  const BROKEN = 'src/a.ts(12,3): error TS2304: Cannot find name foo';
+  const failed = (session_id: string, error = `Exit code 2\n${BROKEN}`) =>
+    JSON.stringify({ session_id, tool_name: 'Bash', tool_input: { command: 'npm run build' }, error });
+  const logged = (root: string) =>
+    onHandle(root, (db) => db.prepare('SELECT session_id, outcome FROM failure_log ORDER BY id').all());
 
-  it('hands each lesson it stores to the embedder once, and never a repeat', async () => {
-    const { dir } = scratch();
-    try {
-      initTestStore(dir);
-      const embedded: string[] = [];
-      const target = { ...failureTarget(dir), embed: (entry: { id: string }) => embedded.push(entry.id) };
-      const failures = both(
-        both(pick(['npm run build', 'npm test', 'tsc -p .', 'cargo build']), int(1, 99)),
-        pick([
-          (name: string) => `Error: Cannot find module '${name}'`,
-          (name: string) => `error TS2304: Cannot find name ${name}`,
-          (name: string) => `ModuleNotFoundError: No module named ${name}`,
-        ]),
-      );
-      let next = 0;
-      await forAll(0x2903, 12, failures, async ([[command, code], says]) => {
-        const name = `mod${[...String(next++)].map((digit) => 'abcdefghij'[Number(digit)]).join('')}`;
-        const payload = { tool_name: 'Bash', tool_input: { command }, error: `Exit code ${code}\n${says(name)}` };
-        const before = new Set(loadAllEntries(dir, 'default').map((row) => row.id));
-        const outcomes = [await captureToolFailure(target, payload), await captureToolFailure(target, payload)];
-        const added = loadAllEntries(dir, 'default').filter((row) => !before.has(row.id));
-        expect({ outcomes, embedded: embedded.splice(0) }).toEqual({
-          outcomes: ['stored', 'duplicate'],
-          embedded: added.map((row) => row.id),
-        });
-      });
-    } finally {
-      removeDir(dir);
-    }
-  });
-
-  it('saves one lesson when two hooks meet one failure at once, and never writes over a row it cannot see', async () => {
-    const { dir } = scratch();
-    try {
-      initTestStore(dir);
-      const payload = { tool_name: 'Bash', tool_input: { command: 'make' }, error: 'Exit code 1\nerror: no rule' };
-      let waiting = 0;
-      let release = (): void => {};
-      const both = new Promise<void>((done) => (release = done));
-      // As two processes: a store each, and neither duplicate check answers before both have asked.
-      const hook = () => {
-        const target = failureTarget(dir);
-        const { lessonWrites } = target.store;
-        const contentsWithTag: typeof lessonWrites.contentsWithTag = async (...args) => {
-          const held = await lessonWrites.contentsWithTag(...args);
-          if (++waiting === 2) release();
-          await both;
-          return held;
-        };
-        return { ...target, store: { ...target.store, lessonWrites: { ...lessonWrites, contentsWithTag } } };
-      };
-      await Promise.all([captureToolFailure(hook(), payload), captureToolFailure(hook(), payload)]);
-      const rows = loadAllEntries(dir, 'default');
-      expect(rows).toHaveLength(1);
-      const first = rows[0]!;
-
-      writeEntry(dir, { ...first, scope: 'team:private:pay' });
-      const moved = readEntry(dir, first.id);
-      expect(await captureToolFailure(failureTarget(dir), payload)).toBe('stored');
-      expect(readEntry(dir, first.id)).toEqual(moved);
-      expect(loadAllEntries(dir, 'default')).toHaveLength(2);
-
-      // A dormant lesson keeps its id too, so the next one must not take it and stop it waking.
-      for (const row of loadAllEntries(dir, 'default')) deleteEntry(dir, row.id);
-      onHandle(dir, (db) =>
-        insertDormantRow(db, { entry: first, strength: 0.01, reason: 'decay', dormantAt: first.created }),
-      );
-      expect(await captureToolFailure(failureTarget(dir), payload)).toBe('stored');
-      expect(loadAllEntries(dir, 'default').map((row) => row.id)).not.toContain(first.id);
-    } finally {
-      removeDir(dir);
-    }
-  });
-
-  it('gives one failure two ids in the global store and in a project store', async () => {
+  it('logs a failure and makes no memory of it, in a project store and in the global one', async () => {
     const { dir, env } = scratch();
     try {
       vi.stubEnv('HIPPO_HOME', path.join(dir, 'global'));
       const roots = [path.join(dir, 'global'), path.join(dir, 'proj', '.hippo')];
       for (const root of roots) initTestStore(root);
-      const payload = JSON.stringify({ tool_name: 'Bash', error: 'Exit code 1\nerror: no rule to make target' });
       // The folder with no store comes first, so the hook picks the global one.
-      for (const cwd of [dir, path.join(dir, 'proj')]) await run(['capture-error'], cwd, env, payload);
-      const ids = roots.map((root) => loadAllEntries(root, 'default').map((row) => row.id));
-      expect(ids.map((of) => of.length)).toEqual([1, 1]);
-      expect(ids[0]).not.toEqual(ids[1]);
+      for (const cwd of [dir, path.join(dir, 'proj')]) await run(['capture-error'], cwd, env, failed('s1'));
+      for (const root of roots) {
+        expect(loadAllEntries(root, 'default')).toEqual([]);
+        expect(logged(root)).toEqual([{ session_id: 's1', outcome: 'stored' }]);
+      }
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('knows an error that comes back with other numbers, in the same chat and in a later one', async () => {
+    const { dir, env } = scratch();
+    try {
+      initTestStore(path.join(dir, '.hippo'));
+      const again = `Exit code 1\n${BROKEN.replace('12,3', '40,9')}`;
+      await run(['capture-error'], dir, env, failed('s1'));
+      await run(['capture-error'], dir, env, failed('s1', again));
+      await run(['capture-error'], dir, env, failed('s2', again));
+      await run(['capture-error'], dir, env, failed('s2', 'Exit code 1\nerror: no rule to make target'));
+      const { stdout } = await run(['failures'], dir, env);
+      expect(stdout).toMatch(/errors\s+4\s+\(2 seen before\)/);
+      expect(stdout).toContain('Repeats: 1 of 4 errors first happened in another session.');
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('leaves the notes that the agent and the user saved of the same error as they are', async () => {
+    const { dir, env } = scratch();
+    try {
+      const root = path.join(dir, '.hippo');
+      initTestStore(root);
+      await run(['remember', `Bash: npm run build failed: ${BROKEN}`, '--error'], dir, env);
+      await run(['remember', 'Always import foo before the build', '--pin'], dir, env);
+      const saved = loadAllEntries(root, 'default');
+      expect(saved).toHaveLength(2);
+      await run(['capture-error'], dir, env, failed('s1'));
+      expect(loadAllEntries(root, 'default')).toEqual(saved);
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('tells the delivery ledger that a log write failed, and passes the error on', async () => {
+    const { dir } = scratch();
+    try {
+      initTestStore(dir);
+      const { store, tenantId } = failureTarget(dir);
+      const record = () => Promise.reject(new Error('disk says no'));
+      const broken = { tenantId, store: { ...store, failureLog: { ...store.failureLog, record } } };
+      const ids: (number | null)[] = [];
+      const payload = JSON.parse(failed('s1'));
+      await expect(captureToolFailure(broken, payload, (id) => ids.push(id))).rejects.toThrow('disk says no');
+      expect(ids).toEqual([null]);
     } finally {
       removeDir(dir);
     }
