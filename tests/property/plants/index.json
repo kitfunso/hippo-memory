@@ -2286,8 +2286,8 @@
     "build": "dist"
   },
   {
-    "id": "DI-1105",
-    "patch": "tests/property/plants/DI-1105.patch",
+    "id": "DI-1109",
+    "patch": "tests/property/plants/DI-1109.patch",
     "files": ["src/domain/consolidate/merge.ts"],
     "owner": "tests/core/sleep-keeps-both-versions.test.ts",
     "assertion": "two observed notes join and the verified note beside them stands alone",
@@ -2295,8 +2295,8 @@
     "build": "none"
   },
   {
-    "id": "DI-1106",
-    "patch": "tests/property/plants/DI-1106.patch",
+    "id": "DI-1110",
+    "patch": "tests/property/plants/DI-1110.patch",
     "files": ["src/domain/consolidate/dedupe.ts", "src/domain/consolidate/merge.ts"],
     "owner": "tests/core/sleep-keeps-both-versions.test.ts",
     "assertion": "an agent copy of the user note does not carry it into a join, in either save order",

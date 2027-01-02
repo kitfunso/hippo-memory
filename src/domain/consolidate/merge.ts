@@ -150,15 +150,6 @@ const textIn = (partition: string, e: MemoryEntry): string =>
 const partitionOf = (e: MemoryEntry): string =>
   derivationPartitionKey(e.tenantId, e.scope, e.originProject);
 
-/** The texts a person vouched for, by partition. */
-async function verifiedTexts(run: SleepRun): Promise<ReadonlySet<string>> {
-  const texts = new Set<string>();
-  for await (const e of run.survivors.rows()) {
-    if (e.confidence === 'verified' && !isRetired(e)) texts.add(textIn(partitionOf(e), e));
-  }
-  return texts;
-}
-
 /** The bucket a candidate merges in; null keeps it out of every merge. */
 function mergeKey(e: MemoryEntry, vouched: ReadonlySet<string>): string | null {
   const partition = partitionOf(e);
@@ -172,7 +163,9 @@ function mergeKey(e: MemoryEntry, vouched: ReadonlySet<string>): string | null {
  * row would come from. */
 async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, MergeBucket>> {
   const alreadyMergedIds = new Set<string>();
+  const vouched = new Set<string>();
   for await (const e of run.survivors.rows()) {
+    if (e.confidence === 'verified' && !isRetired(e)) vouched.add(textIn(partitionOf(e), e));
     // No reader sees a closed note, so its sources need a new one under their own scope.
     if (e.scope !== CLOSED_SCOPE) for (const id of e.parents) alreadyMergedIds.add(id);
   }
@@ -181,7 +174,6 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
   // content. Map keeps insertion order, so a single-tenant store gets one partition in the original
   // order.
   const buckets = new Map<string, MergeBucket>();
-  const vouched = await verifiedTexts(run);
   for await (const e of run.survivors.rows()) {
     const candidate =
       e.layer === Layer.Episodic &&
