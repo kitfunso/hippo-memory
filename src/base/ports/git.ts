@@ -27,6 +27,11 @@ export interface GitRunner {
   run(args: readonly string[], call: GitCall): GitResult;
 }
 
+/** The same call without the wait, so that two can run at once. git's stderr stays in the error. */
+export interface GitStarter {
+  start(args: readonly string[], call: GitCall): Promise<GitResult>;
+}
+
 /** Whether `cwd` is inside a git work tree, asked through `git`; learn, churn, init and sleep
  * each check first. */
 export function isGitRepo(git: GitRunner, cwd: string): boolean {
