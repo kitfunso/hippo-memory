@@ -294,6 +294,28 @@ function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
   };
 }
 
+/** Empty while every guard and rule check could look at all the work of the last 7 days. */
+async function guardsCheck(globalRoot: string, now: Date): Promise<DoctorCheck[]> {
+  // Lazy: `status` loads this file and must not pay for the guard modules.
+  const { unreadTurns } = await import('../../base/guards/guard-log.js');
+  const { guardFiles } = await import('../../infra/guards/guard-files.js');
+  const { silentRules } = await import('./checks-live.js');
+  const since = new Date(now.getTime() - 7 * 86_400_000).toISOString();
+  const events = guardFiles(globalRoot).events();
+  const turns = unreadTurns(events, since);
+  const silent = silentRules(globalRoot, events, since).map((rule) => `"${rule}"`);
+  const unread =
+    `guards: in ${turns} turn${turns === 1 ? '' : 's'} of the last 7 days a guard or a check could ` +
+    'not look at all the work (a file with no readable text, or one that did not finish)';
+  const quiet =
+    `rule checks: nothing was asked for ${silent.join(', ')} when its check was cut as too slow, ` +
+    'or because its form cannot be read';
+  return [
+    ...(turns > 0 ? [{ id: 'guards', status: 'warn' as const, detail: unread }] : []),
+    ...(silent.length > 0 ? [{ id: 'rule-checks', status: 'warn' as const, detail: quiet }] : []),
+  ];
+}
+
 /** Run every check. Never throws for a broken install; broken parts become failed checks. */
 export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
   const cwd = opts.cwd ?? process.cwd();
@@ -335,7 +357,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
     checks.push(...(await folderNameChecks(global, cwd, opts.tenantId)));
   }
 
-  checks.push(claudeCodeCheck(home));
+  checks.push(claudeCodeCheck(home), ...(await guardsCheck(globalRoot, now)));
 
   if (isCodexPresent(home)) checks.push(codexCheck(home));
 
