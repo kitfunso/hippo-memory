@@ -46,7 +46,7 @@ const allRows = (root: string, tenant = 'default') => loadAllEntries(root, tenan
 /** The notes; a session digest repeats their words in one row of its own. */
 const rows = (root = s.hippoRoot, tenant = 'default') =>
   allRows(root, tenant).filter((e) => e.source !== 'session-digest');
-const decisions = (): number => rows().filter((e) => e.tags.includes('decision')).length;
+const decisions = (root = s.hippoRoot): number => rows(root).filter((e) => e.tags.includes('decision')).length;
 const holding = (text: string, root = s.hippoRoot): number => rows(root).filter((e) => e.content.includes(text)).length;
 
 /** Handoffs and session digests: what a whole close leaves beside its notes. */
@@ -149,20 +149,6 @@ describe.each(AGENTS)('a reply in %s', (agent) => {
     await chat.end();
     expect(holding(CHOICE)).toBe(0);
     expect(closeRows()).toBeGreaterThan(0);
-  });
-
-  it('that cannot be saved writes one log line, and the end saves the note once', async () => {
-    const chat = openChat(s, agent);
-    chat.say('user', CHOICE);
-    chat.say('assistant', 'Fine.');
-    holder = await holdStoreWriteLock(getHippoDbPath(s.hippoRoot), 60_000);
-    chat.reply();
-    await waitFor(() => read(chat.log).includes(CAPTURE_FAILED), { what: 'the failed save', timeoutMs: 25_000 });
-    expect(read(chat.log).trim().split('\n')).toHaveLength(1);
-    await releaseStoreWriteLock(holder);
-    expect([holding(CHOICE), read(cursorFile(s, chat.id))]).toEqual([0, '']);
-    await chat.end();
-    expect(decisions()).toBe(1);
   });
 
   it.each([
@@ -284,6 +270,29 @@ describe.each(AGENTS)('a reply in %s', (agent) => {
     const found = rows(s.globalRoot);
     expect(found.length).toBeGreaterThan(0);
     for (const entry of found) expect(entry.originProject).toBeTruthy();
+  });
+});
+
+// Each waits out the 5 s store wait, so they run side by side, each with its own scratch: `s` is one per file.
+describe.concurrent.each(AGENTS)('a reply in %s', (agent) => {
+  it('that cannot be saved writes one log line, and the end saves the note once', async ({ onTestFinished }) => {
+    const own = agentScratch();
+    let held: ChildProcess | null = null;
+    onTestFinished(async () => {
+      await releaseStoreWriteLock(held);
+      removeDirOfWorker(own.dir);
+    });
+    const chat = openChat(own, agent);
+    chat.say('user', CHOICE);
+    chat.say('assistant', 'Fine.');
+    held = await holdStoreWriteLock(getHippoDbPath(own.hippoRoot), 60_000);
+    chat.reply();
+    await waitFor(() => read(chat.log).includes(CAPTURE_FAILED), { what: 'the failed save', timeoutMs: 25_000 });
+    expect(read(chat.log).trim().split('\n')).toHaveLength(1);
+    await releaseStoreWriteLock(held);
+    expect([holding(CHOICE, own.hippoRoot), read(cursorFile(own, chat.id))]).toEqual([0, '']);
+    await chat.end();
+    expect(decisions(own.hippoRoot)).toBe(1);
   });
 });
 
