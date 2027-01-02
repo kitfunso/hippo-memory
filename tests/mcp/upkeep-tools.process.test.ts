@@ -411,14 +411,26 @@ describe('refusals', () => {
 
   it.each(WAYS)('over %s, a raw record stays, and the answer names the command of a person', async (name) => {
     const { root, agent } = way(name);
-    const id = seed(root, { kind: 'raw' });
-    expect(await refusal(root, () => agent('hippo_forget', { id }))).toContain(`hippo forget ${id} --archive --reason`);
+    for (const pinned of [false, true]) {
+      const id = seed(root, { kind: 'raw', pinned });
+      const told = await refusal(root, () => agent('hippo_forget', { id }));
+      expect(told).toContain(`hippo forget ${id} --archive --reason`);
+    }
   });
 
   it.each(WAYS)('over %s, a pinned note stays, and the answer names the command of a person', async (name) => {
     const { root, agent } = way(name);
     const id = seed(root, { pinned: true });
     expect(await refusal(root, () => agent('hippo_forget', { id }))).toContain(`hippo forget ${id}`);
+  });
+
+  it.each(WAYS)('over %s, a note stays when a pinned rule from the chat with its words would go too', async (name) => {
+    const { root, agent } = way(name);
+    const id = seed(root);
+    const { content } = readEntry(root, id)!;
+    const rule = seed(root, { content, source: 'capture', confidence: 'observed', pinned: true });
+    const told = await refusal(root, () => agent('hippo_forget', { id }));
+    for (const words of [rule, `hippo forget ${id}`]) expect(told).toContain(words);
   });
 
   it.each(WAYS)('over %s, a replaced note is not replaced again: the answer names the newer one', async (name) => {
