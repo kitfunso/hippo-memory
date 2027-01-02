@@ -307,7 +307,7 @@ function withoutTakenOut(
   if (rest === null) return asIs(countOf(rows, decided));
   const left = [rest.text, ...(rest.alsoStoredAs ?? [])];
   return {
-    ...prepareImportChunk({ ...rest, tag: chunk.tag, kept: chunk.kept }),
+    ...prepareImportChunk({ ...rest, tag: chunk.tag, held: chunk.held, kept: chunk.kept }),
     takenOut: countOf(left, takenOutAmong(left, target, options)),
     leftOut: lineCount(text) - lineCount(rest.text),
   };

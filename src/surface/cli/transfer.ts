@@ -28,6 +28,7 @@ import { fail } from './exit.js';
 import { plural } from '../../base/util/format.js';
 import { cliGlobalRoot } from './cli-global.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
+import { scopeField } from '../importers/export-scope.js';
 
 export async function handleSync({ hippoRoot, tenantId, flags }: CommandContext): Promise<void> {
   requireInit(hippoRoot);
@@ -212,6 +213,7 @@ export async function handleExport({
           `confidence: ${e.confidence}`,
           `half_life: ${e.halfLifeDays}d`,
           `strength: ${e.strength.toFixed(2)}`,
+          scopeField(e.scope),
         ].join(' | ');
         return `### ${e.id}\n\n${framedText(e.tags, shownText(e))}\n\n_${meta}_`;
       })

@@ -9,6 +9,7 @@ import {
   importEntriesInto,
 } from './core.js';
 import { itemChunk } from './sources.js';
+import { scopedChunks } from './export-scope.js';
 
 const SLUG_MAX_CHARS = 50;
 
@@ -25,15 +26,22 @@ function slugify(heading: string): string {
   return truncateCodePointSafe(slug, SLUG_MAX_CHARS);
 }
 
+/** One chunk per item, tagged with its heading. */
+const sectionChunks = (text: string): ImportChunk[] =>
+  splitMarkdownItems(text).map((item) => ({
+    ...itemChunk({ heading: '', headingLine: '', text: item.text }),
+    tag: slugify(item.heading),
+  }));
+
 export function importMarkdownInto(filePath: string, options: TargetedImport): ImportResult {
   const raw = readTextFile(filePath);
 
   // The notes of one section go in together.
   const bySlug = new Map<string, ImportChunk[]>();
-  for (const { heading, text } of splitMarkdownItems(raw)) {
-    const slug = slugify(heading);
+  for (const chunk of scopedChunks(raw, sectionChunks)) {
+    const slug = chunk.tag ?? '';
     const list = bySlug.get(slug) ?? [];
-    list.push({ ...itemChunk({ heading: '', headingLine: '', text }), tag: slug });
+    list.push(chunk);
     bySlug.set(slug, list);
   }
 

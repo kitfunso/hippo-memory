@@ -18,6 +18,7 @@ import {
   splitMarkdownFrontmatter,
   withoutRows,
 } from './markdown-parse.js';
+import { scopedChunks, SERVER_SCOPE } from './export-scope.js';
 import {
   fenceOf,
   type MarkdownItem,
@@ -42,7 +43,6 @@ import { detectInstructionIn } from '../../domain/trust/instruction-detect.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from '../../base/memory/stale-mark.js';
 import {
   isQuarantineScope,
-  QUARANTINE_SCOPE_PREFIX,
   UNTRUSTED_TAGS,
 } from '../../base/scope/recall-scope.js';
 
@@ -58,9 +58,6 @@ function extractMemoryText(candidate: JsonValue): string {
 
 const LOWER_CONFIDENCE = ['inferred', 'stale'] as const;
 const HOLDING_TAGS: readonly string[] = [...UNTRUSTED_TAGS, ...RECALL_ONLY_TAGS];
-/** Scopes that only the server may set, held for review or not. */
-const SERVER_SCOPE = new RegExp(`^(?:${QUARANTINE_SCOPE_PREFIX})?personal:`, 'i');
-
 function isExportRow(row: JsonValue): row is JsonObject {
   return isJsonObject(row) && 'half_life_days' in row;
 }
@@ -221,7 +218,7 @@ function parseChatGPTFile(filePath: string, options: TargetedImport): ImportChun
     if (notes !== undefined) return notes;
   }
 
-  return noteLines(raw);
+  return scopedChunks(raw, noteLines);
 }
 
 export function importChatGPTInto(filePath: string, options: TargetedImport): ImportResult {
@@ -278,8 +275,7 @@ function parseClaudeFile(filePath: string, options: TargetedImport): ImportChunk
     if (notes !== undefined) return notes;
   }
 
-  const cleaned = stripHippoBlock(raw);
-  return splitMarkdown(cleaned);
+  return scopedChunks(stripHippoBlock(raw), splitMarkdown);
 }
 
 export function importClaudeInto(filePath: string, options: TargetedImport): ImportResult {
@@ -300,7 +296,7 @@ export function importCursorInto(sourcePath: string, options: TargetedImport): I
     const raw = readTextFile(file);
     // A .cursorrules file has no frontmatter, so its text between two rules (---) stays.
     const body = CURSOR_RULE_FILE.test(file) ? splitMarkdownFrontmatter(raw).body : raw;
-    return splitMarkdown(blankBareHashes(body), oldCursorRows(body));
+    return scopedChunks(body, (text) => splitMarkdown(blankBareHashes(text), oldCursorRows(text)));
   });
   return importEntriesInto(chunks, 'import:cursor', ['imported', 'cursor'], options);
 }
@@ -318,10 +314,11 @@ function parseGenericFile(filePath: string, options: TargetedImport): ImportChun
   }
   const isMarkdown = filePath.endsWith('.md') || filePath.endsWith('.mdx');
 
-  if (isMarkdown) {
-    return splitMarkdown(raw);
-  }
+  return scopedChunks(raw, isMarkdown ? splitMarkdown : textChunks);
+}
 
+/** A plain text file: one note per paragraph, or per line when it is one paragraph. */
+function textChunks(raw: string): ImportChunk[] {
   const byParagraph = raw
     .split(/\n{2,}/)
     .map((p) => p.trim())
