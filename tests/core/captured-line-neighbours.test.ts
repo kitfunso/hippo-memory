@@ -49,8 +49,9 @@ const holding = (root: string, text: string): MemoryEntry | undefined =>
   rows(root).find((row) => row.content.includes(text));
 
 /** One assistant turn after another, saved as a session end saves them. */
-async function capture(root: string, turns: readonly string[], dryRun = false): Promise<string> {
-  const sessionTurns = turns.map((text) => ({ role: 'assistant' as const, text }));
+async function capture(root: string, turns: readonly string[], dryRun = false, userAt?: string): Promise<string> {
+  const said = userAt === undefined ? { role: 'assistant' as const } : { role: 'user' as const, at: userAt };
+  const sessionTurns = turns.map((text) => ({ ...said, text }));
   const target = captureTarget(root);
   const opts = { tenantId: 'default', source: 'last-session', fromStart: false, dryRun, global: false } as const;
   return (await runInProcess(() => runCapture(target, { ...opts, sessionTurns }))).stdout;
@@ -323,6 +324,26 @@ describe('the sentences beside a captured line', () => {
     hold(held);
     return quarantineReject(ctx, held.id);
   }
+
+  it('hold no rejected sentence, also when a later chat says it again', async () => {
+    const later = new Date(Date.now() + 60_000).toISOString();
+    expect(await capture(root, [CHAT], true, later)).toContain(AFTER);
+    await rejectHeld();
+    await capture(root, [CHAT], false, later);
+    expect(holding(root, RULE)).toBeDefined();
+    expect(holding(root, RULE)?.leadIn ?? null).toBeNull();
+  });
+
+  it('leave the Markdown copy too when the review queue rejects them, with no later open of the store', async () => {
+    const held = seed(AFTER, { scope: quarantineScopeFor(null) });
+    hold(held);
+    await capture(root, [CHAT]);
+    const { id, layer } = holding(root, RULE)!;
+    const copy = (): string => readFileSync(join(root, layer, `${id}.md`), 'utf8');
+    expect(copy()).toContain(AFTER);
+    await quarantineReject(ctx, held.id);
+    await vi.waitFor(() => expect(copy()).not.toContain(AFTER));
+  });
 
   it('are asked about again in the write, since a delete can come in between', async () => {
     const row = { ...createMemory(RULE), leadIn: besideText(BEFORE, AFTER) };

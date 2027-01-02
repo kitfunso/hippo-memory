@@ -7,7 +7,7 @@ import { captureQuestion, placeOf } from '../../../base/records/forgotten-value.
 import { rejectionDigest } from '../../../base/records/rejection-digest.js';
 import { statedText } from '../../../base/session/lead-label.js';
 import type { DatabaseSyncLike } from '../../../db/index.js';
-import { forgottenAmong, saidAfter } from '../review/forgotten.js';
+import { forgottenAmong } from '../review/forgotten.js';
 import { holdReplaced } from '../review/neighbour-cleanup.js';
 import { rejectedValues } from '../review/rejection.js';
 
@@ -41,11 +41,9 @@ export function barredNeighbours(
     tenantId,
     sides.map(({ check: { row } }) => ({ content: row.content, scope: placeOf(row).scope })),
   );
-  sides.forEach(({ at, digests, check: { saidAt } }, i) => {
-    const isRejected = digests.some((digest) => {
-      const rejectedAt = rejected.get(digest)?.rejectedAt;
-      return rejectedAt !== undefined && !saidAfter(saidAt, rejectedAt);
-    });
+  sides.forEach(({ at, digests }, i) => {
+    // A rejection holds until `hippo unreject`, also against a later chat.
+    const isRejected = digests.some((digest) => rejected.has(digest));
     if (forgotten[i] || isRejected || replaced[i]) barred[at] = true;
   });
   return barred;

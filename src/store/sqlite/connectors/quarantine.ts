@@ -595,7 +595,12 @@ function decide(
   files: StoreFiles,
   { tenantId, id, decision, actor, scoped }: Decision & { readonly scoped?: boolean },
 ) {
-  if (decision === 'reject') return rejectQuarantined(db, { tenantId, id, actor, scoped });
+  if (decision === 'reject') {
+    const rejected = rejectQuarantined(db, { tenantId, id, actor, scoped });
+    // The mirrors of the rows that lost the rejected text beside them.
+    deferDueMirrors(files);
+    return rejected;
+  }
   const result = auditingRefusal(db, actor, () => approveQuarantined(db, { tenantId, id, actor }));
   if (result.outcome !== 'approved') return result;
   for (const changed of [id, ...(result.faded ?? [])]) rewriteMirror(db, files, tenantId, changed);
