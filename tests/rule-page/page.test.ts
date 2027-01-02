@@ -362,6 +362,10 @@ function run(input: Partial<BuildInput> & { play?: Play; joins?: string; check?:
   };
   const join: Llm = {
     send: async ({ prompt }) => {
+      // The check writer is counted apart: these tests are about the join and the note check.
+      if (prompt.startsWith('You write small text checks')) {
+        return reply([...prompt.matchAll(/^\[(\d+)\] /gm)].map((m) => ({ n: Number(m[1]), check: null })));
+      }
       joinCalls++;
       if (!prompt.startsWith("Below is one user's page")) return { ok: true, text: joins };
       const asked = [...prompt.matchAll(/^\[(\d+)\] /gm)].map((m) => Number(m[1]));
@@ -465,7 +469,7 @@ describe('the build', () => {
     const got = await run({ dryRun: true, payer: 'on your plan' });
     expect([got.reads.length, got.joinCalls, got.saved.length]).toEqual([0, 0, 0]);
     expect(got.said).toEqual([
-      'About 4 calls to your own Claude Code: about 48,000 tokens in and 29,000 out.',
+      'About 7 calls to your own Claude Code: about 58,000 tokens in and 100,000 out.',
       'on your plan',
     ]);
   });
@@ -509,7 +513,8 @@ describe('the check of the build', () => {
     const check: CheckPlay = (asked) =>
       reply(asked.includes(1) ? [{ notes: [1], new: 'one more' }] : [{ notes: [9], line: 1 }]);
     const got = await run({ page: unjoined(3), messages: [], check });
-    expect([got.kind, got.checks.length, got.saved.length]).toEqual(['done', 3, 1]);
+    // One save of the page, and one more with the writer's answers.
+    expect([got.kind, got.checks.length, got.saved.length]).toEqual(['done', 3, 2]);
     expect(texts(got.page)).toEqual(['Ask first.', 'one more']);
     expect(got.said.at(-1)).toBe('Notes with no answer: 2. The page can miss what they ask.');
   });
