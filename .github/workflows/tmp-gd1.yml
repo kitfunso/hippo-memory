@@ -1,0 +1,29 @@
+name: temporary checks
+on:
+  push:
+    branches: ['tmp/gd1-*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: 2d403029fe05587bd3ac5628010015e933631117, path: build}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci --no-audit --no-fund && npm run build:dist && npm install --no-save --no-audit --no-fund @huggingface/transformers@4.3.2
+        working-directory: build
+      - run: mkdir -p /tmp/out /tmp/prev; if [ -n "" ]; then gh run download 0 -R kitfunso/hippo-memory -D /tmp/prev; fi
+        env: {GH_TOKEN: "${{ github.token }}"}
+      - run: bash .tmpchk/cmd.sh ${{ matrix.shard }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: "out-${{ matrix.shard }}", path: /tmp/out, retention-days: 5, if-no-files-found: warn}

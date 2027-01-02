@@ -1,0 +1,202 @@
+[
+{
+"id": "tidepool-1-071",
+"question": "What did we put in place of our own day counter after the session generator missed a leap day?",
+"answer": "date-fns addDays"
+},
+{
+"id": "moss-2-020",
+"question": "A bad Android build got out. What do we do first in the Play Console?",
+"answer": "halt the staged rollout"
+},
+{
+"id": "larkspur-1-001",
+"question": "Which Go version does Larkspur compile with?",
+"answer": "Go 1.23"
+},
+{
+"id": "quarry-2-023",
+"question": "Where do disk-usage warnings go when the disk is at 80 percent?",
+"answer": "to the team channel"
+},
+{
+"id": "tidepool-2-062",
+"question": "How did we stop the serverless functions from using up all Postgres connections?",
+"answer": "a transaction-mode pooler in front"
+},
+{
+"id": "larkspur-2-083",
+"question": "How big may the invoices table get before we have to partition it, and by what?",
+"answer": "200 million rows, by creation month"
+},
+{
+"id": "moss-2-011",
+"question": "Which customer needs Moss to work with no internet at all?",
+"answer": "the Juniper Street Library"
+},
+{
+"id": "quarry-1-024",
+"question": "Do we point at a Terraform module version by branch or by tag?",
+"answer": "by git tag, never by branch"
+},
+{
+"id": "tidepool-2-040",
+"question": "How large may a pull request be before Marek asks to split it?",
+"answer": "about 400 changed lines"
+},
+{
+"id": "quarry-2-026",
+"question": "How fast must the second on-call person answer?",
+"answer": "within 30 minutes"
+},
+{
+"id": "larkspur-2-006",
+"question": "Who should not be paged alone yet on Larkspur?",
+"answer": "Jules Marchetti"
+},
+{
+"id": "tidepool-1-007",
+"question": "Why does Prettier not format the whole repo at commit time?",
+"answer": "it took 40 seconds and people skipped it"
+},
+{
+"id": "quarry-1-035",
+"question": "How long do we keep audit logs in Loki?",
+"answer": "365 days"
+},
+{
+"id": "tidepool-1-082",
+"question": "At what booking failure rate does somebody get paged?",
+"answer": "above 2% over five minutes"
+},
+{
+"id": "tidepool-1-079",
+"question": "How long may a commit subject in Tidepool be?",
+"answer": "under 72 characters"
+},
+{
+"id": "tidepool-2-001",
+"question": "Who do I ask about refunds in Tidepool?",
+"answer": "Priya Raman"
+},
+{
+"id": "quarry-2-087",
+"question": "Does Argo CD roll out to prod by itself?",
+"answer": "no, the sync for prod is manual"
+},
+{
+"id": "moss-1-072",
+"question": "How do the Moss unit tests stay so fast?",
+"answer": "they use an in-memory database (NativeDatabase.memory)"
+},
+{
+"id": "quarry-1-004",
+"question": "Which library chart must each Helm chart take its labels from?",
+"answer": "quarry-common"
+},
+{
+"id": "moss-1-037",
+"question": "How many reminders does the scheduler put in the iOS queue at a time?",
+"answer": "the soonest 50"
+},
+{
+"id": "tidepool-1-052",
+"question": "How long may a query of the attendance export run?",
+"answer": "2 minutes"
+},
+{
+"id": "tidepool-2-030",
+"question": "When does an old feature flag get a ticket to take it out?",
+"answer": "when it is older than sixty days"
+},
+{
+"id": "moss-1-045",
+"question": "What is the oldest Android API level that Moss runs on?",
+"answer": "API 26"
+},
+{
+"id": "tidepool-2-046",
+"question": "When may a Playwright test use data-testid?",
+"answer": "only when nothing accessible identifies the element"
+},
+{
+"id": "moss-1-031",
+"question": "What was wrong in the fertiliser calendar?",
+"answer": "an off-by-one skipped February 29"
+},
+{
+"id": "quarry-1-064",
+"question": "Why did broken ExternalSecret manifests get through CI?",
+"answer": "kubeconform lacked our custom resource schemas"
+},
+{
+"id": "quarry-1-053",
+"question": "Where do I run a job that wants 10 GB of memory?",
+"answer": "on the quarry-heavy self-hosted runner pool"
+},
+{
+"id": "moss-2-006",
+"question": "Who reads the customer mail for Moss each morning?",
+"answer": "Mei Tanaka"
+},
+{
+"id": "moss-2-017",
+"question": "Which command sends a new iOS beta to TestFlight?",
+"answer": "fastlane ios beta"
+},
+{
+"id": "moss-2-003",
+"question": "Who knows the Kotlin code that runs in the background?",
+"answer": "Adaeze Obi"
+},
+{
+"id": "quarry-2-073",
+"question": "By when do we need the access review evidence for the audit?",
+"answer": "by 31 March"
+},
+{
+"id": "quarry-1-079",
+"question": "What has to change before the Quarry docs site builds again?",
+"answer": "files under docs/ or mkdocs.yml"
+},
+{
+"id": "moss-2-081",
+"question": "Why do we not take a new Flutter version on its first day?",
+"answer": "an early upgrade broke the camera plugin on Android 10"
+},
+{
+"id": "larkspur-2-032",
+"question": "Do card numbers reach our servers at Larkspur?",
+"answer": "no, the checkout page uses Stripe Elements"
+},
+{
+"id": "tidepool-2-028",
+"question": "How soon after an incident must the review be written?",
+"answer": "within three working days"
+},
+{
+"id": "quarry-2-092",
+"question": "When does the old Jenkins box go away?",
+"answer": "on 30 April"
+},
+{
+"id": "tidepool-1-049",
+"question": "How long does the bookings endpoint remember a repeated key?",
+"answer": "24 hours"
+},
+{
+"id": "quarry-2-028",
+"question": "How do I name a branch in Quarry?",
+"answer": "type/ticket-summary"
+},
+{
+"id": "larkspur-1-039",
+"question": "How many rows can I ask for on one page of a Larkspur list call?",
+"answer": "at most 200"
+},
+{
+"id": "moss-2-059",
+"question": "After how many days do backups go to cold storage?",
+"answer": "90 days"
+}
+]
