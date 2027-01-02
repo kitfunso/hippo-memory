@@ -1,0 +1,11 @@
+diff --git a/src/domain/consolidate/dedupe.ts b/src/domain/consolidate/dedupe.ts
+--- a/src/domain/consolidate/dedupe.ts
++++ b/src/domain/consolidate/dedupe.ts
+@@ -90,7 +90,6 @@
+  * strength bucket desc, retrievalCount desc and compareEntryIdentity. */
+ function survivorOrder(a: DedupRow, b: DedupRow): number {
+   if (a.stale !== b.stale) return a.stale ? 1 : -1;
+-  if (a.vouchedFor !== b.vouchedFor) return a.vouchedFor ? -1 : 1;
+   if (isFileNote(a) !== isFileNote(b)) return isFileNote(a) ? 1 : -1;
+   const bucketDiff = strengthTieKey(b.strength) - strengthTieKey(a.strength);
+   if (bucketDiff !== 0) return bucketDiff;

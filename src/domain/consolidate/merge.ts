@@ -1,5 +1,5 @@
 import { MemoryEntry, Layer, createMemory } from '../../base/memory/entry.js';
-import { untrustedField } from '../../domain/trust/instruction-detect.js';
+import { isVouchedFor, untrustedField } from '../../domain/trust/instruction-detect.js';
 import { calculateStrength } from '../../base/memory/strength.js';
 import { tokenize } from '../../base/util/tokenize.js';
 import { overlapPartners } from './overlap-index.js';
@@ -143,11 +143,25 @@ interface MergeBucket {
   sets: Set<string>[];
 }
 
-/** The episodic survivors a merge may consume, grouped by the partition their merged row would
- * land in. */
+/** Without the scope and the project, since recall can show notes of several side by side. */
+const tenantText = (e: MemoryEntry): string => `${e.tenantId}\u0000${duplicateKey(e.content)}`;
+
+/** The bucket a candidate merges in; null keeps it out of every merge. */
+function mergeKey(e: MemoryEntry, vouched: ReadonlySet<string>): string | null {
+  const partition = derivationPartitionKey(e.tenantId, e.scope, e.originProject);
+  // A join reads as one note, so what a person vouched for never joins what nobody did.
+  if (isVouchedFor(e)) return `${partition}\u0000v`;
+  // Joined here, a copy of a vouched note would hide that note behind whatever the copy joins.
+  return vouched.has(tenantText(e)) ? null : partition;
+}
+
+/** The episodic survivors a merge may consume, grouped by the partition and trust their merged
+ * row would come from. */
 async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, MergeBucket>> {
   const alreadyMergedIds = new Set<string>();
+  const vouched = new Set<string>();
   for await (const e of run.survivors.rows()) {
+    if (isVouchedFor(e) && !isRetired(e)) vouched.add(tenantText(e));
     // No reader sees a closed note, so its sources need a new one under their own scope.
     if (e.scope !== CLOSED_SCOPE) for (const id of e.parents) alreadyMergedIds.add(id);
   }
@@ -171,7 +185,8 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
     const tokens = candidate ? tokenize(e.content) : [];
     // Two empty token sets overlap 1, so tokenless text would merge with any other.
     if (tokens.length === 0) continue;
-    const key = derivationPartitionKey(e.tenantId, e.scope, e.originProject);
+    const key = mergeKey(e, vouched);
+    if (key === null) continue;
     let bucket = buckets.get(key);
     if (!bucket) {
       const partition = {

@@ -2284,5 +2284,32 @@
     "assertion": "a command runs on when its reader leaves, also with the code that macOS gives",
     "failure": "write ECONNRESET",
     "build": "dist"
+  },
+  {
+    "id": "DI-1109",
+    "patch": "tests/property/plants/DI-1109.patch",
+    "files": ["src/domain/consolidate/merge.ts"],
+    "owner": "tests/core/sleep-keeps-both-versions.test.ts",
+    "assertion": "two observed notes join and the verified note beside them stands alone",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "DI-1110",
+    "patch": "tests/property/plants/DI-1110.patch",
+    "files": ["src/domain/consolidate/merge.ts"],
+    "owner": "tests/core/sleep-keeps-both-versions.test.ts",
+    "assertion": "an agent copy of the user note does not carry it into a join, in either save order",
+    "failure": "to deeply equal",
+    "build": "none"
+  },
+  {
+    "id": "DI-1111",
+    "patch": "tests/property/plants/DI-1111.patch",
+    "files": ["src/domain/consolidate/dedupe.ts"],
+    "owner": "tests/core/sleep-keeps-both-versions.test.ts",
+    "assertion": "a verified copy beats a stronger observed one",
+    "failure": "to match object",
+    "build": "none"
   }
 ]

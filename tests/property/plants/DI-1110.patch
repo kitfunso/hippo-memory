@@ -1,0 +1,12 @@
+diff --git a/src/domain/consolidate/merge.ts b/src/domain/consolidate/merge.ts
+--- a/src/domain/consolidate/merge.ts
++++ b/src/domain/consolidate/merge.ts
+@@ -152,7 +152,7 @@
+   // A join reads as one note, so what a person vouched for never joins what nobody did.
+   if (isVouchedFor(e)) return `${partition}\u0000v`;
+   // Joined here, a copy of a vouched note would hide that note behind whatever the copy joins.
+-  return vouched.has(tenantText(e)) ? null : partition;
++  return partition;
+ }
+ 
+ /** The episodic survivors a merge may consume, grouped by the partition and trust their merged

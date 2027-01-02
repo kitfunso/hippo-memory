@@ -399,7 +399,7 @@ export const MEMORY_VERBS = {
     flags: { switches: ['dry-run'], numbers: ['threshold'] },
     usage: [
       `
-  dedup                    Remove duplicate memories (keeps stronger copy)
+  dedup                    Remove duplicate memories (verified copy first, then stronger)
                            Covers every tenant in the store; the same text in two tenants stays in both.
     --dry-run              Preview without removing
     --threshold <n>        Ignored, kept for old scripts: a duplicate is the same text
