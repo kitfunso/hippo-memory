@@ -390,7 +390,7 @@ Recall. Keyword search, plus search by meaning when the local embedder is instal
 hippo recall "why did the deploy break" --why
 Outcomes. A bad mark weakens a memory, and each recall keeps it longer.
 hippo outcome --bad
-Mirror. A markdown copy of every lesson to grep, commit and review.
+Mirror. A markdown copy of the lessons you type or save, to grep, commit and review.
 .hippo/
 Dashboard. Memory health by project, on localhost.
 hippo dashboard

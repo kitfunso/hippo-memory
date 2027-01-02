@@ -3,7 +3,7 @@ export const REPO = 'https://github.com/kitfunso/hippo-memory';
 
 // /llms-full.txt serves the README of this commit: the newest one that names no command still waiting for a release.
 // Each release moves it (docs/release-policy.md), and check-readme-sync.mjs refuses a commit that is too new.
-export const LLMS_README = 'de4a52a74f525fd7aff73694397e68164d760e5f';
+export const LLMS_README = 'fe5c4b837566fe6463468cc37fa86389b456ea45';
 
 const MD_ESCAPE = /\\([\\`*_{}[\]()#+\-.!|])/g;
 

@@ -14,7 +14,7 @@ const description =
 const buyerQa = [
   {
     q: 'How do several AI coding agents share memory on one repo?',
-    a: 'Install hippo-memory, run hippo init in the repo and commit the .hippo folder. The memories are markdown files, so they travel with the code. In a clone or a git worktree, hippo init reads the committed memories in, and Claude Code, Codex and Cursor recall them from the same local store.',
+    a: 'Install hippo-memory, run hippo init in the repo and commit the .hippo folder. The rules you type and the lessons you save are markdown files, so they travel with the code. In a clone or a git worktree, hippo init reads the committed memories in, and Claude Code, Codex and Cursor recall them from the same local store.',
   },
   {
     q: 'How do I load new memories after a git pull?',
@@ -32,15 +32,14 @@ const buyerQa = [
     <PageIntro>
       <Fragment slot="title">Keep your coding agents' memory in Git</Fragment>
       <p>
-        Commit what your agents learn next to the code, and
-        each worktree starts with the same lessons.
-        So does each new clone. Hippo saves every lesson as a markdown file, and <code>hippo init</code> loads the
+        Commit your team's lessons next to the code, and each worktree starts with the same ones.
+        So does each new clone. Hippo saves the rules you type and the lessons you save as markdown files, and <code>hippo init</code> loads the
         committed ones for Claude Code, Codex and Cursor.
       </p>
     </PageIntro>
 
     <Section title="Set up shared memory in the repo" id="set-up">
-      <p>This set-up needs hippo 3.40.1 or later, so install it and check the version:</p>
+      <p>This set-up needs hippo 3.47.0 or later, so install it and check the version:</p>
       <Cmd lines={['npm install -g hippo-memory', 'hippo --version']} copy />
       <p>
         It is for a repo that does not have <code>.hippo</code> in Git yet. If yours has it, run <code>hippo init</code>{' '}
@@ -56,7 +55,7 @@ const buyerQa = [
       </p>
       <p>
         <code>hippo init</code> writes <code>.hippo/.gitignore</code>, which keeps the database, keys and backups out of
-        Git. The memories go in as markdown files, so your team can review them in a pull request.
+        Git. The rules you type and the lessons you save go in as markdown files, so your team can review them in a pull request. What your agent says by itself stays on your PC.
       </p>
     </Section>
 

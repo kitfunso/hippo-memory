@@ -6,7 +6,7 @@ Docs
 GitHub
 Install
 Keep your coding agents' memory in Git
-Commit what your agents learn next to the code, and each worktree starts with the same lessons. So does each new clone. Hippo saves every lesson as a markdown file, and hippo init loads the committed ones for Claude Code, Codex and Cursor.
+Commit your team's lessons next to the code, and each worktree starts with the same ones. So does each new clone. Hippo saves the rules you type and the lessons you save as markdown files, and hippo init loads the committed ones for Claude Code, Codex and Cursor.
 Set up shared memory in the repo
 This set-up needs hippo N or later, so install it and check the version:
 $ npm install -g hippo-memory $ hippo --version Copy
@@ -14,7 +14,7 @@ It is for a repo that does not have .hippo in Git yet. If yours has it, run hipp
 Now create the store, save a first lesson and push it:
 $ hippo init $ hippo remember "Invoice fixtures use pence: N means GBP N" $ git add .hippo $ git commit -m "Share what the agents learned" $ git push Copy
 Look through .hippo before each commit: everything in it can be read by everyone who can read the repo.
-hippo init writes .hippo/.gitignore, which keeps the database, keys and backups out of Git. The memories go in as markdown files, so your team can review them in a pull request.
+hippo init writes .hippo/.gitignore, which keeps the database, keys and backups out of Git. The rules you type and the lessons you save go in as markdown files, so your team can review them in a pull request. What your agent says by itself stays on your PC.
 Start a teammate or a second agent
 A teammate runs git clone as usual, then this in the new folder:
 $ hippo init $ hippo recall "invoice fixtures" Copy
@@ -44,7 +44,7 @@ On N repositories, Claude Code with Opus N repeated a corrected mistake N times 
 Questions about memory in Git
 All N questions →
 How do several AI coding agents share memory on one repo? +
-Install hippo-memory, run hippo init in the repo and commit the .hippo folder. The memories are markdown files, so they travel with the code. In a clone or a git worktree, hippo init reads the committed memories in, and Claude Code, Codex and Cursor recall them from the same local store.
+Install hippo-memory, run hippo init in the repo and commit the .hippo folder. The rules you type and the lessons you save are markdown files, so they travel with the code. In a clone or a git worktree, hippo init reads the committed memories in, and Claude Code, Codex and Cursor recall them from the same local store.
 How do I load new memories after a git pull? +
 Run hippo init in the same folder after the pull. It reads in the committed memories that are new to that folder, and your agents can recall them straight away.
 Does sharing agent memory through Git need a cloud account? +
