@@ -97,7 +97,7 @@
   background: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-weak);
 }
-.nu-dot.off {
+.nu-dot.no-waiter {
   background: var(--risk);
   box-shadow: 0 0 0 3px var(--risk-weak);
 }
@@ -121,8 +121,8 @@
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
-.nu-ctx.off {
-  color: var(--risk);
+.nu-ctx.no-waiter {
+  color: var(--text-3);
 }
 
 /* options: the agent's pick is the filled one; a tap marks its own option and locks the rest */

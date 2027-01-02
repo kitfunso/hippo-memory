@@ -118,9 +118,9 @@ MCP tool can answer a question, so an agent cannot answer for you.
 
 ## If something goes wrong
 
-- **The board says the window is offline.** No wait has run for that question in
-  the last 90 seconds. You can still answer, and hippo keeps the answer. Run
-  `hippo ask wait <id> --global` to read it.
+- **The dot by the window name is orange.** No wait has run for that question in
+  the last 90 seconds. The window can still be running. You can answer, and hippo
+  keeps the answer. The agent reads it with `hippo ask wait <id> --global`.
 - **You do not know the number of the question.** Run `hippo ask list --global`.
   It lists the open questions and the answers that no agent has read.
 - **The question is not on the board.** The question and the board use different

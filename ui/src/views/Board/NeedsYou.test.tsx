@@ -251,9 +251,52 @@ describe("Needs you lane", () => {
     }
     expect(within(lane).queryByRole("textbox")).not.toBeInTheDocument();
     await act(async () => finish(json(makeAsk({ id: 11, status: "answered", answer: "Try Q6 first" }))));
-    await waitFor(() => expect(within(lane).getByRole("status")).toHaveTextContent("Answered: Try Q6 first Answer saved. alphanova is offline and reads it on its next start."));
+    await waitFor(() => expect(within(lane).getByRole("status")).toHaveTextContent("Answered: Try Q6 first Answer saved. alphanova gets it when it next checks for answers."));
     expect(posts).toEqual([{ text: "Try Q6 first" }, { text: "Try Q6 first" }]);
     expect(drafts.has("ask:11")).toBe(false);
+  });
+
+  const QUIET = "Not listening right now.";
+  const KEPT = `${QUIET} Your answer is saved for it.`;
+  const LATER = "Answer saved. alphanova gets it when it next checks for answers.";
+  const SOON = "Answer saved. alphanova reads it in a few seconds.";
+  // Each row has its own ask id, because unsent text is kept by id for the page session.
+  it.each([
+    { id: 20, kind: "choice", ago: 5, tap: "none", title: QUIET, line: "A tap saves your answer.", status: "" },
+    { id: 21, kind: "choice", ago: 5, tap: "hangs", title: QUIET, line: null, status: 'Sending "Stop" to alphanova…' },
+    { id: 22, kind: "choice", ago: 5, tap: 200, title: KEPT, line: null, status: LATER },
+    { id: 23, kind: "choice", ago: 5, tap: 500, title: QUIET, line: null, status: "" },
+    { id: 24, kind: "choice", ago: 5, tap: 409, title: QUIET, line: null, status: "Already answered or closed. It leaves the lane on the next refresh." },
+    { id: 25, kind: "text", ago: 5, tap: "none", title: QUIET, line: null, status: "" },
+    { id: 26, kind: "text", ago: 5, tap: 200, title: KEPT, line: null, status: `Answered: Stop\n${LATER}` },
+    { id: 27, kind: "gpu", ago: 5, tap: "none", title: QUIET, line: null, status: "" },
+    { id: 28, kind: "choice", ago: 0, tap: "none", title: "Listening now", line: null, status: "" },
+    { id: 29, kind: "choice", ago: 0, tap: 200, title: "Listening now", line: null, status: SOON },
+  ] as const)("N15: a $kind ask, waiter seen $ago min ago, answer $tap, says only what the board knows", async (row) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const over: Partial<Ask> = { id: row.id, kind: row.kind, context: null, waiterAt: ago(row.ago) };
+    if (row.kind !== "choice") Object.assign(over, { options: [], pick: null });
+    if (row.kind === "gpu") over.yesLine = "yes rank-job 473a64";
+    renderLane([makeAsk(over)], () => {
+      if (row.tap === "hangs") return new Promise<Response>(() => {});
+      return row.tap === 200 ? json(makeAsk({ ...over, status: "answered", answer: "Stop" })) : json({ error: "Refused" }, Number(row.tap));
+    });
+    const lane = await laneOf();
+    const card = within(lane).getByRole("article");
+    if (row.tap !== "none" && row.kind === "choice") fireEvent.click(within(card).getByRole("button", { name: /Stop/ }));
+    if (row.tap !== "none" && row.kind === "text") {
+      type(lane, "Stop");
+      send(lane);
+    }
+    if (row.tap === 500) await within(card).findByRole("alert");
+    // A message box has its own status line, so the note is picked by class.
+    await waitFor(() => expect(card.querySelector(".nu-note")?.textContent).toBe(row.status));
+    expect(lane.outerHTML).not.toMatch(/offline|next start/i);
+    const chip = card.querySelector(".nu-who");
+    expect(chip).toHaveAttribute("title", row.title);
+    expect(chip?.querySelector(".sr-only")?.textContent).toBe(`. ${row.title}`);
+    expect(chip?.querySelector(".nu-dot")?.classList.contains("no-waiter")).toBe(row.ago > 0);
+    expect(card.querySelector(".nu-ctx")?.textContent ?? null).toBe(row.line);
   });
 
   it("N12: a lane reload while typing keeps the box, its words and the focus", async () => {
