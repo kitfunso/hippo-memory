@@ -218,6 +218,7 @@ type EngineOptions = RankTime &
     | 'cwd'
     | 'switches'
     | 'signal'
+    | 'onOldOrder'
   >;
 
 /** What every engine ranks under, built once so a new ranking input reaches all three search
@@ -234,6 +235,7 @@ function engineOptions(ctx: RankRecallCtx, opts: SettledOptions): EngineOptions 
     switches: ctx.switches,
     now: ctx.now,
     signal: ctx.signal,
+    onOldOrder: opts.onOldOrder,
   };
 }
 

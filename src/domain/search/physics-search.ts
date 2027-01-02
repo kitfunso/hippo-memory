@@ -27,7 +27,7 @@ import {
 } from './boosts.js';
 import { addDagFields, ageInDays } from './breakdown.js';
 import { fitBudget } from './finalize.js';
-import { hybridSearch } from './hybrid.js';
+import { hybridSearch, type HybridRankOptions } from './hybrid.js';
 import { currentEntries } from './as-of.js';
 import {
   embedQueryBy,
@@ -82,6 +82,8 @@ export interface PhysicsSearchOptions {
 export type PhysicsRankOptions = Omit<PhysicsSearchOptions, 'hippoRoot' | 'store'> & {
   /** Where vectors and particles are read; without one the rows rank as hybridSearch's BM25. */
   source?: VectorSource;
+  /** For the rows that hybridSearch ranks when no particle does. */
+  onOldOrder?: HybridRankOptions['onOldOrder'];
 };
 
 interface PhysicsPools {
@@ -171,6 +173,8 @@ async function rankByParticles(
           vectorCandidates: undefined,
           budget: Infinity,
           explain: scoring.explain,
+          // Scaled by its own best beside physics scores, this list is too small to say how rare a word is.
+          wholeWordWeight: true,
         })
       : [];
   const merged = mergeScorePools(physicsResults, classicResults);

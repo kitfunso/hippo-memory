@@ -9,13 +9,12 @@ import {
   passesCliRecallScopeFilter,
   recallScopeFilter,
 } from '../../base/scope/recall-scope.js';
-import { rankStores, vectorSourceOf } from '../search/hybrid.js';
+import { rankStores, vectorSourceOf, type HybridRankOptions } from '../search/hybrid.js';
 import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
-import { fitBudget } from '../search/finalize.js';
+import { fitBothOrders } from '../search/finalize.js';
 import { mmrOrder } from '../search/rerank.js';
 import {
   DEFAULT_LOCAL_BUMP,
-  DEFAULT_RECALL_BUDGET,
   type RankTime,
   type SearchResult,
   type ResultCost,
@@ -227,7 +226,7 @@ export interface RankBothStoresOptions {
   readonly vectorCandidates: HybridVectorCandidates;
   /** The names the global store's rows are read under, when they are not the local store's. */
   readonly globalOrigin?: HybridVectorCandidates['origin'];
-  readonly options: HybridSearchOptions & RankTime;
+  readonly options: HybridSearchOptions & RankTime & Pick<HybridRankOptions, 'onOldOrder'>;
 }
 
 /** Hybrid ranking of rows already loaded from each store: the local bump, one copy per text,
@@ -240,12 +239,7 @@ export async function rankBothStores({
   globalOrigin = vectorCandidates.origin,
   options,
 }: RankBothStoresOptions): Promise<SearchResult[]> {
-  const {
-    budget = DEFAULT_RECALL_BUDGET,
-    localBump = DEFAULT_LOCAL_BUMP,
-    minResults,
-    cost,
-  } = options;
+  const { localBump = DEFAULT_LOCAL_BUMP } = options;
   if (entries.local.length === 0 && entries.global.length === 0) return [];
   const [localRanked, globalRanked] = await rankStores(
     query,
@@ -259,14 +253,21 @@ export async function rankBothStores({
     ],
     sharedRanking(options, vectorCandidates),
   );
-  const merged = mergeStoreResults(localRanked.results, globalRanked.results, localBump);
   const vectors = { ...globalRanked.embeddingIndex, ...localRanked.embeddingIndex };
-  return fitBudget(mmrOrder(merged, vectors, options), budget, minResults, cost);
+  const results = mergeStoreResults(localRanked.results, globalRanked.results, localBump);
+  const old =
+    localRanked.old &&
+    globalRanked.old &&
+    mergeStoreResults(localRanked.old, globalRanked.old, localBump);
+  const both = {
+    results: mmrOrder(results, vectors, options),
+    old: old && mmrOrder(old, vectors, { ...options, wholeWordWeight: true }),
+  };
+  return fitBothOrders(both, options);
 }
 
 // One deadline for both stores, so a provider that stalls on the first is not waited on again for
-// the second. The merge sorts by score and then spends the budget, so neither store orders or cuts
-// its own list.
+// the second. The merge sorts by score, so neither store orders its own list.
 function sharedRanking(
   options: HybridSearchOptions & RankTime,
   vectorCandidates: HybridVectorCandidates,
@@ -282,7 +283,6 @@ function sharedRanking(
     summaryFreshness,
   } = options;
   return {
-    budget: Number.POSITIVE_INFINITY,
     now: options.now,
     switches,
     embeddingWeight,

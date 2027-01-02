@@ -249,6 +249,7 @@ function storeRankingOf(ranking: RankRecallResult): StoreRanking {
   const rankedEntries = ranking.results.map((r) => r.entry);
   return {
     ranked: ranking.results,
+    oldOrder: ranking.oldOrder,
     pool: withMissing(ranking.localEntries, rankedEntries),
     droppedByScope: ranking.droppedPreRank,
   };

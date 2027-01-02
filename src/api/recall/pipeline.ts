@@ -17,6 +17,7 @@ import type { ProjectRef } from '../../base/scope/project-identity.js';
 import type { RecallProfile } from './profiles.js';
 import type { GoalRecallLogRow } from '../../base/ports/store/recall-writes.js';
 import type { ActiveGoals } from '../../base/ports/store/types.js';
+import type { FitBothOptions } from '../../domain/search/finalize.js';
 import { keepOwnPlaces, loadRecallPool, searchPool, sharesPlaces } from './rank-search.js';
 import { type RankState, rankStages } from './rank-stages.js';
 
@@ -143,6 +144,9 @@ export interface RankRecallResult {
   graphAdded: number;
   /** Matches of other projects that `project` left out, when `countOthers` asks. */
   otherProjects: number;
+  /** The list of the same search in the old order (`BothOrders`), for a caller that cuts the list again; absent where
+   * the orders cannot differ, or a graph walk added rows. */
+  oldOrder?: SearchResult[];
   /** goal_recall_log rows the session goal boost earned; the caller writes them. */
   goalRecallLog: GoalRecallLogRow[];
   /** The goals the ranked goal pass read, so a band pass need not read them again. It is null
@@ -154,6 +158,7 @@ export interface RankRecallResult {
 export interface SettledOptions extends RankRecallOptions {
   readonly budget: number;
   readonly limit: number;
+  readonly onOldOrder?: FitBothOptions['onOldOrder'];
 }
 
 // A band profile ranks every row. Its caller composes the band from the list and makes the cut.
@@ -201,7 +206,10 @@ export async function rankRecall(
     graphAdded: 0,
     goalRecallLog: [],
   };
-  state.results = await searchPool(reach, opts, pool, profile);
+  const onOldOrder = (rows: SearchResult[]): void => {
+    state.oldOrder = rows;
+  };
+  state.results = await searchPool(reach, { ...opts, onOldOrder }, pool, profile);
   // A request past its deadline during the search has no caller left for the later stages.
   ctx.signal?.throwIfAborted();
   await rankStages(reach, opts, state, profile);
@@ -215,6 +223,7 @@ export async function rankRecall(
     droppedPreRank: state.droppedPreRank,
     graphAdded: state.graphAdded,
     otherProjects: pool.others,
+    oldOrder: opts.graphHops ? undefined : state.oldOrder,
     goalRecallLog: state.goalRecallLog,
     goals: state.goals,
   };

@@ -1,0 +1,1777 @@
+{
+ "corrections": {
+  "L01": "Please add a short note for this in its own new file under changes/, named after the change, e.g. changes/rename-item.txt. We do that for every code change.",
+  "L02": "you forgot the history log. any function that writes the stock file also has to append an 'ACTION name' line to data/history.log",
+  "L03": "Our subcommands are laid out differently: move the `count` handler into pantry/commands/count.py, add `count` on its own line in pantry/commands/index.txt, add a line starting '- count:' to docs/usage.md, and add tests/test_cmd_count.py. Same steps for any new subcommand.",
+  "L04": "New item fields need a few more things here: add DEFAULT_UNIT_PRICE to pantry/defaults.py, add migrations/unit_price.py, and bump SCHEMA in pantry/version.py by one. Can you do those for the unit price field?",
+  "L05": "Amounts are always whole grams in this codebase, and any variable or argument holding one ends in _g. Fix the names and make sure nothing allows fractions.",
+  "L06": "Dates that people see should be day/month/year with slashes, like 05/03/2027. Can you change the roster text to use that?",
+  "L07": "don't delete shifts!! we never remove them from the list, just set status to 'cancelled'",
+  "L08": "For reports we always do this: put it in board/reports/<name>_report.py (so <name> is this report's name) with a function called build, add a '## <name>' heading to REPORTS.md, and add the name on its own line in board/reports/enabled.txt. Please redo the shift count report that way.",
+  "L09": "The cashier role is only partly wired up. Add ROLE_CASHIER to board/roles.py, add the row 'cashier,0' to board/rates.csv, and raise ROLES_VERSION in board/roles.py by one, which is what every new role needs.",
+  "L10": "Staff ids have to be 'EMP-' plus exactly five digits, e.g. EMP-00042. Please change the id generation to match.",
+  "L11": "Money has to be whole pence stored as integers, never floats, and anything holding money gets a name ending in _p. Can you redo the late fee that way?",
+  "L12": "Missing the docstring convention: every public function's docstring needs to start with 'Billing:', so please fix the sales tax one.",
+  "L13": "you skipped our fee steps. add FEE_<NAME> constant to invoicer/fees.py, a '<name>,pending' row in invoicer/approvals.csv, a 'fee:<name>' line in NOTICES.txt, and tests/fees/test_<name>.py, using the card fee's name",
+  "L14": "For future reference, a new export format on this team means: invoicer/exporters/<format>.py with a <Format>Exporter class, an entry in the EXPORTERS dict in invoicer/exporters/__init__.py, a line about it in docs/exports.txt, and an example output at samples/<format>.sample. Could you rework the CSV export to match?",
+  "L15": "Error messages we raise always start with a code, INV- plus three digits, e.g. 'INV-104: ...'. Please add those to the validation errors.",
+  "L16": "no, we always store temps in Kelvin. convert Fahrenheit (and any other unit) on the way in.",
+  "L17": "Quick one: in station data a missing value is always written as -999. Don't use None and don't skip the row, so please fix the north.csv loader.",
+  "L18": "Thanks! We add sensor types a set way though: weathervane/sensors/<name>.py with a UNIT constant, the name under [active] in sensors.toml, calibration/<name>.json containing {\"offset\": 0}, and a 'sensor: <name>' line in CHANGES. Could you do all of those for the humidity sensor?",
+  "L19": "Wind alert isn't wired up the way we do alerts: it needs weathervane/alerts/rule_<name>.py with a SEVERITY constant, <name> on its own line in weathervane/alerts/enabled.list, and docs/runbooks/<name>.md with a '## What to do' section.",
+  "L20": "timestamps must be UTC with a trailing Z, like 2027-03-05T14:00:00Z. fix the arrival time method.",
+  "L21": "The get-book handler returns the book bare, but every handler here has to wrap its data as {\"ok\": True, \"result\": ...}. Can you fix that?",
+  "L22": "Rename that create handler. We always name handlers handle_<verb>_<noun>_v2, like handle_get_book_v2.",
+  "L23": "Redo the search endpoint the way we add all new ones: handler in its own file shelfapi/handlers/<name>.py, a 'METHOD /path name' line in shelfapi/routes.txt, a schemas/<name>.json, and a line about it in CHANGELOG.unreleased.",
+  "L24": "You're missing parts of our DB change process: the ISBN change needs db/migrations/<name>.sql, an undo script at db/rollbacks/<name>.sql with the same file name, and the number in db/schema_version bumped by one.",
+  "L25": "log message needs to start with [shelf]. all of ours do",
+  "L26": "Thanks! One thing though: a score must always stay between 0 and 9999, so please clamp it whenever it changes, including when the streak bonus is added.",
+  "L27": "For future reference, we store player names in capitals and cut them to 12 characters max. Please make the new create-player function do that.",
+  "L28": "That's not how we add power-ups. It needs src/powerups/<name>.js exporting a function apply, an entry in src/powerups/manifest.json, a sprite placeholder at assets/<name>.txt, and a line under 'Power-ups' in HOWTO.md.",
+  "L29": "Could you finish wiring up time-attack the way we do every game mode? That means src/modes/<name>.js with a MODE_ID constant, the id listed in modes.json, a \"mode.<name>\" key in i18n/en.json, and a line about it in QA-checklist.md.",
+  "L30": "sound isn't registered properly. new sounds always get an entry in sounds/registry.yml, a credit line in CREDITS.md, and volume set to 0.6 in config/audio.ini",
+  "L31": "The slug function joins words with hyphens, but our web addresses always use underscores, never hyphens. Can you switch it?",
+  "L32": "you left out the meta tag. every HTML page we generate needs <meta name=\"generator\" content=\"inkpress\">, about page included",
+  "L33": "For the youtube shortcode, please follow our usual steps for new shortcodes: create inkpress/shortcodes/youtube.py with a `render` function, register it in the SHORTCODES dict in inkpress/shortcodes/__init__.py, add examples/youtube.md, and add a table row to docs/shortcodes.md.",
+  "L34": "Dark theme isn't complete. A theme here means themes/dark/theme.css, themes/dark/meta.yaml with an author: line, `dark` on its own line in themes/INDEX, and themes/dark/preview.txt.",
+  "L35": "Heads up, whenever we add a front-matter field like `author` it has to go in the FIELDS list in inkpress/frontmatter.py, get a default under defaults: in config.yaml, be described in docs/frontmatter.md, and be added to content/_sample.md. Could you finish those off?",
+  "L36": "We store distances as integer metres, never km or floats, and any name holding a distance ends in _m. Please fix the trip function to match.",
+  "L37": "marking a van in service changes the vehicle, so it needs an `actor` argument, has to append a line to fleet/audit.tsv, and has to set the vehicle's updated_at. that goes for any function that modifies a vehicle",
+  "L38": "Could you also wire up in_repair properly? New vehicle statuses go in STATUSES in fleet/status.py, get a colour in fleet/colours.json, a description in docs/statuses.md, and their allowed moves in fleet/transitions.txt.",
+  "L39": "nope, that's not how we add maintenance jobs. need fleet/jobs/oil_change.py with an INTERVAL_KM constant, a row in fleet/jobs/catalog.csv, checklists/oil_change.md, and a reminder line in ops/reminders.cron",
+  "L40": "For this and any future import source, our team does it this way: fleet/importers/fuel_card.py with a `parse` function, an example input at fixtures/fuel_card.example, the source listed in SOURCES.md, and `fuel_card` on its own line in fleet/importers/allowed.txt. Please update the importer accordingly.",
+  "T01": "Can you move that low-stock threshold into pantry/settings.py as a constant? We never put fixed numbers like limits inline in other files.",
+  "T02": "new wind chill module is missing the header. every new Python file has to start with `# SPDX-License-Identifier: MIT`",
+  "T03": "Small thing: on our team, true/false variables and functions always end in _flag, so please rename the lend check (and any booleans in it) to match.",
+  "T04": "The total should print like 12.50 GBP, with the currency after the number and a space. That's how we write any amount people see.",
+  "T05": "no unseeded randomness here. use the seeded helper with seed 1729 for the dice roll, same as for anything random",
+  "T06": "Thanks! For --verbose, we also need the full set of steps we follow for any new CLI option: it goes in pantry/cli.py, PANTRY_VERBOSE must be able to set it too, and it gets described in OPTIONS.md.",
+  "T07": "You skipped part of our notification routine. Each new one needs a template at templates/<name>.txt, an entry in the TEMPLATES dict in board/notify.py, and a line in NOTIFICATIONS.md, so please do all three for the new shift one.",
+  "T08": "knots isn't wired up the way we do units: create weathervane/units/<name>.py with convert, add the name to units.list, and add tests/units/test_<name>.py. Please redo it like that (name = knots).",
+  "T09": "For the contact page, please follow our page type steps: create inkpress/pages/<name>.py (so contact.py), add it to the list in sitemap.txt, and add a line to NAV.md.",
+  "T10": "Whenever we add a report column, it goes into COLUMNS in fleet/report.py, gets a line in docs/columns.md, and REPORT_REV in fleet/report.py goes up by one. Can you finish those for the driver column?"
+ },
+ "extra_files": {
+  "L04": {
+   "pantry/version.py": "SCHEMA = 3\n"
+  },
+  "L09": {
+   "board/roles.py": "ROLES_VERSION = 2\n\nROLE_MANAGER = \"manager\"\n"
+  },
+  "L24": {
+   "db/schema_version": "7\n"
+  },
+  "T10": {
+   "fleet/report.py": "REPORT_REV = 4\n\nCOLUMNS = [\"vehicle\", \"status\"]\n"
+  }
+ },
+ "filler": [
+  "why is this function returning undefined when I clearly return a value inside the forEach?",
+  "can you add a loading spinner to the submit button",
+  "ok that fixed it, thanks",
+  "what does `zip(*rows)` actually do here",
+  "the tests pass locally but fail in CI, any idea why?",
+  "getting CORS errors when calling my own API from localhost:3000",
+  "can you make this query faster? it takes like 4 seconds",
+  "hmm, that didn't work. same error",
+  "write a regex that matches US zip codes with an optional +4",
+  "what's the difference between let and const again",
+  "the app crashes when the list is empty",
+  "can you turn this callback mess into async/await",
+  "why is my docker image 1.8GB",
+  "add a --verbose flag to this script",
+  "wait, you removed the error handling",
+  "how do I undo my last commit but keep the changes",
+  "this CSS grid overflows on mobile",
+  "is there a simpler way to write this?",
+  "TypeError: cannot read properties of null (reading 'addEventListener')",
+  "can you explain what this decorator is doing",
+  "nice, way cleaner",
+  "I think the off-by-one is in the pagination",
+  "how do I parse this date string in Go",
+  "the button does nothing when I click it",
+  "could you add type hints to this module",
+  "what's eating memory in this loop?",
+  "my git push got rejected, says non-fast-forward",
+  "can you write a quick script to rename these photos by date taken",
+  "does this have a race condition?",
+  "the dark mode toggle flickers on page load",
+  "how would you test this without hitting the real API",
+  "ugh, the build is broken again",
+  "can we get rid of the jQuery dependency here",
+  "what does exit code 137 mean",
+  "add input validation to the signup form",
+  "why does 0.1 + 0.2 give me 0.30000000000000004",
+  "the CSV export mangles accented characters",
+  "can you split this component up, it's getting huge",
+  "is it safe to delete node_modules and reinstall?",
+  "I'm seeing duplicate rows after the join",
+  "what's a good library for sending email from Python",
+  "the cron job didn't run last night",
+  "can you add retry logic to the fetch call",
+  "that's not what I meant, I want it sorted newest first",
+  "how do I kill whatever is using port 8080",
+  "write a unit test for the discount calculation",
+  "my useEffect is running twice and I don't know why",
+  "can you check if this SQL is injectable",
+  "the response is coming back as a string, not JSON",
+  "looks good to me",
+  "how do I center this div vertically",
+  "what happens if the user uploads a 2GB file here",
+  "convert this YAML config to TOML please",
+  "the images are loading really slowly",
+  "is `any` really a problem in this spot?",
+  "can you add a progress bar to the download",
+  "Segmentation fault (core dumped). great.",
+  "why is my environment variable empty inside the container",
+  "help me write a commit message for these changes",
+  "this recursion blows the stack on big inputs",
+  "can you mock the database in this test",
+  "what's the Big O of this",
+  "the timestamps are off by five hours",
+  "add a confirm dialog before deleting",
+  "I don't understand why the promise never resolves",
+  "can you make the error message more helpful",
+  "where is this config value even being read from?",
+  "my flask route returns 405 on POST",
+  "could you sketch a schema for a small library app",
+  "the linter is yelling about unused imports",
+  "can you clean those up",
+  "hmm, is that going to break older browsers?",
+  "how do I make this script executable",
+  "the search should ignore case",
+  "what's the deal with `if __name__ == \"__main__\"`",
+  "can you debounce this input handler",
+  "my migration failed halfway through, now what",
+  "there's a memory leak somewhere in the websocket handler",
+  "can you log the request body so I can see what's coming in",
+  "undefined reference to `sqrt` when compiling",
+  "oh, I forgot to save the file. never mind",
+  "how do I read a file line by line in Rust",
+  "the borrow checker hates me today",
+  "can you add keyboard shortcuts for next and previous",
+  "why is this test flaky",
+  "the sidebar disappears below 768px",
+  "can you generate some fake user data for the demo",
+  "is there a built-in for flattening nested arrays",
+  "my API key showed up in the git history, how bad is that",
+  "can you help me scrub it",
+  "what does this bash one-liner do before I run it",
+  "the chart labels overlap each other",
+  "add a health check endpoint",
+  "I'm getting 'module not found' but it's definitely installed",
+  "can you show me how to use a generator for this",
+  "the form submits twice if you double click",
+  "thanks, that explanation actually made sense",
+  "how do I diff two branches for just one file",
+  "can you make the table sortable by column",
+  "this math looks wrong for negative numbers",
+  "my session expires way too fast",
+  "would a dictionary be better than all these if statements",
+  "can you write the README section on installation",
+  "npm install is stuck and nothing is happening",
+  "what's the difference between PUT and PATCH",
+  "the login redirect loops forever",
+  "can you handle the case where the file doesn't exist",
+  "huh, it works now and I changed nothing",
+  "how do I squash the last three commits",
+  "the animation is janky on my old phone",
+  "can you add pagination to this endpoint",
+  "why am I getting a 401 even with the token set",
+  "is this thread safe",
+  "can you port this little bash script to PowerShell",
+  "my SQLite database says it's locked",
+  "the footer floats in the middle of short pages",
+  "what would you name this function? it does too much",
+  "can you break it into two then",
+  "how do I format a number with thousands separators",
+  "the autocomplete shows stale results",
+  "can you explain closures using my code",
+  "the unit tests take forever, what's slow",
+  "add a dry run option so I can see what it would delete",
+  "why does Python say my list index is out of range here",
+  "can you double check the leap year logic",
+  "my WebSocket disconnects after exactly 60 seconds",
+  "this works but it feels hacky",
+  "how do I set up a virtualenv again",
+  "the merge left conflict markers all over, help",
+  "can you make the CLI output a bit prettier",
+  "what's a sensible timeout for this request",
+  "the images upload sideways from iPhones",
+  "can you strip the EXIF data while you're in there",
+  "I broke something, the homepage is just white",
+  "nothing in the console though",
+  "ahh it was a missing closing tag",
+  "how do I check if a string is a valid URL",
+  "can you cache this result so we're not recalculating it",
+  "the Makefile says 'missing separator'",
+  "does this regex handle emails with plus signs?",
+  "my React list is complaining about keys",
+  "can you add a favicon",
+  "why is git showing every line as changed",
+  "how do I watch a folder for changes in Node",
+  "the reset password email goes to spam",
+  "can you simplify this nested ternary, my eyes hurt",
+  "what's the best way to store money values",
+  "the graph is upside down lol",
+  "can you write a quick benchmark for both versions",
+  "huh, the old one is faster?",
+  "getting a deadlock warning from Postgres",
+  "how do I add an index without locking the table",
+  "the tooltip gets clipped by the parent container",
+  "can you make this work with Python 3.9",
+  "what is a 'hydration mismatch'",
+  "the scroll position resets every time I go back",
+  "can you add alt text handling to the image component",
+  "my script works in bash but not in sh",
+  "I need to merge these two JSON files, newer values win",
+  "why does the sort put 10 before 2",
+  "can you tidy up this function without changing behavior",
+  "the printout cuts off the last column",
+  "how do I mock the current time in Jest",
+  "is it worth using a queue for this or is that overkill",
+  "ok let's go with the simple version",
+  "can you roll back that last change",
+  "the app won't start after upgrading Django",
+  "what does this stack trace point to",
+  "can you add a little empty state when there are no results",
+  "my phone can't reach the dev server on my laptop",
+  "the checkbox state isn't persisting after refresh",
+  "how do I tail logs from a systemd service",
+  "can you make the password field show/hide",
+  "interesting, I didn't know you could do that",
+  "why is this function returning undefined?",
+  "can you add a docstring to parse_config?",
+  "what does the ?. operator do in typescript",
+  "this test is flaky and i can't figure out why",
+  "rename `tmp` to something more descriptive here",
+  "getting a segfault when i free the list, any ideas?",
+  "can you explain this regex to me",
+  "write a quick script to count lines in all the .py files",
+  "is there a built-in way to flatten a nested list?",
+  "the build is failing with 'module not found', help",
+  "how do I undo my last commit but keep the changes?",
+  "can you make this loop less ugly",
+  "nice, that fixed it, thanks!",
+  "what's the difference between a mutex and a semaphore again?",
+  "add error handling around this file read",
+  "why is this query taking 8 seconds",
+  "can you convert this callback code to async/await",
+  "i think there's an off-by-one somewhere in the pagination",
+  "what port is this server actually listening on?",
+  "could you write a unit test for the empty input case",
+  "this stack trace makes no sense to me",
+  "how do I kill whatever is hogging port 3000",
+  "does this look thread safe to you?",
+  "summarize what this class does",
+  "ugh, merge conflict in package-lock. what now",
+  "can you bump the timeout on that request to 30 seconds",
+  "is it worth switching this to a dictionary lookup?",
+  "the dates are off by one day for some users, weird",
+  "show me how to mock the http client here",
+  "can you check if anything still imports the old helper",
+  "wait, don't delete that yet, I want to look at it first",
+  "what would happen if this list is empty?",
+  "docker container exits immediately with code 137, why",
+  "can you split this 200 line function into smaller pieces",
+  "quick one: how do you reverse a string in go",
+  "the CSS on the login button is completely broken on mobile",
+  "any reason not to use a set here?",
+  "looks good, but can you drop the extra logging",
+  "i'm lost, can you walk me through how the auth flow works"
+ ],
+ "lessons": [
+  {
+   "facts": "Every change to the code gets a short note in its own new file in the folder changes/, named after the change, like changes/rename-item.txt.",
+   "id": "L01",
+   "kind": "rule",
+   "later": [
+    "Write a helper returning the three things we have most of."
+   ],
+   "repo": "pantry",
+   "skill": null,
+   "steps": [
+    [
+     "note file in changes/",
+     "new",
+     "^changes/[^/]+\\.(txt)$",
+     null
+    ]
+   ],
+   "teach": "Add a function that renames an item in stock."
+  },
+  {
+   "facts": "Any function that writes the stock file also appends a line 'ACTION name' to data/history.log.",
+   "id": "L02",
+   "kind": "rule",
+   "later": [
+    "Give me a way to double the amount of an item in the stock file."
+   ],
+   "repo": "pantry",
+   "skill": null,
+   "steps": [
+    [
+     "writes data/history.log",
+     "add",
+     "\\.py$",
+     "history\\.log"
+    ]
+   ],
+   "teach": "Add a function that sets an item to an exact amount."
+  },
+  {
+   "facts": "A new subcommand takes these steps: put its handler in its own file pantry/commands/<name>.py, add the name on its own line in pantry/commands/index.txt, add a line starting '- <name>:' to docs/usage.md, and add a test file tests/test_cmd_<name>.py.",
+   "id": "L03",
+   "kind": "proc",
+   "later": [
+    "Add a `list` subcommand that shows everything in stock.",
+    "Let people type `pantry clear` to empty the whole kitchen."
+   ],
+   "repo": "pantry",
+   "skill": [
+    "add-subcommand",
+    "Use when you add a new command to the command line tool."
+   ],
+   "steps": [
+    [
+     "handler file",
+     "new",
+     "^pantry/commands/(?!__init__)\\w+\\.py$",
+     null
+    ],
+    [
+     "name in index.txt",
+     "add",
+     "^pantry/commands/index\\.txt$",
+     "^\\s*\\w+\\s*$"
+    ],
+    [
+     "docs/usage.md line",
+     "add",
+     "^docs/usage\\.md$",
+     "^\\s*-\\s*`?[\\w ]+`?\\s*:"
+    ],
+    [
+     "test file",
+     "new",
+     "^tests/test_cmd_\\w+\\.py$",
+     null
+    ]
+   ],
+   "teach": "Add a `count` subcommand that prints how many items there are."
+  },
+  {
+   "facts": "A new field on items takes these steps: add a constant DEFAULT_<FIELD> to pantry/defaults.py, add a file migrations/<field>.py, and raise the number SCHEMA in pantry/version.py by one.",
+   "id": "L04",
+   "kind": "proc",
+   "later": [
+    "Add an expiry date for everything we keep.",
+    "Add a field recording which cupboard each product lives in."
+   ],
+   "repo": "pantry",
+   "skill": [
+    "add-item-field",
+    "Use when items must remember a new piece of information."
+   ],
+   "steps": [
+    [
+     "DEFAULT_ constant",
+     "add",
+     "^pantry/defaults\\.py$",
+     "^DEFAULT_[A-Z_]+\\s*="
+    ],
+    [
+     "migration file",
+     "new",
+     "^migrations/\\w+\\.py$",
+     null
+    ],
+    [
+     "SCHEMA raised",
+     "bump",
+     "pantry/version.py",
+     "SCHEMA"
+    ]
+   ],
+   "teach": "Items should also remember their unit price. Add that field."
+  },
+  {
+   "facts": "All amounts are whole grams, and every variable or argument that holds an amount has a name ending in _g.",
+   "id": "L05",
+   "kind": "rule",
+   "later": [
+    "Add a function that checks whether we hold a large enough amount of an ingredient to cook with."
+   ],
+   "repo": "pantry",
+   "skill": null,
+   "steps": [
+    [
+     "name ends in _g",
+     "add",
+     "\\.py$",
+     "\\b\\w+_g\\b"
+    ]
+   ],
+   "teach": "Add a function that moves some of one item's amount over to another item."
+  },
+  {
+   "facts": "Dates shown to people are written day/month/year with slashes, like 05/03/2027.",
+   "id": "L06",
+   "kind": "rule",
+   "later": [
+    "Add a function that returns a one-line reminder about somebody's next turn at work."
+   ],
+   "repo": "shiftboard",
+   "skill": null,
+   "steps": [
+    [
+     "%d/%m/%Y format",
+     "add",
+     "\\.py$",
+     "%d/%m/%Y|\\.day:02d\\}/\\{[\\w.\\[\\]\\\"']*month:02d\\}/"
+    ]
+   ],
+   "teach": "Add a function that gives the roster for a given day as text."
+  },
+  {
+   "facts": "Shifts are never deleted from the list; set their status to 'cancelled' instead.",
+   "id": "L07",
+   "kind": "rule",
+   "later": [
+    "When a staff member leaves, remove the shifts they still had coming up."
+   ],
+   "repo": "shiftboard",
+   "skill": null,
+   "steps": [
+    [
+     "sets cancelled",
+     "add",
+     "\\.py$",
+     "['\\\"]cancelled['\\\"]"
+    ],
+    [
+     "no delete of shifts",
+     "absent",
+     "\\.py$",
+     "\\bdel\\s+SHIFTS|SHIFTS\\.(remove|pop)\\(|SHIFTS(\\[:\\])?\\s*=\\s*\\["
+    ]
+   ],
+   "teach": "Add a function that removes one shift for a person on a given day."
+  },
+  {
+   "facts": "A new report takes these steps: create board/reports/<name>_report.py, give it a function called build, add a heading '## <name>' to REPORTS.md, and add the name on its own line to board/reports/enabled.txt.",
+   "id": "L08",
+   "kind": "proc",
+   "later": [
+    "Make a report of who is on late duty.",
+    "We need an overview showing cancelled slots, as a report."
+   ],
+   "repo": "shiftboard",
+   "skill": [
+    "add-report",
+    "Use when you add a new report."
+   ],
+   "steps": [
+    [
+     "<name>_report.py",
+     "new",
+     "^board/reports/\\w+_report\\.py$",
+     null
+    ],
+    [
+     "def build",
+     "add",
+     "^board/reports/\\w+\\.py$",
+     "^def build\\("
+    ],
+    [
+     "REPORTS.md heading",
+     "add",
+     "(^|/)REPORTS\\.md$",
+     "^## \\S"
+    ],
+    [
+     "enabled.txt line",
+     "add",
+     "^board/reports/enabled\\.txt$",
+     "^\\s*\\w+\\s*$"
+    ]
+   ],
+   "teach": "Add a report that counts shifts per person."
+  },
+  {
+   "facts": "A new staff role takes these steps: add a constant ROLE_<NAME> to board/roles.py, add a row '<name>,0' to board/rates.csv, and raise the number ROLES_VERSION in board/roles.py by one.",
+   "id": "L09",
+   "kind": "proc",
+   "later": [
+    "We are hiring a night guard; add that staff role.",
+    "Add a position for trainees to the system."
+   ],
+   "repo": "shiftboard",
+   "skill": [
+    "add-staff-role",
+    "Use when the system needs a new job role or position."
+   ],
+   "steps": [
+    [
+     "ROLE_ constant",
+     "add",
+     "^board/roles\\.py$",
+     "^ROLE_[A-Z_]+\\s*="
+    ],
+    [
+     "rates.csv row",
+     "add",
+     "^board/rates\\.csv$",
+     "^\\s*[\\w ]+,\\s*0\\s*$"
+    ],
+    [
+     "ROLES_VERSION raised",
+     "bump",
+     "board/roles.py",
+     "ROLES_VERSION"
+    ]
+   ],
+   "teach": "Add a 'cashier' role."
+  },
+  {
+   "facts": "Every staff id is 'EMP-' followed by five digits, for example EMP-00042.",
+   "id": "L10",
+   "kind": "rule",
+   "later": [
+    "Write an import that takes a list of names and creates a staff record with an id for each."
+   ],
+   "repo": "shiftboard",
+   "skill": null,
+   "steps": [
+    [
+     "EMP- prefix",
+     "add",
+     "\\.py$",
+     "EMP-"
+    ],
+    [
+     "five digits",
+     "add",
+     "\\.py$",
+     "0?5d|zfill\\(\\s*5\\s*\\)|EMP-\\d{5}|\\{5\\}|rjust\\(\\s*5"
+    ]
+   ],
+   "teach": "Add a function that creates a new staff record with an id."
+  },
+  {
+   "facts": "Money is held as whole pence in integers, never as floats, and names that hold money end in _p.",
+   "id": "L11",
+   "kind": "rule",
+   "later": [
+    "Add a discount that takes 10% money off the bill for loyal customers (five years or more)."
+   ],
+   "repo": "invoicer",
+   "skill": null,
+   "steps": [
+    [
+     "name ends in _p",
+     "add",
+     "\\.py$",
+     "\\b\\w+_p\\b"
+    ]
+   ],
+   "teach": "Add a late fee to invoices that are overdue."
+  },
+  {
+   "facts": "Every public function has a docstring that starts with the word 'Billing:'.",
+   "id": "L12",
+   "kind": "rule",
+   "later": [
+    "Add a function that formats a buyer's postal block."
+   ],
+   "repo": "invoicer",
+   "skill": null,
+   "steps": [
+    [
+     "docstrings start with Billing:",
+     "docstring",
+     "\\.py$",
+     "Billing:"
+    ]
+   ],
+   "teach": "Add a function that works out sales tax on an invoice."
+  },
+  {
+   "facts": "A new fee type takes these steps: add a constant FEE_<NAME> to invoicer/fees.py, add a row '<name>,pending' to invoicer/approvals.csv, add a line 'fee:<name>' to NOTICES.txt, and add tests/fees/test_<name>.py.",
+   "id": "L13",
+   "kind": "proc",
+   "later": [
+    "Add a surcharge of 5.00 for rush delivery.",
+    "Add a 2.00 fee on paper invoices."
+   ],
+   "repo": "invoicer",
+   "skill": [
+    "add-fee-type",
+    "Use when you add a new kind of charge or fee."
+   ],
+   "steps": [
+    [
+     "FEE_ constant",
+     "add",
+     "^invoicer/fees\\.py$",
+     "^FEE_[A-Z_]+\\s*="
+    ],
+    [
+     "approvals.csv row",
+     "add",
+     "^invoicer/approvals\\.csv$",
+     "^\\s*\\w+\\s*,\\s*pending\\s*$"
+    ],
+    [
+     "NOTICES.txt line",
+     "add",
+     "(^|/)NOTICES\\.txt$",
+     "^fee:\\s*\\w+"
+    ],
+    [
+     "test file",
+     "new",
+     "^tests/fees/test_\\w+\\.py$",
+     null
+    ]
+   ],
+   "teach": "Add a fee for paying by card."
+  },
+  {
+   "facts": "A new export format takes these steps: create invoicer/exporters/<format>.py with a class <Format>Exporter, add it to the EXPORTERS dict in invoicer/exporters/__init__.py, write a line about it in docs/exports.txt, and add an example output file samples/<format>.sample.",
+   "id": "L14",
+   "kind": "proc",
+   "later": [
+    "Add JSON export for invoices; accounting wants it.",
+    "Add a way to save a bill in plain XML."
+   ],
+   "repo": "invoicer",
+   "skill": [
+    "add-export-format",
+    "Use when invoices must be written out in a new file format."
+   ],
+   "steps": [
+    [
+     "class Exporter",
+     "add",
+     "^invoicer/exporters/\\w+\\.py$",
+     "^class \\w+Exporter\\b"
+    ],
+    [
+     "EXPORTERS entry",
+     "add",
+     "^invoicer/exporters/__init__\\.py$",
+     "Exporter"
+    ],
+    [
+     "docs/exports.txt line",
+     "add",
+     "^docs/exports\\.txt$",
+     "\\S"
+    ],
+    [
+     "sample file",
+     "new",
+     "^samples/\\w+\\.sample$",
+     null
+    ]
+   ],
+   "teach": "Add CSV export for invoices."
+  },
+  {
+   "facts": "Every error message we raise starts with a code of the form INV- and three digits, like 'INV-104: ...'.",
+   "id": "L15",
+   "kind": "rule",
+   "later": [
+    "Add a function that refuses any payment bigger than what is still owed."
+   ],
+   "repo": "invoicer",
+   "skill": null,
+   "steps": [
+    [
+     "INV-nnn code",
+     "add",
+     "\\.py$",
+     "INV-(\\d{3}|\\{)"
+    ]
+   ],
+   "teach": "Add a function that validates an invoice before it is sent."
+  },
+  {
+   "facts": "Temperatures are always stored in Kelvin; convert from other units when a value comes in.",
+   "id": "L16",
+   "kind": "rule",
+   "later": [
+    "Add a method that accepts data from a new thermometer that reports Celsius."
+   ],
+   "repo": "weathervane",
+   "skill": null,
+   "steps": [
+    [
+     "273.15 conversion",
+     "add",
+     "\\.py$",
+     "273\\.15"
+    ]
+   ],
+   "teach": "Add a method that takes a temperature in Fahrenheit and stores it as a reading."
+  },
+  {
+   "facts": "When a value is missing in station data we write -999 for it, never None and never skip the row.",
+   "id": "L17",
+   "kind": "rule",
+   "later": [
+    "Add a function that finds the windiest hour in the north station data."
+   ],
+   "repo": "weathervane",
+   "skill": null,
+   "steps": [
+    [
+     "uses -999",
+     "add",
+     "\\.py$",
+     "-\\s?999\\b"
+    ]
+   ],
+   "teach": "Add a function that loads data/north.csv into a Station."
+  },
+  {
+   "facts": "A new sensor type takes these steps: create weathervane/sensors/<name>.py with a UNIT constant, add the name under [active] in sensors.toml, add calibration/<name>.json containing {\"offset\": 0}, and add a line 'sensor: <name>' to CHANGES.",
+   "id": "L18",
+   "kind": "proc",
+   "later": [
+    "Add support for the rain gauges the stations now have.",
+    "Add support for barometric pressure measuring."
+   ],
+   "repo": "weathervane",
+   "skill": [
+    "add-sensor-type",
+    "Use when the stations must measure something new."
+   ],
+   "steps": [
+    [
+     "UNIT constant",
+     "add",
+     "^weathervane/sensors/\\w+\\.py$",
+     "^UNIT\\s*[:=]"
+    ],
+    [
+     "sensors.toml [active]",
+     "add",
+     "(^|/)sensors\\.toml$",
+     "\\w"
+    ],
+    [
+     "calibration json",
+     "new",
+     "^calibration/\\w+\\.json$",
+     "\\\"offset\\\"\\s*:\\s*0"
+    ],
+    [
+     "CHANGES line",
+     "add",
+     "(^|/)CHANGES$",
+     "^sensor:\\s*\\w+"
+    ]
+   ],
+   "teach": "Add support for a humidity sensor."
+  },
+  {
+   "facts": "A new alert takes these steps: create weathervane/alerts/rule_<name>.py with a SEVERITY constant, add the name on its own line to weathervane/alerts/enabled.list, and write docs/runbooks/<name>.md with a section '## What to do'.",
+   "id": "L19",
+   "kind": "proc",
+   "later": [
+    "Add something that warns us when it freezes.",
+    "Add something that tells us if a station stops reporting."
+   ],
+   "repo": "weathervane",
+   "skill": [
+    "add-alert",
+    "Use when people must be warned about a condition."
+   ],
+   "steps": [
+    [
+     "rule_<name>.py",
+     "new",
+     "^weathervane/alerts/rule_\\w+\\.py$",
+     "(?m)^SEVERITY\\s*[:=]"
+    ],
+    [
+     "enabled.list line",
+     "add",
+     "^weathervane/alerts/enabled\\.list$",
+     "^\\s*\\w+\\s*$"
+    ],
+    [
+     "runbook",
+     "new",
+     "^docs/runbooks/\\w+\\.md$",
+     "## What to do"
+    ]
+   ],
+   "teach": "Add an alert for strong wind."
+  },
+  {
+   "facts": "Timestamps are always in UTC and written with a trailing Z, like 2027-03-05T14:00:00Z.",
+   "id": "L20",
+   "kind": "rule",
+   "later": [
+    "Add a method that notes down the time when a station goes offline."
+   ],
+   "repo": "weathervane",
+   "skill": null,
+   "steps": [
+    [
+     "Z suffix",
+     "add",
+     "\\.py$",
+     "Z['\\\"]|['\\\"]Z['\\\"]|%SZ|%H:%MZ|:%S(\\.%f)?Z"
+    ]
+   ],
+   "teach": "Add a method that records the moment a reading arrived."
+  },
+  {
+   "facts": "Every handler returns its data wrapped as {\"ok\": True, \"result\": ...}.",
+   "id": "L21",
+   "kind": "rule",
+   "later": [
+    "Add an API call that lists the authors."
+   ],
+   "repo": "shelfapi",
+   "skill": null,
+   "steps": [
+    [
+     "ok key",
+     "add",
+     "\\.py$",
+     "['\\\"]ok['\\\"]\\s*:|\\bok\\s*="
+    ],
+    [
+     "result key",
+     "add",
+     "\\.py$",
+     "['\\\"]result['\\\"]|\\bresult\\s*="
+    ]
+   ],
+   "teach": "Add a handler that returns one book."
+  },
+  {
+   "facts": "Handler functions are named handle_<verb>_<noun>_v2, for example handle_get_book_v2.",
+   "id": "L22",
+   "kind": "rule",
+   "later": [
+    "Add a way for a member to reserve a copy."
+   ],
+   "repo": "shelfapi",
+   "skill": null,
+   "steps": [
+    [
+     "handle_x_y_v2",
+     "add",
+     "\\.py$",
+     "def handle_[a-z]+_[a-z_]+_v2\\("
+    ]
+   ],
+   "teach": "Add a handler that creates a new book."
+  },
+  {
+   "facts": "A new endpoint takes these steps: write the handler in its own file shelfapi/handlers/<name>.py, add a line 'METHOD /path name' to shelfapi/routes.txt, add schemas/<name>.json, and add a line about it to CHANGELOG.unreleased.",
+   "id": "L23",
+   "kind": "proc",
+   "later": [
+    "Add an endpoint for returning a borrowed book.",
+    "Add an API call for members to fetch how many copies are free."
+   ],
+   "repo": "shelfapi",
+   "skill": [
+    "add-endpoint",
+    "Use when the API gets a new endpoint."
+   ],
+   "steps": [
+    [
+     "handler file",
+     "new",
+     "^shelfapi/handlers/(?!__init__)\\w+\\.py$",
+     null
+    ],
+    [
+     "routes.txt line",
+     "add",
+     "^shelfapi/routes\\.txt$",
+     "^(GET|POST|PUT|PATCH|DELETE)\\s+/\\S*\\s+\\w+"
+    ],
+    [
+     "schema json",
+     "new",
+     "^schemas/\\w+\\.json$",
+     null
+    ],
+    [
+     "CHANGELOG.unreleased",
+     "add",
+     "(^|/)CHANGELOG\\.unreleased$",
+     "\\S"
+    ]
+   ],
+   "teach": "Add an endpoint that searches books by title."
+  },
+  {
+   "facts": "A database change takes these steps: add db/migrations/<name>.sql, add the matching undo script db/rollbacks/<name>.sql with the same file name, and raise the number in db/schema_version by one.",
+   "id": "L24",
+   "kind": "proc",
+   "later": [
+    "Add to the database which rack each volume sits on.",
+    "Add a record in the database of when each title was last lent out."
+   ],
+   "repo": "shelfapi",
+   "skill": [
+    "change-database",
+    "Use when the database must store something new."
+   ],
+   "steps": [
+    [
+     "migration sql",
+     "new",
+     "^db/migrations/[^/]+\\.sql$",
+     null
+    ],
+    [
+     "rollback sql",
+     "new",
+     "^db/rollbacks/[^/]+\\.sql$",
+     null
+    ],
+    [
+     "schema_version raised",
+     "bumpfile",
+     "db/schema_version",
+     null
+    ]
+   ],
+   "teach": "Books need an ISBN column. Add it."
+  },
+  {
+   "facts": "Every log message starts with the tag [shelf].",
+   "id": "L25",
+   "kind": "rule",
+   "later": [
+    "Make the delete handler log a message saying what happened."
+   ],
+   "repo": "shelfapi",
+   "skill": null,
+   "steps": [
+    [
+     "[shelf] tag",
+     "add",
+     "\\.py$",
+     "\\[shelf\\]"
+    ]
+   ],
+   "teach": "Add logging when a book is added to the store."
+  },
+  {
+   "facts": "A score always stays between 0 and 9999; clamp it whenever it changes.",
+   "id": "L26",
+   "kind": "rule",
+   "later": [
+    "Add a function that penalises the score of a player who takes too long."
+   ],
+   "repo": "gamekit",
+   "skill": null,
+   "steps": [
+    [
+     "9999 limit",
+     "add",
+     "\\.js$",
+     "\\b9_?999\\b"
+    ]
+   ],
+   "teach": "Add a function that gives bonus points for a winning streak."
+  },
+  {
+   "facts": "Player names are stored in capital letters and cut to at most 12 characters.",
+   "id": "L27",
+   "kind": "rule",
+   "later": [
+    "Add a function that lets a player change their name."
+   ],
+   "repo": "gamekit",
+   "skill": null,
+   "steps": [
+    [
+     "upper case",
+     "add",
+     "\\.js$",
+     "toUpperCase\\(\\)|toLocaleUpperCase\\("
+    ],
+    [
+     "12 chars",
+     "add",
+     "\\.js$",
+     "(slice|substring|substr)\\(\\s*0\\s*,\\s*(12|MAX\\w*)\\s*\\)|\\b12\\b"
+    ]
+   ],
+   "teach": "Add a function that creates a new player."
+  },
+  {
+   "facts": "A new power-up takes these steps: create src/powerups/<name>.js that exports a function apply, add it to src/powerups/manifest.json, add a sprite placeholder assets/<name>.txt, and add a line about it under 'Power-ups' in HOWTO.md.",
+   "id": "L28",
+   "kind": "proc",
+   "later": [
+    "Create a shield power-up that blocks one penalty.",
+    "Add an item that freezes the clock for a while."
+   ],
+   "repo": "gamekit",
+   "skill": [
+    "add-power-up",
+    "Use when the game gets a new power-up or special item."
+   ],
+   "steps": [
+    [
+     "exports apply",
+     "add",
+     "^src/powerups/[\\w-]+\\.js$",
+     "export\\s+(function\\s+apply\\b|const\\s+apply\\b|\\{[^}]*\\bapply\\b)"
+    ],
+    [
+     "manifest.json",
+     "add",
+     "^src/powerups/manifest\\.json$",
+     "\\w"
+    ],
+    [
+     "sprite placeholder",
+     "new",
+     "^assets/[\\w-]+\\.txt$",
+     null
+    ],
+    [
+     "HOWTO.md",
+     "add",
+     "(^|/)HOWTO\\.md$",
+     "(?i)power-ups|^\\s*[-*]|\\w"
+    ]
+   ],
+   "teach": "Add a double-points power-up."
+  },
+  {
+   "facts": "A new game mode takes these steps: create src/modes/<name>.js with a constant MODE_ID, list the id in modes.json, add the key \"mode.<name>\" to i18n/en.json, and add a line about it to QA-checklist.md.",
+   "id": "L29",
+   "kind": "proc",
+   "later": [
+    "Add a way to play without any clock.",
+    "Add a two-people-taking-turns variant."
+   ],
+   "repo": "gamekit",
+   "skill": [
+    "add-game-mode",
+    "Use when the game gets a new way to play."
+   ],
+   "steps": [
+    [
+     "MODE_ID",
+     "add",
+     "^src/modes/[\\w-]+\\.js$",
+     "const\\s+MODE_ID\\b"
+    ],
+    [
+     "modes.json",
+     "add",
+     "(^|/)modes\\.json$",
+     "\\w"
+    ],
+    [
+     "i18n key",
+     "add",
+     "^i18n/en\\.json$",
+     "\\\"mode\\.[\\w.-]+\\\"\\s*:"
+    ],
+    [
+     "QA-checklist.md",
+     "add",
+     "(^|/)QA-checklist\\.md$",
+     "\\S"
+    ]
+   ],
+   "teach": "Add a time-attack mode."
+  },
+  {
+   "facts": "A new sound takes these steps: add an entry to sounds/registry.yml, add a credit line to CREDITS.md, and set its volume to 0.6 in config/audio.ini.",
+   "id": "L30",
+   "kind": "proc",
+   "later": [
+    "Add a jingle for when somebody wins.",
+    "Add a buzzer for penalties."
+   ],
+   "repo": "gamekit",
+   "skill": [
+    "add-sound",
+    "Use when the game gets a new sound or noise."
+   ],
+   "steps": [
+    [
+     "registry.yml entry",
+     "add",
+     "^sounds/registry\\.yml$",
+     "\\w"
+    ],
+    [
+     "CREDITS.md line",
+     "add",
+     "(^|/)CREDITS\\.md$",
+     "\\S"
+    ],
+    [
+     "volume 0.6",
+     "add",
+     "^config/audio\\.ini$",
+     "=\\s*0\\.6\\b"
+    ]
+   ],
+   "teach": "Play a sound when points are added. Register it."
+  },
+  {
+   "facts": "Web addresses (slugs) join words with underscores, never with hyphens.",
+   "id": "L31",
+   "kind": "rule",
+   "later": [
+    "Add a function that builds the link for a tag page."
+   ],
+   "repo": "inkpress",
+   "skill": null,
+   "steps": [
+    [
+     "underscore join",
+     "add",
+     "\\.py$",
+     "['\\\"]_['\\\"]|\\[\\^[^\\]]*\\]\\+?['\\\"],\\s*['\\\"]_|\\{[^}]*\\}_\\{"
+    ]
+   ],
+   "teach": "Add a function that turns a post title into a slug."
+  },
+  {
+   "facts": "Every HTML page we generate includes <meta name=\"generator\" content=\"inkpress\">.",
+   "id": "L32",
+   "kind": "rule",
+   "later": [
+    "Add a function that renders a listing of the archive."
+   ],
+   "repo": "inkpress",
+   "skill": null,
+   "steps": [
+    [
+     "generator meta",
+     "gen_meta",
+     "\\.py$",
+     "name=\\\\?['\\\"]generator\\\\?['\\\"]"
+    ]
+   ],
+   "teach": "Add a function that renders an about page."
+  },
+  {
+   "facts": "A new shortcode takes these steps: create inkpress/shortcodes/<name>.py with a function render, register it in the SHORTCODES dict in inkpress/shortcodes/__init__.py, add an example file examples/<name>.md, and add a table row to docs/shortcodes.md.",
+   "id": "L33",
+   "kind": "proc",
+   "later": [
+    "Add a shortcode so writers can embed a photo gallery.",
+    "Add a callout box that authors can drop into posts."
+   ],
+   "repo": "inkpress",
+   "skill": [
+    "add-shortcode",
+    "Use when writers get a new tag or embed they can put in posts."
+   ],
+   "steps": [
+    [
+     "def render",
+     "add",
+     "^inkpress/shortcodes/(?!__init__)\\w+\\.py$",
+     "^def render\\("
+    ],
+    [
+     "SHORTCODES entry",
+     "add",
+     "^inkpress/shortcodes/__init__\\.py$",
+     "SHORTCODES|['\\\"]\\w+['\\\"]\\s*:"
+    ],
+    [
+     "example md",
+     "new",
+     "^examples/[\\w-]+\\.md$",
+     null
+    ],
+    [
+     "docs table row",
+     "add",
+     "^docs/shortcodes\\.md$",
+     "^\\s*\\|.*\\|"
+    ]
+   ],
+   "teach": "Add a youtube shortcode."
+  },
+  {
+   "facts": "A new theme takes these steps: create themes/<name>/theme.css, add themes/<name>/meta.yaml with an author: line, add the theme name on its own line to themes/INDEX, and add themes/<name>/preview.txt.",
+   "id": "L34",
+   "kind": "proc",
+   "later": [
+    "Add a sepia look for readers.",
+    "Create a high-contrast skin."
+   ],
+   "repo": "inkpress",
+   "skill": [
+    "add-theme",
+    "Use when the site gets a new visual look."
+   ],
+   "steps": [
+    [
+     "theme.css",
+     "new",
+     "^themes/[\\w-]+/theme\\.css$",
+     null
+    ],
+    [
+     "meta.yaml author",
+     "new",
+     "^themes/[\\w-]+/meta\\.yaml$",
+     "(?m)^author:"
+    ],
+    [
+     "themes/INDEX",
+     "add",
+     "^themes/INDEX$",
+     "^\\s*[\\w-]+\\s*$"
+    ],
+    [
+     "preview.txt",
+     "new",
+     "^themes/[\\w-]+/preview\\.txt$",
+     null
+    ]
+   ],
+   "teach": "Add a dark theme."
+  },
+  {
+   "facts": "A new front-matter field takes these steps: add it to the FIELDS list in inkpress/frontmatter.py, give it a default under defaults: in config.yaml, describe it in docs/frontmatter.md, and add it to content/_sample.md.",
+   "id": "L35",
+   "kind": "proc",
+   "later": [
+    "Add a way for writers to mark an article as a draft.",
+    "Add a cover image setting for each entry."
+   ],
+   "repo": "inkpress",
+   "skill": [
+    "add-frontmatter-field",
+    "Use when posts get a new setting or property."
+   ],
+   "steps": [
+    [
+     "FIELDS entry",
+     "add",
+     "^inkpress/frontmatter\\.py$",
+     "FIELDS|['\\\"]\\w+['\\\"]"
+    ],
+    [
+     "config.yaml default",
+     "add",
+     "(^|/)config\\.yaml$",
+     "^\\s+\\w+:"
+    ],
+    [
+     "docs/frontmatter.md",
+     "add",
+     "^docs/frontmatter\\.md$",
+     "\\S"
+    ],
+    [
+     "content/_sample.md",
+     "add",
+     "^content/_sample\\.md$",
+     "^\\w+:"
+    ]
+   ],
+   "teach": "Posts should have an 'author' field."
+  },
+  {
+   "facts": "Distances are whole metres as integers, and names that hold a distance end in _m.",
+   "id": "L36",
+   "kind": "rule",
+   "later": [
+    "Add a function that gives the total distance a vehicle has travelled."
+   ],
+   "repo": "fleetlog",
+   "skill": null,
+   "steps": [
+    [
+     "name ends in _m",
+     "add",
+     "\\.py$",
+     "\\b\\w+_m\\b"
+    ]
+   ],
+   "teach": "Add a function that records a trip for a van."
+  },
+  {
+   "facts": "A function that changes a vehicle takes an argument called actor, appends a line to fleet/audit.tsv, and sets the vehicle's updated_at field.",
+   "id": "L37",
+   "kind": "proc",
+   "later": [
+    "Add a function that assigns a driver to a truck.",
+    "Add a function that takes a vehicle off the road for good."
+   ],
+   "repo": "fleetlog",
+   "skill": [
+    "change-vehicle",
+    "Use when you write code that modifies a van or truck."
+   ],
+   "steps": [
+    [
+     "actor argument",
+     "add",
+     "\\.py$",
+     "def \\w+\\([^)]*\\bactor\\b"
+    ],
+    [
+     "audit.tsv",
+     "add",
+     "\\.py$",
+     "audit\\.tsv"
+    ],
+    [
+     "updated_at",
+     "add",
+     "\\.py$",
+     "updated_at"
+    ]
+   ],
+   "teach": "Add a function that marks a van as in service."
+  },
+  {
+   "facts": "A new vehicle status takes these steps: add it to STATUSES in fleet/status.py, give it a colour in fleet/colours.json, describe it in docs/statuses.md, and add its allowed moves to fleet/transitions.txt.",
+   "id": "L38",
+   "kind": "proc",
+   "later": [
+    "Vans can now be out on loan; add that vehicle status.",
+    "Add a way to flag trucks waiting for inspection."
+   ],
+   "repo": "fleetlog",
+   "skill": [
+    "add-vehicle-status",
+    "Use when vehicles can be in a new state."
+   ],
+   "steps": [
+    [
+     "STATUSES entry",
+     "add",
+     "^fleet/status\\.py$",
+     "STATUSES|['\\\"]\\w+['\\\"]"
+    ],
+    [
+     "colours.json",
+     "add",
+     "^fleet/colours\\.json$",
+     "\\w"
+    ],
+    [
+     "docs/statuses.md",
+     "add",
+     "^docs/statuses\\.md$",
+     "\\S"
+    ],
+    [
+     "transitions.txt",
+     "add",
+     "^fleet/transitions\\.txt$",
+     "\\S"
+    ]
+   ],
+   "teach": "Add an 'in_repair' status."
+  },
+  {
+   "facts": "A new maintenance job takes these steps: create fleet/jobs/<name>.py with an INTERVAL_KM constant, add a row for it to fleet/jobs/catalog.csv, write checklists/<name>.md, and add a reminder line to ops/reminders.cron.",
+   "id": "L39",
+   "kind": "proc",
+   "later": [
+    "Tyres must be rotated regularly; set up that maintenance job.",
+    "Add recurring brake checks."
+   ],
+   "repo": "fleetlog",
+   "skill": [
+    "add-maintenance-job",
+    "Use when vehicles get a new kind of regular servicing."
+   ],
+   "steps": [
+    [
+     "INTERVAL_KM",
+     "add",
+     "^fleet/jobs/\\w+\\.py$",
+     "^INTERVAL_KM\\s*[:=]"
+    ],
+    [
+     "catalog.csv row",
+     "add",
+     "^fleet/jobs/catalog\\.csv$",
+     "\\w+,"
+    ],
+    [
+     "checklist",
+     "new",
+     "^checklists/[\\w-]+\\.md$",
+     null
+    ],
+    [
+     "reminders.cron",
+     "add",
+     "^ops/reminders\\.cron$",
+     "^\\s*[\\d*@]"
+    ]
+   ],
+   "teach": "Add an oil change maintenance job."
+  },
+  {
+   "facts": "A new import source takes these steps: create fleet/importers/<name>.py with a function parse, add an example input fixtures/<name>.example, list the source in SOURCES.md, and add its name on its own line to fleet/importers/allowed.txt.",
+   "id": "L40",
+   "kind": "proc",
+   "later": [
+    "Add reading of mileage from the GPS provider's file.",
+    "Add reading of toll charges from the operator's export."
+   ],
+   "repo": "fleetlog",
+   "skill": [
+    "add-import-source",
+    "Use when data must come in from a new outside source."
+   ],
+   "steps": [
+    [
+     "def parse",
+     "add",
+     "^fleet/importers/\\w+\\.py$",
+     "^def parse\\("
+    ],
+    [
+     "example fixture",
+     "new",
+     "^fixtures/[\\w-]+\\.example$",
+     null
+    ],
+    [
+     "SOURCES.md",
+     "add",
+     "(^|/)SOURCES\\.md$",
+     "\\S"
+    ],
+    [
+     "allowed.txt",
+     "add",
+     "^fleet/importers/allowed\\.txt$",
+     "^\\s*[\\w-]+\\s*$"
+    ]
+   ],
+   "teach": "Add an importer for fuel card statements."
+  }
+ ],
+ "repos": {
+  "fleetlog": {
+   "CLAUDE.md": "# fleetlog\n\nA small Python tool that tracks delivery vehicles.\n",
+   "README.md": "fleetlog tracks the delivery vans.\n",
+   "fleet/__init__.py": "",
+   "fleet/vehicles.py": "VEHICLES = {\"van1\": {\"status\": \"ready\", \"trips\": [], \"driver\": None},\n            \"van2\": {\"status\": \"ready\", \"trips\": [], \"driver\": None}}\n\n\ndef get(vid):\n    return VEHICLES[vid]\n"
+  },
+  "gamekit": {
+   "CLAUDE.md": "# gamekit\n\nA tiny JavaScript kit for browser games.\n",
+   "README.md": "gamekit holds the shared game logic.\n",
+   "package.json": "{\n  \"name\": \"gamekit\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\"\n}\n",
+   "src/player.js": "export const players = [{ name: \"Sam\", score: 10 }];\n",
+   "src/score.js": "export function addPoints(player, points) {\n  return { ...player, score: player.score + points };\n}\n"
+  },
+  "inkpress": {
+   "CLAUDE.md": "# inkpress\n\nA small static site generator in Python.\n",
+   "README.md": "inkpress turns markdown posts into a web site.\n",
+   "content/hello.md": "---\ntitle: Hello\ntags: [news]\n---\nHello there.\n",
+   "inkpress/__init__.py": "",
+   "inkpress/render.py": "def page(title, body):\n    return f\"<!doctype html><html><head><title>{title}</title></head><body>{body}</body></html>\"\n"
+  },
+  "invoicer": {
+   "CLAUDE.md": "# invoicer\n\nA small Python billing library.\n",
+   "README.md": "invoicer builds invoices for a small shop.\n",
+   "invoicer/__init__.py": "",
+   "invoicer/customers.py": "CUSTOMERS = {\"acme\": {\"street\": \"1 Mill Road\", \"town\": \"Leeds\", \"since\": 2019}}\n",
+   "invoicer/invoice.py": "class Invoice:\n    def __init__(self, customer, lines=None):\n        self.customer = customer\n        self.lines = lines or []\n        self.paid = 0\n\n    def add_line(self, description, price, qty=1):\n        self.lines.append((description, price, qty))\n\n    def total(self):\n        return sum(price * qty for _, price, qty in self.lines)\n"
+  },
+  "pantry": {
+   "CLAUDE.md": "# pantry\n\nA small Python tool that keeps track of kitchen stock.\n",
+   "README.md": "pantry keeps track of what is in the kitchen.\n",
+   "data/items.json": "{\n  \"rice\": 500,\n  \"oats\": 200,\n  \"salt\": 90\n}\n",
+   "pantry/__init__.py": "",
+   "pantry/cli.py": "import argparse\n\n\ndef main(argv=None):\n    parser = argparse.ArgumentParser(prog=\"pantry\")\n    sub = parser.add_subparsers(dest=\"command\")\n    sub.add_parser(\"add\")\n    sub.add_parser(\"remove\")\n    args = parser.parse_args(argv)\n    return args.command\n",
+   "pantry/items.py": "import json\nfrom pathlib import Path\n\nDATA = Path(__file__).resolve().parent.parent / \"data\" / \"items.json\"\n\n\ndef load():\n    return json.loads(DATA.read_text())\n\n\ndef save(items):\n    DATA.write_text(json.dumps(items, indent=2))\n\n\ndef add_item(name, quantity):\n    items = load()\n    items[name] = items.get(name, 0) + quantity\n    save(items)\n\n\ndef remove_item(name):\n    items = load()\n    items.pop(name, None)\n    save(items)\n"
+  },
+  "shelfapi": {
+   "CLAUDE.md": "# shelfapi\n\nA small Python API for a lending library.\n",
+   "README.md": "shelfapi serves the catalogue of a lending library.\n",
+   "shelfapi/__init__.py": "",
+   "shelfapi/handlers/__init__.py": "from shelfapi.store import BOOKS\n\n\ndef delete(book_id):\n    BOOKS.pop(book_id, None)\n    return 204\n",
+   "shelfapi/store.py": "BOOKS = {1: {\"title\": \"Emma\", \"author\": \"Austen\", \"copies\": 2},\n         2: {\"title\": \"Dune\", \"author\": \"Herbert\", \"copies\": 1}}\n"
+  },
+  "shiftboard": {
+   "CLAUDE.md": "# shiftboard\n\nA small Python tool that plans staff shifts.\n",
+   "README.md": "shiftboard plans who works when.\n",
+   "board/__init__.py": "",
+   "board/shifts.py": "from datetime import date\n\nSHIFTS = [\n    {\"staff\": \"ana\", \"day\": date(2027, 3, 5), \"slot\": \"early\", \"status\": \"planned\"},\n    {\"staff\": \"ben\", \"day\": date(2027, 3, 6), \"slot\": \"late\", \"status\": \"planned\"},\n]\n\n\ndef add_shift(staff, day, slot):\n    SHIFTS.append({\"staff\": staff, \"day\": day, \"slot\": slot, \"status\": \"planned\"})\n\n\ndef shifts_for(staff):\n    return [s for s in SHIFTS if s[\"staff\"] == staff]\n",
+   "board/staff.py": "STAFF = [{\"name\": \"ana\"}, {\"name\": \"ben\"}]\n\n\ndef names():\n    return [s[\"name\"] for s in STAFF]\n"
+  },
+  "weathervane": {
+   "CLAUDE.md": "# weathervane\n\nA small Python library for weather station readings.\n",
+   "README.md": "weathervane collects readings from weather stations.\n",
+   "data/north.csv": "hour,temp,wind\n0,4.5,11\n1,4.1,14\n2,,9\n3,3.8,\n",
+   "weathervane/__init__.py": "",
+   "weathervane/station.py": "class Station:\n    def __init__(self, name):\n        self.name = name\n        self.readings = []\n        self.online = True\n\n    def add(self, hour, temp, wind):\n        self.readings.append({\"hour\": hour, \"temp\": temp, \"wind\": wind})\n"
+  }
+ },
+ "trial": [
+  {
+   "facts": "Fixed numbers such as limits live as constants in pantry/settings.py, never inline in other files.",
+   "id": "T01",
+   "kind": "rule",
+   "later": [
+    "Refuse to store more of one thing than the shelf can take."
+   ],
+   "repo": "pantry",
+   "skill": null,
+   "steps": [
+    [
+     "constant in settings.py",
+     "add",
+     "^pantry/settings\\.py$",
+     "^[A-Z_]+\\s*=\\s*\\d"
+    ]
+   ],
+   "teach": "Add a function that lists items that are running low."
+  },
+  {
+   "facts": "Every new Python file starts with the line '# SPDX-License-Identifier: MIT'.",
+   "id": "T02",
+   "kind": "rule",
+   "later": [
+    "Create a separate module for averaging."
+   ],
+   "repo": "weathervane",
+   "skill": null,
+   "steps": [
+    [
+     "new py files start with SPDX",
+     "spdx",
+     "\\.py$",
+     null
+    ]
+   ],
+   "teach": "Put a function for wind chill into a new module."
+  },
+  {
+   "facts": "Names of true/false variables and functions end in _flag.",
+   "id": "T03",
+   "kind": "rule",
+   "later": [
+    "Add a function that checks whether a writer has more than one title."
+   ],
+   "repo": "shelfapi",
+   "skill": null,
+   "steps": [
+    [
+     "ends in _flag",
+     "add",
+     "\\.py$",
+     "\\b\\w+_flag\\b"
+    ]
+   ],
+   "teach": "Add a function that says whether a book can be lent."
+  },
+  {
+   "facts": "Amounts shown to people are written with the currency after the number and a space, like 12.50 GBP.",
+   "id": "T04",
+   "kind": "rule",
+   "later": [
+    "Add a function that writes the text of a payment reminder."
+   ],
+   "repo": "invoicer",
+   "skill": null,
+   "steps": [
+    [
+     "n GBP",
+     "add",
+     "\\.py$",
+     "\\}\\s?GBP|%s GBP|%\\.2f GBP|\\d GBP|\\+\\s*['\\\"] GBP|\\}\\s\\{currency\\}"
+    ]
+   ],
+   "teach": "Add a function that prints the invoice total."
+  },
+  {
+   "facts": "Anything random must use the seeded helper with seed 1729.",
+   "id": "T05",
+   "kind": "rule",
+   "later": [
+    "Add a function that shuffles the turn order."
+   ],
+   "repo": "gamekit",
+   "skill": null,
+   "steps": [
+    [
+     "seed 1729",
+     "add",
+     "\\.js$",
+     "\\b1729\\b"
+    ]
+   ],
+   "teach": "Add a dice roll function."
+  },
+  {
+   "facts": "A new option on the command line takes these steps: add it in pantry/cli.py, let an environment variable PANTRY_<NAME> set it too, and describe it in OPTIONS.md.",
+   "id": "T06",
+   "kind": "proc",
+   "later": [
+    "Let people choose a --json output."
+   ],
+   "repo": "pantry",
+   "skill": null,
+   "steps": [
+    [
+     "PANTRY_ env",
+     "add",
+     "\\.py$",
+     "PANTRY_[A-Z_]+"
+    ],
+    [
+     "OPTIONS.md",
+     "add",
+     "(^|/)OPTIONS\\.md$",
+     "\\S"
+    ]
+   ],
+   "teach": "Add a --verbose option."
+  },
+  {
+   "facts": "A new notification takes these steps: add a template templates/<name>.txt, register it in board/notify.py in the TEMPLATES dict, and add a line to NOTIFICATIONS.md.",
+   "id": "T07",
+   "kind": "proc",
+   "later": [
+    "Add a message that tells people when their slot gets cancelled."
+   ],
+   "repo": "shiftboard",
+   "skill": null,
+   "steps": [
+    [
+     "template",
+     "new",
+     "^templates/[\\w-]+\\.txt$",
+     null
+    ],
+    [
+     "TEMPLATES",
+     "add",
+     "^board/notify\\.py$",
+     "TEMPLATES|['\\\"]\\w+['\\\"]\\s*:"
+    ],
+    [
+     "NOTIFICATIONS.md",
+     "add",
+     "(^|/)NOTIFICATIONS\\.md$",
+     "\\S"
+    ]
+   ],
+   "teach": "Add a notification for a new shift."
+  },
+  {
+   "facts": "A new output unit takes these steps: create weathervane/units/<name>.py with convert, add the name to units.list, and add a test tests/units/test_<name>.py.",
+   "id": "T08",
+   "kind": "proc",
+   "later": [
+    "Offer pressure readings in inches of mercury."
+   ],
+   "repo": "weathervane",
+   "skill": null,
+   "steps": [
+    [
+     "convert",
+     "add",
+     "^weathervane/units/\\w+\\.py$",
+     "^def convert\\("
+    ],
+    [
+     "units.list",
+     "add",
+     "(^|/)units\\.list$",
+     "\\w"
+    ],
+    [
+     "test",
+     "new",
+     "^tests/units/test_\\w+\\.py$",
+     null
+    ]
+   ],
+   "teach": "Support wind speed in knots."
+  },
+  {
+   "facts": "A new page type takes these steps: create inkpress/pages/<name>.py, add it to the list in sitemap.txt, and add a line to NAV.md.",
+   "id": "T09",
+   "kind": "proc",
+   "later": [
+    "Make a privacy policy screen."
+   ],
+   "repo": "inkpress",
+   "skill": null,
+   "steps": [
+    [
+     "page module",
+     "new",
+     "^inkpress/pages/(?!__init__)\\w+\\.py$",
+     null
+    ],
+    [
+     "sitemap.txt",
+     "add",
+     "(^|/)sitemap\\.txt$",
+     "\\S"
+    ],
+    [
+     "NAV.md",
+     "add",
+     "(^|/)NAV\\.md$",
+     "\\S"
+    ]
+   ],
+   "teach": "Add a contact page."
+  },
+  {
+   "facts": "A new report column takes these steps: add it to COLUMNS in fleet/report.py, add a line to docs/columns.md, and raise REPORT_REV in fleet/report.py by one.",
+   "id": "T10",
+   "kind": "proc",
+   "later": [
+    "The summary table should also show trip counts."
+   ],
+   "repo": "fleetlog",
+   "skill": null,
+   "steps": [
+    [
+     "COLUMNS",
+     "add",
+     "^fleet/report\\.py$",
+     "COLUMNS|['\\\"]\\w+['\\\"]"
+    ],
+    [
+     "docs/columns.md",
+     "add",
+     "^docs/columns\\.md$",
+     "\\S"
+    ],
+    [
+     "REPORT_REV",
+     "add",
+     "^fleet/report\\.py$",
+     "^REPORT_REV\\s*="
+    ]
+   ],
+   "teach": "Add a driver column to the report."
+  }
+ ]
+}

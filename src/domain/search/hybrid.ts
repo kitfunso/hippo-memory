@@ -7,7 +7,7 @@ import { pathTagsOf } from './path-context.js';
 import { compareScoredResults } from '../../base/rank/compare.js';
 import { DEFAULT_EMBEDDING_WEIGHT } from '../../base/rank/recall-defaults.js';
 import type { RerankerFn, RerankerOptions } from '../../base/ports/reranker.js';
-import { bm25Score, buildCorpus, entryText, type BM25Corpus } from './bm25.js';
+import { bm25Score, buildCorpus, entryText, rareWordCover, type BM25Corpus } from './bm25.js';
 import { currentEntries } from './as-of.js';
 import { rankAblationOf, rankStrength, summaryScoring, type BoostContext } from './boosts.js';
 import { temporalContext } from './temporal.js';
@@ -21,9 +21,14 @@ import {
 import { fuseRanks, type FusionInput, type GraphStreamOptions } from './fusion.js';
 import { scoreHybridPool } from './hybrid-score.js';
 import { applyReranker, mmrOrder } from './rerank.js';
-import { dedupeExtracted, fitBudget, withDagChildren } from './finalize.js';
 import {
-  DEFAULT_RECALL_BUDGET,
+  dedupeExtracted,
+  fitBothOrders,
+  withDagChildren,
+  type BothOrders,
+  type FitBothOptions,
+} from './finalize.js';
+import {
   rankNow,
   type RankTime,
   type ResultCost,
@@ -151,11 +156,17 @@ export type HybridRankOptions = HybridRanking & {
   /** The global store the graph stream also walks; the published wrapper opens it from
    * `graphStream.globalRoot`. */
   graphGlobal?: StoreWith<never, 'graphReads'>;
+  /** Every word score keeps its whole weight, however rare the words it shares with the query, and variety may lift
+   * any note: the order before rare words counted. */
+  wholeWordWeight?: boolean;
+  onOldOrder?: FitBothOptions['onOldOrder'];
 };
 
 /**
  * BM25 blended with cosine similarity when `source` holds vectors and a provider is available, BM25
- * * strength * recency otherwise.
+ * * strength * recency otherwise. In the blend, the BM25 of a memory with a vector counts by how
+ * rare the words are that it shares with the query. The list is never longer than it would be with
+ * whole word weights.
  */
 export async function hybridSearch(
   query: string,
@@ -163,12 +174,12 @@ export async function hybridSearch(
   options: HybridRankOptions & RankTime,
 ): Promise<SearchResult[]> {
   const [ranking] = await rankStores(query, [{ entries, source: options.source }], options);
-  return ranking.results;
+  return fitBothOrders(ranking, options);
 }
 
-/** A ranking and the stored vectors it used, by id; none when it ranked by BM25 alone. */
-export interface StoreRanking {
-  readonly results: SearchResult[];
+/** A ranking before any cut and the stored vectors it used, by id; none when it ranked by BM25
+ * alone. */
+export interface StoreRanking extends BothOrders {
   readonly embeddingIndex: VectorArm['embeddingIndex'];
 }
 
@@ -197,23 +208,33 @@ export async function rankStores(
   const maxBm25 = fusions.flatMap((f) => f.bm25Scores).reduce((a, b) => Math.max(a, b), 1e-9);
   // One scale for both stores: a raw word score has no upper end.
   const useEmbeddings = arms.some((arm) => arm.useEmbeddings);
+  const { scoring, wholeWordWeight, reranker } = options;
+  const twoOrders = useEmbeddings && scoring !== 'rrf' && !wholeWordWeight && !reranker;
 
   return Promise.all(
     arms.map(async (arm, i) => {
-      const scored = scoreHybridPool({
-        ...fusions[i],
+      const fusion = fusions[i];
+      const input = {
+        ...fusion,
         queryTerms,
         maxBm25,
         useEmbeddings,
-        rrfScores: await rrfScoresOf(arm, fusions[i], stores[i].source, options),
+        rrfScores: await rrfScoresOf(arm, fusion, stores[i].source, options),
         explain: options.explain ?? false,
         boosts: hybridBoostContext(query, arm.entries, now, options),
-      });
-      const results = await orderAndFit(query, scored, arm, options);
-      return { results, embeddingIndex: arm.embeddingIndex };
+      };
+      const results = await orderScored(query, scoreHybridPool(input), arm, options);
+      if (!twoOrders) return { results, embeddingIndex: arm.embeddingIndex };
+      const wordWeights = wholeWeights(fusion);
+      const oldScored = scoreHybridPool({ ...input, wordWeights });
+      const old = await orderScored(query, oldScored, arm, { ...options, wholeWordWeight: true });
+      return { results, old, embeddingIndex: arm.embeddingIndex };
     }),
   );
 }
+
+// A note with half of the question's rarity is a clear word match, so it keeps the whole weight.
+const FULL_WEIGHT_COVER = 0.5;
 
 type ArmFusion = Omit<FusionInput, 'graph' | 'graphStream'> & { readonly wordWeights: number[] };
 
@@ -232,6 +253,8 @@ function armFusions(
   const dense = arms.map(denseScores);
   const bestCosine = dense.flatMap((d) => d.cosine).reduce((a, b) => Math.max(a, b), 0);
   const bm25Weight = 1 - embeddingWeight;
+  const cover = rareWordCover(corpus, queryTerms);
+  const byRarity = options.wholeWordWeight ? [] : dense.flatMap((d) => d.hadVec);
   let next = 0;
   return arms.map((arm, i) => {
     const docs = arm.entries.map(() => next++);
@@ -244,11 +267,18 @@ function armFusions(
       dense: dense[i],
       bm25Weight,
       wordWeights: docs.map((doc) =>
-        standIn === 0 ? bm25Weight : bm25Weight + (standIn * held(doc)) / queryTerms.length,
+        byRarity[doc]
+          ? bm25Weight * Math.min(1, cover(doc) / FULL_WEIGHT_COVER)
+          : bm25Weight + (standIn * held(doc)) / queryTerms.length,
       ),
       embeddingWeight,
     };
   });
+}
+
+/** The word weights of a store without the rarity of the words. */
+function wholeWeights({ wordWeights, dense, bm25Weight }: ArmFusion): number[] {
+  return wordWeights.map((weight, doc) => (dense.hadVec[doc] ? bm25Weight : weight));
 }
 
 /** The rank-fusion scores when the caller asks for them and the store has vectors. */
@@ -263,27 +293,16 @@ async function rrfScoresOf(
   return fuseRanks({ ...fusion, graph, graphStream: options.graphStream });
 }
 
-/** Score order, then MMR or the reranker over the deduped rows and their DAG children, then the
- * budget. */
-async function orderAndFit(
+/** Score order, then MMR or the reranker over the deduped rows and their DAG children. */
+function orderScored(
   query: string,
   scored: SearchResult[],
   arm: VectorArm,
   options: HybridRankOptions,
 ): Promise<SearchResult[]> {
   scored.sort(compareScoredResults);
-  const ordered = await orderHybrid(
-    query,
-    withDagChildren(dedupeExtracted(scored), arm.entries),
-    arm,
-    options,
-  );
-  return fitBudget(
-    ordered,
-    options.budget ?? DEFAULT_RECALL_BUDGET,
-    options.minResults,
-    options.cost,
-  );
+  const rows = withDagChildren(dedupeExtracted(scored), arm.entries);
+  return orderHybrid(query, rows, arm, options);
 }
 
 /** The vector arm over `store`, embedding queries with the provider `embedderFor` builds from

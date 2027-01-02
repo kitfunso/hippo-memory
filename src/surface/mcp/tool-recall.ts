@@ -191,8 +191,19 @@ function recallPresenter(budget: number, options: RecallPresenterOptions): ShowR
     const otherProjects = apiResult.otherProjectMatches ?? 0;
     const view = { hintPool, anchorRing, queryHash, ranking, paid, otherProjects, now };
     const render = (cut: SearchResult[]): RenderedRecall => renderShownList(cut, view);
-    const fit = { room: paid.room, budget, floor: 1, cost: memoryCostAt(now) };
-    const rendered = fitRecall(ranking.ranked, { ...fit, render, textOf: (r) => r.text });
+    const rendered = fitRecall(
+      ranking.ranked,
+      {
+        room: paid.room,
+        budget,
+        floor: 1,
+        cost: memoryCostAt(now),
+        render,
+        textOf: (r) => r.text,
+        countOf: (r) => r.list.length,
+      },
+      ranking.oldOrder,
+    );
     out.rendered = rendered;
     return {
       ids: rendered.list.map((r) => r.entry.id),

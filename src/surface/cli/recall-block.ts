@@ -351,7 +351,7 @@ function fitMemories(
   room: number,
   render: (rows: SearchResult[]) => RenderedRecall,
 ): RenderedRecall {
-  return fitRecall(ranked.rank.results, {
+  const fit = {
     room,
     budget: parsed.budget,
     // The first --min-results are kept whatever they cost (the documented exception); the rest skip
@@ -359,6 +359,8 @@ function fitMemories(
     floor: parsed.minResults ?? DEFAULT_MIN_RESULTS,
     cost: ranked.printCost,
     render,
-    textOf: (r) => r.recallText,
-  });
+    textOf: (r: RenderedRecall) => r.recallText,
+    countOf: (r: RenderedRecall) => r.results.length,
+  };
+  return fitRecall(ranked.rank.results, fit, ranked.rank.oldOrder);
 }
