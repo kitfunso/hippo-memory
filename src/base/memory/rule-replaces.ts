@@ -22,6 +22,18 @@ export function ruleReplaces(row: HeldCopy, ruleProject: readonly string[]): boo
   );
 }
 
+/** Whether a held copy can stop a typed rule. With `sharedRules`, a copy of another repository or of
+ * none shows nowhere here; a replaced one of none still stops a second read of its old chat. */
+export function canStopRule(
+  row: HeldCopy,
+  ruleProject: readonly string[],
+  sharedRules: boolean | undefined,
+): boolean {
+  if (!sharedRules || row.originProject === '') return true;
+  if (!row.originProject) return isSuperseded(row);
+  return ruleProject.includes(row.originProject);
+}
+
 /** Whether the person said the text after this copy was replaced, so it stops no rule; a replayed
  * or forked transcript holds the older line. */
 export function retiredBefore(

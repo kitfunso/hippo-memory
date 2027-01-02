@@ -1,6 +1,6 @@
 import { Layer, type MemoryEntry } from '../../base/memory/entry.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
-import { keptAsWritten, type SleepRun } from './run.js';
+import { inOpenChat, keptAsWritten, type SleepRun } from './run.js';
 import {
   buildDag,
   buildEntityProfiles,
@@ -110,7 +110,7 @@ async function extractionBatch(run: SleepRun, limit: number): Promise<MemoryEntr
   let candidates = 0;
   let held = 0;
   for await (const e of run.survivors.rows()) {
-    if (!extractable(e, extractedFromIds)) continue;
+    if (!extractable(e, extractedFromIds) || inOpenChat(run, e)) continue;
     if (emptyMarkStands(marks.get(e.id), e.content, run.now)) {
       held++;
       continue;

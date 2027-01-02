@@ -207,6 +207,7 @@ function buildExtractedEntry(
         emotionalValence: fact.valence,
         confidence: 'inferred',
         source: source.source,
+        sourceSessionId: source.sourceSessionId,
         extractedFrom: source.id,
         dagLevel: DAG_LEVEL.extracted,
         scope: source.scope,

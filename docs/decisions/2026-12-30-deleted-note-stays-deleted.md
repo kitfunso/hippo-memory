@@ -18,7 +18,7 @@ A person deletes a note while its chat is still open, or before the chat goes on
 ## Decision
 
 - Each delete by a person leaves keyed marks of the words of the note and of each of its sentences, in the transaction of the delete.
-- The three saves from a chat ask whether a text holds marked words and was said before the delete. A text with no time of its own (a reply, a chat summary, the digest) counts as said when its chat began. `hippo remember`, an edit, an import and a sync never ask.
+- The three saves from a chat ask whether a text holds marked words and was said before the delete. A text with no time of its own (a reply, a chat summary, the digest) counts as said when its chat began. `hippo remember`, an edit, an import and a sync never ask. Since 2026-12-31 the import of a chat start asks ([record](2026-12-31-chat-start-reads-pulled-rules.md)).
 - A mark counts in its own tenant, scope and project. The marks of `hippo reject` count in every project, as its tombstone does.
 - Open scope names share marks and copies. A private or restricted note matches only its own scope.
 - One `hippo forget` also removes chat copies the caller may change. It names readable rows that still hold the words and warns when the search fails.
@@ -38,7 +38,7 @@ A person deletes a note while its chat is still open, or before the chat goes on
 - In a chat that was open at the delete, a reply or a summary item that holds a deleted sentence stays out, also when it says one more fact. A chat with no message yet counts from its first message when its file has no opening time.
 - A delete in the few milliseconds in which the digest of an ended chat is written can miss that digest.
 - An older hippo on the same store does not know the marks.
-- A note on a shared store has no project, so its delete counts for every project of that store.
+- On a shared store, the delete of a typed rule counts in its repository. The delete of a note with no repository counts for every project of that store.
 - Upper and lower case and a slash at the end of a path do not count: `ls -A` and `ls -a` are one text. A label needs a space after its colon. An underscore or a star at the edge of a word does not count either: `_id` and `id`, `*.env` and `.env` are one text.
 - A chat copy that has faded into the dormant store is neither removed nor named.
 - The marks stay in their store: an export carries none, so a chat file that moves to a new store brings the note back.

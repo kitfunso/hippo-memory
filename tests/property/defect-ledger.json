@@ -2885,11 +2885,32 @@
       "test": "tests/cli/cli-flag-values-sites.test.ts"
     },
     {
+      "id": "DI-0121",
+      "behaviour": "A rule that a person typed on a shared store was saved with no project, so no chat start showed it, not even to its author.",
+      "sources": ["changelog.d/fix-shared-store-project.md"],
+      "state": "written",
+      "test": "tests/capture/shared-store-own-things.process.test.ts"
+    },
+    {
       "id": "DI-1104",
       "behaviour": "On a shared store a rule typed as just for me was saved for everyone in the project.",
       "sources": ["changelog.d/fix-private-words-stay-private.md"],
       "state": "written",
       "test": "tests/store/private-reads.test.ts"
+    },
+    {
+      "id": "DI-1105",
+      "behaviour": "A rule typed as just for me went into the project's .hippo, which git or a shared folder gives to others.",
+      "sources": ["changelog.d/fix-private-stays-at-home.md"],
+      "state": "written",
+      "test": "tests/capture/private-chat-goes-home.process.test.ts"
+    },
+    {
+      "id": "DI-1107",
+      "behaviour": "The agent repeated a private rule in a later chat, and that sentence went into the project's .hippo for others.",
+      "sources": ["changelog.d/fix-agent-words-stay-home.md"],
+      "state": "written",
+      "test": "tests/capture/agent-words-stay-home.process.test.ts"
     },
     {
       "id": "DI-0125",

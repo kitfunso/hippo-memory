@@ -61,7 +61,7 @@ function endSession(finalText: string, opts: DigestSession = {}, skips = TEXT_SK
     await recordSessionDigest(
       hippoRoot,
       hookStore(hippoRoot),
-      { turns, finalText, cwd: repo, codexSessionId: null, edits: opts.edits ?? [] },
+      { turns, finalText, cwd: repo, codexSessionId: null, personalSave: false, edits: opts.edits ?? [] },
       {
         key: opts.key ?? 's1',
         tenantId: 'default',

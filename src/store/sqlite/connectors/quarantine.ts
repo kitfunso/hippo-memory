@@ -571,7 +571,7 @@ function rewriteMirror(
 ): void {
   try {
     const restored = readEntry(db, id, tenantId);
-    if (restored) writeEntryMirrors(files.hippoRoot, restored);
+    if (restored) writeEntryMirrors(db, files.hippoRoot, restored);
   } catch (err) {
     log.error(
       `quarantine: mirror rewrite failed for ${id}: ${errorMessage(err)}`,
@@ -616,7 +616,7 @@ function editThenMirror(
     editQuarantined(db, files, options, input),
   );
   if (result.outcome !== 'edited') return result;
-  writeEntryMirrors(files.hippoRoot, result.successor);
+  writeEntryMirrors(db, files.hippoRoot, result.successor);
   for (const id of [options.id, ...result.faded]) rewriteMirror(db, files, options.tenantId, id);
   deferDueMirrors(files);
   return { outcome: 'edited', newId: result.newId };
@@ -632,7 +632,7 @@ function mergeThenMirror(
     mergeQuarantined(db, files, options, input),
   );
   if (result.outcome !== 'merged') return result;
-  writeEntryMirrors(files.hippoRoot, result.successor);
+  writeEntryMirrors(db, files.hippoRoot, result.successor);
   for (const id of [options.id, options.into, ...result.faded]) {
     rewriteMirror(db, files, options.tenantId, id);
   }

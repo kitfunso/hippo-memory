@@ -125,7 +125,8 @@ _Avoid_: pin (a person sets that), retention policy, allowlist
 What the delete of a memory by a person leaves: a keyed hash (HMAC) of the words of the memory and
 of each of its sentences, with the time of the delete, in one tenant, scope and project. A save from
 a chat leaves out a text that was said before that time and holds those words. A mark holds no text,
-and `hippo remember`, an edit, an import and a sync never ask about it.
+and `hippo remember`, an edit, an import and a sync never ask about it. Only the import of a chat start
+after a `git pull` asks.
 _Avoid_: tombstone (the exact digest that `hippo reject` leaves), block list
 
 **Imported agent memory**:

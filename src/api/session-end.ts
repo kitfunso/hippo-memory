@@ -48,17 +48,32 @@ export interface SessionClose {
  * failure and never throws. The handoff goes first, while the snapshot writeSessionEndHandoff
  * reads is still active. */
 export async function closeEndedSession(
-  ctx: ContextWith<'sessions', 'rejections'>,
+  ctx: ContextWith<'sessions', 'rejections' | 'folderFiles'>,
   close: SessionClose,
 ): Promise<void> {
   // No command run in a folder with no store can read a handoff, and the home folder would.
   if (!close.ownStore) close.log('skip handoff: this folder has no store of its own');
   else if (close.sessionId) await writeEndHandoff(ctx, close.sessionId, close);
+  await writeChatFiles(ctx, close.turn ? null : close.sessionId, close.log);
   if (close.turn) {
     close.log('skip snapshot close: turn mode');
     return;
   }
   await closeSnapshot(ctx, close.sessionId, close.log);
+}
+
+/** The files of the chat that ended, and of each quiet one; see `FolderFiles.endChat`. */
+async function writeChatFiles(
+  ctx: ContextWith<never, 'folderFiles'>,
+  ended: string | null,
+  logLine: LineLog,
+): Promise<void> {
+  try {
+    await ctx.store.folderFiles?.endChat?.(ended);
+  } catch (err) {
+    logLine(`note files not written: ${errorMessage(err)}`, { fields: errorFields(err) });
+    log.warn('session-end: note files not written', errorFields(err));
+  }
 }
 
 async function writeEndHandoff(
@@ -101,7 +116,7 @@ async function writeEndHandoff(
 
 // If session-end never fires (crash, kill -9), the freshness bound of an ambient snapshot load is
 // the backstop.
-async function closeSnapshot(
+export async function closeSnapshot(
   ctx: ContextWith<'sessions'>,
   sessionId: string | null,
   logLine: LineLog,
@@ -252,6 +267,12 @@ export interface SessionEndWork<Turn, Scan extends { readonly turns: readonly Tu
     fromStart: boolean,
   ) => Promise<boolean>;
   digest: (scan: Scan | null, key: string, log: LineLog) => Promise<void>;
+  /** The home store for a chat in which the person asked for privacy, once `into` holds none of it;
+   * null when there is no private place, and undefined for any other chat. */
+  privateStore: (
+    scan: Scan | null,
+    log: LineLog,
+  ) => Promise<ContextWith<'sessions'> | null | undefined>;
   workingState: (log: LineLog) => ReturnType<SessionClose['workingState']>;
   evidence: () => HandoffEvidence;
   runtime: DeliveryRuntime;
@@ -324,12 +345,29 @@ async function sleepStep<Turn, Scan extends { readonly turns: readonly Turn[] }>
   }
 }
 
+/** Where a chat is saved. */
+interface ChatStore {
+  readonly into: ContextWith<'sessions'>;
+  /** Whether that is the folder's own store, which holds typed messages, a digest and a handoff. */
+  readonly own: boolean;
+}
+
+/** Null for a private chat with no private place, of which nothing is saved. */
+async function chatStore<Turn, Scan extends { readonly turns: readonly Turn[] }>(
+  usual: ChatStore,
+  scan: Scan | null,
+  w: SessionEndWork<Turn, Scan>,
+): Promise<ChatStore | null> {
+  const home = await w.privateStore(scan, (line, opts) => w.log(line, opts));
+  if (home === undefined) return usual;
+  return home === null ? null : { into: home, own: false };
+}
+
 /** Captures the session into `into`: the turns after the session's cursor, which then moves, so what
  * the person typed is extracted once. False when a reply's close failed, so the next close reads the
  * same turns again. */
 async function captureStep<Turn, Scan extends { readonly turns: readonly Turn[] }>(
-  ctx: Context,
-  into: Context,
+  { into, own }: ChatStore,
   scan: Scan | null,
   w: SessionEndWork<Turn, Scan>,
 ): Promise<boolean> {
@@ -344,7 +382,7 @@ async function captureStep<Turn, Scan extends { readonly turns: readonly Turn[] 
       return false;
     }
     // In the global store, rows would otherwise read as user-global and show up in every project.
-    return w.capture(into, turns, hasOwnStore(ctx) ? undefined : w.currentProject(), fromStart);
+    return w.capture(into, turns, own ? undefined : w.currentProject(), fromStart);
   };
   if (!w.transcriptPath || !w.sessionId || !scan) {
     if (w.mode === 'full') await capture(scan?.turns);
@@ -375,12 +413,16 @@ async function replySave<Turn, Scan extends { readonly turns: readonly Turn[] }>
   w: SessionEndWork<Turn, Scan>,
 ): Promise<void> {
   const into = endStore(ctx);
-  // A shared store takes one person's chat at its end only, by the rules of that save.
-  if (into === null || into.config.sharedStore || !into.config.capture.userMessages) return;
+  if (into === null || !into.config.capture.userMessages) return;
   const scan = w.readScan((line, opts) => {
     if (opts?.fields !== undefined) w.log(line, opts);
   });
-  await captureStep(ctx, into, scan, { ...w, log: () => undefined });
+  const store = await chatStore({ into, own: hasOwnStore(ctx) }, scan, w);
+  // A shared store takes one person's chat at its end only, by the rules of that save.
+  if (store === null || store.into.config.sharedStore) return;
+  // A failed save wrote its line, and the next one closes the quiet chats.
+  const saved = await captureStep(store, scan, { ...w, log: () => undefined });
+  if (saved) await writeChatFiles(store.into, null, w.log);
 }
 
 async function bookEndEvidence<Turn, Scan extends { readonly turns: readonly Turn[] }>(
@@ -427,17 +469,20 @@ export async function sessionEndWork<
   }
   const scan = w.readScan((line, opts) => w.log(line, opts));
   const closeLog: LineLog = (line, opts) => w.log(line, opts);
-  if (await captureStep(ctx, into, scan, w)) {
+  const store = await chatStore({ into, own: hasOwnStore(ctx) }, scan, w);
+  if (store === null) return;
+  if (await captureStep(store, scan, w)) {
     const session = w.sessionId || path.basename(w.transcriptPath ?? '', '.jsonl');
-    await w.digest(scan, session, closeLog);
+    // The digest goes into the folder's store, which a private chat stays out of.
+    if (store.into === into) await w.digest(scan, session, closeLog);
   } else {
     // A digest holds a decision's own words, so the next close would take the decision as stored.
     w.log('skip digest: the next save reads these turns again');
   }
-  await closeEndedSession(into, {
+  await closeEndedSession(store.into, {
     sessionId: w.sessionId,
     turn: w.mode === 'turn',
-    ownStore: hasOwnStore(ctx),
+    ownStore: store.own,
     workingState: () => (w.transcriptPath ? w.workingState(closeLog) : null),
     chatStartedAt: scan?.chatStartedAt,
     evidence: w.evidence,

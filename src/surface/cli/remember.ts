@@ -1,12 +1,14 @@
 // The write verbs: `hippo remember` and `hippo supersede`.
 
-import { envActiveScope } from '../../base/util/env.js';
+import { envActiveScope, hostSessionId } from '../../base/util/env.js';
 import * as fs from 'node:fs';
 import { ERROR_TAG, Layer, ConfidenceLevel, type MemoryEntry } from '../../base/memory/entry.js';
 import * as api from '../../api/index.js';
 import { memoryGet } from '../../api/memories/memories.js';
 import { ConflictError, NotFoundError, RejectedValueError } from '../../base/errors/api-errors.js';
 import { extractPathTags } from '../../api/memories/remember-local.js';
+import { isPrivateChat } from '../../host/private-chat.js';
+import { projectId } from '../../base/scope/project-identity.js';
 import { assertClientScope } from '../../base/scope/recall-scope.js';
 import {
   type MemoryWrites,
@@ -113,16 +115,19 @@ function parseRememberEnvelope(flags: CliFlags): RememberEnvelope {
 
 function rememberRequest(content: string, flags: CliFlags, useGlobal: boolean): RememberRequest {
   const tags = rememberTags(flags, process.cwd());
+  const envelope = parseRememberEnvelope(flags);
   return {
     content,
     tags: tags.all,
     fitTags: tags.requested,
-    ...parseRememberEnvelope(flags),
+    ...envelope,
     pinned: boolFlag(flags, 'pin'),
     confidence: rememberConfidence(flags),
     force: boolFlag(flags, 'force'),
     extract: boolFlag(flags, 'extract'),
     source: useGlobal ? 'cli-global' : 'cli',
+    // A named scope says who reads the note, so the chat's privacy does not move it.
+    sessionId: envelope.scope === undefined ? hostSessionId() : undefined,
   };
 }
 
@@ -138,15 +143,15 @@ const STORE_ONLY_SWITCHES = [
 ] as const;
 
 async function rememberWrites(
-  hippoRoot: string,
-  tenantId: string,
-  flags: CliFlags,
+  { hippoRoot, tenantId, flags }: Pick<CommandContext, 'hippoRoot' | 'tenantId' | 'flags'>,
+  { sessionId }: RememberRequest,
 ): Promise<MemoryWrites> {
   if (boolFlag(flags, 'global')) {
     cliInitGlobal();
     return localWrites(cliGlobalRoot(), tenantId);
   }
-  if (STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name))) {
+  // A server would not learn the chat, and a later request for privacy could not find the note.
+  if (sessionId !== undefined || STORE_ONLY_SWITCHES.some((name) => boolFlag(flags, name))) {
     return localWrites(hippoRoot, tenantId);
   }
   return pickWrites(hippoRoot, tenantId);
@@ -270,6 +275,22 @@ async function supersedeMemory({
   }
 }
 
+/** The home store when the person asked for privacy in the chat that runs this command. */
+async function rememberPrivately(
+  request: RememberRequest,
+  { hippoRoot, tenantId }: Pick<CommandContext, 'hippoRoot' | 'tenantId'>,
+): Promise<boolean> {
+  if (!isPrivateChat(request.sessionId)) return false;
+  const home = (await import('./private-store.js')).privateNotesPlace(hippoRoot);
+  const project = projectId(home.project);
+  await printRemembered(
+    await localWrites(home.root, tenantId).remember({ ...request, project }),
+    true,
+  );
+  console.log('   Saved for you only: you asked for privacy in this chat.');
+  return true;
+}
+
 function notePrivateLookalike(scope: string | undefined): void {
   if (!scope || !/^private:/i.test(scope)) return;
   printError(
@@ -292,7 +313,8 @@ export async function handleRemember({
   }
   const useGlobal = boolFlag(flags, 'global');
   const request = rememberRequest(text, flags, useGlobal);
-  const writes = await rememberWrites(hippoRoot, tenantId, flags);
+  if (await rememberPrivately(request, { hippoRoot, tenantId })) return;
+  const writes = await rememberWrites({ hippoRoot, tenantId, flags }, request);
   await printRemembered(await writes.remember(request), useGlobal);
   notePrivateLookalike(request.scope);
   // Loaded late, so it adds nothing to the command's start.

@@ -6,6 +6,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   isNamedByFolder,
+  projectNames,
+  remoteName,
   type ProjectIdentity,
   type ResolveProjectIdentityOptions,
 } from '../base/scope/project-identity.js';
@@ -110,6 +112,12 @@ export function resolveProjectIdentity(
   opts?: ResolveProjectIdentityOptions,
 ): ProjectIdentity {
   return walkIdentity(path.resolve(cwd ?? process.cwd()), opts, globalNaming).identity;
+}
+
+/** The repository of the command's folder by its origin remote, id first; none with no remote. */
+export function repositoryNames(): readonly string[] {
+  const remote = remoteName(resolveProjectIdentity());
+  return remote === undefined ? [] : projectNames(remote);
 }
 
 /** One walk's answer; `rooted` is false where no root made the remote rule count, so a cached

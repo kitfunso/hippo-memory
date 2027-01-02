@@ -15,6 +15,7 @@ import { insertDormantRow } from '../../src/store/sqlite/dormant/dormant-rows.js
 import { Layer, type MemoryEntry } from '../../src/base/memory/entry.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { isInitialized, resolveProjectIdentity } from '../../src/host/project-identity.js';
+import { serializeEntry } from '../../src/base/memory/markdown.js';
 import { removeEntryMirrors } from '../../src/store/sqlite/folder-files/mirrors.js';
 import { deleteEntryRowInTx } from '../../src/store/sqlite/entries/entry-writes.js';
 import {
@@ -130,7 +131,8 @@ describe('agent memory sync', () => {
     expect(rows[0].source).toBe(
       `agent-memory:claude-code:${expectedContainer(dir, 'p')}/deploy.md#${sha(DEPLOY).slice(0, 16)}`,
     );
-    expect(existsSync(join(w.local, 'episodic', `${rows[0].id}.md`))).toBe(true);
+    // Git can take a file of the project, and the note is the agent's own.
+    expect(existsSync(join(w.local, 'episodic', `${rows[0].id}.md`))).toBe(false);
   });
 
   it('an unchanged note is skipped', async () => {
@@ -146,6 +148,9 @@ describe('agent memory sync', () => {
     const file = note(projectNotes(w), 'deploy.md', DEPLOY);
     await sync();
     const [row] = liveRows(w.local);
+    // An earlier release gave the note a file.
+    mkdirSync(join(w.local, 'episodic'), { recursive: true });
+    writeFileSync(join(w.local, 'episodic', `${row.id}.md`), serializeEntry(row));
 
     unlinkSync(file);
     expect(claude(await sync()).setAside).toBe(1);

@@ -82,6 +82,7 @@ The file holds your memories as plain text. Send it only by a route you trust.
    that imports it. In the global store, only a note of no project keeps its pin.
    An imported note has no project name, so in the global store each project can
    see it. Import a project's notes in the folder of that project.
+   A note of what the agent said by itself gets no markdown file here either.
    An imported pin is not in what `hippo session-rules` sends: only
    `hippo rules build` makes that page. `hippo context --pinned-only` shows your
    pinned rules.
@@ -128,7 +129,10 @@ When both are right, delete `project-memory.tgz` on both computers. Keep the old
   saves its file as new memories with their pins and dates, without most tags,
   their project, their source or the mark that a note was checked.
 - A git clone is not a move. It leaves out `hippo.db`, even if you commit `.hippo/`.
-  The markdown files that are left gave us 1,195 of the 1,223 memories.
+  The markdown files that are left gave us 1,195 of the 1,223 memories. That was
+  before hippo stopped writing files for
+  [what the agent says by itself](../README.md#what-the-agent-replies), so a clone
+  now has fewer.
 - Memories that all your projects share are in `~/.hippo/`, a separate store. These
   steps do not move it.
 - The two computers do not sync after the move. Work on one of them.

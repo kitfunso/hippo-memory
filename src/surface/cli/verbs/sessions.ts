@@ -394,8 +394,8 @@ export const SESSION_VERBS = {
     usage: [
       `
   capture                  Extract memories from conversation text
-    --stdin                Read from piped input
-    --file <path>          Read from a file
+    --stdin                Read from piped input; these notes stay on this PC
+    --file <path>          Read from a file; these notes stay on this PC
     --last-session         Read the transcript a hook names on stdin, else the newest
                            Claude Code one from any project
     --transcript <path>    Explicit transcript path (implies --last-session)

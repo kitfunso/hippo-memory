@@ -2,6 +2,7 @@
 // per session.
 import type { HippoConfig } from '../../base/config/config.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
+import { AGENT_WORDS, isAgentWorded } from '../../base/memory/agent-words.js';
 import { createMemory, Layer, type MemoryEntry } from '../../base/memory/entry.js';
 import { SESSION_DIGEST_TAG, sessionDigestId } from '../../base/session/session-digest-row.js';
 import { SNAPSHOT_AMBIENT_MAX_AGE_MS } from '../../base/session/session-snapshot.js';
@@ -21,7 +22,8 @@ export type DigestStore = Pick<
 export type DigestContext = Pick<Context, 'tenantId' | 'actor'> & {
   readonly store: DigestStore;
   readonly config: Pick<HippoConfig, 'defaultHalfLifeDays'>;
-  /** Every name of the project whose folder holds the store. */
+  /** Every name of the project whose folder holds the store; on a shared store, of the chat's
+   * repository. */
   readonly projectNames: readonly string[];
 };
 
@@ -148,6 +150,10 @@ export async function writeSessionDigest(
   const gate = skipReason(req);
   if ('reason' in gate) return skipped(gate.reason);
   const { root } = gate;
+  const id = sessionDigestId(ctx.tenantId, req.key);
+  const [older] = await ctx.store.entriesByIds([id], ctx.tenantId);
+  // Git can hold its file already, and a file that is there is kept up to date.
+  if (older && !isAgentWorded(older)) return skipped('an older version saved one with a file');
   const whole = buildSessionDigest({
     finalText: req.finalText,
     echoTexts: [...req.prompts, ...(await injectedTexts(ctx, req.key))],
@@ -166,12 +172,13 @@ export async function writeSessionDigest(
         source: SESSION_DIGEST_TAG,
         confidence: 'observed',
         sourceSessionId: req.key,
+        artifactRef: AGENT_WORDS,
         tenantId: ctx.tenantId,
         baseHalfLifeDays: ctx.config.defaultHalfLifeDays,
       },
       req.now,
     ),
-    id: sessionDigestId(ctx.tenantId, req.key),
+    id,
   };
   try {
     await ctx.store.entryWrites.writeEntry({ entry, actor: ctx.actor.subject });

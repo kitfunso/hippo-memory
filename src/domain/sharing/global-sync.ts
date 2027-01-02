@@ -34,7 +34,7 @@ import { textKeyPages, type SharingStore } from './text-keys.js';
 export async function syncGlobalToLocal(
   into: ConfiguredFolder<PullingStore>,
   global: { readonly store: SharingStore },
-  opts: { tenantId: string; includeCrossProject?: boolean } & SyncEmbed,
+  opts: { tenantId: string; includeCrossProject?: boolean; intoShared?: boolean } & SyncEmbed,
 ): Promise<number> {
   const home = await into.store.folderFiles.home();
   if (home.shared) {
@@ -47,7 +47,8 @@ export async function syncGlobalToLocal(
 
   await retireReplaced(into.store, global.store);
   await setAsideRemoved(into.store, global.store, opts.tenantId);
-  const rules = { project: home.project, includeCrossProject: opts.includeCrossProject };
+  const { includeCrossProject, intoShared } = opts;
+  const rules = { project: home.project, includeCrossProject, intoShared };
   return copyMissingRows(into, global.store, rules, opts);
 }
 
@@ -127,6 +128,7 @@ interface AuditedQuery {
 }
 
 const SHARED_COPIES = 'shared:';
+const GIVEN_COPIES = [SHARED_COPIES, 'promoted:'];
 
 /** A pulled copy leaves recall once a person's removal took its global row, as `hippo share`
  * promises. It goes dormant, since a forget in one project must not delete another's row for good. */
@@ -198,12 +200,16 @@ interface CopyRules {
   /** The local store's project, which decides what counts as another project's row. */
   readonly project: ProjectIdentity;
   readonly includeCrossProject?: boolean;
+  /** Others read the local store, for example through git. */
+  readonly intoShared?: boolean;
 }
 
 interface Copies {
   readonly copies: MemoryEntry[];
   /** The texts a later row held again, left out behind the first. */
   readonly twins: Set<string>;
+  /** How many texts stay in the global store, since nobody shared them. */
+  readonly left: number;
 }
 
 /** The rows to copy, in order: one per text, never a secret, and another project's only when
@@ -217,6 +223,7 @@ function copiesOf(
   const copies: MemoryEntry[] = [];
   const copied = new Set<string>();
   const twins = new Set<string>();
+  const own = new Set<string>();
   for (const key of candidates) {
     const entry = byId.get(key.id);
     // A row the global store dropped or edited between the two reads waits for the next sync.
@@ -240,11 +247,18 @@ function copiesOf(
     ) {
       continue;
     }
+    // A row that nobody shared, such as a note of a private chat, is for this person alone. One with
+    // no project still goes into a store that only this person reads.
+    const given = GIVEN_COPIES.some((from) => entry.source.startsWith(from));
+    if (!given && (entry.originProject || rules.intoShared === true)) {
+      if (!isSuperseded(entry)) own.add(textKey(entry));
+      continue;
+    }
     copies.push(entry);
     // A refused text is no copy, so its twin is tried too and leaves its own refusal row.
     if (!refused.has(textKey(entry))) copied.add(textKey(entry));
   }
-  return { copies, twins };
+  return { copies, twins, left: [...own].filter((key) => !copied.has(key)).length };
 }
 
 /** The texts held twice whose first copy a rejection refuses. */
@@ -279,7 +293,7 @@ async function copyMissingRows(
   // by default and secret rows never copied. origin_project is preserved on the copy (the write
   // stamps it only when missing).
   const first = copiesOf(candidates, byId, rules);
-  const { copies } =
+  const { copies, left } =
     first.twins.size === 0
       ? first
       : copiesOf(candidates, byId, rules, await refusedTexts(into.store, first));
@@ -289,8 +303,18 @@ async function copyMissingRows(
     copies.length === 0
       ? []
       : await into.store.lessonWrites.writeSkippingRejected(copies, CLI_ACTOR);
+  if (left > 0) warnLeftHome(left);
   finishSyncDown(into, written.length, copies.length - written.length, embedding);
   return written.length;
+}
+
+/** Sync copied such notes before, so a person who waits for one reads where it is. */
+function warnLeftHome(count: number): void {
+  log.warn(
+    `sync: left ${plural(count, 'note')} in your home store, because nobody shared ${count === 1 ? 'it' : 'them'}. ` +
+      '`hippo recall` still reads both stores. ' +
+      'To put a note in this project too, save its words again with `hippo remember`.',
+  );
 }
 
 function finishSyncDown(

@@ -122,6 +122,7 @@ function newSleepRun(
     retirable,
     tombstones: tombstoneChecks(store, dryRun),
     survivors: new Survivors(rows),
+    openChats: new Set(start.openChats),
     // Collect all writes/deletes and batch them at the end
     pendingRefreshes: [],
     pendingWrites: [],

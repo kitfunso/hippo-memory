@@ -4,8 +4,10 @@ import { BadRequestError } from '../../base/errors/api-errors.js';
 import type { ContextWith, EntryContext } from '../../api/types.js';
 import { assertCallerIds, type CallerProject } from '../../api/prompt-hook.js';
 import { assertCallerProject, projectNames } from '../../base/scope/project-identity.js';
+import { isAgentWorded } from '../../base/memory/agent-words.js';
 import { scrubForSharing } from './share-scrub.js';
-import { captureExtractedItems, heldKeysOf, scrubbedItems, type CaptureTally } from './command.js';
+import { captureExtractedItems, scrubbedItems, type CaptureTally } from './command.js';
+import { heldKeysOf } from './held-keys.js';
 import { detachedEmbedder } from '../../api/embeddings.js';
 import { boldTwins, extractFromTexts, type BoldTwin, type ExtractedItem } from './extract.js';
 import { withEntryInfra } from '../entry-infra.js';
@@ -138,7 +140,10 @@ async function captureInto(
         now: ctx.infra.clock(),
       },
       items,
-      heldKeysOf(held, twins),
+      heldKeysOf(
+        held.filter((row) => !isAgentWorded(row)),
+        twins,
+      ),
     ),
   );
 }

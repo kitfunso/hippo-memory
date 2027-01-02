@@ -65,6 +65,8 @@ export interface CaptureDedup {
   readonly scope?: string | null;
   readonly ruleProject?: readonly string[];
   readonly noRuleHome?: boolean;
+  /** A shared store's typed rules name their repository, `ruleProject[0]`, so only its rows stop one. */
+  readonly sharedRules?: boolean;
 }
 
 // The local compaction hooks' record work, as data: the spool and the transcript a replay reads

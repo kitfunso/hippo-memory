@@ -45,6 +45,7 @@ import {
   sharedId,
   type ProjectIdentity,
 } from '../../base/scope/project-identity.js';
+import { isAgentWorded } from '../../base/memory/agent-words.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
 import { isOutOfDate } from '../../base/memory/stale-mark.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
@@ -376,10 +377,7 @@ function clearsShareRules(
   }
   // Before the score: these rows describe one project only, and a git seed's 'error' tag clears the
   // bar.
-  if (
-    entry.tags.some((t) => NEVER_AUTO_SHARE_TAGS.has(t)) ||
-    entry.source.startsWith(AGENT_MEMORY_SOURCE_PREFIX)
-  ) {
+  if (entry.tags.some((t) => NEVER_AUTO_SHARE_TAGS.has(t)) || isAgentWorded(entry)) {
     if (stats) stats.neverAutoShareSkipped = (stats.neverAutoShareSkipped ?? 0) + 1;
     return false;
   }
@@ -455,6 +453,8 @@ async function heldGlobalTexts(
   );
   const held = new Map<string, HeldText>();
   for (const row of rows) {
+    // The agent's copy has no file, so it never stands for the person's.
+    if (isAgentWorded(row)) continue;
     const other = (row.originProject ?? null) !== origin || row.source === 'consolidation';
     if (origin !== undefined && other && row.id !== syncedFrom) continue;
     for (const key of heldTextKeys(row)) {

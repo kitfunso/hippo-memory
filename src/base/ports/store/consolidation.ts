@@ -178,6 +178,8 @@ export interface SleepStart {
   readonly recentRuns: readonly string[];
   /** The sessions `traces` asked for, each with its newest events. */
   readonly sessions: readonly UntracedSession[];
+  /** The chats that still go on; absent when the store does not know. */
+  readonly openChats?: readonly string[];
 }
 
 /** A completed session with no trace yet and its newest TRACE_EVENT_ROWS events, oldest first. */

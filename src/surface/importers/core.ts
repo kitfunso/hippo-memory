@@ -122,6 +122,8 @@ export interface Kept {
   /** UTC ISO text, left out when the row holds no date of the past. */
   readonly created?: string;
   readonly validFrom?: string;
+  /** Set on what the agent said by itself. */
+  readonly artifactRef?: string;
 }
 
 /** One note to import. */
@@ -139,7 +141,7 @@ export interface ImportChunk {
   readonly tag?: string;
   /** What held the note back in the hippo store it was exported from. */
   readonly held?: HeldBack;
-  /** The pin and dates it had there. */
+  /** The pin, the dates and the agent mark it had there. */
   readonly kept?: Kept;
 }
 

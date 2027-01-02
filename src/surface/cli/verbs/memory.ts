@@ -74,7 +74,7 @@ export const MEMORY_VERBS = {
     },
     usage: [
       `
-  remember <text>          Store a memory
+  remember <text>          Store a memory; a shared project gives it to the team
     --tag <tag>            Add a tag (repeatable)
     --lead-in <text>       The conversation text that led into the memory
     --error                Tag as error (boosts retention)

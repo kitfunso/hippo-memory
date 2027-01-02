@@ -67,7 +67,7 @@ export interface MemoryEntry {
   parents: string[]; // IDs of source memories this was consolidated from (may be empty)
   starred: boolean; // user-bookmarked
   traceOutcome: TraceOutcome; // final outcome for trace-layer entries; null otherwise
-  sourceSessionId: string | null; // set by auto-promote and session digests; null for everything else
+  sourceSessionId: string | null; // the chat that saved it; null when none is known
   validFrom: string; // ISO 8601 timestamp when this belief became true
   supersededBy: string | null; // ID of the memory that replaced this one; null = current
   extractedFrom: string | null;

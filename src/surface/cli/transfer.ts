@@ -39,7 +39,8 @@ export async function handleSync({ hippoRoot, tenantId, flags }: CommandContext)
   }
 
   const includeCrossProject = boolFlag(flags, 'cross-project');
-  const count = await api.syncFromGlobal(ctx, { includeCrossProject });
+  const intoShared = (await import('./private-store.js')).othersCanRead(hippoRoot);
+  const count = await api.syncFromGlobal(ctx, { includeCrossProject, intoShared });
   const skipNote = includeCrossProject
     ? ''
     : ' (other-project rows skipped; use --cross-project to include them)';

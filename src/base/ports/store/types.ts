@@ -139,7 +139,7 @@ export interface AuditEvent {
 
 /** A stored text the capture dedup reads; `pinned` and `tags` are optional so an adapter that omits them still fits. */
 export type HeldText = Pick<MemoryEntry, 'content' | 'leadIn' | 'source' | 'originProject'> &
-  Partial<Pick<MemoryEntry, 'pinned' | 'tags' | 'id' | 'supersededBy'>> & {
+  Partial<Pick<MemoryEntry, 'pinned' | 'tags' | 'id' | 'supersededBy' | 'artifactRef'>> & {
     confidence?: string;
     /** When the row that replaced this one was written. */
     supersededAt?: string | null;

@@ -163,7 +163,7 @@ function restoreDormantMemory(
     if (error instanceof RejectedValueError) auditRejectionRefusal(db, error, restore.actor);
     throw error;
   }
-  if (outcome.status === 'restored') writeEntryMirrors(files.hippoRoot, outcome.entry);
+  if (outcome.status === 'restored') writeEntryMirrors(db, files.hippoRoot, outcome.entry);
   return outcome;
 }
 

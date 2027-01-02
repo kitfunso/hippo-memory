@@ -7,13 +7,14 @@ import { readHookStdin } from '../stdin.js';
 import { cliApiContext, cliHookRequest, cliStore } from '../api-context.js';
 import { type CommandContext, stringFlag } from '../flag-values.js';
 import {
+  compactionStores,
   hookRuntime,
-  hookStoreRoot,
   hostSessionId,
   leftToCursorsOwn,
   payloadCwdRoot,
   resetHookInjection,
 } from '../hook-runtime.js';
+import { hookPayloadSessionId } from '../../../base/util/hook-payload.js';
 
 export async function handlePreCompact({
   hippoRoot,
@@ -28,12 +29,13 @@ export async function handlePreCompact({
   const { text: stdinText, timedOut: stdinTimedOut } = cursor ?? (await readHookStdin());
   if (runtime === 'claude-code' && (await leftToCursorsOwn('pre-compact', stdinText))) return;
   const root = payloadCwdRoot(hippoRoot, stdinText, runtime);
-  const storeRoot = hookStoreRoot(root);
+  const stores = await compactionStores(root, hookPayloadSessionId(stdinText, null));
+  if (stores === null) return;
   const steps = runtime === 'codex' ? await codexCompactionSteps() : cursor?.steps;
   await cliHookRequest(async () => {
     // Started before any store wait, so two fires of one hook carry timestamps close enough to
     // match as duplicates.
-    const rec = await startDeliveryRecorder(cliApiContext(storeRoot, tenantId), {
+    const rec = await startDeliveryRecorder(cliApiContext(stores.books, tenantId), {
       stdinText,
       runtime,
       eventType: 'pre-compact',
@@ -44,7 +46,7 @@ export async function handlePreCompact({
     // cannot wait.
     let flushed: Promise<void> | undefined;
     try {
-      await preCompactHook(storeRoot, cliStore(storeRoot), {
+      await preCompactHook(stores.notes, cliStore(stores.notes), {
         tenantId,
         stdinText,
         stdinTimedOut,

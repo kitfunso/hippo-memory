@@ -3,7 +3,6 @@
 // before either writes.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { homeDir } from '../../host/agent-homes.js';
 import { takeFileLock, type StatFn } from '../../host/file-lock.js';
 import {
   errorCode,
@@ -22,9 +21,9 @@ import type { TurnsToSave } from '../../api/session-end.js';
 import { SESSION_ID_RE } from '../../base/util/session-id.js';
 import type { SessionTurn } from './transcript.js';
 import { blockHash } from '../../base/util/token-text.js';
-import { HIPPO_DIR } from '../../base/util/agent-homes.js';
 import { DAY_MS } from '../../base/util/time.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
+import { sessionsDir } from '../../host/private-chat.js';
 import { realpathOrResolve } from '../../host/real-path.js';
 import { nameWithSuffix } from '../../host/temp-name.js';
 import { removeFile, writeFileAtomic } from '../../host/atomic-write.js';
@@ -40,7 +39,6 @@ interface SessionStateFiles {
 }
 
 const TURNS = '.turns.jsonl';
-const sessionsDir = (): string => path.join(homeDir(), HIPPO_DIR, 'sessions');
 
 /** Null for a missing id or one that could climb out of the sessions folder. */
 function sessionStateFiles(sessionId: string | null): SessionStateFiles | null {

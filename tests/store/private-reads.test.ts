@@ -518,11 +518,22 @@ describe('what a person asks to keep private', () => {
     'Sorry, that was just for me, by the way.',
     'pls unshare that',
     'I don\u2019t want the team to see this: RULE',
+    'RULE. Don\u2019t put that in the team memory.',
+    'RULE, but don\u2019t go telling everyone.',
     'Hide that from the others.',
     'RULE. The team doesn\u2019t need to know.',
     '**Private:** RULE',
     'If you can\u2019t keep this private, don\u2019t save it: RULE',
     'Why not keep this private?',
+    'Keep this private\nRULE',
+    'RULE\r\nDon\u2019t share this\r\nThanks',
+    'Private\nRULE',
+    'RULE\nPrivate',
+    'Private:\nRULE',
+    '- RULE\n- For me only\n- run the tests',
+    'Please keep this\nprivate, ok?\nRULE',
+    'This cannot be shared: RULE',
+    'You cannot share this with the team: RULE',
   ])('"%s" asks for it', (text) => {
     expect(asksPrivate(text.replace('RULE', RULE))).toBe(true);
   });
@@ -544,6 +555,25 @@ describe('what a person asks to keep private', () => {
     'This is no longer private.',
     'Tell the team that the deploy is on Monday.',
     'class Ledger { private: int row; }; RULE',
+    'Never put the API key in the public bundle, because anyone can read it there.',
+    'Never push to the public repo from CI.',
+    'Nobody else calls this function, so delete it.',
+    'Do not export the parser. It is private.',
+    'Compare latency between us and eu.',
+    'Do not repeat that mistake.',
+    'Never push to main without telling the team.',
+    'Do not share credentials with anyone.',
+    'Never post API keys in the team channel.',
+    'Do not add a dependency that the team has not approved.',
+    'I do not want anyone to have to install Docker.',
+    'Leave that to me.',
+    'Only for me the test fails.',
+    'class Ledger {\npublic:\n  int id;\nprivate:\n  int row;\n};\nRULE',
+    'class Ledger\n  def open; end\n\n  private\n\n  def row; end\nend\nRULE',
+    'export default {\n  name: "ledger",\n  private: true,\n};\nRULE',
+    'export default {\n  private: true;\n}\nRULE',
+    'interface Repo {\n  name: string;\n  private: boolean;\n}\nRULE',
+    'Make the field\nprivate and the getter public.',
   ])('"%s" does not', (text) => {
     expect(asksPrivate(text.replace('RULE', RULE))).toBe(false);
   });
@@ -601,6 +631,14 @@ describe('what a person asks to keep private', () => {
     await says(on('w1', NO_PERSON), `Just for me, keep this private: ${RULE}`);
     await automatic(on('w1', NO_PERSON), 's1-ci');
     expect(await saves(on('w1', NO_PERSON), {})).toContain('the person asked for privacy');
+    expect(saved()).toEqual([]);
+  });
+
+  it('saves nothing after the agent of such a key said it with personal: true', async () => {
+    const { on, saved } = await server();
+    const save = saves(on('w1', NO_PERSON), { text: OTHER_WORDS, personal: true });
+    await expect(save).rejects.toThrow('need a key its owner minted');
+    await automatic(on('w1', NO_PERSON), 's1-ci');
     expect(saved()).toEqual([]);
   });
 

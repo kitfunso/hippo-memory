@@ -68,7 +68,7 @@ function rewriteMirrors(db: DatabaseSyncLike, files: StoreFiles, rows: readonly 
   for (const { id, tenant_id: tenantId } of rows) {
     try {
       const held = readEntry(db, id, tenantId);
-      if (held) writeEntryMirrors(files.hippoRoot, held);
+      if (held) writeEntryMirrors(db, files.hippoRoot, held);
     } catch (err) {
       log.error(
         `hold junk: mirror rewrite failed for ${id}: ${errorMessage(err)}`,

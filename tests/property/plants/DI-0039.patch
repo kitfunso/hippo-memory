@@ -1,8 +1,8 @@
 diff --git a/src/surface/importers/sources.ts b/src/surface/importers/sources.ts
-index 2bea8ddbb..76b0a6de0 100644
+index 945482e01..42ecb7f5a 100644
 --- a/src/surface/importers/sources.ts
 +++ b/src/surface/importers/sources.ts
-@@ -147,7 +147,7 @@ function noteOf(row: JsonValue, options: TargetedImport): ImportChunk {
+@@ -156,7 +156,7 @@ function noteOf(row: JsonValue, options: TargetedImport): ImportChunk {
    const note = { text, held: heldBack(row), kept: keptOf(row, answer, options) };
    if (leadIn === '') return note;
    const sameAs = identityText(answer);
@@ -10,4 +10,4 @@ index 2bea8ddbb..76b0a6de0 100644
 +  return { ...note, was: [content], alsoStoredAs: [content, sameAs] };
  }
  
- /** Lower goes first, and the first of equal texts comes in: free before held back, and in each
+ /** Lower goes first, and the first of equal texts comes in: free before held back, then the person's

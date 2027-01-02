@@ -26,7 +26,7 @@ function applyContainer(
     : withWriteScope(db, 'sync_container', run);
   if (done === null) return { kind: 'changed' };
   if (plan.dryRun) return { kind: 'applied', outcomes: done.outcomes, unpurged: [] };
-  for (const entry of done.mirror) writeEntryMirrors(files.hippoRoot, entry);
+  for (const entry of done.mirror) writeEntryMirrors(db, files.hippoRoot, entry);
   return {
     kind: 'applied',
     outcomes: done.outcomes,

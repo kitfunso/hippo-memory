@@ -22,7 +22,8 @@ import {
 } from '../../api/memories/session-digest.js';
 import { errorFields, errorMessage, log, type LineLog } from '../../base/util/log.js';
 import { tryParseJson } from '../../base/util/json.js';
-import { isInitialized } from '../../host/project-identity.js';
+import { isSharedStore } from '../../host/config-file.js';
+import { isInitialized, repositoryNames } from '../../host/project-identity.js';
 import { homeProjectNames } from '../../base/scope/project-identity.js';
 import { isSyntheticMessage } from '../../base/session/transcript-calls.js';
 import { chatStart, readOpenTranscriptTail } from '../../infra/transcript-tail.js';
@@ -48,6 +49,8 @@ export interface SessionScan {
   codexSessionId: string | null;
   /** Edits that landed, in call order. */
   edits: DigestEdit[];
+  /** The agent called hippo_remember with `personal: true`. */
+  personalSave: boolean;
   /** When the chat began, from the head of its file; the turns can start later. */
   chatStartedAt?: string;
 }
@@ -85,6 +88,13 @@ interface ScanState {
   claudeFinal: string;
   codexFinal: string;
   codexUnphased: string;
+  personalSave: boolean;
+}
+
+/** A host puts the name of its server before the tool's own. */
+function isPersonalSave<N, T>(name: N, input: T): boolean {
+  if (!isStringValue(name) || !name.endsWith('hippo_remember')) return false;
+  return isObjectLike(input) && 'personal' in input && input.personal === true;
 }
 
 const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -123,6 +133,7 @@ function editTarget(block: TranscriptItem): string | null {
 function readClaudeAssistant(record: TranscriptRecord, state: ScanState): void {
   const blocks = messageItems(record);
   for (const block of blocks) {
+    state.personalSave ||= isPersonalSave(block.name, block.input);
     if (
       block.type !== 'tool_use' ||
       !isStringValue(block.name) ||
@@ -222,6 +233,7 @@ function readCodexFunctionCall(item: TranscriptItem, state: ScanState): void {
   // Codex stores the model's raw arguments; a malformed call ran nothing.
   const args: unknown = tryParseJson(item.arguments);
   if (!isObjectLike(args)) return;
+  state.personalSave ||= isPersonalSave(item.name, args);
   if (item.name === 'apply_patch') {
     if ('input' in args && isStringValue(args.input)) {
       addPatch(state, item.call_id, args.input, state.cwd);
@@ -314,6 +326,7 @@ export function scanSessionTranscript(
     claudeFinal: '',
     codexFinal: '',
     codexUnphased: '',
+    personalSave: false,
   };
   const turns = collectSessionTurns(jsonl, (record) => visitRecord(record, state), opts);
   return {
@@ -321,6 +334,7 @@ export function scanSessionTranscript(
     finalText: state.claudeFinal || state.codexFinal || state.codexUnphased,
     cwd: state.firstCwd,
     codexSessionId: state.codexSessionId,
+    personalSave: state.personalSave,
     // An unanswered call may never have run, so an edit counts only once its result says it
     // applied.
     edits: state.pending
@@ -446,7 +460,8 @@ async function writeScanDigest(
   opts: SessionDigestOptions,
 ): Promise<DigestOutcome> {
   const home = await store.folderFiles?.home();
-  const projectNames = home === undefined ? [] : homeProjectNames(home);
+  // A delete on a shared store marks the words under the repository of the typed rule.
+  const projectNames = home?.shared ? repositoryNames() : home ? homeProjectNames(home) : [];
   const { tenantId, config } = opts;
   return writeSessionDigest(
     { store, tenantId, config, actor: adminActor(CLI_ACTOR), projectNames },
@@ -488,6 +503,10 @@ export async function recordSessionDigest(
   // one.
   if (!isInitialized(hippoRoot)) {
     opts.log('digest: skip: this folder has no store of its own');
+    return;
+  }
+  if (isSharedStore(hippoRoot)) {
+    opts.log("digest: skip: a shared store takes no digest of one person's chat");
     return;
   }
   if (!scan) {

@@ -83,7 +83,8 @@ the note again.
   Sleep, a merge, a restore, an import and a connector set none.
 - **Who asks.** The automatic saves from a chat, `hippo capture --file` and `--stdin`, the
   items of a chat summary and the session digest. `hippo remember`, an edit, an import and a
-  sync never ask.
+  sync never ask. The import of a Claude Code chat start asks: a pulled file counts as said
+  before the delete.
 - **Failure.** If the marks cannot be written, the memory stays. If they cannot be read, the
   chat save stores nothing.
 - **Older binaries.** Schema v73 does not raise `min_compatible_binary`. Hippo 3.45 and older
@@ -201,8 +202,9 @@ failure message names the exact leftover path(s) for a human to delete.
 This is not silent data loss, because the tombstone does the actual work: a
 stale mirror sitting on disk cannot resurrect the value it names.
 Only `bootstrapLegacyStore` (the first open of an empty store) and
-`importNewFiles` (each `hippo init`, only the files that git tracks) read mirrors in,
-and both leave out each id that
+`importNewFiles` read mirrors in. `importNewFiles` runs at each `hippo init`
+(the files that git tracks) and at the start of a Claude Code chat (the files that
+are also the same as on `origin/HEAD`). Both leave out each id that
 this store forgot, archived, rejected or made dormant, also after an
 `unreject`. But the FILE itself persists until a human deletes it. To take
 such a file back in, run `hippo import --markdown <file>`.
