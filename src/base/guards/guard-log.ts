@@ -63,7 +63,8 @@ export function openQuestion(
     .at(-1);
 }
 
-/** `wrong` when the first line of `reply` that is not empty starts with "Not broken", else `kept`. */
+/** `wrong` when the first line of `reply` that is not empty starts with "Not broken", else `kept`:
+ * after "Broken" and "Ordered" the check stays on. */
 export function answerOf(reply: string): 'wrong' | 'kept' {
   const first = reply.split('\n').find((line) => line.trim() !== '') ?? '';
   return /^\W*not broken\b/i.test(first) ? 'wrong' : 'kept';

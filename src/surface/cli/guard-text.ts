@@ -64,10 +64,12 @@ ${framed(rule, NOTE_CHARS)}
 
 The check only matches text, so it can be wrong. It cannot see what a command was for or what you did in \
 earlier turns.
-Decide from the session: did this turn really break the rule, as the user meant it?
-- If it did, the first line of your answer is "Broken:" and what you will fix now.
-- If it did not, the first line of your answer is "Not broken:" and the reason. One "Not broken" turns this \
-check off.`;
+Decide from the session: did this turn really break the rule, as the user meant it? The first line of your \
+answer starts with one of these:
+- "Broken:" and what you will fix now, when it did.
+- "Ordered:" and the user's words that ask for it, when the user wanted this exception here. Leave that work \
+as it is. The check stays on.
+- "Not broken:" and the reason, when the rule does not mean this work. One "Not broken" turns this check off.`;
 }
 
 /** Leave room for both commands even if the previous guard is too long to quote. */

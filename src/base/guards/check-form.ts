@@ -1,7 +1,6 @@
 // The fixed form of a rule check: the parser and what each field means. Pure: no file, no clock and no
 // limit; check-runner.ts holds the limit.
 import { isJsonObject, isJsonString, type JsonObject, type JsonValue } from '../util/json.js';
-import { words } from '../util/typed-words.js';
 import type { TurnWork } from './turn-work.js';
 
 const KINDS = [
@@ -155,10 +154,6 @@ interface Piece {
   readonly text: string;
   readonly at?: number;
   readonly file?: string;
-  /** The lines of its own that the piece holds: itself, or what the turn added to the whole file. */
-  readonly own?: readonly string[];
-  /** The lines that the turn added to its file. */
-  readonly added?: readonly string[];
 }
 
 interface FileTexts {
@@ -177,8 +172,6 @@ export interface TurnTexts {
   readonly files: readonly FileTexts[];
   /** The clauses of the user's message, without those that forbid something. */
   readonly user: readonly Piece[];
-  /** The whole message, as `words` gives it. */
-  readonly typed: string;
 }
 
 // A quoted word or phrase, in the quote marks of several languages; an apostrophe opens none.
@@ -290,7 +283,6 @@ export function turnTexts(work: TurnWork): TurnTexts {
         };
       }),
     user: orders(work.user),
-    typed: words(work.user),
   };
 }
 
@@ -308,51 +300,8 @@ function pieces(
     (f) => (!wanted || wanted.test(f.path)) && !(left && left.test(f.path)),
   );
   return files.flatMap(({ path: file, whole, added }) =>
-    kind === 'file'
-      ? [{ text: whole, file, own: added, added }]
-      : added.map((text) => ({ text, file, own: [text], added })),
+    kind === 'file' ? [{ text: whole, file }] : added.map((text) => ({ text, file })),
   );
-}
-
-const MIN_LETTERS = 4;
-const weighs = (spaced: string): boolean => spaced.replaceAll(' ', '').length >= MIN_LETTERS;
-// One word can stand in a message by chance, so it takes two or a number to know a phrase again.
-const isPhrase = (spaced: string): boolean => weighs(spaced) && /\d|\S \S/.test(spaced);
-
-const withoutTags = (line: string): string => line.replace(/<[^>]*>/g, ' ');
-/** A bracket, a tag or the head of a block: a line with no words of its own. */
-const isFrame = (line: string): boolean =>
-  /[[{(]\s*$/.test(line) || !weighs(words(withoutTags(line)));
-
-// Where the text of a line stands: in its last quotes, behind its name, or behind a list number.
-const TEXT_IN_LINE = [/"([^"]+)"\W*$/, /'([^']+)'\W*$/, /[:=]\s+(.+)$/, /^\s*\d+[.)]\s+(.+)$/];
-
-const valuesIn = (line: string): string[] => TEXT_IN_LINE.map((r) => r.exec(line)?.[1] ?? '');
-
-/** True when the user's message holds the text of `line`. */
-function isSent(line: string, typed: string): boolean {
-  return [withoutTags(line), ...valuesIn(line)]
-    .map(words)
-    .some((part) => weighs(part) && typed.includes(part));
-}
-
-/** True when the user ordered the found piece in this turn: they sent its text, typed the words
- * that were found, or named the file of a check that asks about any change to it. */
-function isOrdered(piece: Piece, form: CheckForm, find: readonly RegExp[], texts: TurnTexts) {
-  const { typed, user } = texts;
-  if (!weighs(typed)) return false;
-  const asksFor = (text: string): boolean => {
-    const phrase = words(text);
-    return isPhrase(phrase) && user.some((clause) => words(clause.text).includes(phrase));
-  };
-  const isTyped = (found: string): boolean => [found, ...valuesIn(found)].some(asksFor);
-  if (find.every((r) => isTyped(r.exec(piece.text)?.[0] ?? ''))) return true;
-  const { file, own, added } = piece;
-  if (file === undefined || own === undefined || added === undefined) return asksFor(piece.text);
-  const sent = (line: string): boolean => isSent(line, typed);
-  if (own.every((line) => isFrame(line) || sent(line)) && added.some(sent)) return true;
-  const isAnyChange = form.but_not === undefined && find.every((r) => r.test('x'));
-  return isAnyChange && asksFor(file.slice(file.lastIndexOf('/') + 1));
 }
 
 /** True when the order the condition asks for holds, or it asks for none. */
@@ -388,7 +337,6 @@ export function findBreak(form: CheckForm, texts: TurnTexts): CheckHit | undefin
     for (const piece of pieces(texts, kind, form.path, form.not_path)) {
       if (!find.every((r) => r.test(piece.text))) continue;
       if (butNot.some((r) => r.test(piece.text))) continue;
-      if (isOrdered(piece, form, find, texts)) continue;
       when ??= (form.when ?? []).map((c) => conditionTest(texts, c));
       unless ??= (form.unless ?? []).map((c) => conditionTest(texts, c));
       if (when.every((holds) => holds(piece)) && !unless.some((holds) => holds(piece))) {

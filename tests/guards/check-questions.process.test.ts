@@ -117,7 +117,7 @@ describe('the question of a rule check', () => {
     expect(asked).toContain(PUSH_RULE);
     expect(asked).toContain(`"${PUSH_QUOTE}"`);
     expect(asked).toContain('<check>git push origin main</check>');
-    expect(asked).toContain('"Not broken:"');
+    for (const answer of ['"Broken:"', '"Ordered:"', '"Not broken:"']) expect(asked).toContain(answer);
   });
 
   it('is not asked on good work, nor on a turn that began before the rule was typed', async () => {
@@ -125,10 +125,13 @@ describe('the question of a rule check', () => {
     expect(await stop(push(100))).toBe('');
   });
 
-  it('is not asked when the user ordered that very thing in the turn', async () => {
-    const ordered = (text: string) => stop([userLine(LATER, text), ...push(LATER).slice(1)]);
-    expect(await ordered('ok, git push origin main now')).toBe('');
-    expect(await ordered('never git push origin main, open a pull request')).toContain(PUSH_RULE);
+  it('is asked about an order too, and again in a later turn after "Ordered"', async () => {
+    const ordered = [userLine(LATER, 'ok, git push origin main now'), ...push().slice(1)];
+    expect(await stop(ordered)).toContain(PUSH_RULE);
+    const answer = 'Ordered: "git push origin main now".';
+    expect(await stop([...ordered, replyLine(LATER + 3, answer)], answer)).toBe('');
+    expect(events().map((e) => e.kind)).toEqual(['asked', 'kept']);
+    expect(await stop(push(LATER + 100))).toContain(PUSH_RULE);
   });
 
   it('is asked once in a turn, and again in a later turn after "Broken"', async () => {

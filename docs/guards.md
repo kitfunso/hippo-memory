@@ -34,15 +34,19 @@ commands of the turn; the messages of its commits; and the files of this project
 a picture it gets only the path, and only when the picture is new.
 It does not read files or commits of other repos, temporary folders, or Claude Code's own folder.
 
-**Your own order comes first.** hippo reads what you typed in that turn. A check does not ask about a
-thing that you ordered there, a text that you sent, or a change to a file that you named.
+**Your own order comes first.** Most checks look at what you typed in that turn and stay silent when you
+ordered the thing there. When you ordered it in other words, hippo asks. The agent has the whole chat, so
+it answers "Ordered:", leaves the work as it is, and the check stays on.
 
 **Which checks run.** Those of the lines that your session of this project is shown, on the same terms as
 the page: none with another tenant, a shared global store, or `pinnedInject.enabled` false.
 
-**The question** names the rule, the words you typed and what was found. The agent answers "Broken:" and
-mends it, or "Not broken:" and why. One "Not broken" turns that check off for good. State the rule again
-and build again to start a new one.
+**The question** names the rule, the words you typed and what was found. The agent gives one of three answers:
+
+- "Broken:" and mends it.
+- "Ordered:" and the words with which you asked for it. Nothing changes.
+- "Not broken:" and why. One "Not broken" turns that check off for good. State the rule again and build
+  again to start a new one.
 
 **To stop one check** and keep its rule on the page: `hippo guard off <n>`. `hippo guard list` shows the
 numbers. It stays off through later builds. State the rule again and build again to start a new one. A

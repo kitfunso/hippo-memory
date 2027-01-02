@@ -92,6 +92,7 @@ describe('the open question', () => {
     ['**Not broken:** x', 'wrong'],
     ['\n  \nNot broken: x', 'wrong'],
     ['Broken: x', 'kept'],
+    ['Ordered: x', 'kept'],
     ['Broken: the check is not broken', 'kept'],
     ['Done.\nNot broken: x', 'kept'],
     ['', 'kept'],
