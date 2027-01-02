@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts one DolphinBench stage in WSL. Usage: run-dolphin.sh ingest|dry|smoke|pilot|full|compare|check [label persona tests]
+# run-dolphin.sh ingest | dry|smoke|pilot|full [own|other|none] | compare | check label [persona tests] (in WSL)
 # The agent's token is read from the Windows User variable CLAUDE_CODE_OAUTH_TOKEN_DISABLED into this process only:
 # never printed, never in a command line, never written back to any scope.
 set -euo pipefail
@@ -25,18 +25,40 @@ load_codex_home() {
   fi
 }
 
+# The store is an argument, since an environment variable does not cross `wsl -e bash`.
+store=own suffix=""
+case "$stage" in
+  ingest|compare)
+    [ "$#" -lt 2 ] || { echo "$stage takes no argument: remove it (LABEL=<label> names another run for compare)" >&2; exit 2; } ;;
+  dry|smoke|pilot|full)
+    store="${2:-own}"
+    case "$store" in
+      own)   ;;
+      other) suffix=-b ;;
+      none)  suffix=-c ;;
+      *)     echo "unknown store: $store (own|other|none)" >&2; exit 2 ;;
+    esac ;;
+esac
+# A neutral letter, not the store's name: the run folder is part of the agent's working path.
+label="${LABEL:-$stage}$suffix"
+# An own run's command line stays as it was, since the agent can list processes.
+flag=()
+[ "$store" = own ] || flag=(--store "$store")
+start=("${run[@]}" run --label "$label" ${flag[@]+"${flag[@]}"})
+
 case "$stage" in
   ingest)  exec "${run[@]}" ingest ;;
-  dry)     exec "${run[@]}" run --label "${LABEL:-dry}" --persona morgan --tests 2 --judge stub --agent fake ;;
+  dry)     exec "${start[@]}" --persona morgan --tests 2 --judge stub --agent fake ;;
   smoke)   load_token; load_codex_home
-           exec "${run[@]}" run --label "${LABEL:-smoke}" --persona morgan --tests 1 --judge codex --agent claude ;;
+           exec "${start[@]}" --persona morgan --tests 1 --judge codex --agent claude ;;
   pilot)   load_token; load_codex_home
-           exec "${run[@]}" run --label "${LABEL:-pilot}" --persona morgan --tests 20 --judge codex --agent claude ;;
+           exec "${start[@]}" --persona morgan --tests 20 --judge codex --agent claude ;;
   full)    load_token; load_codex_home
            for persona in morgan alex riley; do
-             "${run[@]}" run --label "${LABEL:-full}" --persona "$persona" --tests 200 --judge codex --agent claude || exit 1
+             "${start[@]}" --persona "$persona" --tests 200 --judge codex --agent claude || exit 1
            done
-           exec "${run[@]}" compare --label "${LABEL:-full}" ;;
+           [ "$store" = own ] || exit 0  # a control gets no reading
+           exec "${run[@]}" compare --label "$label" ;;
   compare) load_token; exec "${run[@]}" compare --label "${LABEL:-full}" ;;
   check)   load_token
            exec "${run[@]}" check --label "${2:?label}" --persona "${3:-morgan}" --tests "${4:-20}" ;;

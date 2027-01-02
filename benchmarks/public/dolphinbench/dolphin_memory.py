@@ -32,7 +32,7 @@ def render(results: list[dict]) -> str:
 def hook(args: argparse.Namespace) -> int:
     started = time.monotonic()
     prompt = str(json.load(sys.stdin).get("prompt", ""))
-    record: dict = {"query": DATE_PREFIX.sub("", prompt, count=1)}
+    record: dict = {"query": DATE_PREFIX.sub("", prompt, count=1), "user": args.user}
     try:
         record["results"] = search(args.url, args.user, record["query"], args.limit)
         record["context"] = render(record["results"])
