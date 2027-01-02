@@ -100,6 +100,15 @@ One worker runs per chat. A request that comes meanwhile waits in `~/.hippo/sess
 
 A reply save that worked writes no log line, because the Codex wrapper prints that log at its start. A failed one writes one line and leaves the cursor, so the next close reads the same words.
 
+## Failed checks
+
+`hippo learn --git` with `failedChecks.enabled` reads the failed runs of the current branch. The parts: the `gh` port (`src/base/ports/gh.ts`), the process (`src/infra/gh-runner.ts`), the reader of `gh`'s JSON and log form (`src/domain/learn/failed-checks.ts`) and the step (`src/surface/cli/failed-checks.ts`). `learn.ts` loads the step only with the switch on, so neither init nor sleep can call it.
+
+- The note is saved by `rememberFailedCommand`, as `hippo watch` saves one, with the workflow name as the command. The log loses the job, step, time and `##[...]` marks, and the rows after each job's last `##[error]`, before `tellingPart` cuts it.
+- Secrets are masked before email addresses. The other order eats the `@host` that marks a URL password.
+- `checks-read.json` in the store names the runs already read, newest 500, under `checks-read.lock.db`. A run is written there before its note, so no later failure can save it twice. Both files are ignored by git from the first write, not through `MACHINE_FILES`, so a store with the switch off is not touched.
+- The entries are not per tenant: one run is read by one tenant of a store.
+
 ## The dashboard's reads
 
 The dashboard reads hippo.db through `DashboardReads` (src/base/ports/store/dashboard-reads.ts), served by `sqliteDashboardReads`. No read hands JavaScript a number of rows that grows with the tenant. Per-project counts come from SQL aggregates. A memory list is one sorted `LIMIT ... OFFSET` page. A project with more than 4,000 live rows draws a 64 by 32 grid per layer in place of its points. `tests/dashboard/dashboard-reads-bounded.server.test.ts` holds this: five times the rows reads the same rows. Before wave 1020g, a reader thread held an in-memory snapshot of every live row of the tenant and rebuilt it on each new snapshot id.
@@ -378,6 +387,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `memoryValue`: LC2-E3: opt-in learned memory-value rescue veto on the sleep decay pass (docs/plans/2026-08-10-lc2-e3-mv-wiring.md). Default OFF — the frozen E2 weights (src/domain/consolidate/memory-value-weights.ts) only run when explicitly enabled; no other knobs in v1 (the rescue budget is a code constant tied to E2 evidence, not user-tunable).
 - `review.enabled`: default off. Sleep holds junk deletes and merges in the review queue for a person (`hippo quarantine` lists them); no other delete changes. The sources of a held merge fade only when a person accepts it. Each store has its own switch. The global store reads `review.enabled` from its own `config.json`.
 - `churnStaleness`: FE2: tags a memory `churn-stale` when its named file/symbol/script changed since storage. Default OFF - FE3 measures before it flips.
+- `failedChecks.enabled`: default off. `hippo learn --git` also reads the branch's failed GitHub checks; see "Failed checks".
 
 ### src/surface/connectors/github/dlq.ts
 - `IngestHook`: with memoryId=null. The webhook route wires the real hook in Task 14.
