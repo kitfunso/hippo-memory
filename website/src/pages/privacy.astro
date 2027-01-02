@@ -24,7 +24,7 @@ const description =
       <ul class="lp-list">
         <li>With <code>ANTHROPIC_API_KEY</code> set, <code>hippo sleep</code> sends memory text to Anthropic, or to your own model endpoint if you set one. To turn this off, set <code>{'{"extraction":{"enabled":false}}'}</code> in <code>.hippo/config.json</code>.</li>
         <li><code>hippo remember --extract</code> sends the one memory that you save.</li>
-        <li><code>hippo rules build</code> sends the messages you typed to Claude Code, with secrets masked, through your own Claude Code. It runs only when you type it.</li>
+        <li>The rule page sends the messages you typed to Claude Code, with secrets masked, through your own Claude Code. On a Claude Pro, Max or Team login hippo does this by itself after a chat, until you run <code>hippo rules off</code>. On an Enterprise login it asks you first. On any other login it runs when you type <code>hippo rules build</code>.</li>
         <li>An API embedder, a reranker, <code>hippo refine</code> and <code>capture.followUpRules</code> send text only if you use them.</li>
       </ul>
       <p><code>hippo init</code> downloads its local embedder from npm and Hugging Face.</p>

@@ -53,10 +53,11 @@ const buyerQa = [
 
     <Section title="Know what can leave the machine">
       <p>
-        Recall and save run offline by default. Text goes to an outside provider only through features you choose: an
-        API embedder, a reranker, model-read rule capture, <code>hippo refine</code>, <code>hippo rules build</code>,
-        <code>hippo remember --extract</code>, or <code>hippo sleep</code> when <code>ANTHROPIC_API_KEY</code> or
-        <code>HIPPO_LLM_BASE_URL</code> is set. To keep sleep local too, put this in <code>.hippo/config.json</code>:
+        Recall and save run offline by default. Text goes to an outside provider only through an API embedder, a
+        reranker, model-read rule capture, <code>hippo refine</code>, <code>hippo remember --extract</code>,
+        <code>hippo sleep</code> when <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set, or the
+        rule page. On a Claude plan your own Claude Code writes that page from what you type, and
+        <code>hippo rules off</code> stops it. To keep sleep local too, put this in <code>.hippo/config.json</code>:
       </p>
       <Cmd lines={['{"extraction":{"enabled":false}}']} prompt={false} copy />
       <p>

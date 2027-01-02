@@ -84,8 +84,9 @@ const buyerQa = [
     <Section title="Local-first, MIT and shared across agents">
       <p>
         Hippo is MIT-licensed with zero runtime dependencies and makes zero language-model calls on save or recall.
-        One exception: <code>hippo sleep</code> sends memory text to a model when
-        <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set.
+        Two parts use a model: <code>hippo sleep</code> when <code>ANTHROPIC_API_KEY</code> or
+        <code>HIPPO_LLM_BASE_URL</code> is set, and the page of your own rules, which your own Claude Code writes on your
+        Claude plan until you run <code>hippo rules off</code>.
         The
         same <code>.hippo/</code> store feeds Codex, Claude Code, Cursor and any MCP client (<a class="link" href="/shared-memory/">shared memory guide</a>,
         <a class="link" href="/vs/basic-memory/">hippo vs Basic Memory</a>).

@@ -517,9 +517,9 @@ localhost:N
 Real screenshot, demo store.
 Questions
 Why hippo when there are other memory tools?
-It runs locally with no extra language model, keeps memory in files you can read, and serves every agent from one store.
+It runs locally, saves a memory with no model call, keeps memory in files you can read, and serves every agent from one store.
 Does my code leave my machine?
-Recall is offline by default, and text only leaves through settings and commands you choose, or hippo sleep when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set.
+Recall is offline by default. Text leaves through settings and commands you choose, through hippo sleep when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set, and through your rule page: on a Claude plan your own Claude Code writes it from what you type, until you run hippo rules off.
 Do I still need CLAUDE.md or AGENTS.md?
 Keep them for short standing rules. Let hippo hold the lessons.
 Will it miss things?
