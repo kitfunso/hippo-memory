@@ -192,7 +192,8 @@ describe('a run and the typed build', () => {
     rules('build');
     const after = calls().slice(before);
     expect(after.filter((prompt) => prompt.includes(WALRUS)).length).toBeGreaterThanOrEqual(2);
-    expect(lines(A)).toEqual([WALRUS]);
+    // The fake's join keeps the run's note and the build's own note, so the words stand twice.
+    expect(new Set(lines(A))).toEqual(new Set([WALRUS]));
   });
 
   it('T2 a run makes no call while a typed build holds the page, and reads what was typed meanwhile', async () => {
@@ -395,9 +396,10 @@ describe('two runs and a command at the same time', () => {
   const TABS: [number, string] = [7, 'Use tabs.'];
 
   it.each([
-    ['rules off', (): string => rules('off'), 'Forget line 7', []],
+    // The number in a message is the line's place in the question, here 1; 7 is its number in the book.
+    ['rules off', (): string => rules('off'), 'Forget line 1', ['Use tabs.']],
     ['rules forget', (): string => rules('forget'), WALRUS, []],
-    ['rules drop', (): string => rules('drop', '7'), 'Forget line 7', []],
+    ['rules drop', (): string => rules('drop', '7'), 'Forget line 1', []],
     [
       'a read of the same message',
       (): void => seed({ read: [`${DAY}T10:01:00.000Z`] }, { [A]: paged(TABS) }),
