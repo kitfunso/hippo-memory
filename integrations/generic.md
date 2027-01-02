@@ -205,6 +205,8 @@ Hippo ships with a native MCP server. Add to your client config:
 }
 ```
 
+For LangChain, LlamaIndex, CrewAI and Microsoft Agent Framework, [`frameworks.md`](frameworks.md) has an example of each.
+
 Exposes 13 tools: `hippo_recall`, `hippo_assemble`, `hippo_drill`, `hippo_remember`, `hippo_outcome`, `hippo_context`, `hippo_status`, `hippo_learn`, `hippo_conflicts`, `hippo_resolve`, `hippo_share`, `hippo_peers`, `hippo_predict_baserate`.
 
 ### A company's own server

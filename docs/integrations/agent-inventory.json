@@ -636,7 +636,7 @@
       "checked": "2026-10-03",
       "names": ["Any MCP Client", "custom agents"],
       "integration": ["mcp-recipe"],
-      "sources": ["extensions/mcp", "integrations/generic.md"],
+      "sources": ["extensions/mcp", "integrations/generic.md", "integrations/frameworks.md"],
       "claims": ["extensions/mcp/README.md", "README.md"],
       "routes": { "promptContext": "MCP tools or the hippo CLI, called by the agent", "toolFailureCapture": null, "preLossSave": null, "postCompactExtract": null, "sessionEndCapture": null, "compactResume": null },
       "upstream": { "preLossEvent": null, "beforeTrimOrReset": null },
