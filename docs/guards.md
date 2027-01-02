@@ -35,8 +35,8 @@ a picture it gets only the path, and only when the picture is new.
 It does not read files or commits of other repos, temporary folders, or Claude Code's own folder.
 
 **Your own order comes first.** Most checks look at what you typed in that turn and stay silent when you
-ordered the thing there. When you ordered it in other words, hippo asks. The agent has the whole chat, so
-it answers "Ordered:", leaves the work as it is, and the check stays on.
+ordered the thing there. When you ordered it in other words, hippo asks. The agent has the whole chat and
+can answer "Ordered:". Then the work stays as it is, and the check stays on.
 
 **Which checks run.** Those of the lines that your session of this project is shown, on the same terms as
 the page: none with another tenant, a shared global store, or `pinnedInject.enabled` false.
@@ -134,6 +134,8 @@ processes, no environment variables of yours, and no `import()`.
 
 - A check only matches text. It cannot tell what a command was for, so a command that ran in another
   folder counts too.
+- The agent can misread a short order and change the work back. In our test it left the ordered work alone
+  in 25 of 30 such turns.
 - An order counts for the whole turn. When you name the thing for another reason, the check can miss a
   break in that turn.
 - hippo knows "not", "never" and "no" in English only. In another language a ban that you type again can
