@@ -30,6 +30,7 @@ function isolateTestEnvironment() {
   for (const k of AGENT_HOME_KEYS) delete process.env[k];
   delete process.env.HIPPO_AGENT_MEMORY_TOOLS;
   delete process.env.CLAUDE_CODE_SESSION_ID;
+  delete process.env.CLAUDE_CODE_ENTRYPOINT;
   delete process.env.HIPPO_READ_ONLY;
   for (const k of SCRUBBED_ENV_KEYS) delete process.env[k];
   process.env.HIPPO_SKIP_SCHEDULE = '1';

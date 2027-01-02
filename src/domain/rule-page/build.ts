@@ -1,6 +1,7 @@
 // The order of the model calls of `hippo rules build`: read the parts 3 at a time, save after each
-// batch, join, then check each note. Pure: the caller gives the two models, the save and the time.
+// batch, join, check each note, write the checks. Pure: the caller gives models, save and time.
 import { describeLlmFailure, type Llm } from '../../base/ports/llm.js';
+import { tryParseJsonList } from '../../base/util/json.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
 import {
@@ -112,19 +113,24 @@ function partsToRead(input: BuildInput, page: RulePage): Message[][] {
   return newest;
 }
 
-function saySize(input: BuildInput, page: RulePage, parts: number): void {
+type CheckSize = typeof import('./checks.js').checkCallSize;
+
+function saySize(input: BuildInput, page: RulePage, parts: number, checkSize: CheckSize): void {
   const notes = page.notes.length + JOIN_TOKENS.notesPerPart * parts;
   const open = page.page?.joinedTo !== joinMark(page) || page.page === null;
   const joins = parts > 0 || (open && notes > 0) ? 1 : 0;
-  if (parts + joins === 0) return;
-  const checks = joins * Math.ceil(notes / CHECK_NOTES);
+  const writer = checkSize(page, joins > 0, notes);
+  const calls = parts + joins + joins * Math.ceil(notes / CHECK_NOTES) + writer.calls;
+  if (calls === 0) return;
   const perNote = JOIN_TOKENS.inPerNote + CHECK_TOKENS.inPerNote;
-  const tokensIn = parts * PART_TOKENS.in + joins * notes * perNote;
+  const tokensIn = parts * PART_TOKENS.in + joins * notes * perNote + writer.tokensIn;
   const tokensOut =
-    parts * PART_TOKENS.out + joins * (JOIN_TOKENS.out + notes * CHECK_TOKENS.outPerNote);
+    parts * PART_TOKENS.out +
+    joins * (JOIN_TOKENS.out + notes * CHECK_TOKENS.outPerNote) +
+    writer.tokensOut;
   const count = (n: number): string => (Math.ceil(n / 1_000) * 1_000).toLocaleString('en-US');
   input.say(
-    `About ${parts + joins + checks} calls to your own Claude Code: ` +
+    `About ${calls} ${calls === 1 ? 'call' : 'calls'} to your own Claude Code: ` +
       `about ${count(tokensIn)} tokens in and ${count(tokensOut)} out.`,
   );
   if (input.payer !== undefined) input.say(input.payer);
@@ -260,13 +266,11 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
     notes: trimmed(page.notes, lines),
     page: { builtAt: builtAt(input, page), joinedTo: joinMark(page), lines },
   };
-  await input.save(joined);
   return { kind: 'done', page: joined };
 }
 
-/** Reads the new messages into notes and joins all notes into the page. A stop keeps each finished
- * part and the page of the last full build. */
-export async function buildRulePage(input: BuildInput): Promise<BuildResult> {
+/** Reads the new messages into notes and joins all notes. The final page is not saved here. */
+async function buildLines(input: BuildInput, checkSize: CheckSize): Promise<BuildResult> {
   const page = input.page ?? EMPTY;
   const parts = partsToRead(input, page);
   // With no part to read, no batch saves the folders' marks, so they are set here.
@@ -276,14 +280,31 @@ export async function buildRulePage(input: BuildInput): Promise<BuildResult> {
       : page;
   if (parts.length === 0 && page.page !== null && page.page.joinedTo === joinMark(page)) {
     input.say('Nothing new to read.');
+    saySize(input, page, 0, checkSize);
     if (input.dryRun) return { kind: 'done', page };
     const builtPage = { ...page.page, builtAt: builtAt(input, page), joinedTo: joinMark(marked) };
-    const same = { ...marked, page: builtPage };
-    await input.save(same);
-    return { kind: 'done', page: same };
+    return { kind: 'done', page: { ...marked, page: builtPage } };
   }
-  saySize(input, marked, parts.length);
+  saySize(input, marked, parts.length, checkSize);
   if (input.dryRun) return { kind: 'done', page };
   const read = await readParts(input, marked, parts);
   return read.kind === 'done' ? joinNotes(input, read.page) : read;
+}
+
+/** The writer's call, under the same mask and stop signal as every other call of a build. */
+const writerCall = (input: BuildInput) => async (prompt: string) => {
+  const answer = await ask(input, input.join, prompt, tryParseJsonList, 1);
+  return answer.kind === 'ok' ? answer.value : undefined;
+};
+
+/** Reads the new messages, joins the page and writes its checks. A stop keeps each finished part
+ * and the page of the last full build. */
+export async function buildRulePage(input: BuildInput): Promise<BuildResult> {
+  // Loaded by a build only, so that `hippo rules` alone starts no slower.
+  const { checkCallSize, writeChecks } = await import('./checks.js');
+  const built = await buildLines(input, checkCallSize);
+  if (built.kind !== 'done' || input.dryRun) return built;
+  const { page: before, save, say } = input;
+  const page = await writeChecks({ before, page: built.page, send: writerCall(input), save, say });
+  return { kind: 'done', page };
 }
