@@ -449,6 +449,7 @@ _Avoid_: rules file, profile, summary
 The work that hippo does by itself after a chat while automatic is on: one question to the person's own Claude
 Code for the unread messages of each project, and the changes of the answer on the page. It starts at the end of a
 chat, or after a reply when the oldest unread chat has waited 10 minutes. `hippo rules off` ends it.
+On a page that is too long for one session start, it then joins the lines.
 _Avoid_: automatic build, background build, sync
 
 **Project page**:

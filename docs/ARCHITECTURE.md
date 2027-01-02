@@ -108,6 +108,7 @@ With automatic on in `~/.hippo/rule-pages.json`, the worker of a Claude Code cha
 - `changeBook` in `src/infra/rule-page-file.ts` makes each change of a run on the file as it is on disk, under its lock. It waits up to 1 second for the lock, as `drop`, `on`, `off` and `forget` do, because a paid answer must not be lost to a short typed command. A chat start and a typed build do not wait.
 - `auto.calls` is written before each call, and `auto.read` in the same write as the lines. So a killed run counts a call too much at the worst, and reads no message twice into the page.
 - A hook that cannot start its worker saves by itself and makes no run, because the person waits for it. The mark stays for the next run.
+- A run joins a page that the session start cuts, with the typed join and check on the cited notes. The page's `joinTry` is written before the first call. The join saves only over the page that it sent, and only when each note got an answer.
 
 ## The dashboard's reads
 

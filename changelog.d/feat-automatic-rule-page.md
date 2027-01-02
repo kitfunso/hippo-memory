@@ -16,7 +16,7 @@
 
 - hippo makes at most 300 such calls a day. When your plan is at its limit and has paid extra usage, a call can use that.
 - When Claude gives no answer for a message each time, all pages wait for it, for 30 days at most. `hippo rules` shows the cause, and `hippo rules build` still works.
-- A run joins no lines. When two lines say nearly the same, `hippo rules build` joins them.
+- A run joins lines only when the page is too long for one session start. On a shorter page, `hippo rules build` joins two lines that say nearly the same.
 - A rule in a slash command or in a pasted block is not read.
 - A chat whose terminal you close in the middle of a reply is read when you go on with it, or by `hippo rules build`.
 - After `hippo rules forget`, a `hippo rules build` reads the last 30 days again, also messages from before a `hippo forget --person`.
