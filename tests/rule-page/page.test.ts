@@ -5,7 +5,10 @@ import type { Llm, LlmReply } from '../../src/base/ports/llm.js';
 import { estimateTokens } from '../../src/base/util/token-text.js';
 import { linesOf, pagesFor, type RuleBook } from '../../src/domain/rule-page/book.js';
 import { buildRulePage, type BuildInput } from '../../src/domain/rule-page/build.js';
+import { changePrompt } from '../../src/domain/rule-page/change.js';
+import golden from '../fixtures/rule-page-question.json' with { type: 'json' };
 import {
+  READ_SYSTEM,
   checkPrompt,
   checkStart,
   dropLine,
@@ -49,6 +52,17 @@ const paged = (lines: Line[], notes: Note[] = []): RulePage => ({
   ...blank,
   notes,
   page: { builtAt: at(1), joinedTo: null, lines },
+});
+
+it.each(golden)('T39 asks the question of a run letter for letter: $name', ({ lines, messages, prompt }) => {
+  const shown = lines.map((text, i) => line(i + 1, text));
+  expect(
+    changePrompt(
+      shown,
+      messages.map((text) => msg(1, text)),
+    ),
+  ).toBe(prompt);
+  expect(READ_SYSTEM).toBe('You read carefully and miss nothing. Answer with JSON only.');
 });
 
 describe('parts', () => {
