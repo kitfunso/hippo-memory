@@ -52,6 +52,10 @@ const askText = (first: string): string =>
   'Ask the user one time, before you start on their request: "Shall hippo build your rule page ' +
   `by itself after a chat? It uses your Claude plan.${first}" On yes run: hippo rules on. ` +
   'On no, or with no answer, run nothing.';
+const tellText = (told: string): string =>
+  `Tell the user this one time, as the first line of your reply, word for word: "${told}"`;
+/** Only the terminal draws a hook's line; the VS Code panel and the desktop app drop it. */
+const drawsHookLines = (entrypoint = 'cli'): boolean => entrypoint === 'cli';
 // It says "above", so it stands below the page and the typed rules.
 const LAST_CHECK =
   'Before you finish, check your change and the commands you ran against each rule above, ' +
@@ -88,7 +92,7 @@ interface SessionPage {
   readonly reminder?: string | undefined;
   /** The state that this start prints, so it can move on. */
   readonly waiting?: Waiting | undefined;
-  /** The question that the agent asks. */
+  /** What the agent asks or tells the person. */
   readonly ask?: string;
 }
 
@@ -130,11 +134,13 @@ async function newsFor(
   const age = notice === null ? staleLine(book, now) : `hippo: ${notice}`;
   const first = notice === null ? '' : ` ${FIRST_READ}`;
   const told = waiting === 'told-next' ? TOLD + first : undefined;
-  const rows = [told, asks ? age : undefined].filter((row) => row !== undefined);
+  const draws = drawsHookLines(envClaudeEntrypoint());
+  const rows = [draws ? told : undefined, asks ? age : undefined].filter((r) => r !== undefined);
   return {
     reminder: rows.length > 0 ? rows.join('\n') : undefined,
     waiting,
     ...(waiting === 'ask-next' && { ask: askText(first) }),
+    ...(told !== undefined && !draws && { ask: tellText(told) }),
   };
 }
 

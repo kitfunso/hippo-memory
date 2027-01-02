@@ -1,6 +1,7 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { envCaptureScripted, envNoPlanPays, envReadOnly } from '../../../base/util/env.js';
+import { DEFAULT_TENANT_ID } from '../../../base/util/tenant.js';
 import { switchedOn } from '../../../domain/rule-page/book.js';
 import { readRuleBook } from '../../../infra/rule-page-file.js';
 import { cliGlobalRoot } from '../cli-global.js';
@@ -10,6 +11,8 @@ import {
   type SessionScan,
 } from '../../capture/session-digest.js';
 import { inGlobalStore, type ProjectRef } from '../../../base/scope/project-identity.js';
+import { loadConfig } from '../../../host/config-file.js';
+import { markUnsavedChat } from '../../../host/private-chat.js';
 import { isInitialized } from '../../../host/project-identity.js';
 import { runCapture } from '../../capture/command.js';
 import { transcriptWorkingState, turnsWorkingState } from '../../capture/working-state.js';
@@ -62,8 +65,12 @@ export async function handleSessionEndWorker({
   if (close === 'notes') yieldToTheChat();
   const rules = ruleSwitch(flags);
   // Before the save, so a worker that dies in it still leaves the mark.
-  // No plan paid for this chat, so no later run on a plan may read it.
-  if (rules && switchedOn(rules.auto) && !envNoPlanPays()) markChat(flags);
+  if (rules && savingIsOff(tenantId, [rules.root, hippoRoot])) {
+    markUnsavedChat(stringFlag(flags, 'session-id'));
+  } else if (rules && switchedOn(rules.auto) && !envNoPlanPays()) {
+    // When no plan paid for this chat, no later run on a plan may read it.
+    markChat(flags);
+  }
   await runSessionWorker(
     stringFlag(flags, 'session-id') ?? null,
     close,
@@ -91,6 +98,18 @@ function ruleSwitch(flags: CliFlags) {
   const file = readRuleBook(root);
   if (file.kind === 'unreadable') return null;
   return { root, auto: file.kind === 'book' ? file.book.auto : undefined };
+}
+
+/** Another tenant's chat counts as unsaved too: the rule page belongs to the default one. */
+function savingIsOff(tenantId: string, roots: readonly string[]): boolean {
+  if (tenantId !== DEFAULT_TENANT_ID) return true;
+  try {
+    return roots.some((root) => !loadConfig(root).capture.userMessages);
+  } catch (error) {
+    // Settings that hippo cannot read count as off, and the save goes on.
+    log.debug(`session-end: settings not read: ${errorMessage(error)}`, errorFields(error));
+    return true;
+  }
 }
 
 function markChat(flags: CliFlags): void {

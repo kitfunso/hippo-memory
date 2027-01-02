@@ -598,6 +598,15 @@ describe('the first build after an update', () => {
     expect([typedCalls(), holding(OTTER), marks()]).toEqual([built, 1, []]);
   });
 
+  it('a first build sends nothing older than 30 days, also from one long chat', () => {
+    leftOldPage();
+    const long = chat(inA);
+    say(long, HERON, '2026-10-01T10:00:00.000Z');
+    say(long, WALRUS, '2026-11-12T10:00:00.000Z');
+    worker(long);
+    expect([holding('heron'), lines(A)]).toEqual([0, [WALRUS]]);
+  });
+
   it('T22 a first build that stops tries again the next day, not after the next reply', () => {
     leftOldPage();
     answerWith({ failOn: 'walrus' });
@@ -633,6 +642,49 @@ describe('the first build after an update', () => {
 const pagesPath = (): string => path.join(global, 'rule-pages.json');
 const neverSet = (): void => fs.rmSync(pagesPath());
 const settings = (value: JsonObject): void => fs.writeFileSync(path.join(global, 'config.json'), JSON.stringify(value));
+
+describe('a chat that no page may read', () => {
+  /** Every way that reads chats: a run, the first build of the next day, and the typed build. */
+  function readAllWays(): void {
+    worker(chat(inA, OTTER));
+    seed();
+    leftOldPage();
+    vi.stubEnv('HIPPO_FAKE_NOW', TOMORROW);
+    worker(chat(inB, HERON));
+    expect(onDisk().builtAt).toBe(TOMORROW);
+    fs.rmSync(pagesPath());
+    rules('build');
+  }
+  const saving = (root: string, on: boolean): void => {
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ capture: { userMessages: on } }));
+  };
+
+  it.each<[string, (on: boolean) => void]>([
+    ['while saving is off', (on) => saving(global, on)],
+    ['while saving is off in its project', (on) => saving(path.join(inA, '.hippo'), on)],
+    ['under another tenant', (on) => void vi.stubEnv('HIPPO_TENANT', on ? '' : 'other')],
+  ])('never reads what was typed %s, also after the switch back', (_name, turn) => {
+    turn(false);
+    const one = chat(inA, WALRUS);
+    worker(one, 'notes');
+    turn(true);
+    worker(one);
+    readAllWays();
+    expect([holding('walrus'), lines(A), lines(B)]).toEqual([0, [OTTER], [HERON]]);
+  });
+
+  it.each(['notes', 'full'] as const)('a private chat never gets on the page (%s save)', (close) => {
+    const one = chat(inA, WALRUS);
+    // The chat waits for a run already when the person asks.
+    worker(one, 'notes');
+    say(one, 'Keep this between us.');
+    worker(one, close);
+    worker(one);
+    readAllWays();
+    expect([holding('walrus'), lines(A), lines(B)]).toEqual([0, [OTTER], [HERON]]);
+  });
+});
 
 describe('the first look', () => {
   it.each<[string, JsonObject, string]>([
@@ -749,6 +801,34 @@ describe('the whole way of a person, through the hooks', () => {
     expect(lines(A)).toEqual(page);
     expect([holding(WALRUS) > 0, typedCalls() > 0]).toEqual([old, old]);
     expect(start(chat(inA))).toBeUndefined();
+  });
+});
+
+describe('hippo init', () => {
+  const init = (): void => {
+    vi.stubEnv('HIPPO_SKIP_AUTO_INTEGRATIONS', '');
+    const r = hippoRun(['init', '--no-schedule', '--no-learn', '--no-embeddings'], { cwd: inA, env: process.env });
+    expect([r.status, r.status === 0 ? '' : r.stderr]).toEqual([0, '']);
+  };
+
+  it('looks who pays, so the first chat tells the person and its own messages count', () => {
+    neverSet();
+    init();
+    expect([onDisk().auto, calls()]).toEqual(['told-next', []]);
+    vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', 'cli');
+    const r = hippoRun(['session-rules'], { cwd: inA, env: process.env, input: '{}' });
+    expect(JSON.parse(r.stdout).systemMessage).toBe(TOLD);
+    const first = chat(inA);
+    say(first, WALRUS, `${DAY}T12:01:00.000Z`);
+    vi.stubEnv('HIPPO_FAKE_NOW', `${DAY}T12:02:00.000Z`);
+    worker(first);
+    expect(lines(A)).toEqual([WALRUS]);
+  });
+
+  it('leaves a switch that is set as it is', () => {
+    seed('off');
+    init();
+    expect([onDisk().auto, starts()]).toEqual(['off', []]);
   });
 });
 

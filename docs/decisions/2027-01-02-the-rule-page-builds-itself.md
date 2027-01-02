@@ -23,8 +23,10 @@ A person got a rule page only when they typed `hippo rules build`. A page that n
 - The times of the messages that a run has read stand in `rule-pages.json`, in the same write as the lines. So a run that stops at any moment loses no message and applies none twice.
 - A run makes each change on the file as it is on disk at that moment, under the lock. A typed command that came between is kept. When a line that the answer names has other words now, hippo saves nothing of this answer, and a later run asks again with the new page.
 - Before each call hippo asks again: is automatic still on, are fewer than 300 calls made today, is no API key set, and does a Claude plan pay? The question who pays and the call read the same settings. A call of a run stops after 2 minutes.
-- On by default for Pro, Max and Team. The end of a chat finds the plan, the next chat start prints one line, and only messages after that line are read. For Enterprise, and for a login that names no plan, Claude asks the person one time. With an API key, a Console login, Bedrock, Vertex or no login it never runs. A chat that a key, Bedrock or Vertex pays for leaves no mark, so no later run on a plan reads it.
-- When an older hippo made the page, the first run does one full build of the last 30 days, and the line at the chat start says so. It tries one time a day until that build has ended.
+- On by default for Pro, Max and Team. `hippo init`, `hippo setup` or the end of a chat finds the plan, the next chat start tells the person one time, and only messages after that are read. For Enterprise, and for a login that names no plan, Claude asks the person one time. With an API key, a Console login, Bedrock, Vertex or no login it never runs. A chat that a key, Bedrock or Vertex pays for leaves no mark, so no later run on a plan reads it.
+- The VS Code panel and the desktop app draw no line of a hook (read in extension 2.1.337 and desktop 1.46388). So there Claude says the line, as the first line of its reply.
+- No build reads a private chat, or a chat typed while saving was off or under another tenant. The worker marks such a chat (`<session id>.private`, `<session id>.unsaved`), and `typedHistory()` passes over marked files. The settings of today cannot say what they were when a word was typed.
+- When an older hippo made the page, the first run does one full build of the last 30 days, and the line at the chat start says so. A chat file can hold months, so the build starts at the day 30 days ago. It tries one time a day until that build has ended.
 - `hippo forget --person` sets the time up to which messages count as read to now, for typed builds and for runs. So no later build brings the name back from an older message, unless the person runs `hippo rules forget` and then a typed build.
 - When a line of the model holds a mail address, a home folder, a path, a name or a number that the person did not type, the person's own words stand in its place. Without this, "10min" that became "10 minutes" would lose the rule for good, because its message counts as read.
 - Claude's prompt cache is off for these calls. Each call is a new question, so the cache would be paid for and not read.
@@ -46,6 +48,8 @@ A person got a rule page only when they typed `hippo rules build`. A page that n
 - A plan with paid extra usage can pay for calls after its limit.
 - A run does not change a page that stands under an earlier id of the project.
 - Only Claude Code chats are read.
+- A chat that was private or unsaved at one moment is left out whole, also its other messages.
+- hippo has no mark of chats from before 3.48.0, so the first build after an update can read a chat that was typed while saving was off in the last 30 days.
 - A name as the first word of a sentence passes the check of typed words, because each sentence starts with a capital letter. A German noun that the person did not type counts as a name.
 - When Claude Code gives no answer for a message each time, each run stops there and the next one tries that message again. The pages of all projects then wait, until the message is 30 days old. `hippo rules` shows the cause.
 - Of two messages with the very same time, the second can count as read when they come in two runs.

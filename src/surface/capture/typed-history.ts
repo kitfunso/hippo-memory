@@ -10,6 +10,7 @@ import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import type { Message, RulePage } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { jsonlLines } from '../../host/jsonl-lines.js';
+import { pageMayRead } from '../../host/private-chat.js';
 import {
   findHippoStoreDir,
   mainCheckoutStoreDir,
@@ -172,6 +173,7 @@ export async function typedHistory(
   const projects = new Set<ProjectRef>();
   const unreadFiles: string[] = [];
   for (const [index, file] of files.entries()) {
+    if (!pageMayRead(path.basename(file, '.jsonl'))) continue;
     let start: string | undefined;
     try {
       for await (const line of jsonlLines(file)) {

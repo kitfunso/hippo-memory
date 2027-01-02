@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import { installJsonHooks, saysPluginGivesHooks } from '../hooks-install/json-hooks.js';
 import { writeFileAtomic } from '../../host/atomic-write.js';
-import { isCodexPresent } from '../hooks-install/detect.js';
+import { isClaudeCodePresent, isCodexPresent } from '../hooks-install/detect.js';
 import { isCodexWrapperInstalled } from '../hooks-install/codex-wrapper.js';
 import { installOpencodePlugin } from '../hooks-install/opencode.js';
 import { initMemoryStore } from '../../api/store-init.js';
@@ -41,6 +41,7 @@ import { installHomeTargetsForInit, installOrWarn } from './home-targets.js';
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import {
   installCodexMemoryHooks,
+  lookWhoPays,
   printLeftOutHooks,
   setupDailySchedule,
   skipsUnderNpx,
@@ -339,6 +340,7 @@ async function seedFromGitHistory(
 
 export async function handleInit(ctx: CommandContext): Promise<void> {
   await runInit(ctx);
+  if (!envSkipAutoIntegrations()) await lookWhoPays(ctx.tenantId);
   (await import('./star-ask.js')).maybeAskForStar(cliGlobalRoot(), ctx.flags);
 }
 
@@ -502,8 +504,10 @@ function detectAgentHooks(dirs: readonly string[]): string[] {
     { files: ['.pi', '.pi/agent'], hook: 'pi' },
   ];
 
+  const marked = (files: readonly string[]): boolean =>
+    dirs.some((dir) => files.some((f) => fs.existsSync(path.join(dir, f))));
   return detectors
-    .filter(({ files }) => dirs.some((dir) => files.some((f) => fs.existsSync(path.join(dir, f)))))
+    .filter(({ files, hook }) => marked(files) || (hook === 'claude-code' && isClaudeCodePresent()))
     .map(({ hook }) => hook);
 }
 

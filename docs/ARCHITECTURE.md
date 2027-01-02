@@ -120,6 +120,8 @@ A person who asks for privacy in a chat gets the notes of that chat in the own h
 
 ## The rule page after a chat
 
+No build of the page reads a chat with the mark `<id>.private` or `<id>.unsaved` (`pageMayRead` in `src/host/private-chat.ts`). The worker leaves the second one when a reply or a chat ends while `capture.userMessages` is false in the global store or the folder's store, or under another tenant.
+
 With automatic on in `~/.hippo/rule-pages.json`, the worker of a Claude Code chat leaves the mark `~/.hippo/sessions/<id>.unread` before its save. After the save it starts a run when the chat ended, or when the oldest mark is 10 minutes old. `runSessionWorker` holds runs to one at a time, with the same lock and queue as a chat, under the id `rule-pages`. A run renames each mark to `<id>.unread.taken`, so a reply that ends meanwhile leaves a new mark. At its end it removes them, and marks the chats again that stay unread. A `.taken` mark of a run that died counts as unread.
 
 - `runRules` in `src/surface/cli/rules-auto.ts` is the run, and `buildPages` is the one way around a build that the typed command and the run share. `rules.ts` hands its typed build to the worker for the first page after an update.

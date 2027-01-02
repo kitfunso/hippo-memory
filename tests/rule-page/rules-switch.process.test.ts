@@ -450,8 +450,23 @@ describe('the chat start', () => {
     for (const auto of ['told-next', 'ask-next'] as const) {
       seed(auto, {});
       const before = bytes();
-      expect([hook(), bytes()]).toEqual([{}, before]);
+      const out = hook();
+      // Each chat start in a shared store has a line about privacy.
+      const text = out.hookSpecificOutput?.additionalContext ?? '';
+      expect([out.systemMessage, /rule page/.test(text), bytes()]).toEqual([undefined, false, before]);
     }
+  });
+
+  it.each(['claude-vscode', 'claude-desktop'])('tells through the agent in %s, which draws no hook line', (entry) => {
+    vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', entry);
+    seed('told-next', {});
+    const first = hook();
+    expect(first.systemMessage).toBeUndefined();
+    expect(first.hookSpecificOutput?.additionalContext).toBe(
+      `Tell the user this one time, as the first line of your reply, word for word: "${TOLD}"`,
+    );
+    expect(onDisk().auto).toEqual({ since: NOW });
+    expect(hook()).toEqual({});
   });
 
   it('prints the line and keeps the state while the page lock is held', () => {

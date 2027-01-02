@@ -143,10 +143,13 @@ function noteStop({ root }: Run, why: string): void {
   });
 }
 
+/** The oldest moment that hippo reads by itself. */
+const oldest = (): string => new Date(cliInfra().clock().getTime() - KEPT_MS).toISOString();
+
 /** Starts a run: moves `since` up to 30 days ago, drops the older read times and the last stop.
  * null when it was not saved. */
 function rolled({ root }: Run, was: string): string | null {
-  const floor = new Date(cliInfra().clock().getTime() - KEPT_MS).toISOString();
+  const floor = oldest();
   const since = latest([was, floor]) ?? floor;
   const saved = changeBook(root, (book) => {
     const on = switchedOn(book.auto);
@@ -246,7 +249,8 @@ async function firstBuild(run: Run, since: string): Promise<boolean> {
   let lost = false;
   let done = true;
   await run.typedBuild({
-    stored,
+    // A chat file can hold months, and the person was told of 30 days.
+    stored: { ...stored, readTo: latest([stored.readTo, oldest()]) },
     say: (line) => log.debug(`rules: ${line}`),
     model: (system) => guardedModel(run, since, { system, lost: () => lost }),
     write: (next) => {

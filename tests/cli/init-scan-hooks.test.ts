@@ -132,6 +132,14 @@ describe('plain hippo init', () => {
     expect(await hippo(beta, 'init')).not.toContain(hint);
   });
 
+  it('adds the Claude Code hooks in a project with no agent file when Claude Code is on the machine', async () => {
+    fs.rmSync(path.join(alpha, 'CLAUDE.md'));
+    fs.mkdirSync(path.join(home, '.claude'));
+    expect(await hippo(alpha, 'init')).not.toContain('No agent config found');
+    expect(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).toContain('hippo session-rules');
+    expect(fs.existsSync(path.join(alpha, 'CLAUDE.md'))).toBe(false);
+  });
+
   it('installs the OpenCode plugin on the run that patches AGENTS.md, with one block for every agent', async () => {
     await hippo(beta, 'init');
     expect(fs.readFileSync(path.join(beta, 'AGENTS.md'), 'utf8').split(START)).toHaveLength(2);
