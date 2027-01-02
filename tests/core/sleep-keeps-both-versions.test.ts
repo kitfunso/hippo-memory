@@ -54,7 +54,6 @@ describe('the copy that the duplicate pass keeps', () => {
   it.each([
     ['a copy marked good beats a faint one marked wrong', { outcomeNegative: 1 }, { outcomePositive: 1 }],
     ['a current copy beats a stale one with more recalls', { confidence: 'stale', retrievalCount: 9 }, {}],
-    ['a verified copy beats a stronger observed one', { confidence: 'observed' }, { strength: 0.4 }],
   ] as const)('%s', async (_name, first, second) => {
     const root = makeRoot('dedupe-kept');
     const [old, fresh] = [createMemory(text), createMemory(text, { tags: ['infra'] })];
@@ -62,6 +61,15 @@ describe('the copy that the duplicate pass keeps', () => {
     writeEntry(root, { ...fresh, ...second });
     expect((await deduplicateStore(sqliteStore(root))).pairs).toMatchObject([{ kept: fresh.id, removed: old.id }]);
   });
+});
+
+it('a verified copy beats a stronger observed one', async () => {
+  const root = makeRoot('dedupe-verified');
+  const text = 'the staging database runs on port 5433';
+  const yours = { ...createMemory(text), strength: 0.4 };
+  const agent = createMemory(text, { confidence: 'observed' });
+  for (const copy of [agent, yours]) writeEntry(root, copy);
+  expect((await deduplicateStore(sqliteStore(root))).pairs).toMatchObject([{ kept: yours.id, removed: agent.id }]);
 });
 
 it('the duplicate pass keeps your observed copy over a verified one from a file', async () => {
@@ -304,9 +312,7 @@ describe('sleep never joins a verified note with one that is not', () => {
   ])('a verified note from %s joins others of its kind and never yours', async (_from, tags) => {
     const root = makeRoot('user-apart-file');
     const line = 'The Cobalt bank batch processor needs every record to end with';
-    const files = [`${line} a pipe.`, `${line} a semicolon.`].map((text) =>
-      createMemory(text, { tags: [...tags] }),
-    );
+    const files = [`${line} a pipe.`, `${line} a semicolon.`].map((text) => createMemory(text, { tags: [...tags] }));
     for (const file of files) writeEntry(root, file);
     saveNotes(root, [`${line} a tilde.`, 'verified']);
 

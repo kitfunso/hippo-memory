@@ -96,7 +96,7 @@ Results:
 Details:
   🔀 merged 3 episodic entries into semantic: "caching strategy..."
 
-Deduped 4 duplicates (2 redundant semantic patterns, 1 duplicate episodic lessons, 1 cross-layer duplicates). Kept stronger copies.
+Deduped 4 duplicates (2 redundant semantic patterns, 1 duplicate episodic lessons, 1 cross-layer duplicates). Kept verified copies first, then stronger ones.
 
 Audit: removed 1 junk memories (too short/empty).
 Audit: 3 low-quality memories detected (run \`hippo audit\` for details).
