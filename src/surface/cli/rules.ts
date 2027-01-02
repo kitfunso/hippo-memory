@@ -67,6 +67,9 @@ const START_IT = 'Start it: hippo rules on';
 const NOT_A_PLAN =
   'Claude Code is not signed in with a Claude plan, so automatic stays off. ' +
   'hippo rules build works with your key.';
+const NO_PLAN =
+  'Automatic: off, because Claude Code is not signed in with a Claude plan. ' +
+  'You can still build: hippo rules build';
 const UNFINISHED = 'The build did not finish: run hippo rules build again';
 const PROGRESS_MS = 3_000;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
@@ -157,7 +160,12 @@ function currentProject(): ProjectRef {
 function sayAuto(auto: RuleBook['auto']): void {
   if (auto === undefined) return;
   if (auto === 'told-next') return say('Automatic starts with your next chat.');
-  say(switchedOn(auto) ? 'Automatic: on.' : `Automatic: off. ${START_IT}`);
+  if (auto === 'no-plan') return say(NO_PLAN);
+  const on = switchedOn(auto);
+  if (!on) return say(`Automatic: off. ${START_IT}`);
+  const { stopped } = on;
+  const why = stopped ? ` The last run stopped on ${shortDay(stopped.at)}: ${stopped.why}` : '';
+  say(`Automatic: on.${why}`);
 }
 
 function show(globalRoot: string, all: boolean): void {

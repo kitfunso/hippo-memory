@@ -87,6 +87,7 @@ const autoCheck: Check = (value) =>
   value === undefined ||
   value === 'told-next' ||
   value === 'ask-next' ||
+  value === 'no-plan' ||
   value === 'off' ||
   onCheck(value);
 

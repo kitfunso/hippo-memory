@@ -102,6 +102,11 @@ const pageOf = (lines: readonly Line[] = TWO): RulePage => ({
   dropped: [],
 });
 
+const NO_PLAN =
+  'Automatic: off, because Claude Code is not signed in with a Claude plan. You can still build: hippo rules build';
+const STOPPED = 'Automatic: on. The last run stopped on 10 Dec: ';
+const stoppedBy = (why: string) => ({ since: BUILT, stopped: { at: NOW, why } });
+
 type Auto = RuleBook['auto'];
 
 function seed(auto?: Auto, pages: RuleBook['pages'] = { bare: pageOf() }): void {
@@ -303,6 +308,7 @@ describe('the switch and the other writers of the pages', () => {
     ['off', 'off' as const, 'off' as const],
     ['told-next', 'told-next' as const, 'told-next' as const],
     ['ask-next', 'ask-next' as const, 'ask-next' as const],
+    ['no-plan', 'no-plan' as const, 'no-plan' as const],
   ])('forget keeps the switch that is %s, with no pages', (_name, auto, kept) => {
     seed(auto);
     writeOld();
@@ -327,9 +333,32 @@ describe('the switch and the other writers of the pages', () => {
     ['ask-next', 'ask-next' as const, 'Automatic: off. Start it: hippo rules on'],
     ['told-next', 'told-next' as const, 'Automatic starts with your next chat.'],
     ['not looked yet', undefined, '  2  Use short words.'],
+    ['no plan', 'no-plan' as const, NO_PLAN],
+    ['a run at the daily limit', stoppedBy('300 calls today'), `${STOPPED}300 calls today`],
+    ['a run with no plan', stoppedBy('no plan'), `${STOPPED}no plan`],
+    ['a run with no login', stoppedBy('no login'), `${STOPPED}no login`],
   ])('ends hippo rules with the line for %s', (_name, auto, last) => {
     seed(auto);
     expect(ok().trimEnd().split('\n').at(-1)).toBe(last);
+  });
+
+  it.each([
+    ['on', { since: NOW }],
+    ['off', 'off'],
+  ] as const)('%s changes no-plan as it changes each other state', (word, want) => {
+    seed('no-plan');
+    ok(word);
+    expect(onDisk().auto).toEqual(want);
+  });
+
+  it('opens a page that only runs made, and says the day of the last change', () => {
+    const page = { builtAt: NOW, joinedTo: null, lines: TWO };
+    const ran: RulePage = { ...pageOf(), readTo: null, page };
+    const auto = { since: BUILT, read: [BUILT] };
+    writeRuleBook(global, { version: 2, pages: { bare: ran }, nextLine: 3, readTo: null, builtAt: null, auto });
+    expect(ok()).toBe(
+      'Your rules    2 lines, made 10 Dec\n  1  Give the answer first.\n  2  Use short words.\nAutomatic: on.\n',
+    );
   });
 
   it('keeps the first line of hippo rules with a switch and no page', () => {

@@ -459,8 +459,8 @@ export const SESSION_VERBS = {
       --dry-run            Print the size and stop: no call, nothing written
     rules drop <n>         Take line <n> off its page
     rules forget           Delete the pages, their notes and the one page of an older hippo
-    rules on               Switch automatic builds on, on your Claude plan. hippo does not build
-                           by itself yet
+    rules on               Switch automatic builds on, on your Claude plan: hippo changes the
+                           page by itself after a chat
     rules off              Switch automatic builds off; your pages stay`,
     ],
   }),
