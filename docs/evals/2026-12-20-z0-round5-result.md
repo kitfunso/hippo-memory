@@ -2,7 +2,8 @@
 
 Date: 20 Dec 2026. Sonnet read of record: the frozen analyzer at `z0-r5-freeze-1` (`45391b9e3`), 17 Dec 2026 18:14Z,
 after the Amendment J reruns. Opus read (descriptive, no verdict): 20 Dec 2026 09:21Z. Prereg:
-[`2026-12-10-z0-round5-prereg.md`](2026-12-10-z0-round5-prereg.md) (the frozen copy, sha256 `f3cccf1f...`), with
+[`2026-12-10-z0-round5-prereg.md`](2026-12-10-z0-round5-prereg.md) (the frozen copy, sha256 `f3cccf1f...`;
+only the folder name was replaced on 2 January 2027; the original with its registered hash is commit `cdc76016a`), with
 Amendments A to J (below), on top of [`2026-11-10-z0-round4-prereg.md`](2026-11-10-z0-round4-prereg.md). Read outputs
 with input hashes: [`z0-r5/read.stdout`](z0-r5/read.stdout) (the Sonnet read; "line N" below cites it) and
 [`z0-r5/read-b2.stdout`](z0-r5/read-b2.stdout) (the Opus read; cited as "b2 line N").

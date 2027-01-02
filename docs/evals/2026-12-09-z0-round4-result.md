@@ -189,6 +189,7 @@ read-invalid at step 7" is the round 1 G5 stop, which Amendment P replaced.
 - `z0-r4/unblind.stdout`: the primary read, with the sha256 of every input.
 - `z0-r4/grading.json` and `z0-r4/drop-list.json`: the grading and drop list that the read used (sha256 `41f96ddf...`
   and `fb454f01...`, as `unblind.stdout` lists them).
-- `z0-r4/drop-list-sensitivity-q118-f1.json` and `z0-r4/sensitivity-q118-f1.stdout`: Amendment I read 1.
+- `z0-r4/drop-list-sensitivity-q118-f1.json` and `z0-r4/sensitivity-q118-f1.stdout`: Amendment I read 1. In the
+  `.stdout` file, only the folder name was replaced on 2 January 2027; the original is commit `cdc76016a`.
 - `z0-r4/flagged-follows-r4.json`: Amendment I read 2.
 - `z0-r4/z0-r4-result.html`: this result as a page.
