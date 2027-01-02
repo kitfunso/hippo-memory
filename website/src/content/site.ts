@@ -238,7 +238,7 @@ export const different = {
     },
     {
       title: 'Local, with a named list of exceptions',
-      text: 'Hippo needs no account and no API key, and recall makes no network call by default. Text goes to an outside provider only through an API embedder, an API reranker, `hippo refine`, `hippo remember --extract`, model-read rule capture, or `hippo sleep` when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set. The first five are off until you turn them on, and `{"extraction":{"enabled":false}}` in `.hippo/config.json` switches the last one off.',
+      text: 'Hippo needs no account and no API key, and recall makes no network call by default. Text goes to an outside provider only through an API embedder, an API reranker, `hippo refine`, `hippo remember --extract`, model-read rule capture, the rule page, or `hippo sleep` when `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` is set. The first five are off until you turn them on. The rule page uses your own Claude Code on your Claude plan, and `hippo rules off` stops it. `{"extraction":{"enabled":false}}` in `.hippo/config.json` switches the last one off.',
     },
     {
       title: 'One store behind every agent',
@@ -253,7 +253,7 @@ export const mcpJson = ['{', '  "mcpServers": {', '    "hippo-memory": {', '    
 // Markdown. Sources: README FAQ 11 and the local-first section.
 export const localFirst = {
   heading: 'Stored on your machine, and what can leave it',
-  body: 'Memories live in SQLite, in `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read, grep and commit. The package has zero runtime dependencies. Recall makes no network call by default. Text leaves your machine only if you turn on an API embedder, a reranker or model-read rule capture, run `hippo rules build`, `hippo refine` or `hippo remember --extract`, or have `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` set when `hippo sleep` runs, and one config line switches that last one off.',
+  body: 'Memories live in SQLite, in `.hippo/hippo.db` in each project and a global store in `~/.hippo/`, with markdown mirrors you can read, grep and commit. The package has zero runtime dependencies. Recall makes no network call by default. Text leaves your machine only if you turn on an API embedder, a reranker or model-read rule capture, run `hippo refine` or `hippo remember --extract`, have `ANTHROPIC_API_KEY` or `HIPPO_LLM_BASE_URL` set when `hippo sleep` runs, or use the rule page. On a Claude plan your own Claude Code writes that page from what you type, and `hippo rules off` stops it.',
 } as const;
 
 // Markdown; `links` keeps the three vs links on the site instead of sending them to GitHub.

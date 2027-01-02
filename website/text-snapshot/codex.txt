@@ -21,7 +21,7 @@ Codex has a Memories feature of its own, off by default, that writes local memor
 What the wrapper does
 After hippo hook install codex, each launch goes through hippo codex-run, which starts the real Codex. When Codex exits, a background worker runs hippo sleep and captures lessons from the session transcript into the folder's store, or into the global store when the folder has none.
 Local-first, MIT and shared across agents
-Hippo is MIT-licensed with zero runtime dependencies and makes zero language-model calls on save or recall. One exception: hippo sleep sends memory text to a model when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set. The same .hippo/ store feeds Codex, Claude Code, Cursor and any MCP client (shared memory guide, hippo vs Basic Memory).
+Hippo is MIT-licensed with zero runtime dependencies and makes zero language-model calls on save or recall. Two parts use a model: hippo sleep when ANTHROPIC_API_KEY or HIPPO_LLM_BASE_URL is set, and the page of your own rules, which your own Claude Code writes on your Claude plan until you run hippo rules off. The same .hippo/ store feeds Codex, Claude Code, Cursor and any MCP client (shared memory guide, hippo vs Basic Memory).
 Codex questions
 All N questions →
 Which open-source memory tools work with the Codex CLI without a cloud account? +

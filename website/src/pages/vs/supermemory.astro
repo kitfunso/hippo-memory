@@ -10,7 +10,7 @@ import { faqPageLd } from '../../content/readme';
 
 const title = 'hippo vs Supermemory: open-source local MIT memory with local MCP';
 const description =
-  'hippo and Supermemory compared on 22 November 2026. Supermemory ships a closed-source engine with Platform-only MCP and a 10,000-doc local cap; hippo is 100% MIT with local MCP, no cap and zero LLM calls.';
+  'hippo and Supermemory compared on 22 November 2026. Supermemory ships a closed-source engine with Platform-only MCP and a 10,000-doc local cap; hippo is 100% MIT with local MCP, no cap and zero LLM calls on save.';
 
 const rows = [
   { feature: 'Engine licence', hippo: '100% MIT open source', them: 'Closed-source engine & local binary (MIT plugins/SDKs)' },
@@ -44,8 +44,9 @@ const qa = [
         downloadable local binary are closed-source, its MCP server is Platform-only, and every save runs through an LLM.
         Hippo is 100% MIT open source, runs locally with zero runtime dependencies and zero LLM calls on save, includes a
         local MCP server and keeps readable markdown copies you can commit to git.
-        One exception: <code>hippo sleep</code> sends memory text to a model when
-        <code>ANTHROPIC_API_KEY</code> or <code>HIPPO_LLM_BASE_URL</code> is set.
+        Two parts use a model: <code>hippo sleep</code> when <code>ANTHROPIC_API_KEY</code> or
+        <code>HIPPO_LLM_BASE_URL</code> is set, and the page of your own rules, which your own Claude Code writes on your
+        Claude plan until you run <code>hippo rules off</code>.
       </p>
     </PageIntro>
 

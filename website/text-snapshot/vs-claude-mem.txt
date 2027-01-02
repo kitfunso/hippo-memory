@@ -37,7 +37,7 @@ All N questions →
 Why pick hippo over claude-mem? +
 Pick hippo if you want no model calls on save, capture or recall, zero daemon processes and plain markdown mirrors you can review in git pull requests. Hippo also ranks memories by outcome via hippo outcome --bad and supersedes outdated facts. On N repositories, Claude Code with Opus N repeated a corrected mistake N times in N with hippo's saving off and N times with it on. Its built-in memory was on in both.
 Does hippo need an Anthropic API key or extra model calls like claude-mem? +
-No. Saving, capturing rules and errors, and recalling memories in hippo make zero language-model calls and need no API key or cloud account.
+No. Saving, capturing rules and errors, and recalling memories in hippo make zero language-model calls and need no API key or cloud account. The page of your own rules is the one extra: on a Claude plan it uses a few small calls after a chat, and hippo rules off stops it.
 Agents
 Claude CodeCursorCodexShared memoryMCP serverMemory in GitRepeat mistakesLocal memory Compare
 hippo vs memNhippo vs Basic Memoryhippo vs claude-memhippo vs Cogneehippo vs Supermemoryhippo vs Zephippo vs Lettahippo vs mcp-memory-servicehippo vs agentmemoryCLAUDE.md vs memory Site

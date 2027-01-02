@@ -27,7 +27,7 @@ What memN ships today
 memN runs three ways, as a library, as a self-hosted server on Postgres, and as the hosted MemN platform. The open-source library needs a key for a language-model provider, OpenAI by default. Its MCP server is hosted and needs a MemN account and API key. On the hosted platform a background process marks an older memory superseded when a newer fact replaces it (memN docs (opens in new tab), checked N September N).
 When to pick which
 Pick hippo
-Pick hippo when the memory is for coding agents on your machine, and you want no account, no API key and no model in the loop, with lessons you can mark wrong and files you can commit.
+Pick hippo when the memory is for coding agents on your machine, and you want no account, no API key and no model call to save a memory, with lessons you can mark wrong and files you can commit.
 Pick memN
 Pick memN when you are building an app whose memory belongs to your end users, the case memN describes as "customer support chatbots, AI assistants, and autonomous systems", or when its higher answer score matters more to you than running locally.
 Get started with hippo
