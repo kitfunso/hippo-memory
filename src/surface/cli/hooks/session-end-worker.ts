@@ -93,8 +93,11 @@ async function runRulesIfDue(root: string, tenantId: string, mode: WorkerMode): 
   const now = cliInfra().clock().getTime();
   const due = (at: string): boolean => now - Date.parse(at) >= RUN_AFTER_MS;
   if (mode !== 'full' && !unreadChats().some((chat) => due(chat.at))) return;
-  const { runRules } = await import('../rules-auto.js');
-  await runRules(root, tenantId);
+  const [{ runRules }, { buildEveryPage }] = await Promise.all([
+    import('../rules-auto.js'),
+    import('../rules.js'),
+  ]);
+  await runRules({ root, tenantId, typedBuild: buildEveryPage });
 }
 
 const CLOSES: readonly WorkerMode[] = ['full', 'turn', 'notes'];

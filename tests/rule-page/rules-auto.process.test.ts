@@ -7,8 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonObject } from '../../src/base/util/json.js';
 import { switchedOn, type AutoOn, type RuleBook } from '../../src/domain/rule-page/book.js';
 import type { RulePage } from '../../src/domain/rule-page/page.js';
-import { readRuleBook, writeRuleBook } from '../../src/infra/rule-page-file.js';
+import { cleanPersonFiles } from '../../src/infra/files/person-files.js';
+import { oldPagePath, readRuleBook, takeRulePageLock, writeRuleBook } from '../../src/infra/rule-page-file.js';
+import { personFileStore } from '../../src/surface/open-store.js';
 import { fakeClaudeAnswers, fakeClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
+import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { hippoRun, hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { waitFor } from '../_helpers/wait-for.js';
@@ -546,5 +549,128 @@ describe('one project in a call and on a page', () => {
       [false, true],
     ]);
     expect([lines(A), lines(B)]).toEqual([['Always call the quokka first'], [HERON]]);
+  });
+});
+
+const TOMORROW = '2026-12-11T12:00:00.000Z';
+/** An older hippo left its page. */
+const leftOldPage = (): void => fs.writeFileSync(oldPagePath(global), JSON.stringify(paged([1, 'Old rule.'])));
+/** The calls of a typed build, which asks no question of a run. */
+const typedCalls = (): number => calls().filter((prompt) => !prompt.includes('\nNEW MESSAGES\n')).length;
+
+describe('the first build after an update', () => {
+  it('T22 builds one time as the typed command does, and then runs go on', () => {
+    leftOldPage();
+    worker(chat(inA, WALRUS));
+    const built = typedCalls();
+    expect([built > 0, calls().length]).toEqual([true, built]);
+    expect([onDisk().builtAt, lines(A), auto().read?.length, auto().calls?.n]).toEqual([NOW, [WALRUS], 1, built]);
+    const seen = starts().map((s) => `${s.argv[s.argv.indexOf('--setting-sources') + 1]} ${s.cwd}`);
+    expect(new Set(seen)).toEqual(new Set([`project ${global}`]));
+    vi.stubEnv('HIPPO_FAKE_NOW', TOMORROW);
+    worker(chat(inA, OTTER));
+    expect([typedCalls(), holding(OTTER), marks()]).toEqual([built, 1, []]);
+  });
+
+  it('T22 a first build that stops tries again the next day, not after the next reply', () => {
+    leftOldPage();
+    answerWith({ failOn: 'walrus' });
+    const one = chat(inA, WALRUS);
+    worker(one);
+    expect([onDisk().builtAt, auto().read, marks()]).toEqual([null, undefined, [`${one.id}.unread`]]);
+    expect(auto().stopped?.why).toContain('please log in');
+    answerWith();
+    const tried = typedCalls();
+    worker(one);
+    expect([typedCalls(), lines(A), onDisk().builtAt]).toEqual([tried, [WALRUS], null]);
+    vi.stubEnv('HIPPO_FAKE_NOW', TOMORROW);
+    worker(chat(inA, OTTER));
+    expect([typedCalls() > tried, onDisk().builtAt]).toEqual([true, TOMORROW]);
+  });
+
+  it('T22 a first build saves nothing over a drop typed during its call', async () => {
+    seed({}, { [A]: paged([7, 'Use tabs.']) });
+    leftOldPage();
+    const one = chat(inA, WALRUS);
+    const free = holdAnswers();
+    const run = inBackground(one);
+    await called(1);
+    rules('drop', '7');
+    const dropped = onDisk().pages;
+    free();
+    await run;
+    expect([onDisk().pages, onDisk().builtAt, calls().length]).toEqual([dropped, null, 1]);
+    expect(auto().stopped?.why).toContain('changed');
+  });
+});
+
+// In the hippo process only: it holds the page's lock itself and frees it at its first wait.
+const HELD_UNTIL_WAIT = `
+import { createRequire } from 'node:module';
+if (process.argv[1] === process.env.HIPPO) {
+  const { DatabaseSync } = createRequire(process.env.HIPPO)('node:sqlite');
+  const db = new DatabaseSync(process.env.HELD);
+  db.exec('BEGIN IMMEDIATE');
+  const wait = Atomics.wait;
+  let held = true;
+  Atomics.wait = (...args) => {
+    if (held) db.close();
+    held = false;
+    return wait(...args);
+  };
+}
+`;
+
+describe('the wait for the lock of the page', () => {
+  function heldUntilWait(): void {
+    const taken = takeRulePageLock(global).take;
+    if (taken.kind === 'taken') taken.lock.release();
+    const preload = path.join(dir, 'held.mjs');
+    fs.writeFileSync(preload, HELD_UNTIL_WAIT);
+    vi.stubEnv('NODE_OPTIONS', `--import=${pathToFileURL(preload).href}`);
+    vi.stubEnv('HIPPO', HIPPO_BIN);
+    vi.stubEnv('HELD', path.join(global, 'rule-pages.json.lock'));
+  }
+
+  it.each([[['drop', '7']], [['on']], [['off']], [['forget']]])('T24 rules %j waits, then works', (words) => {
+    seed({}, { [A]: paged([7, 'Use tabs.']) });
+    heldUntilWait();
+    rules(...words);
+  });
+
+  it('T24 forget --person waits, then cleans the pages', async () => {
+    seed({}, { [A]: paged([7, 'Ask Told first.']) });
+    const store = await personFileStore(global, 'default');
+    const { take } = takeRulePageLock(global);
+    if (take.kind !== 'taken') throw new Error(`no lock: ${take.kind}`);
+    const wait = vi.spyOn(Atomics, 'wait').mockImplementation(() => {
+      take.lock.release();
+      return 'timed-out';
+    });
+    cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Told'], store });
+    wait.mockRestore();
+    take.lock.release();
+    expect(lines(A).join()).not.toContain('Told');
+  });
+
+  it('T24 a run waits, so a paid answer is not lost', () => {
+    heldUntilWait();
+    worker(chat(inA, WALRUS));
+    expect(lines(A)).toEqual([WALRUS]);
+  });
+
+  it('T24 a chat start does not wait', () => {
+    writeRuleBook(global, { version: 2, pages: {}, nextLine: 1, readTo: null, builtAt: null, auto: 'told-next' });
+    vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', 'cli');
+    heldUntilWait();
+    const input = JSON.stringify({ session_id: 's1', hook_event_name: 'SessionStart' });
+    const r = hippoRun(['session-rules'], { cwd: inA, env: process.env, input });
+    expect([r.status, r.stdout.includes('systemMessage'), onDisk().auto]).toEqual([0, true, 'told-next']);
+  });
+
+  it('T24 hippo rules build does not wait', () => {
+    heldUntilWait();
+    const r = hippoRun(['rules', 'build'], { cwd: inA, env: process.env });
+    expect([r.status, r.stderr.includes('A build runs now'), calls()]).toEqual([1, true, []]);
   });
 });

@@ -178,7 +178,8 @@ function printHookOutput(text: string, reminder: string | undefined): Promise<bo
 function moveOn(printed: Waiting, now: string): void {
   try {
     const auto = printed === 'told-next' ? { since: now } : ('off' as const);
-    changeBook(cliGlobalRoot(), (book) => (book.auto === printed ? { ...book, auto } : null));
+    // No wait: a person waits on this hook.
+    changeBook(cliGlobalRoot(), (book) => (book.auto === printed ? { ...book, auto } : null), 0);
   } catch (error) {
     log.debug('session-rules: the switch was not saved', errorClassFields(error));
   }

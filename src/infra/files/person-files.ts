@@ -16,6 +16,7 @@ import { removeFile } from '../../host/atomic-write.js';
 import { latest, type RuleBook } from '../../domain/rule-page/book.js';
 import {
   isRulePageFile,
+  LOCK_WAIT_MS,
   oldPagePath,
   readOldPage,
   readRuleBook,
@@ -194,7 +195,7 @@ function pageWrites(folder: string, cut: (text: string) => string): (() => void)
 function cleanRulePages(folder: string, names: readonly string[]): void {
   const cut = (text: string): string => cutNames(text, names, MARK);
   if (pageWrites(folder, cut).length === 0) return;
-  const lock = takeRulePageLock(folder).take;
+  const lock = takeRulePageLock(folder, LOCK_WAIT_MS).take;
   if (lock.kind !== 'taken') {
     const pages = `${rulePagesPath(folder)} and ${oldPagePath(folder)}`;
     log.warn(without(names)(`another command holds the lock, so hippo did not change ${pages}`));
