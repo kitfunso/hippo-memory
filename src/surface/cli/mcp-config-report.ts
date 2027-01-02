@@ -41,10 +41,11 @@ function pasteLines(target: McpReportTarget, paste: McpPaste): string[] {
   return [];
 }
 
-const unreadableReason = (format: McpConfigFormat): string =>
-  format.kind === 'json'
-    ? 'has comments or is not a JSON object hippo can change'
-    : 'is not a TOML file hippo can change safely';
+function unreadableReason(format: McpConfigFormat): string {
+  if (format.kind !== 'json') return 'is not a TOML file hippo can change safely';
+  const object = 'is not a JSON object hippo can change';
+  return format.host.edit === 'jsonc' ? object : `has comments or ${object}`;
+}
 
 const addIfNoServer = (format: McpConfigFormat, tableKey?: McpConfigHost['key']): string[] =>
   format.kind === 'json'
@@ -68,7 +69,13 @@ const conflictKeys = (format: McpConfigFormat): string =>
     : 'conflicting';
 
 const invalidReason = (format: McpConfigFormat): string =>
-  (format.kind === 'json' ? format.host.invalid?.({}) : null) ?? 'is not a config the host accepts';
+  (format.kind === 'json' ? format.host.invalid?.reason : undefined) ??
+  'is not a config the host accepts';
+
+const pasteAfterMove = (format: McpConfigFormat): string[] =>
+  format.kind === 'json' && format.host.invalid?.paste
+    ? snippetLines(format, 'add').map((line) => `Or, after you moved them, ${line}`)
+    : [];
 
 const withTail = (head: string, tail: string[]): string[] =>
   tail.length === 0 ? [head] : [`${head}; ${tail[0]}`, ...tail.slice(1)];
@@ -79,7 +86,9 @@ export const mcpFailureLine = (file: string, failure: McpFailure, fix: string): 
 const INSTALL_LINES = {
   added: (file) => [`Added the "hippo" MCP server -> ${file}`],
   present: (file) => [`The "hippo" MCP server is already in ${file}`],
-  kept: (file) => [`hippo's MCP server is already in ${file}, set up by hand; left as it is`],
+  kept: (file) => [
+    `hippo's MCP server is already in ${file}, set up or changed by hand; left as it is`,
+  ],
   'user-owned': (file, target, paste) =>
     withTail(
       `Left the "hippo" MCP server in ${file} as it is: hippo did not write it`,
@@ -93,6 +102,7 @@ const INSTALL_LINES = {
   invalid: (file, target) => [
     `WARNING: ${file} was left unchanged: it ${invalidReason(target.format)}. ` +
       `Then run \`hippo hook install ${target.name}\``,
+    ...pasteAfterMove(target.format),
   ],
   'conflicting-keys': (file, target) => [
     `WARNING: ${file} was left unchanged: it defines both ${conflictKeys(target.format)}. ` +
@@ -107,7 +117,7 @@ const REMOVE_LINES = {
   removed: (file) => [`Removed the "hippo" MCP server from ${file}`],
   absent: (file) => [`No hippo MCP server found in ${file}`],
   kept: (file) => [
-    `Left hippo's MCP server in ${file}: it was set up by hand, ` +
+    `Left hippo's MCP server in ${file}: it was set up or changed by hand, ` +
       'so remove it by hand if you want it gone',
   ],
   'user-owned': (file) => [`Left the "hippo" MCP server in ${file}: hippo did not write it`],

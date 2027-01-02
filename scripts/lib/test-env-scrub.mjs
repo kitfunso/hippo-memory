@@ -18,6 +18,10 @@ export const AGENT_HOME_KEYS = Object.freeze([
   'OPENCLAW_PROFILE',
   'HERMES_HOME',
   'HERMES_DATA_DIR_SUFFIX',
+  'CLINE_MCP_SETTINGS_PATH',
+  'CLINE_DATA_DIR',
+  'CLINE_DIR',
+  'GROK_HOME',
 ]);
 
 export const ENV_SCRUBBED_IN_TESTS = Object.freeze([

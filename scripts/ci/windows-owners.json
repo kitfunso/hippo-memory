@@ -108,6 +108,14 @@
     "reason": "hooks"
   },
   {
+    "file": "tests/hooks/mcp-config-grok.test.ts",
+    "reason": "hooks"
+  },
+  {
+    "file": "tests/hooks/mcp-config-editors.test.ts",
+    "reason": "hooks"
+  },
+  {
     "file": "tests/hooks/codex-wrapper-metadata.test.ts",
     "reason": "hooks"
   },
