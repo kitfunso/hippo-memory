@@ -163,7 +163,11 @@ describe('claudeCodeLlm', () => {
     answerWith({ hang: true });
     const stop = new AbortController();
     const reply = send({ signal: stop.signal, timeoutMs: 4000 });
-    await waitFor(() => existsSync(record), { timeoutMs: 3000, what: 'the fake started' });
+    // The file is there before its text, so wait for the whole line.
+    await waitFor(() => existsSync(record) && readFileSync(record, 'utf8').endsWith('\n'), {
+      timeoutMs: 3000,
+      what: 'the fake started',
+    });
     stop.abort();
     expect(await reply).toEqual(request('the call was stopped'));
     await expectTreeGone();
