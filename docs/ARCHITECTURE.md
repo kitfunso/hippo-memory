@@ -277,7 +277,7 @@ Names, paths and facts in these notes are the ones at the time of the note. When
 - `saveDerivedSnapshot`: Per-field merge (X1): a tool-heavy tail whose only user turns are tool_result arrays derives an empty task even though the summary is non-empty.
 
 ### src/surface/capture/failure-caller.ts
-- `captureFailureForCaller`: The owner names the session binding and the failure log row. It writes a log row and no memory, so it does not ask the scope rule. The row names the project, so an error still asks the project write gate; a refusal writes no row. A log error is thrown, so the client's queue sends the failure again.
+- `captureFailureForCaller`: The owner names the session binding and the failure log row. It writes a log row and no memory, so it does not ask the scope rule. An error still asks the project write gate before its row, and a refusal writes no row; a skip does not ask, as before. A log error is thrown, so the client's queue sends the failure again.
 
 ### src/surface/capture/compaction-items-caller.ts
 - `saveCompactionItemsForCaller`: From this release on, the `remember` audit row of each saved item names the caller's subject, not the key's owner. Rows written before it keep the owner as their actor.
