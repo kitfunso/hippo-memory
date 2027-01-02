@@ -1221,6 +1221,7 @@ Limits:
 - A log that could not be fetched is tried again next time, but the daily run looks back one day only.
 - A very slow log can use all 20 seconds and hold back older runs.
 - A save that fails is not tried again.
+- A detached `HEAD`, or a branch that has another name on GitHub, reads nothing.
 - `merge_group`, `release` and `repository_dispatch` runs are not read, and `gh` lists at most 30 runs.
 - If `.hippo/checks-read.json` is damaged, hippo warns and reads no checks until you delete it.
 

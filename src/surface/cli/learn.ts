@@ -7,11 +7,10 @@ import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { expandHome } from '../../base/util/agent-homes.js';
 import { DEFAULT_LEARN_DAYS, truncateCodePointSafe } from '../../base/util/limits.js';
 import { plural } from '../../base/util/format.js';
-import { loadConfig } from '../../host/config-file.js';
 import type { FailedChecksRepo } from './failed-checks.js';
 import { runWatched } from './run-watched.js';
 import { rememberFailedCommand } from '../../api/memories/remember-local.js';
-import { cliApiContext } from './api-context.js';
+import { cliApiContext, cliConfig } from './api-context.js';
 import { printError } from './output.js';
 import { requireInit, learnFromRepo, type LearnFromRepoOptions } from './shared.js';
 import { type CommandContext, boolFlag, numberFlag, stringFlagOrExit } from './flag-values.js';
@@ -102,7 +101,8 @@ export async function handleLearn({ hippoRoot, tenantId, flags }: CommandContext
 
 /** With `failedChecks` switched on, also the branch's failed checks; off, nothing is loaded. */
 async function learnFromChecks(repo: FailedChecksRepo, label?: string): Promise<void> {
-  if (!loadConfig(repo.hippoRoot).failedChecks.enabled) return;
+  // The command's own reader, so a bad config value is not warned about twice.
+  if (!cliConfig(repo.hippoRoot).failedChecks.enabled) return;
   const { saveFailedChecks } = await import('./failed-checks.js');
   const saved = await saveFailedChecks(repo);
   const prefix = label ? `[${label}] ` : '';

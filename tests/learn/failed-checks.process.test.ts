@@ -417,6 +417,12 @@ describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed c
     expect(fs.readFileSync(path.join(p.store, '.gitignore'), 'utf8')).toBe(ignored);
   });
 
+  it('warns about a bad config value once, as before', () => {
+    const p = project();
+    fs.writeFileSync(path.join(p.store, 'config.json'), '{"decayBasis":"nope"}');
+    expect(p.learn().stderr.match(/decayBasis/g)).toHaveLength(1);
+  });
+
   it('keeps its own files out of git', () => {
     const p = project();
     oneRun(p);
