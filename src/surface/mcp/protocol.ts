@@ -8,13 +8,20 @@ import { INTERNAL_ERROR_MESSAGE } from '../../base/errors/http-errors.js';
 import { errorClassFields, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { currentRequestId } from '../../base/util/request-scope.js';
 import type { HippoConfig } from '../../base/config/config.js';
-import type { Actor as ApiActor, Context as ApiContext, ContextReach } from '../../api/index.js';
+import type {
+  Actor as ApiActor,
+  Context as ApiContext,
+  ContextReach,
+  SleepOptions,
+  SleepResult,
+} from '../../api/index.js';
 import { type ResolveProjectIdentityOptions } from '../../base/scope/project-identity.js';
 import { roleOrViewer, type Role } from '../../base/scope/role.js';
 import { hippoHomeDir } from '../../host/agent-homes.js';
 import { findHippoStoreDir } from '../../host/project-identity.js';
 import { type JsonValue, isJsonString } from '../../base/util/json.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
+import { onlyLooks } from './clean-up.js';
 import { errorReply, INTERNAL_ERROR, type McpRequest, type McpResponse } from './json-rpc.js';
 import type { CallerProject } from '../../api/prompt-hook.js';
 import type { HippoStore } from '../../base/ports/store-index.js';
@@ -126,6 +133,8 @@ export interface McpCaller<S extends RequiredStore = RequiredStore> {
   projectWriteGate?: ProjectWriteGate;
   /** Deadline for one gate call; unset, the 5000 ms default. */
   projectWriteGateTimeoutMs?: number;
+  /** Runs a sleep of the whole store; unset, this caller may not start one. */
+  sleep?: (ctx: ApiContext, opts: SleepOptions) => Promise<SleepResult>;
 }
 
 /** A tool's run for one call's arguments. */
@@ -177,6 +186,7 @@ export function mcpApiContext(ctx: McpCaller): ApiContext {
     callers: ctx.callers,
     clientKey: mcpClientKey(ctx),
     window: ctx.window,
+    countsNoUse: onlyLooks(ctx),
     infra: ctx.infra,
     signal: ctx.signal,
     detached: ctx.detached,

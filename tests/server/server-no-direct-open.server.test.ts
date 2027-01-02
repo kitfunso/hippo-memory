@@ -79,6 +79,7 @@ const SENDS = {
   'GET /v1/memories': { path: '/v1/memories?q=deploy' },
   'GET /v1/sessions/:id/assemble': { path: '/v1/sessions/s1/assemble' },
   'GET /v1/recall/drill/:id': { path: '/v1/recall/drill/$mem' },
+  'GET /v1/memories/:id': { path: '/v1/memories/$mem' },
   'POST /v1/memories/:id/supersede': {
     path: '/v1/memories/$mem/supersede',
     body: { content: 'deploy the eu cluster on monday' },
@@ -177,6 +178,10 @@ const TOOL_ARGS = {
   hippo_share: { id: 'mem_000000000000' },
   hippo_peers: {},
   hippo_predict_baserate: { class_tag: 'cutover' },
+  hippo_inspect: { id: 'mem_000000000000' },
+  hippo_supersede: { id: 'mem_000000000000', text: 'the canary needs twenty minutes of traffic' },
+  hippo_forget: { id: 'mem_000000000000' },
+  hippo_sleep: {},
 } satisfies Record<string, JsonValue>;
 
 // The one route and two tools that need hippo.db's local files answer 501 by design under any other store.

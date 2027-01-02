@@ -10,7 +10,11 @@ const OFF_ON_SHARED: ReadonlyMap<string, string> = new Map([
   ['hippo_resolve', 'tombstones across every project; the admin resolves with the CLI'],
   ['hippo_peers', "lists the server's own global store, not the repos that share this one"],
 ]);
-const OPEN_WITHOUT_PROJECT: ReadonlySet<string> = new Set(['hippo_predict_baserate']);
+// hippo_sleep says itself who may run it.
+const OPEN_WITHOUT_PROJECT: ReadonlySet<string> = new Set([
+  'hippo_predict_baserate',
+  'hippo_sleep',
+]);
 
 const OFF_ON_SHARED_STDIO: ReadonlySet<string> = new Set(['hippo_share', 'hippo_peers']);
 

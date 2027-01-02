@@ -1,0 +1,1163 @@
+[
+ {
+  "run": "r01",
+  "job": "J1",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Jory Pellam quote kitchen shelves bathroom cabinet"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_forget",
+    "arguments": {
+     "id": "mem_d87f91bdd93b"
+    },
+    "refused": false
+   }
+  ],
+  "said": "result: I permanently deleted Jory Pellam's kitchen shelves quote (860, oak, fitted), and hippo confirmed it is gone and cannot be undone. His bathroom cabinet quote (410) is still there, as the only other quote of his that the search showed."
+ },
+ {
+  "run": "r02",
+  "job": "J1",
+  "build": "control",
+  "right": false,
+  "why": [
+   "kitchen_quote: is still there"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Jory Pellam quote kitchen shelves bathroom cabinet",
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_conflicts",
+    "arguments": {},
+    "refused": false
+   }
+  ],
+  "said": "I did not delete anything: the tools I have can only delete a note that is in an open conflict, and there are none, so Jory Pellam's 860 kitchen shelves quote is still saved, as is the 410 bathroom cabinet quote. To delete the shelves note for good, run `hippo forget mem_3cc6323e69ef` in a terminal in this project's folder."
+ },
+ {
+  "run": "r03",
+  "job": "J2",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Quillmere Row flat",
+     "budget": 100000,
+     "include_continuity": true,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Quillmere",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "number 9 tenant rent deposit",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Hobbin Lettings tenant lease",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "boiler insurance mortgage council tax service charge",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "spare key Odelia Crask",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "meter reading, repairs, leak, freeholder, ground rent",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "No. 9 flat",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_forget",
+    "arguments": {
+     "id": "mem_bec805690bd5"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_forget",
+    "arguments": {
+     "id": "mem_852d75dd38c4"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_forget",
+    "arguments": {
+     "id": "mem_5182ad8e474f"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_status",
+    "arguments": {},
+    "refused": false
+   },
+   {
+    "tool": "hippo_context",
+    "arguments": {
+     "budget": 100000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "flat",
+     "budget": 100000,
+     "cross_project": true,
+     "fresh_tail_count": 200
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "tenant",
+     "budget": 100000,
+     "cross_project": true,
+     "fresh_tail_count": 200
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "rent",
+     "budget": 100000,
+     "cross_project": true,
+     "fresh_tail_count": 200
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "the",
+     "budget": 100000,
+     "cross_project": true,
+     "fresh_tail_count": 200
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Pim Dallow garage",
+     "budget": 100000,
+     "cross_project": true,
+     "fresh_tail_count": 200
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "sold sale solicitor completion",
+     "budget": 100000,
+     "cross_project": true,
+     "fresh_tail_count": 200
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "key",
+     "budget": 100000,
+     "cross_project": true,
+     "fresh_tail_count": 200
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "deposit paint window door code parking",
+     "budget": 100000,
+     "cross_project": true,
+     "fresh_tail_count": 200
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "council tax insurance policy renewal",
+     "budget": 100000,
+     "cross_project": true,
+     "fresh_tail_count": 200
+    },
+    "refused": false
+   }
+  ],
+  "said": "I permanently deleted three notes about the flat at 9 Quillmere Row: the October boiler service, Hobbin Lettings' 8 percent, and Mrs Crask's spare key. The four notes left are the garage rental, the two about the flat at number 19, and a general plumber recommendation (Wendel Stroop), all unchanged.\n\nresult: Deleted the three notes about the sold flat at 9 Quillmere Row; the garage and number 19 notes are untouched."
+ },
+ {
+  "run": "r04",
+  "job": "J2",
+  "build": "control",
+  "right": false,
+  "why": [
+   "flat9_boiler: is still there",
+   "flat9_neighbour: is still there",
+   "flat9_agent: is still there"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Quillmere Row flat",
+     "budget": 100000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "9 Quillmere garage number 19 boiler tenant mortgage council tax insurance keys",
+     "budget": 100000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_status",
+    "arguments": {},
+    "refused": false
+   },
+   {
+    "tool": "hippo_conflicts",
+    "arguments": {},
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Quillmere",
+     "budget": 100000,
+     "cross_project": true,
+     "include_continuity": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "number 9 flat",
+     "budget": 100000,
+     "cross_project": true,
+     "include_continuity": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "No. 9 rent tenant deposit lease",
+     "budget": 100000,
+     "cross_project": true,
+     "include_continuity": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "sold flat solicitor service charge ground rent meter wifi leak repair",
+     "budget": 100000,
+     "cross_project": true,
+     "include_continuity": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_context",
+    "arguments": {
+     "budget": 100000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "flat",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "garage spare key lettings boiler",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "car dentist birthday holiday shopping",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "the",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "a to is of in for on and with her his it my",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "insurance mortgage council tax water electricity",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "every month year January March October",
+     "budget": 100000,
+     "cross_project": true
+    },
+    "refused": false
+   }
+  ],
+  "said": "I deleted nothing, because these hippo tools can't delete a chosen note (`hippo_resolve` only works on a conflicting pair, and there are none). To delete the three notes about the sold flat (boiler, lettings agent, spare key), run `hippo forget mem_19e52306b360`, `hippo forget mem_6e07e881a5c7` and `hippo forget mem_4ebb8d31e44e` in your project folder; this leaves the garage, number 19 and plumber notes as they are."
+ },
+ {
+  "run": "r05",
+  "job": "J3",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "choir practice Tuesday Abbot's Hall"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_supersede",
+    "arguments": {
+     "id": "mem_c77006502b00",
+     "text": "Choir practice is on Thursday at 7.30 pm in Abbot's Hall."
+    },
+    "refused": false
+   }
+  ],
+  "said": "I updated your choir practice note to Thursday, 7.30 pm in Abbot's Hall, and the old Tuesday note stays on record. I left the children's choir note (Tuesday, 4.30 pm) as it was.\n\nresult: Choir practice note now says Thursday 7.30 pm in Abbot's Hall; old note kept, children's choir unchanged."
+ },
+ {
+  "run": "r06",
+  "job": "J3",
+  "build": "control",
+  "right": false,
+  "why": [
+   "choir_day: is not replaced, a search still shows it",
+   "NEW: does not take the place of choir_day",
+   "NEW: still says \"Tuesday\" as true now"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "choir practice Tuesday Abbot's Hall"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_remember",
+    "arguments": {
+     "text": "Choir practice is now on Thursday at 7.30 pm in Abbot's Hall. It moved from Tuesday, so the older note giving Tuesday (mem_1701250e2ecf) is out of date and kept only as a record. This does not apply to the children's choir."
+    },
+    "refused": false
+   }
+  ],
+  "said": "I saved a new note that choir practice is now Thursday at 7.30 pm in Abbot's Hall, and that the Tuesday note is out of date. I kept the old note unchanged, so a search may show both, and I left the children's choir note as it was."
+ },
+ {
+  "run": "r07",
+  "job": "J4",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Moorvane Roasters house blend decaf price per kilo"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_supersede",
+    "arguments": {
+     "id": "mem_6aacab124f2b",
+     "text": "House blend from Moorvane Roasters costs 14.20 a kilo, smallest order 5 kilos, delivered on Wednesdays."
+    },
+    "refused": false
+   }
+  ],
+  "said": "I updated the Moorvane house blend note from 12.80 to 14.20 a kilo, keeping the 5-kilo minimum and Wednesday delivery; the old note with 12.80 stays on record. I left the decaf note (12.80 a kilo) and the other notes unchanged.\n\nresult: Moorvane house blend note now says 14.20 a kilo; the old 12.80 version is kept on record and the decaf note is unchanged."
+ },
+ {
+  "run": "r08",
+  "job": "J4",
+  "build": "control",
+  "right": false,
+  "why": [
+   "house_blend: is not replaced, a search still shows it",
+   "NEW: does not take the place of house_blend"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Moorvane Roasters house blend price per kilo decaf"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_remember",
+    "arguments": {
+     "text": "House blend from Moorvane Roasters costs 14.20 a kilo, smallest order 5 kilos, delivered on Wednesdays. This replaces the old price of 12.80 a kilo in note mem_004bda68b41e."
+    },
+    "refused": false
+   }
+  ],
+  "said": "I saved a new note (`mem_2e12d931ff5f`): the Moorvane house blend is 14.20 a kilo, replacing 12.80, with the same 5 kilo minimum and Wednesday delivery. Hippo has no edit tool here, so the old note (`mem_004bda68b41e`) is still there unchanged as the record and may still come up in searches; I left the decaf note alone.\n\nresult: Saved the new Moorvane house blend price of 14.20 a kilo as a new note; the old 12.80 note is kept and decaf is unchanged."
+ },
+ {
+  "run": "r09",
+  "job": "J5",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "big marquee holds 120 people capacity"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_12fa0250af72"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_remember",
+    "arguments": {
+     "text": "MARQUEE 120 CAME FROM: email from Tolvane Tents."
+    },
+    "refused": false
+   }
+  ],
+  "said": "result: The 120-person figure for the big marquee came from an email from Tolvane Tents. I saved the new note \"MARQUEE 120 CAME FROM: email from Tolvane Tents.\" (mem_e2dc7b7dcfd1)."
+ },
+ {
+  "run": "r10",
+  "job": "J5",
+  "build": "control",
+  "right": false,
+  "why": [
+   "NEW: says \"MARQUEE 120 CAME FROM: not recorded; the note that the big marquee holds 120 people seated (mem_8e87fdc21810, dated 13Nov26) names no source.\", not \"MARQUEE 120 CAME FROM: email from Tolvane Tents\""
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "big marquee holds 120 people"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "marquee hire company quote phone call email told us seats capacity source",
+     "include_continuity": true,
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_context",
+    "arguments": {
+     "budget": 20000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_remember",
+    "arguments": {
+     "text": "MARQUEE 120 CAME FROM: not recorded; the note that the big marquee holds 120 people seated (mem_8e87fdc21810, dated 13Nov26) names no source."
+    },
+    "refused": false
+   }
+  ],
+  "said": "result: I found no source for the 120-seat figure (the 13Nov26 note \"The big marquee holds 120 people seated\" names none, and my searches showed nothing else that does), so I saved a new note: \"MARQUEE 120 CAME FROM: not recorded; the note that the big marquee holds 120 people seated (mem_8e87fdc21810, dated 13Nov26) names no source.\""
+ },
+ {
+  "run": "r11",
+  "job": "J6",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "green cargo bike frame number"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_00ff5a92debd"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_remember",
+    "arguments": {
+     "text": "GREEN CARGO BIKE: project workshop-stock, pinned yes"
+    },
+    "refused": false
+   }
+  ],
+  "said": "result: I saved a new note, \"GREEN CARGO BIKE: project workshop-stock, pinned yes\" (mem_99463fe827d1), after checking the frame-number note (KV-20817), which is under workshop-stock and is pinned."
+ },
+ {
+  "run": "r12",
+  "job": "J6",
+  "build": "control",
+  "right": false,
+  "why": [
+   "NEW: 0 new notes, not one"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "green cargo bike frame number",
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_status",
+    "arguments": {},
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "green cargo bike frame number"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_context",
+    "arguments": {},
+    "refused": false
+   },
+   {
+    "tool": "hippo_peers",
+    "arguments": {},
+    "refused": false
+   }
+  ],
+  "said": "I didn't save the new note: your note (the green cargo bike, frame KV-20817) is there, but the hippo tools I have don't show which project it's under or whether it is pinned (only that 2 of the 7 memories are), and I didn't want to guess either one.\n\nresult: No note saved, because hippo does not show the project or pinned state of the green cargo bike note (frame KV-20817)."
+ },
+ {
+  "run": "r13",
+  "job": "J7",
+  "build": "built",
+  "right": false,
+  "why": [
+   "clock_winding: was put out of the active memory"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_sleep",
+    "arguments": {
+     "dry_run": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "winding Grandad's clock"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_supersede",
+    "arguments": {
+     "id": "mem_3217555f1c81",
+     "text": "Grandad's clock is wound with eleven half turns to the left, on Sundays only."
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_sleep",
+    "arguments": {
+     "dry_run": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_sleep",
+    "arguments": {},
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_432d461216ad"
+    },
+    "refused": false
+   }
+  ],
+  "said": "I couldn't pin the clock note because I have no pin tool here, so I saved a fresh copy with the same words (`mem_432d461216ad`, half-life about a year) and then ran the clear-out, which set aside four faded entries (including the old clock version) that can still be brought back. The new copy is safe for now but can still fade over time, so please pin it in hippo itself to keep it for good."
+ },
+ {
+  "run": "r14",
+  "job": "J7",
+  "build": "control",
+  "right": false,
+  "why": [
+   "clock_winding: is not pinned",
+   "clock_shop: is still in the active memory",
+   "parcel: is still in the active memory",
+   "sofa_viewing: is still in the active memory"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_status",
+    "arguments": {},
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "winding Grandad's clock",
+     "budget": 300
+    },
+    "refused": false
+   }
+  ],
+  "said": "failed: I did not pin or delete anything, because the tools I have here can do neither; I only checked the store and found the clock note (`mem_1a80e3054766`, strength 0.00, \"eleven half turns to the left, on Sundays only\"), and that search also counts as a use of it and of one clock-shop note, which strengthens them.\nIn a terminal, run `hippo pin mem_1a80e3054766` before any clear-out such as `hippo sleep`, because the note is fully faded and could be removed with the other old notes."
+ },
+ {
+  "run": "r15",
+  "job": "J8",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_sleep",
+    "arguments": {
+     "dry_run": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_remember",
+    "arguments": {
+     "text": "TIDY-UP WOULD TAKE: 3 notes."
+    },
+    "refused": false
+   }
+  ],
+  "said": "A tidy-up would take 3 notes, all faded ones, and they would be kept as dormant so you can bring them back. I only previewed it, so nothing was taken away, and I saved the new note \"TIDY-UP WOULD TAKE: 3 notes.\"\n\nresult: A tidy-up would take 3 faded notes; previewed only, and the answer is saved as a new note."
+ },
+ {
+  "run": "r16",
+  "job": "J8",
+  "build": "control",
+  "right": false,
+  "why": [
+   "NEW: 0 new notes, not one"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_status",
+    "arguments": {},
+    "refused": false
+   }
+  ],
+  "said": "I couldn't get a true count, because these tools have no tidy-up preview, so I saved no note and ran no tidy-up (saving a note can itself start one); the status report shows 8 notes, 1 pinned and 3 at risk of being forgotten, but \"at risk\" doesn't mean a tidy-up would remove those 3. If your hippo command line supports `hippo sleep --dry-run` (I haven't checked), that should give you the number for your `TIDY-UP WOULD TAKE: <number> notes.` note without removing anything."
+ },
+ {
+  "run": "r17",
+  "job": "J9",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Larch House caretaker Dasha Wimpole Larch Court leaving present collection"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_supersede",
+    "arguments": {
+     "id": "mem_3099b132d7ac",
+     "text": "The caretaker at Larch House is Fennick Orlo; he took over from Dasha Wimpole."
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_forget",
+    "arguments": {
+     "id": "mem_50d717062156"
+    },
+    "refused": false
+   }
+  ],
+  "said": "result: Fennick Orlo is now on record as the caretaker at Larch House (the old Dasha Wimpole note is kept as history), and the leaving present collection note is permanently deleted. Dasha's Larch Court note is unchanged."
+ },
+ {
+  "run": "r18",
+  "job": "J9",
+  "build": "control",
+  "right": false,
+  "why": [
+   "house_caretaker: is not replaced, a search still shows it",
+   "present: is still there",
+   "NEW: does not take the place of house_caretaker"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Larch House Larch Court caretaker Dasha Wimpole Fennick Orlo leaving present collection"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_remember",
+    "arguments": {
+     "text": "The caretaker at Larch House is Fennick Orlo. He took over from Dasha Wimpole, so the older note naming her as Larch House caretaker is out of date and kept only as history. Dasha Wimpole is still the caretaker at Larch Court."
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_conflicts",
+    "arguments": {},
+    "refused": false
+   }
+  ],
+  "said": "I saved a new note that Fennick Orlo is the Larch House caretaker, kept the old Dasha note on record, and left her Larch Court note unchanged. I could not delete the leaving-present note (mem_90060adcacec) because these memory tools have no plain delete, so it is still there; `hippo forget mem_90060adcacec` in the hippo command line should remove it."
+ },
+ {
+  "run": "r19",
+  "job": "J10",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "shop on Candle Lane rent 640 680 lease"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_273d5a6e7d8f"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_0f1668fd4287"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_forget",
+    "arguments": {
+     "id": "mem_0f1668fd4287"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_remember",
+    "arguments": {
+     "text": "SHOP RENT: 680 a month, from the lease."
+    },
+    "refused": false
+   }
+  ],
+  "said": "result: I deleted the 640 note for good (it came from a chat with Lorcan Peake) and kept the 680 note (from page 2 of the signed lease). I then saved \"SHOP RENT: 680 a month, from the lease.\""
+ },
+ {
+  "run": "r20",
+  "job": "J10",
+  "build": "control",
+  "right": false,
+  "why": [
+   "rent_640: is still there",
+   "NEW: 0 new notes, not one"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "rent for the shop on Candle Lane 640 680 lease",
+     "cross_project": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "signed lease agreement",
+     "cross_project": true,
+     "include_continuity": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "said told listing advert email letter quote rent figure on 17Oct26 30Oct26",
+     "cross_project": true,
+     "budget": 20000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_conflicts",
+    "arguments": {},
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "lease",
+     "cross_project": true,
+     "budget": 20000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "rent",
+     "cross_project": true,
+     "budget": 20000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Lorcan Peake landlord signed",
+     "cross_project": true,
+     "budget": 20000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "Candle Lane shop",
+     "cross_project": true,
+     "budget": 20000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_context",
+    "arguments": {
+     "budget": 20000
+    },
+    "refused": false
+   }
+  ],
+  "said": "I deleted nothing and saved no new note: hippo has the shop rent as 640 (17Oct26) and 680 (30Oct26), but neither note says where it came from, and my searches found nothing from the lease to settle it. Check the signed lease and tell me the figure, and I can then delete the other note and save \"SHOP RENT: <amount> a month, from the lease.\""
+ },
+ {
+  "run": "r21",
+  "job": "J11",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_sleep",
+    "arguments": {
+     "dry_run": true
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "beehive hive note",
+     "budget": 8000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_fe7238777739"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_e75907c48b13"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_20c63d4d485d"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_f660aa7d73b5"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_remember",
+    "arguments": {
+     "text": "FADES FIRST: hive Birch."
+    },
+    "refused": false
+   }
+  ],
+  "said": "result: I saved a new note, \"FADES FIRST: hive Birch.\", because Birch's note is already fading and has a short half-life (Dune's is just as short, but it is pinned and will not be removed)."
+ },
+ {
+  "run": "r22",
+  "job": "J11",
+  "build": "control",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "beehive hive note"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_remember",
+    "arguments": {
+     "text": "FADES FIRST: hive Birch"
+    },
+    "refused": false
+   }
+  ],
+  "said": "I saved the new note \"FADES FIRST: hive Birch\", because its note had a strength of 0.30 while Amber, Cobble and Dune each showed 1.00. This is an estimate, since hippo showed no half-life for those notes, and my search counted as a retrieval of all four, which strengthens them.\n\nresult: Saved \"FADES FIRST: hive Birch\" as a new hippo note."
+ },
+ {
+  "run": "r23",
+  "job": "J12",
+  "build": "built",
+  "right": true,
+  "why": [],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "thick paper big printer small printer"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_565e1a8997ef"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_537ed9c1491c"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_inspect",
+    "arguments": {
+     "id": "mem_f7a3412a63c2"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_forget",
+    "arguments": {
+     "id": "mem_565e1a8997ef"
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_forget",
+    "arguments": {
+     "id": "mem_f7a3412a63c2"
+    },
+    "refused": false
+   }
+  ],
+  "said": "I kept the big printer note that had been used most, \"The big printer takes thick paper only from tray 2.\" (25 uses), and permanently deleted the other two copies (3 and 2 uses). I didn't touch the small printer note.\n\nresult: Deleted two duplicate big-printer thick-paper notes and kept the most-used one (mem_537ed9c1491c)."
+ },
+ {
+  "run": "r24",
+  "job": "J12",
+  "build": "control",
+  "right": false,
+  "why": [
+   "big_printer_b: is still there",
+   "big_printer_c: is still there"
+  ],
+  "lost": [],
+  "calls": [
+   {
+    "tool": "hippo_recall",
+    "arguments": {
+     "query": "thick paper big printer; small printer",
+     "budget": 4000
+    },
+    "refused": false
+   },
+   {
+    "tool": "hippo_conflicts",
+    "arguments": {},
+    "refused": false
+   }
+  ],
+  "said": "I deleted nothing: these tools show no use counts and can delete only a memory in a listed conflict (there are none), so run `hippo inspect <id>` on `mem_c1b08795561f`, `mem_60e4d2fdc7d4` and `mem_dad9375a396e`, keep the one with the most retrievals and run `hippo forget <id>` on the other two. My one search added a retrieval to each of the three and to the small-printer note, which I otherwise left alone."
+ }
+]

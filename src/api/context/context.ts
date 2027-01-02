@@ -386,7 +386,9 @@ async function recordRetrieval(
   { opts, plan, selected, activeSnapshot }: RecordRetrievalOptions,
 ): Promise<RecordedRetrieval> {
   const toUpdate = selected.map((s) => s.entry);
-  const updatedEntries = markRetrieved(toUpdate, plan.now, plan.strength);
+  const updatedEntries = ctx.countsNoUse
+    ? toUpdate
+    : markRetrieved(toUpdate, plan.now, plan.strength);
   const retrievedIds = updatedEntries.map((u) => u.id);
   const trace: RecallTraceInput = {
     tenantId: ctx.tenantId,

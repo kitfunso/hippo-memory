@@ -46,6 +46,8 @@ import {
   runShareTool,
   runPeersTool,
 } from './admin-tools.js';
+import { runSleepTool } from './sleep-tool.js';
+import { runForgetTool, runInspectTool, runSupersedeTool } from './upkeep-tools.js';
 import { sharedStoreRefusal } from './shared-gate.js';
 import {
   errorReply,
@@ -128,6 +130,10 @@ const TOOL_ROWS: ReadonlyMap<string, ToolRow> = new Map<string, ToolRow>([
   ['hippo_resolve', needing(['conflicts'], runResolveTool)],
   ['hippo_share', localTool(runShareTool)],
   ['hippo_peers', localTool(runPeersTool)],
+  ['hippo_forget', anyStore(runForgetTool)],
+  ['hippo_supersede', anyStore(runSupersedeTool)],
+  ['hippo_inspect', anyStore(runInspectTool)],
+  ['hippo_sleep', anyStore(runSleepTool)],
 ]);
 
 /** The tools a host serves on `proved`, each need checked here once and each call run on

@@ -13,6 +13,7 @@ import {
 import { isQuarantineScope, isSuperseded } from './liveness.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from './stale-mark.js';
 import { calculateStrength, type StrengthModel } from './strength.js';
+import { isPersonalScope } from '../util/same-text.js';
 import { searchTags } from '../util/trust-tags.js';
 
 /** An imported agent memory is kept for good: the agent's note file is its record. It needs its
@@ -39,6 +40,17 @@ export function isKeptForGood(
 /** True for a row that waits in the review queue or was rejected: no automatic pass touches it. */
 export function staysForReview(row: Pick<MemoryEntry, 'scope' | 'supersededBy'>): boolean {
   return isQuarantineScope(row.scope) && !isSuperseded(row);
+}
+
+// Learn and session end read the same source again, so without a tombstone the text would come back.
+const RELEARNED = new Set(['git-learn', 'git', 'auto-promote']);
+
+/** Whether a forget of `row` leaves a tombstone, so that no one can save its words again. */
+export function leavesTombstone(
+  row: Pick<MemoryEntry, 'source' | 'scope' | 'supersededBy'>,
+): boolean {
+  // A tombstone is tenant-wide, so one made from personal text would show its reason to everyone.
+  return RELEARNED.has(row.source) && !staysForReview(row) && !isPersonalScope(row.scope);
 }
 
 export function canAutoDelete(

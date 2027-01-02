@@ -11,4 +11,4 @@ index 48d084ddd..094299773 100644
 +    const made = all.filter((row) => row.extractedFrom || row.tags.includes(REFINED_TAG));
      for (const copy of await sharedCopiesOf(ctx, gone, made)) {
        const faded = 'dormantAt' in copy;
-       if (promoted === 'keep' && copy.source?.startsWith('promoted:')) {
+       const isPromoted = promoted === 'keep' && copy.source?.startsWith('promoted:');

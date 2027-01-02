@@ -1,7 +1,7 @@
 // What a root keeps for the callers it serves. A server, the stdio host and a CLI process each
 // build one and hand it down on the Context, so no module holds caller state and no test resets
 // one.
-import { RecentRecalls } from './recall/last-recalled.js';
+import { RecentClients } from './recall/last-recalled.js';
 import type { RecallSurface, RingBuffer } from './recall/session-rings.js';
 import type { AutoSleepRunner } from './sleep/auto-sleep.js';
 import type { StoreWith } from '../base/ports/store.js';
@@ -34,12 +34,31 @@ export function autoSleepHost(start: AutoSleepStart): AutoSleepHost {
   return { ...start, latch: { held: false } };
 }
 
+/** What a sleep took out of active memory, or a dry run would take. */
+export interface SleepTaken {
+  /** Epoch ms. */
+  readonly at: number;
+  readonly ids: readonly string[];
+  readonly copies: number;
+  readonly junk: number;
+}
+
+/** One chat's clean-up. */
+export interface CleanUp {
+  /** Epoch ms until which this chat's recalls count no use. */
+  readonly lookUntil: number;
+  /** What its last dry run found, until a real sleep follows. */
+  readonly dryRun?: SleepTaken;
+}
+
 export interface CallerState {
   /** Each surface's session rings, so a repeat on one surface is a first recall on another. */
   readonly rings: Readonly<Record<RecallSurface, Map<string, RingBuffer>>>;
   /** Each client's last shown ids, keyed by `Context.clientKey`, so its next outcome with no ids
    * lands on them. */
   readonly lastShown: Map<string, string[]>;
+  /** Each chat that called hippo_sleep, by the key its surface makes. */
+  readonly cleanUps: Map<string, CleanUp>;
   /** Absent where a write starts no sleep: the CLI, or a server started with `autoSleep: false`. */
   readonly autoSleep?: AutoSleepHost;
 }
@@ -47,7 +66,8 @@ export interface CallerState {
 export function createCallerState(autoSleep?: AutoSleepStart): CallerState {
   return {
     rings: { cli: new Map(), mcp: new Map(), http: new Map() },
-    lastShown: new RecentRecalls(),
+    lastShown: new RecentClients(),
+    cleanUps: new RecentClients(),
     ...(autoSleep !== undefined && { autoSleep: autoSleepHost(autoSleep) }),
   };
 }

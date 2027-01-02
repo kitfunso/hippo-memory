@@ -121,6 +121,8 @@ export interface Context {
   readonly clientKey?: string;
   /** The client window this request came from, 16 hex; absent, a read counts for each window. */
   readonly window?: string | undefined;
+  /** Set while the caller only looks around a clean-up: a memory shown then counts no use. */
+  readonly countsNoUse?: boolean;
   /** The client session this request came from, for a command that knows its session and not its
    * window. */
   readonly clientSession?: string | undefined;

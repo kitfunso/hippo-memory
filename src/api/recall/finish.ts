@@ -44,10 +44,8 @@ export function strengthenOf(
   ctx: Context,
   ids: readonly string[],
 ): NonNullable<RecallWrites['strengthen']> {
-  return {
-    ids,
-    opts: { tenantId: ctx.tenantId, recallBoostAblated: !strengthOf(ctx).recallStrengthens },
-  };
+  const recallBoostAblated = ctx.countsNoUse === true || !strengthOf(ctx).recallStrengthens;
+  return { ids, opts: { tenantId: ctx.tenantId, recallBoostAblated } };
 }
 
 type RecallAuditMetadata = Readonly<Record<string, string | number | null>>;

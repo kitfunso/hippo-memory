@@ -18,8 +18,8 @@ index 3bdf404e6..db177cfad 100644
 -import { errorFields, log } from '../../../base/util/log.js';
  import type { MemoryId } from '../../../base/memory/memory-id.js';
  import type { MemoryEntry } from '../../../base/memory/entry.js';
- import { staysForReview } from '../../../base/memory/keep-rules.js';
-@@ -41,19 +40,10 @@ interface ArchivedMemoryRow {
+ import { leavesTombstone } from '../../../base/memory/keep-rules.js';
+@@ -40,19 +39,10 @@ interface ArchivedMemoryRow {
  /** Stamps the archived copy of `memoryId` as having its markdown mirror cleaned at `at`; a busy store
   * leaves it unstamped for the reaper, since the change it follows has already committed. */
  export function markMirrorCleaned(db: DatabaseSyncLike, memoryId: MemoryId, at: string): void {

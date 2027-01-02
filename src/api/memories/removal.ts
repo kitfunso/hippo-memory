@@ -17,7 +17,7 @@ import { duplicateKey, heldTexts, identityText } from '../../base/util/same-text
 import { removeDormantRow, removeRow } from '../../domain/trust/reject-flow.js';
 import { globalTargetOf } from '../infra.js';
 import type { Context, ContextWith } from '../types.js';
-import type { HoldingRow, RemovedChatCopies } from './forget-copies.js';
+import type { HoldingRow, PinSparing, RemovedChatCopies } from './forget-copies.js';
 
 /** A row that went with the memory: a merged memory or a fact made from it, the row that an import
  * replaced with it, a copy that hippo saved from the chat, or one in the operator's global store. */
@@ -29,16 +29,18 @@ export interface AlsoRemoved {
   pinned?: true;
 }
 
-/** A copy a person promoted; a `raw` one goes only with an archive. */
+/** A copy a person promoted or pinned; a `raw` one goes only with an archive. */
 export interface KeptCopy {
   readonly id: string;
   raw?: true;
+  /** Set when only the pin kept it. */
+  pinned?: true;
 }
 
 /** Each part is set only when there is something to say. */
 export interface RemovalReport {
   alsoRemoved?: readonly AlsoRemoved[];
-  /** The promoted copies a forget leaves in the global store. */
+  /** The promoted copies, and for an agent the pinned ones, a forget leaves in the global store. */
   keptCopies?: readonly KeptCopy[];
   /** Ids of a person's own edits of a merged memory that went, oldest first; they stay. */
   keptEdits?: readonly string[];
@@ -218,7 +220,7 @@ interface RemovedCopies {
   readonly error?: string;
 }
 
-interface CopyRemoval {
+interface CopyRemoval extends PinSparing {
   readonly promoted: 'keep' | 'remove';
   /** Set when the rows stay on record, under a newer text or hidden for good. */
   readonly replaced?: boolean;
@@ -261,7 +263,7 @@ export async function sharedCopiesOf(
 export async function removeSharedCopies(
   ctx: Context,
   gone: readonly MemoryEntry[],
-  { promoted, replaced, unasked }: CopyRemoval,
+  { promoted, replaced, unasked, sparePinned }: CopyRemoval,
 ): Promise<RemovedCopies> {
   const sources = gone.filter((row) => !isSharedCopy(row));
   const store = globalBeside(ctx);
@@ -272,10 +274,12 @@ export async function removeSharedCopies(
     const made = replaced ? await madeFrom(ctx, sources) : [];
     for (const copy of await sharedCopiesOf(ctx, gone, made)) {
       const faded = 'dormantAt' in copy;
-      if (promoted === 'keep' && copy.source?.startsWith('promoted:')) {
-        done.kept.push(
-          !faded && copy.kind === 'raw' ? { id: copy.id, raw: true } : { id: copy.id },
-        );
+      const isPromoted = promoted === 'keep' && copy.source?.startsWith('promoted:');
+      if (isPromoted || (sparePinned && !faded && copy.pinned)) {
+        const kept: KeptCopy = { id: copy.id };
+        if (!faded && copy.kind === 'raw') kept.raw = true;
+        if (!isPromoted) kept.pinned = true;
+        done.kept.push(kept);
         continue;
       }
       try {
