@@ -100,6 +100,15 @@ One worker runs per chat. A request that comes meanwhile waits in `~/.hippo/sess
 
 A reply save that worked writes no log line, because the Codex wrapper prints that log at its start. A failed one writes one line and leaves the cursor, so the next close reads the same words.
 
+## The rule page after a chat
+
+With automatic on in `~/.hippo/rule-pages.json`, the worker of a Claude Code chat leaves the mark `~/.hippo/sessions/<id>.unread` before its save. After the save it starts a run when the chat ended, or when the oldest mark is 10 minutes old. `runSessionWorker` holds runs to one at a time, with the same lock and queue as a chat, under the id `rule-pages`. A run renames each mark to `<id>.unread.taken`, so a reply that ends meanwhile leaves a new mark. At its end it removes them, and marks the chats again that stay unread. A `.taken` mark of a run that died counts as unread.
+
+- `runRules` in `src/surface/cli/rules-auto.ts` is the run, and `buildPages` is the one way around a build that the typed command and the run share. `rules.ts` hands its typed build to the worker for the first page after an update.
+- `changeBook` in `src/infra/rule-page-file.ts` makes each change of a run on the file as it is on disk, under its lock. It waits up to 1 second for the lock, as `drop`, `on`, `off` and `forget` do, because a paid answer must not be lost to a short typed command. A chat start and a typed build do not wait.
+- `auto.calls` is written before each call, and `auto.read` in the same write as the lines. So a killed run counts a call too much at the worst, and reads no message twice into the page.
+- A hook that cannot start its worker saves by itself and makes no run, because the person waits for it. The mark stays for the next run.
+
 ## The dashboard's reads
 
 The dashboard reads hippo.db through `DashboardReads` (src/base/ports/store/dashboard-reads.ts), served by `sqliteDashboardReads`. No read hands JavaScript a number of rows that grows with the tenant. Per-project counts come from SQL aggregates. A memory list is one sorted `LIMIT ... OFFSET` page. A project with more than 4,000 live rows draws a 64 by 32 grid per layer in place of its points. `tests/dashboard/dashboard-reads-bounded.server.test.ts` holds this: five times the rows reads the same rows. Before wave 1020g, a reader thread held an in-memory snapshot of every live row of the tenant and rebuilt it on each new snapshot id.

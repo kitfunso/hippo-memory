@@ -1,13 +1,13 @@
 ### Changed
 
 - **hippo keeps one rule page for each project.** A line now shows only in the project where you typed its rule, and in the worktrees of that project. Before, a chat at home got the rules of each project. A rule typed at home, or in a folder with no project, shows only on the page of those folders. `hippo rules` shows the page of your project, and `hippo rules --all` shows the others.
-- **After the update the page is empty until you run `hippo rules build` once.** Each new chat asks for it until then.
+- **After the update the page is empty until its first build.** hippo does it by itself on a Claude plan. Without one, each new chat asks you to run `hippo rules build` once.
 - **A line that you took off the old page can come back in that build.** `hippo rules drop <n>` takes it off again.
 - **A rule from a chat that is older than 30 days is not on the new page,** because Claude Code deletes those chats. Your old page stays in `~/.hippo/rule-page.json`, and you can read it there.
 - **One more line stands below the page at a chat start.** It asks Claude to check its change and its commands against each rule before it finishes.
 - **An older hippo still reads its own old page,** so to go back you only install it.
 - **The new pages are in `~/.hippo/rule-pages.json`.** `hippo rules forget` deletes them and your old page.
-- **`hippo forget --person` cuts the name from both files.** A later build then reads no message that a plain `hippo rules build` of your older hippo read. So when you delete a person before your first new build, type your older rules once more. Claude Code's own session files stay, so a later `hippo rules build` can read the name in a message that no build has read, or in every message after `hippo rules forget`.
+- **`hippo forget --person` cuts the name from both files.** When you delete a person before your first new build, type your older rules once more.
 - **You lose the rules that you typed in a folder that is now deleted.** No chat could show them. `hippo rules build --deleted-folders` is still accepted, says so and reads nothing.
 - **A project that gets a Git remote or a `.hippo-project.json` later keeps its rules.** A new chat gets the page under each name of the project, and `hippo rules` says when its lines are from more than one page. The next build that reads a message from that folder moves the folder's page into the new one, and each line whose words stay keeps its number. Until that build, another checkout of the same remote does not show the page of the first folder.
 - **A line number stays only while the words of its line stay.**
