@@ -140,10 +140,9 @@ function showPages(pages: readonly RulePage[]): void {
   const lines = linesOf(pages);
   if (lines.length === 0) say('No lasting rules found.');
   else sayLines(lines, `made ${shortDay(made)}`);
-  if (pages.length > 1) {
-    say(
-      `This project has ${pages.length} pages, one for each of its names. Its present name comes first.`,
-    );
+  const shown = pages.filter((p) => linesOf([p]).length > 0).length;
+  if (shown > 1) {
+    say(`These lines are from ${shown} pages, because this project has more than one name.`);
   }
   if (pages.some(isUnjoined)) say('The last build did not finish.');
 }

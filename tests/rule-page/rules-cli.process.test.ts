@@ -423,6 +423,9 @@ const context = async (cwd?: string): Promise<string> => {
 };
 
 const TYPED_HEADING = '## Rules from the user';
+const LAST_CHECK =
+  'Before you finish, check your change and the commands you ran against each rule above, ' +
+  'and do or fix what is missing.';
 const RULE = 'start every answer with the result';
 /** A row as capture writes it for a rule the person typed in the project `bare`; `n` sets its age. */
 function taught(text = RULE, n = 0): void {
@@ -476,6 +479,9 @@ describe('the page at session start', () => {
     const text = out.hookSpecificOutput?.additionalContext ?? '';
     expect(text.startsWith("## The user's rule page\n")).toBe(true);
     expect(text).toContain(`- ${FIRST}\n- ${SECOND}\n\n${TYPED_HEADING}\n- ${RULE}`);
+    // Once, and below every rule, because it says "above".
+    expect(text.split(LAST_CHECK).length).toBe(2);
+    expect(text.endsWith(`\n\n${LAST_CHECK}`)).toBe(true);
     expect(out.systemMessage).toBeUndefined();
     expect(ledger()).toEqual([{ items: 3, tokens: estimateTokens(text) }]);
     expect(starts()).toBe(0);

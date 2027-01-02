@@ -46,6 +46,10 @@ const ASK =
   'Ask the user one time, before you start on their request: "Shall hippo build your rule page ' +
   'by itself after a chat? It uses your Claude plan." On yes run: hippo rules on. ' +
   'On no, or with no answer, run nothing.';
+// It says "above", so it stands below the page and the typed rules.
+const LAST_CHECK =
+  'Before you finish, check your change and the commands you ran against each rule above, ' +
+  'and do or fix what is missing.';
 const OLD_PAGE_NOTICE =
   'each project now has a rule page of its own, and your old page is not used any more. ' +
   'Make the new pages once: hippo rules build';
@@ -194,17 +198,21 @@ function moveOn(printed: Waiting, now: string): void {
   }
 }
 
-/** The hook's text for the agent: the page, the newest rules that fit, then the question. */
+/** The hook's text for the agent: the page, the newest rules that fit, the last check, the question. */
 function agentText(page: SessionPage, rules: Parameters<typeof typedText>[0], budget: number) {
   const ask = page.waiting === 'ask-next' ? ASK : '';
+  const lastCheck = page.text === '' ? '' : LAST_CHECK;
   const join = (parts: readonly string[]): string =>
     parts.filter((part) => part !== '').join('\n\n');
   // A store with hundreds of rules would fill the first context, so the newest that fit are sent.
   let kept = newestWithin(rules, budget, (e) => printedTokens(userRuleLine(e)));
-  const fixed = join([page.text, ask]);
+  const fixed = join([page.text, lastCheck, ask]);
   const room = fixed === '' ? Infinity : CONTEXT_CHARS - fixed.length - 2;
   while (kept.length > 0 && typedText(kept, rules.length).length > room) kept = kept.slice(1);
-  return { text: join([page.text, typedText(kept, rules.length), ask]), kept: kept.length };
+  return {
+    text: join([page.text, typedText(kept, rules.length), lastCheck, ask]),
+    kept: kept.length,
+  };
 }
 
 async function printSessionRules(
