@@ -22,6 +22,9 @@ export const AGENT_HOME_KEYS = Object.freeze([
 
 export const ENV_SCRUBBED_IN_TESTS = Object.freeze([
   'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'CLAUDE_CODE_USE_BEDROCK',
+  'CLAUDE_CODE_USE_VERTEX',
   'OPENAI_API_KEY',
   'VOYAGE_API_KEY',
   'COHERE_API_KEY',

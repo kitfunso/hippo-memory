@@ -1534,7 +1534,7 @@
     "patch": "tests/property/plants/DI-0024.patch",
     "files": ["src/surface/capture/typed-history.ts"],
     "owner": "tests/rule-page/typed-history.process.test.ts",
-    "assertion": "leaves them out by default and reads them on request, masked, under a label",
+    "assertion": "reads a message of a deleted folder that lies below a live repo",
     "failure": "to match object",
     "build": "dist"
   },
@@ -1631,19 +1631,10 @@
   {
     "id": "DI-0041",
     "patch": "tests/property/plants/DI-0041.patch",
-    "files": ["src/domain/rule-page/build.ts"],
+    "files": ["src/surface/cli/rules.ts"],
     "owner": "tests/rule-page/rules-cli.process.test.ts",
-    "assertion": "keeps the date of the page when a build reads deleted folders",
+    "assertion": "says one line, calls no model and writes nothing, so the page keeps its date",
     "failure": "2026-12-05T12:00:00.000Z",
-    "build": "dist"
-  },
-  {
-    "id": "DI-0042",
-    "patch": "tests/property/plants/DI-0042.patch",
-    "files": ["src/surface/capture/typed-history.ts"],
-    "owner": "tests/rule-page/rules-cli.process.test.ts",
-    "assertion": "reads a folder that was deleted after the last build of deleted folders from its start",
-    "failure": "1 message from 1 project since 1 Dec.",
     "build": "dist"
   },
   {

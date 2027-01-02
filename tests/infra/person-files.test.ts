@@ -1,8 +1,9 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeRulePage, takeRulePageLock } from '../../src/infra/rule-page-file.js';
+import { readRuleBook, takeRulePageLock, writeRuleBook } from '../../src/infra/rule-page-file.js';
 import { cleanPersonFiles, findPersonFiles } from '../../src/infra/files/person-files.js';
+import type { RulePage } from '../../src/domain/rule-page/page.js';
 import { handleForget } from '../../src/surface/cli/curate.js';
 import { handleSleep } from '../../src/surface/cli/sleep.js';
 import { personFileStore } from '../../src/surface/open-store.js';
@@ -57,16 +58,20 @@ function staleNote(root: string): string {
   return `episodic/${note.id}.md`;
 }
 
-const rulePage = (root: string): string => {
-  writeRulePage(root, {
-    version: 1,
-    readTo: null,
-    nextId: 2,
-    notes: [{ id: 1, rule: SAID, applies: 'always', at: '2026-01-02', project: null, quote: SAID }],
-    page: null,
-    dropped: [],
-  });
-  return 'rule-page.json';
+/** One project's page that names the person in a note, a line and a dropped line. */
+const pageOf = (project: string, n: number): RulePage => ({
+  version: 1,
+  readTo: null,
+  nextId: 2,
+  notes: [{ id: 1, rule: SAID, applies: 'always', at: '2026-01-02', project, quote: SAID }],
+  page: { builtAt: '2026-01-02', joinedTo: '', lines: [{ n, text: SAID, project, from: [1] }] },
+  dropped: [{ text: SAID, at: '2026-01-02' }],
+});
+
+const rulePages = (root: string): string => {
+  const pages = { shop: pageOf('shop', 1), desk: pageOf('desk', 2) };
+  writeRuleBook(root, { version: 2, pages, nextLine: 3, readTo: null, builtAt: null });
+  return 'rule-pages.json';
 };
 
 const snapshot = async (root: string): Promise<string> => {
@@ -105,7 +110,8 @@ it.each<[string, 'delete' | 'rewrite', Plant]>([
   ['a conflict file', 'rewrite', plain('conflicts/conflict_9.md')],
   ['the active-task file', 'rewrite', snapshot],
   ['the recent-session file', 'rewrite', trail],
-  ['the rule page', 'rewrite', rulePage],
+  ['the rule pages', 'rewrite', rulePages],
+  ['the one rule page of an older hippo', 'rewrite', plain('rule-page.json', JSON.stringify(pageOf('shop', 1)))],
   ['index.json', 'rewrite', plain('index.json', JSON.stringify({ entries: { a: { tags: [NAME] } } }))],
   ['a log', 'delete', plain('logs/last-sleep.log')],
   ['a set-aside spool file', 'delete', plain('compactions-spool/1.a3.bad')],
@@ -126,6 +132,30 @@ it.each<[string, 'delete' | 'rewrite', Plant]>([
   expect(existsSync(full)).toBe(fate === 'rewrite' && !file.startsWith('conflicts/'));
   expect(existsSync(full) ? readFileSync(full, 'utf8') : '').not.toContain('Anouk');
   expect(existsSync(bystander)).toBe(true);
+});
+
+const EARLY = '2026-01-01T00:00:00.000Z';
+const OLD = '2026-01-02T00:00:00.000Z';
+const LATE = '2026-01-03T00:00:00.000Z';
+const oldBytes = JSON.stringify({ ...pageOf('shop', 1), readTo: OLD, notes: [], page: null, dropped: [] });
+
+it.each<[string, string | null | undefined, string, string | undefined]>([
+  ['are not there yet', undefined, oldBytes, OLD],
+  ['have none', null, oldBytes, OLD],
+  ['have an earlier one', EARLY, oldBytes, OLD],
+  ['have a later one', LATE, oldBytes, LATE],
+  ['are not there, and the old page cannot be parsed', undefined, '{ "readTo": ', undefined],
+])('a person delete gives the new pages the read time of the old one: they %s', async (_name, had, old, want) => {
+  const root = makeRoot('person-files');
+  put(root, 'rule-page.json', old);
+  if (had !== undefined) writeRuleBook(root, { version: 2, pages: {}, nextLine: 1, readTo: had, builtAt: null });
+
+  cleanPersonFiles(await query(root));
+
+  const file = readRuleBook(root);
+  expect(file.kind === 'book' ? file.book.readTo : undefined).toBe(want);
+  // The old page does not name the person, so no byte of it changes.
+  expect(readFileSync(join(root, 'rule-page.json'), 'utf8')).toBe(old);
 });
 
 it('a backup that an older hippo made, with fewer columns and tables, goes too', async () => {
@@ -176,7 +206,7 @@ it('the look counts a spool file that holds the name and does not import it', as
 
 it('a file under a lock does not stop the rest, and the result names it', async () => {
   const root = makeRoot('person-files');
-  rulePage(root);
+  rulePages(root);
   const log = put(root, 'logs/last-sleep.log', SAID);
   const held = takeRulePageLock(root).take;
   if (held.kind !== 'taken') throw new Error('the lock was not free');
@@ -184,7 +214,7 @@ it('a file under a lock does not stop the rest, and the result names it', async 
   const result = cleanPersonFiles(await query(root));
   held.lock.release();
 
-  expect(result.left).toEqual([{ file: 'rule-page.json', fate: 'rewrite' }]);
+  expect(result.left).toEqual([{ file: 'rule-pages.json', fate: 'rewrite' }]);
   expect(existsSync(log)).toBe(false);
 });
 

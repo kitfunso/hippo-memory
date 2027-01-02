@@ -123,6 +123,9 @@ export function processEnv(): NodeJS.ProcessEnv {
   return process.env;
 }
 
+/** How Claude Code was started; it sets this for its hooks. */
+export const envClaudeEntrypoint = text('CLAUDE_CODE_ENTRYPOINT');
+
 /** A variable whose name comes from configuration, such as an embedding provider's key variable. */
 export function envByName(name: string): string | undefined {
   return raw(name);
@@ -336,6 +339,12 @@ export const envMcpSseMaxAgeSec = posInt('MCP_SSE_MAX_AGE_SEC');
 
 // LLM and reranker credentials and knobs.
 export const envAnthropicApiKey = trimmedText('ANTHROPIC_API_KEY');
+const envAnthropicAuthToken = trimmedText('ANTHROPIC_AUTH_TOKEN');
+/** True when a key, a token, Bedrock or Vertex pays for what Claude Code does here, and no plan. */
+export const envNoPlanPays = (): boolean =>
+  Boolean(envAnthropicApiKey() || envAnthropicAuthToken()) ||
+  flagState('CLAUDE_CODE_USE_BEDROCK') === 'on' ||
+  flagState('CLAUDE_CODE_USE_VERTEX') === 'on';
 export const envLlmTimeoutMs = posInt('HIPPO_LLM_TIMEOUT_MS');
 export const envLlmBaseUrl = trimmedText('HIPPO_LLM_BASE_URL');
 export const envLlmApiKey = trimmedText('HIPPO_LLM_API_KEY');

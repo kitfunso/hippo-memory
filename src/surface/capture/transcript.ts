@@ -50,6 +50,10 @@ interface TranscriptLineFlags {
  * promptSource cannot tell them apart, since VS Code and Desktop also stamp a typed prompt 'sdk'. */
 const SCRIPTED_CLAUDE_ENTRYPOINT = /^(?:sdk-|claude-code-github-action$)/;
 
+/** Whether a program writes the user turns of a Claude Code session with this entrypoint. */
+export const isScriptedClaude = (entrypoint: string): boolean =>
+  SCRIPTED_CLAUDE_ENTRYPOINT.test(entrypoint);
+
 /** How to read a scripted session's user turns; the roots read HIPPO_CAPTURE_SCRIPTED into it. */
 export interface TranscriptReadOptions {
   /** A test harness that plays the person through `claude -p` or `codex exec` sets this. */
@@ -67,7 +71,7 @@ function isNonHumanUserLine(
     entry.isCompactSummary === true ||
     entry.promptSource === 'system' ||
     (isStringValue(entry.entrypoint) &&
-      SCRIPTED_CLAUDE_ENTRYPOINT.test(entry.entrypoint) &&
+      isScriptedClaude(entry.entrypoint) &&
       opts.scriptedIsHuman !== true)
   ) {
     return true;

@@ -21,7 +21,7 @@ import { DatabaseSync } from '../../src/db/sqlite.js';
 import { registerWorkspace } from '../../src/host/workspace-registry.js';
 import { amendUndoFile, readUndoFile, undoFolder, writeUndoFile } from '../../src/host/undo-file.js';
 import { takeFileLock } from '../../src/host/file-lock.js';
-import { takeRulePageLock, writeRulePage } from '../../src/infra/rule-page-file.js';
+import { takeRulePageLock, writeRuleBook } from '../../src/infra/rule-page-file.js';
 import { handleForget } from '../../src/surface/cli/curate.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { plantRow } from '../_helpers/person-plants.js';
@@ -37,16 +37,12 @@ const breakStore = (root: string): void =>
   onHandle(root, (db) =>
     db.exec(`CREATE TRIGGER stop_here BEFORE DELETE ON memories BEGIN SELECT RAISE(ABORT, 'stop'); END`),
   );
-/** The home folder's rule page with one rule. */
-const rulePage = (note: { rule?: string; project?: string }): void =>
-  writeRulePage(world.home, {
-    version: 1,
-    readTo: null,
-    nextId: 2,
-    notes: [{ id: 1, rule: 'ship small', applies: 'always', at: '2026-01-02', project: null, quote: 'so', ...note }],
-    page: null,
-    dropped: [],
-  });
+/** The home folder's rule pages, with one rule of one project. */
+const rulePage = ({ rule = 'ship small', project = 'shop' }: { rule?: string; project?: string }): void => {
+  const notes = [{ id: 1, rule, applies: 'always', at: '2026-01-02', project, quote: 'so' }];
+  const page = { version: 1 as const, readTo: null, nextId: 2, notes, page: null, dropped: [] };
+  writeRuleBook(world.home, { version: 2, pages: { [project]: page }, nextLine: 1, readTo: null, builtAt: null });
+};
 const damage = (root: string): void => writeFileSync(join(root, 'hippo.db'), 'this is no database '.repeat(400));
 const mendStore = (root: string): void => onHandle(root, (db) => db.exec('DROP TRIGGER stop_here'));
 
@@ -459,7 +455,7 @@ describe('a store that cannot be used, or is not there', () => {
     expect(stdout).toContain('✓ Hippo searched again: 0 places left to clean');
     expect(stdout).toContain('the home folder: the file episodic/mem_file.md');
     expect([existsSync(log), existsSync(join(world.home, 'hippo.db'))]).toEqual([false, false]);
-    expect(readFileSync(join(world.home, 'rule-page.json'), 'utf8')).not.toContain('Anouk');
+    expect(readFileSync(join(world.home, 'rule-pages.json'), 'utf8')).not.toContain('Anouk');
     expect((await undo()).stdout).toContain('Not back: the name in the rule page.');
   });
 });
@@ -519,7 +515,7 @@ describe('a delete that cannot do all of its work', () => {
       if (held.kind === 'taken') held.lock.release();
     }
     expect((await forget()).status).toBe(0);
-    expect(readFileSync(join(world.home, 'rule-page.json'), 'utf8')).not.toContain(NAME);
+    expect(readFileSync(join(world.home, 'rule-pages.json'), 'utf8')).not.toContain(NAME);
   });
 
   it('a run whose end cannot be written still says what is deleted and where the undo files are', async () => {
@@ -583,7 +579,7 @@ describe('what may stay is no work', () => {
 
     const first = await forget();
     expect(first.stdout).toContain('✓ Hippo searched again: 0 places left to clean');
-    expect(first.stdout).toContain('the global store: the file rule-page.json');
+    expect(first.stdout).toContain('the global store: the file rule-pages.json');
     const again = await forget();
     expect([again.status, again.asked]).toEqual([0, []]);
   });
