@@ -63,6 +63,8 @@ export interface RulePage {
     readonly lines: readonly Line[];
   };
   readonly dropped: readonly { readonly text: string; readonly at: string }[];
+  /** The last join of a full page; `day` stays only while that join has not ended well. */
+  readonly joinTry?: { readonly nextId: number; readonly day?: string };
 }
 
 /** One project has two names when a Mac and a Linux computer spell an accent in it apart. */
@@ -107,7 +109,7 @@ const item = (m: Message): string =>
   `[${day(m.at)} ${m.session.slice(0, SESSION_CHARS)}] ${m.text}`;
 
 /** One printed line of the page, whole and masked, or null for a text that must not print. */
-function pageLine(text: string): string | null {
+export function pageLine(text: string): string | null {
   const line = redactSecretsWide(sanitizeLogMessage(duplicateKey(text))).trim();
   return line !== '' && !isInjectedRule(line) ? line : null;
 }

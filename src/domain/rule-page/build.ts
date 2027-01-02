@@ -57,10 +57,12 @@ export interface BuildInput {
   readonly payer?: string;
   /** Stops after the size: no call and no save. */
   readonly dryRun?: boolean;
+  /** Stops a join that leaves a note with no line, so the page before it stays. */
+  readonly whole?: true;
 }
 
 /** A run: one call that changes the page, in place of read, join and check. */
-export type RunInput = Omit<BuildInput, 'read' | 'join' | 'payer' | 'dryRun'> & {
+export type RunInput = Omit<BuildInput, 'read' | 'join' | 'payer' | 'dryRun' | 'whole'> & {
   readonly change: Llm;
 };
 
@@ -227,6 +229,10 @@ async function checkNotes(
     input.say(
       `Notes left out, because their line may not print or you took it off: ${check.refused}.`,
     );
+  }
+  const left = check.open.length + check.refused;
+  if (input.whole && left > 0) {
+    return { kind: 'stop', cause: `the join left ${left} of the notes with no line` };
   }
   return { kind: 'ok', value: check.lines };
 }

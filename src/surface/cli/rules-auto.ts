@@ -8,6 +8,7 @@ import { DAY_MS } from '../../base/util/time.js';
 import {
   isBuilt,
   latest,
+  linesOf,
   pageAt,
   pageKey,
   switchedOn,
@@ -21,7 +22,13 @@ import {
   type BuildInput,
   type RunInput,
 } from '../../domain/rule-page/build.js';
-import { READ_SYSTEM, type Message, type RulePage } from '../../domain/rule-page/page.js';
+import { isFull, joinDue, notesToJoin } from '../../domain/rule-page/full-page.js';
+import {
+  JOIN_SYSTEM,
+  READ_SYSTEM,
+  type Message,
+  type RulePage,
+} from '../../domain/rule-page/page.js';
 import { loadConfig } from '../../host/config-file.js';
 import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { claudeCodeLlm, claudePayer } from '../../infra/claude-code-llm.js';
@@ -204,8 +211,8 @@ function guardedModel(run: Run, since: string, { system, timeoutMs, lost }: Guar
   };
 }
 
-/** One build for each project with an unread message; false when it stopped. */
-async function buildUnread(run: Run, since: string, history: TypedHistory): Promise<boolean> {
+/** One build for each project with an unread message; the projects, or null when it stopped. */
+async function buildUnread(run: Run, since: string, history: TypedHistory) {
   const merged = (book: RuleBook): RuleBook => [...history.projects].reduce(withFolderPages, book);
   const read = new Set(switchedOn(bookOf(run.root)?.auto)?.read?.map((at) => Date.parse(at)));
   const unread = history.messages.filter((m) => !read.has(Date.parse(m.at)));
@@ -231,7 +238,57 @@ async function buildUnread(run: Run, since: string, history: TypedHistory): Prom
       noteStop(run, cause);
     },
   });
-  return done;
+  return done ? keys : null;
+}
+
+/** Writes today on a full page that is due for a join, before any call; that page, else null. */
+function markJoin(root: string, since: string, key: string): RulePage | null {
+  const day = now().slice(0, 10);
+  let sent: RulePage | null = null;
+  const marked = changeBook(root, (book) => {
+    const page = pageAt(book, key);
+    if (switchedOn(book.auto)?.since !== since || !page) return null;
+    if (!isFull(linesOf([page])) || !joinDue(page, day)) return null;
+    sent = { ...page, joinTry: { nextId: page.nextId, day } };
+    return { ...book, pages: { ...book.pages, [key]: sent } };
+  });
+  return marked ? sent : null;
+}
+
+/** Joins the lines of a full page, so that no rule falls off the session start. */
+async function joinFull(run: Run, since: string, key: string): Promise<void> {
+  const sent = markJoin(run.root, since, key);
+  if (sent === null) return;
+  const same = (book: RuleBook | null): boolean =>
+    JSON.stringify(book && pageAt(book, key)) === JSON.stringify(sent);
+  const lost = (): boolean => !same(bookOf(run.root));
+  const save = (made: RulePage): RulePage | null => {
+    let saved: RulePage | null = null;
+    changeBook(run.root, (book) => {
+      if (switchedOn(book.auto)?.since !== since || !same(book)) return null;
+      // `joinedTo` stays: a typed build that stopped can have notes that wait for their join.
+      const page = { ...made.page!, joinedTo: sent.page!.joinedTo };
+      const next = withPage(book, key, { ...sent, page, joinTry: { nextId: sent.nextId } });
+      saved = pageAt(next, key)!;
+      return next;
+    });
+    return saved;
+  };
+  await buildPages({
+    due: [[key, []]],
+    input: ([, messages]) => ({
+      // With no page the builder joins these notes, also when it has nothing new to read.
+      page: { ...sent, notes: notesToJoin(sent), page: null },
+      messages,
+      read: guardedModel(run, since, { system: READ_SYSTEM, lost }),
+      join: guardedModel(run, since, { system: JOIN_SYSTEM, lost }),
+      whole: true,
+      save,
+      say: (line) => log.debug(`rules: ${line}`),
+      now: now(),
+    }),
+    stopped: (cause) => noteStop(run, lost() ? 'the pages changed meanwhile' : cause),
+  });
 }
 
 const pagesOf = (book: RuleBook): string => JSON.stringify([book.pages, book.readTo]);
@@ -287,7 +344,14 @@ async function readChats(run: Run, chats: readonly UnreadChat[]): Promise<readon
   if (since === null) return chats;
   if (!(await firstBuild(run, since))) return chats;
   const history = await typedHistory(since, { files: chats.map((chat) => chat.file) });
-  if (!(await buildUnread(run, since, history))) return chats;
+  const keys = await buildUnread(run, since, history);
+  if (keys === null) return chats;
+  // The messages are on their pages already, so a failed join gives no chat back.
+  try {
+    for (const key of keys) await joinFull(run, since, key);
+  } catch (error) {
+    log.debug(`rules: the join failed: ${errorMessage(error)}`, errorFields(error));
+  }
   // A chat file that is gone has nothing left to read.
   const failed = chats.filter((c) => history.unreadFiles.includes(c.file) && fs.existsSync(c.file));
   if (failed.length > 0) log.debug(`rules: ${failed.length} chat files cannot be read`);

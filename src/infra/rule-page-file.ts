@@ -53,6 +53,11 @@ const objectOf =
     isJsonObject(value) &&
     Object.entries(fields).every(([k, check]) => check(value[k]));
 
+const absentOr =
+  (check: Check): Check =>
+  (value) =>
+    value === undefined || check(value);
+
 // A page: one value of `pages`, and the whole file of an older hippo.
 const pageCheck = objectOf({
   version: (value) => value === 1,
@@ -69,12 +74,8 @@ const pageCheck = objectOf({
     }),
   ),
   dropped: listOf(objectOf({ text, at: text })),
+  joinTry: absentOr(objectOf({ nextId: num, day: absentOr(text) })),
 });
-
-const absentOr =
-  (check: Check): Check =>
-  (value) =>
-    value === undefined || check(value);
 
 const onCheck = objectOf({
   since: date,
