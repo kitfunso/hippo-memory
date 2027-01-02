@@ -1014,6 +1014,43 @@ hippo projects merge hippo-wt-fix github.com/acme/hippo --global   # fold an old
 hippo projects repair --global                 # set aside note copies, fold old worktree names, re-tag merges
 ```
 
+**Take one project's notes out.** `hippo projects remove <name>` shows what would go, and `--apply` does it:
+
+```bash
+hippo projects remove github.com/acme/old-shop                  # counts only, nothing changes
+hippo projects remove github.com/acme/old-shop --apply          # in this project's store
+hippo projects remove github.com/acme/old-shop --global --apply # in the global store
+```
+
+It takes each note of that name, live, replaced, faded or raw, with what hippo made from it. In a project's store
+it also takes the copies that hippo shared to the global store. A note behind a decision or another record stays,
+and so does one that is not yours to remove. The answer counts them. Session logs, handoffs, decisions and other
+records stay too. Notes from a coding agent's own files come back at the next sync while the files hold them.
+Other notes of that name in the global store stay until you run it with `--global`.
+
+**Take a removal back.** You have 7 days. It is the undo that `hippo forget` has.
+
+```bash
+hippo projects remove github.com/acme/old-shop --undo          # shows what would come back
+hippo projects remove github.com/acme/old-shop --undo --apply  # brings it back
+```
+
+Hippo writes one private undo file for each store under `~/.hippo/undo/` (or `$HIPPO_HOME/undo/`). `--undo` takes back
+every removal of that name from the last 7 days, in each store, newest first. Run it in the folder where you removed
+them: elsewhere it stops and names that folder. If that folder is gone, hippo cannot take the removal back. The notes come back with their ids, dates,
+links, tags and pins, and so do chat summaries and record links.
+
+- After 7 days there is no way back. To keep the notes longer, run `hippo export` first.
+- If one text of a removal was rejected since, nothing comes back until you run `hippo unreject <digest>`.
+  `hippo rejections` lists the digests. Add `--global` to both for a text rejected in the global store.
+- `hippo forget --person` deletes the undo files of all removed projects, and lists them before you type the name.
+- Two removals of one name in 7 days come back together.
+- If the step in the global store fails, the notes are out and the copies stay.
+  `hippo projects remove <name> --global --apply` then takes all notes of that name there.
+- If you remove with `--global`, forget the same note in the project and then undo, its copy comes back in the global store.
+- A `hippo sleep` between the removal and the undo can leave an extra copy.
+- If `hippo audit prune` removed the log row of the removal, the undo refuses.
+
 A project's name is the `id` in a committed `.hippo-project.json`, else its `origin` remote
 (`github.com/acme/api`), else its folder name with a mark of its own (`api~1f0c9a2b`). So two repos
 both called `api`, and two plain folders with one name, never share memories by accident. A plain
@@ -1109,6 +1146,8 @@ you the list. Only a person at a terminal can delete.
   copies made from it, chat summaries that wait to be saved, old hippo logs that hold the name, and
   older copies of the store in its `backups/` folder. Hippo refuses the same text if something saves it
   again.
+- **Also goes:** the undo files of every project that `hippo projects remove` took out, so no removal can be
+  taken back after it.
 - **Stays, without the name:** decisions, policies, tasks, customer notes and other records, the graph,
   your rule page, and a memory that such a record stands on. `[removed]` stands where the name was.
 - **Is not cleaned, and the command says so:** the Git history of a shared `.hippo` folder, exports and

@@ -123,6 +123,8 @@ const isNote = (table: string): boolean => table === 'memories' || table === 'do
 const RULE_PAGE = 'rule-page.json';
 const isPage = ({ file, fate }: PersonFile): boolean => file === RULE_PAGE && fate === 'rewrite';
 const isBackup = (file: string): boolean => file.startsWith('backups/');
+/** The only undo files that a delete lists are those of removed projects. */
+const isProjectUndo = (file: string): boolean => file.startsWith('undo/');
 const isSpooled = (file: string): boolean => /^compactions-spool\/.*\.json$/.test(file);
 const sum = <T>(items: readonly T[], of: (item: T) => number): number =>
   items.reduce((total, item) => total + of(item), 0);
@@ -217,10 +219,7 @@ export function lookText(
       copies,
       (n) => `${plural(n, 'older copy', 'older copies')} of the store (undo does not return it)`,
     ),
-    ...count(
-      deleted.length - copies,
-      (n) => `${plural(n, 'old log or left file')} (undo does not return it)`,
-    ),
+    ...leftFileLines(deleted, copies),
     ...count(
       spooled,
       (n) => `${plural(n, 'chat summary', 'chat summaries')} that waits to be saved`,
@@ -236,6 +235,21 @@ export function lookText(
   lines.push(...promotedLines(looks), ...idLines(looks, query), ...hintLines(looks, query, shown));
   lines.push(...unread.map(unreadLine), ...looks.flatMap(unreadFiles));
   return lines.join('\n');
+}
+
+/** The files that go for good beside the older copies of the store. */
+function leftFileLines(deleted: readonly PersonFile[], copies: number): string[] {
+  const undos = deleted.filter(({ file }) => isProjectUndo(file)).length;
+  return [
+    ...count(
+      undos,
+      (n) => `${plural(n, 'undo file')} of removed projects (undo does not return it)`,
+    ),
+    ...count(
+      deleted.length - copies - undos,
+      (n) => `${plural(n, 'old log or left file')} (undo does not return it)`,
+    ),
+  ];
 }
 
 function unreadFiles({ folder, files }: FolderLook): string[] {
@@ -371,6 +385,7 @@ export function doneText(done: readonly FolderDone[], opts: DoneOptions): string
   );
   const gone = done.flatMap(({ filesGone }) => filesGone).filter((file) => file !== RULE_PAGE);
   const copies = gone.filter(isBackup).length;
+  const undos = gone.filter(isProjectUndo).length;
   const lines = [
     '',
     ...count(all, (n) => `✓ ${plural(n, 'note')} deleted${both}`),
@@ -383,7 +398,8 @@ export function doneText(done: readonly FolderDone[], opts: DoneOptions): string
           : `✓ The name is out of ${plural(n, 'note')} that ${n === 1 ? 'stays' : 'stay'}`,
     ),
     ...count(copies, (n) => `✓ ${plural(n, 'older copy', 'older copies')} of the store deleted`),
-    ...count(gone.length - copies, (n) => `✓ ${plural(n, 'old log or left file')} deleted`),
+    ...count(undos, (n) => `✓ ${plural(n, 'undo file')} of removed projects deleted`),
+    ...count(gone.length - copies - undos, (n) => `✓ ${plural(n, 'old log or left file')} deleted`),
     ...(done.some(({ filesGone }) => filesGone.includes(RULE_PAGE))
       ? ['✓ The name is out of the rule page']
       : []),
@@ -531,6 +547,7 @@ function filesNotBack(done: readonly FolderUndone[]): string[] {
   return [
     ...count(copies, (n) => `  Not back: ${plural(n, 'older copy', 'older copies')} of the store.`),
     ...(page ? ['  Not back: the name in the rule page.'] : []),
+    ...(files.some(isProjectUndo) ? ['  Not back: the undo of removed projects.'] : []),
   ];
 }
 

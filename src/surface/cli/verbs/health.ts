@@ -249,9 +249,9 @@ export const HEALTH_VERBS = {
     ],
   }),
   projects: verb(() => import('../projects.js'), 'handleProjects', {
-    words: { '': 1, merge: 3 },
+    words: { '': 1, merge: 3, remove: 2 },
     destructive: true,
-    flags: { switches: ['apply', 'global', 'json'] },
+    flags: { switches: ['apply', 'global', 'json', 'undo'] },
     usage: [
       `
   projects [list]          List the project names in a store, with a hint for old worktree names
@@ -263,7 +263,13 @@ export const HEALTH_VERBS = {
     projects repair [--apply]
                            Set aside misfiled note imports, fold old project names into
                            their ids, re-tag merged rows (dry run unless --apply;
-                           writes a backup and one audit event first)`,
+                           writes a backup and one audit event first)
+    projects remove <name> [--apply]
+                           Take out every note of one project, with what hippo made from
+                           them and their shared copies (dry run unless --apply)
+    projects remove <name> --undo [--apply]
+                           Take back each removal of that name from the last 7 days
+                           (dry run unless --apply)`,
     ],
   }),
   quarantine: verb(() => import('../curate-held.js'), 'handleQuarantine', {

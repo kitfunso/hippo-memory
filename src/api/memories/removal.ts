@@ -112,7 +112,7 @@ function comesBack(ctx: Context, { source }: MemoryEntry): boolean {
 /** The search indexes, the write-ahead log and gaps in the file keep a removed row's words, so a
  * removal ends with a clean of all three; when it cannot, the next sleep does it. A rule that a
  * captured line retired is no removal a person waits for, so it never writes the file anew. */
-async function dropRemovedWords(
+export async function dropRemovedWords(
   name: FileCleanLater['store'],
   store: StoreWith<never, 'consolidation'> | undefined,
   { replaced }: CopyRemoval,
@@ -192,7 +192,7 @@ function describe(
   return item;
 }
 
-const isSharedCopy = ({ source = '' }: { source?: string }): boolean =>
+export const isSharedCopy = ({ source = '' }: { source?: string }): boolean =>
   /^(shared|promoted):/.test(source);
 
 type CopyFields = Pick<DormantMemory, 'content' | 'source' | 'created'> & {
@@ -203,7 +203,7 @@ type CopyFields = Pick<DormantMemory, 'content' | 'source' | 'created'> & {
 type CopiedRow = Pick<MemoryEntry, 'content' | 'leadIn' | 'created' | 'source'>;
 
 /** A copy keeps its row's text and creation stamp, so another row with the same text is none. */
-function isCopyOf(copy: CopyFields, row: CopiedRow): boolean {
+export function isCopyOf(copy: CopyFields, row: CopiedRow): boolean {
   return (
     isSharedCopy(copy) &&
     copy.created === row.created &&
@@ -332,7 +332,10 @@ type GlobalStore = StoreWith<never, 'dormant'>;
 const byOf = (ctx: Context) => ({ tenantId: ctx.tenantId, actor: ctx.actor.subject });
 
 /** The shared copies that faded in the global store; none on a store that keeps no faded rows. */
-async function fadedCopies(ctx: Context, { dormant }: GlobalStore): Promise<DormantMemory[]> {
+export async function fadedCopies(
+  ctx: Context,
+  { dormant }: GlobalStore,
+): Promise<DormantMemory[]> {
   const all = { limit: Number.MAX_SAFE_INTEGER };
   const faded = (await dormant?.list(ctx.tenantId, null, all)) ?? [];
   return faded.filter(isSharedCopy);
