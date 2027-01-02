@@ -16,6 +16,7 @@ import { embeddingProviderKind } from '../../infra/embedding-provider.js';
 import { modelWeightsOnDisk } from '../../infra/local-embedder.js';
 import { CODEX_TRUST_LINE, hippoPluginIsOn } from '../hooks-install/json-hooks.js';
 import { ensureClaudeHooks, handlersOnOldLimits } from '../hooks-install/rules/claude-hooks.js';
+import { holdsOwnPromptHook } from '../hooks-install/rules/hook-handlers.js';
 import {
   HIPPO_PINNED_INJECT_MARKER,
   HIPPO_REPLY_SAVE_MARKER,
@@ -268,9 +269,14 @@ function claudeHooksCheck(settings: JsonValue | null): DoctorCheck {
     };
   }
   const text = JSON.stringify(settings);
-  const missing = CLAUDE_CODE_HOOKS.filter(([marker]) => !holdsHook(text, marker)).map(
-    ([, what]) => what,
-  );
+  const { hooks } = settings;
+  const ownPrompt =
+    isJsonObjectLiteral(hooks) && holdsOwnPromptHook(hooks.UserPromptSubmit)
+      ? HIPPO_PINNED_INJECT_MARKER
+      : null;
+  const missing = CLAUDE_CODE_HOOKS.filter(
+    ([marker]) => marker !== ownPrompt && !holdsHook(text, marker),
+  ).map(([, what]) => what);
   const old = oldLimitProblem(settings);
   if (missing.length === 0 && !old) {
     return {

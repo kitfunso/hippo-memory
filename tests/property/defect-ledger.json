@@ -2878,6 +2878,14 @@
       "test": "tests/util/atomic-write.test.ts"
     },
     {
+      "id": "DI-0121",
+      "behaviour": "hippo hook install added a second prompt hook beside one written as command plus args.",
+      "sources": ["changelog.d/fix-hook-install-sees-args.md"],
+      "state": "proved",
+      "test": "tests/hooks/own-prompt-hook.test.ts",
+      "plant": "tests/property/plants/DI-0121.patch"
+    },
+    {
       "id": "DI-1103",
       "behaviour": "hippo resolve ignored the word dry-run and deleted the other note when given --forget.",
       "sources": ["changelog.d/fix-stray-words-refused.md"],

@@ -65,13 +65,14 @@ export function stripHandlers(
   return true;
 }
 
+const handlersIn = (groups: JsonValue[]): JsonValue[] =>
+  groups.flatMap((group) =>
+    isJsonObjectLiteral(group) && Array.isArray(group.hooks) ? group.hooks : [],
+  );
+
 /** Every command string in `groups`; a group or handler of an unexpected shape adds none. */
 export function handlerCommands(groups: JsonValue[]): string[] {
-  return groups.flatMap((group) =>
-    isJsonObjectLiteral(group) && Array.isArray(group.hooks)
-      ? group.hooks.flatMap((h) => handlerCommand(h) ?? [])
-      : [],
-  );
+  return handlersIn(groups).flatMap((handler) => handlerCommand(handler) ?? []);
 }
 
 /** The loose "already installed?" test, on purpose weaker than isHippoCommand: a launcher or env
@@ -81,4 +82,24 @@ export function hookArrayContains(hookArray: JsonValue | undefined, marker: stri
     Array.isArray(hookArray) &&
     handlerCommands(hookArray).some((command) => command.includes(marker))
   );
+}
+
+const HIPPO_LAUNCHER = /(?:^|[/\\])hippo(?:-memory(?:@[^/\\]*)?|\.\w+)?$/i;
+const HIPPO_CONTEXT_SCRIPT = /(?:^|[/\\])hippo[_-]context(?![a-z])[^/\\]*\.\w+$/i;
+
+/** True when a person wrote a prompt hook of their own as command plus args, which runs `hippo
+ * context` or a script named for it. Only Claude Code reads `args`; Codex drops them. */
+export function holdsOwnPromptHook(groups: JsonValue | undefined): boolean {
+  if (!Array.isArray(groups)) return false;
+  return handlersIn(groups).some((handler) => {
+    if (!isJsonObjectLiteral(handler) || !isJsonString(handler.command)) return false;
+    const { args } = handler;
+    if (!Array.isArray(args) || !args.every(isJsonString)) return false;
+    const words = [handler.command, ...args];
+    return words.some(
+      (word, i) =>
+        HIPPO_CONTEXT_SCRIPT.test(word) ||
+        (HIPPO_LAUNCHER.test(word) && words[i + 1] === 'context'),
+    );
+  });
 }

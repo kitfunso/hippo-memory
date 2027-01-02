@@ -24,6 +24,7 @@ import {
 } from '../../../base/util/json.js';
 import {
   handlerCommands,
+  holdsOwnPromptHook,
   hookArrayContains,
   isHippoCommand,
   runsHippo,
@@ -161,11 +162,14 @@ function appendSessionHooks(hooks: ClaudeHooks, append: AppendHook, logFile: str
   // in context; the fresh write tail makes lessons saved earlier in the session visible on the next
   // prompt even before they are pinned.
   const migratedPinnedInjectRecent = migratePinnedInjectRecentCommands(hooks.UserPromptSubmit);
-  const installedUserPromptSubmit = append(
-    'UserPromptSubmit',
-    HIPPO_PINNED_INJECT_MARKER,
-    claudeCommandGroup(HIPPO_PINNED_INJECT_COMMAND, PROMPT_HOOK_TIMEOUT_SECONDS),
-  );
+  // Not recorded as hippo's: once the person's own hook is gone, the next install adds this one.
+  const installedUserPromptSubmit =
+    !holdsOwnPromptHook(hooks.UserPromptSubmit) &&
+    append(
+      'UserPromptSubmit',
+      HIPPO_PINNED_INJECT_MARKER,
+      claudeCommandGroup(HIPPO_PINNED_INJECT_COMMAND, PROMPT_HOOK_TIMEOUT_SECONDS),
+    );
   return {
     installedSessionEnd,
     installedSessionStart,

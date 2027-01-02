@@ -376,6 +376,25 @@ describe('hippo doctor', () => {
     }
   });
 
+  it.each([
+    ['claude-code', false],
+    ['codex', true], // Codex drops `args`, so there the same entry runs only `python`
+  ] as const)('counts a prompt hook of the user as the install does: %s', async (target, added) => {
+    const cwd = tmp('doctor-own-hook-');
+    vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
+    vi.stubEnv('CLAUDE_CONFIG_DIR', join(cwd, '.claude'));
+    vi.stubEnv('CODEX_HOME', join(cwd, '.codex'));
+    for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, cwd);
+    initTestStore(join(cwd, '.hippo'));
+    const own = { type: 'command', command: 'python', args: ['/home/me/hooks/hippo_context_cached.py'] };
+    const file = resolveJsonHookPaths(target).settings;
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [own] }] } }));
+    expect(installJsonHooks(target).installedUserPromptSubmit).toBe(added);
+    const r = await runDoctor({ diagnosticsBodies, tenantId: 'default', cwd, home: cwd, version: 'test' });
+    expect(r.checks.find((c) => c.id === target)).toMatchObject({ status: 'pass' });
+  });
+
   it('reads the Claude Code settings from CLAUDE_CONFIG_DIR when it is set, not from <home>/.claude', async () => {
     const cwd = tmp('doctor-config-dir-');
     vi.stubEnv('HIPPO_HOME', join(cwd, 'global'));
