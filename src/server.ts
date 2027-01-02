@@ -156,6 +156,8 @@ export type {
   KeyGrantsAnswer,
   KeyGrantsCall,
   KeyGrantsReply,
+  KeyMakerActive,
+  KeyMakerCall,
   KeyQuota,
   KeyQuotaCall,
   KeyQuotaRefusal,

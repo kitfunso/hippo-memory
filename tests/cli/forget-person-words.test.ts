@@ -51,8 +51,8 @@ it('a key of a given id stops, and works again after the undo', async () => {
   const back = await undo();
 
   expect(gone.stdout).toContain('Stays, without the name\n  1 API key\n');
-  expect(gone.stdout).toContain('  1 key of user:anouk: stops');
-  expect(gone.stdout).toContain('✓ 1 key of user:anouk stopped');
+  expect(gone.stdout).toContain('  1 key made by user:anouk, also for other people: stops');
+  expect(gone.stdout).toContain('✓ 1 key made by user:anouk stopped');
   expect(back.stdout).toContain('  1 key that the delete stopped works again.');
 });
 

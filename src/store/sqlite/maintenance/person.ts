@@ -13,6 +13,7 @@ import {
   tombstoneDigest,
 } from '../../../base/records/rejection-digest.js';
 import { heldTexts, identityText } from '../../../base/util/same-text.js';
+import { isOfPerson } from '../../../base/scope/api-key.js';
 import { ownScopeTouches, PERSONAL_SCOPE_PREFIX } from '../../../base/scope/recall-scope.js';
 import {
   isJsonObject,
@@ -30,7 +31,7 @@ import { dormantSnapshotsByIds, dormantSnapshotsWhere } from '../dormant/dormant
 import { MEMORY_BACKED_TABLES, memoriesBackingAmong } from '../entries/delete-and-batch.js';
 import { readEntriesByIds } from '../entries/entry-reads.js';
 import { derivedRows } from '../entries/merge-sources.js';
-import { listLiveOwnedKeyIds } from '../keys/auth.js';
+import { listLiveKeyIdsOf } from '../keys/auth.js';
 import { handleNow } from '../runtime/handle-clock.js';
 import { MEMORY_SELECT_COLUMNS, rowToEntry, type MemoryRow } from '../runtime/rows.js';
 import { COPY_STAYS, isFolderTag, isNoteTable, placeOf } from './person-places.js';
@@ -218,7 +219,7 @@ function copyAction(look: Look, table: string, json: string): PlaceAction | unde
   if (!isJsonObject(copy)) return named ? (archived ? 'row' : 'json') : undefined;
   if (copyTexts(copy).some(look.named)) return archived ? 'row' : 'json';
   const { owner, source } = copy;
-  const byId = [owner, source].some((v) => isJsonString(v) && look.ids.has(v));
+  const byId = [owner, source].some((v) => isJsonString(v) && isOfPerson(look.ids, v));
   if (byId && !archived) return 'id';
   return named || byId ? 'stays' : undefined;
 }
@@ -250,7 +251,7 @@ function hitOf(
   }
   const place = placeOf(table, column) ?? 'stays';
   const forId = place === 'id' || place === 'idRow';
-  const byId = forId && look.ids.has(value.split('\n', 1)[0]!);
+  const byId = forId && isOfPerson(look.ids, value.split('\n', 1)[0]!);
   if (!byId && !ownTexts(table, column, value).some(look.named)) {
     const inFolder = column === 'tags_json' && textsIn(value).some(look.named);
     return inFolder ? { table, column, id, action: 'stays' } : undefined;
@@ -283,7 +284,7 @@ function sortRow(look: Look, table: Table, row: Row, tally: Tally): void {
   if (scope !== null && !ownScopeTouches(null, scope)) {
     const from = scope.toLowerCase().lastIndexOf(PERSONAL_SCOPE_PREFIX);
     // Their own scope counts for a note; another row there is counted only when it names them.
-    const own = look.ids.has(scope.slice(from + PERSONAL_SCOPE_PREFIX.length));
+    const own = isOfPerson(look.ids, scope.slice(from + PERSONAL_SCOPE_PREFIX.length));
     if (hits.length > 0 || (own && row.row_note)) {
       (own ? tally.personalOwn : tally.personal).add(row.row_note ?? `${table.name}/${id}`);
     }
@@ -300,7 +301,7 @@ function sortRow(look: Look, table: Table, row: Row, tally: Tally): void {
   const lone = values.some(
     (cell) =>
       (placeOf(table.name, cell.column) ?? 'stays') !== 'stays' &&
-      !look.ids.has(cell.value) &&
+      !isOfPerson(look.ids, cell.value) &&
       own(cell).some(look.oneWord),
   );
   if (lone) tally.oneWord += 1;
@@ -368,11 +369,12 @@ export function searchPerson(
   { noteIds, changing }: PersonSearchIn = {},
 ): PersonSearch {
   const tables = tablesOf(db);
+  const ids = query.ids.flatMap((id) => [id, id.replace(/^user:/, '')]).filter(Boolean);
   const look: Look = {
     keep: new Set(query.keep),
     named: tester(namePatterns(query.names)),
     oneWord: tester(namePatterns(loneWords(query.names))),
-    ids: new Set(query.ids.flatMap((id) => [id, id.replace(/^user:/, '')]).filter(Boolean)),
+    ids: new Set(ids),
     alone: holdsOneTenant(db, tables, tenantId),
   };
   const tally: Tally = { hits: [], personal: new Set(), personalOwn: new Set(), oneWord: 0 };
@@ -386,13 +388,12 @@ export function searchPerson(
   return { hits, oneWord, personal, personalOwn, named: look.named, ids: look.ids };
 }
 
-/** The keys of the given ids that work now. */
+/** The keys that the given ids own or made and that work now. */
 export const liveKeys = (
   db: DatabaseSyncLike,
   tenantId: string,
   ids: ReadonlySet<string>,
-): string[] =>
-  [...ids].flatMap((id) => listLiveOwnedKeyIds(db, tenantId, id, handleNow(db).getTime()));
+): string[] => listLiveKeyIdsOf(db, tenantId, ids, handleNow(db).getTime());
 
 /** Every place of `tenantId` that names the person of `query`; changes no row. */
 export function findPerson(

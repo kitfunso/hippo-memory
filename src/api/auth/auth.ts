@@ -1,7 +1,13 @@
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../base/errors/api-errors.js';
 import { assertGrantableScope } from '../../base/scope/recall-scope.js';
 import { canWrite, VIEWER_REFUSAL } from '../../base/scope/role.js';
-import { DEFAULT_KEY_TTL_DAYS, mintApiKey } from '../../base/scope/api-key.js';
+import {
+  DEFAULT_KEY_TTL_DAYS,
+  keyMaker,
+  keyOwner,
+  madeBy,
+  mintApiKey,
+} from '../../base/scope/api-key.js';
 import type { KeysetPosition } from '../../base/util/keyset.js';
 import type { KeyMint, SelfKeyMint, RequiredStore } from '../../base/ports/store.js';
 import type { ApiKeyOwner, ApiKeyRecord } from '../../base/ports/store/types.js';
@@ -121,7 +127,11 @@ export function adminKeyMint(ctx: Context, opts: AuthCreateOptions): KeyMintPlan
   const role = opts.role ?? 'member';
   const label = opts.label ?? null;
   const expiresAt = mintExpiry(ctx, opts);
-  const { plaintext, key } = newKey(ctx, { label, role, ownerSubject: null, expiresAt });
+  // The key may go to somebody else, so the maker is kept apart from the person a key acts as.
+  const { plaintext, key: unmade } = newKey(ctx, { label, role, ownerSubject: null, expiresAt });
+  const key = ctx.actor.viaAuthResolver
+    ? { ...unmade, ownerSubject: madeBy(unmade.keyId, ctx.actor.subject) }
+    : unmade;
   // The plaintext is NEVER logged; the audit row carries what the key can do and for how long,
   // keyId is non-secret.
   return {
@@ -216,20 +226,34 @@ function selfResult({ key }: SelfKeyMint, plaintext: string): AuthCreateSelfResu
   };
 }
 
+/** A key as a list shows it. */
+export interface ListedApiKey extends ApiKeyListItem {
+  /** The signed-in person who made the key, for themselves or for somebody else; null for a key made
+   * with the CLI, with another key, or over POST before hippo kept the maker. */
+  maker: string | null;
+}
+
+function listed(key: ApiKeyListItem): ListedApiKey {
+  return { ...key, ownerSubject: keyOwner(key.ownerSubject), maker: keyMaker(key.ownerSubject) };
+}
+
+type ListedApiKeyRow = ApiKeyListRow & { key: ListedApiKey };
+
 type KeyListOptions = { active: boolean; limit?: number; after?: KeysetPosition };
 
 /** One page of the caller's tenant's keys, newest first, with the row ids a next-page cursor is
  * built from. */
-export async function authListRows(ctx: Context, opts: KeyListOptions): Promise<ApiKeyListRow[]> {
-  return listRows(ctx, ctx.store, opts);
+export async function authListRows(ctx: Context, opts: KeyListOptions): Promise<ListedApiKeyRow[]> {
+  const rows = await listRows(ctx, ctx.store, opts);
+  return rows.map((row) => ({ ...row, key: listed(row.key) }));
 }
 
 /** Every tenant's keys in the store, live ones only unless `active` is false; the host's own
  * view, so the host admin only. */
-export async function authListAllTenants(ctx: Context, active: boolean): Promise<ApiKeyListItem[]> {
+export async function authListAllTenants(ctx: Context, active: boolean): Promise<ListedApiKey[]> {
   requireHostAdmin(ctx, "Listing every tenant's keys");
   const rows = await ctx.store.keyWrites.listApiKeys({ active, tenantId: ALL_TENANTS });
-  return rows.map((row) => row.key);
+  return rows.map((row) => listed(row.key));
 }
 
 async function listRows(
@@ -240,7 +264,7 @@ async function listRows(
   const keyWrites = store.keyWrites;
   const keyId = memberKeyIdOf(ctx.actor);
   const record = keyId === null ? undefined : await store.findApiKey(keyId);
-  const filter = memberListFilter(ctx.actor, record?.ownerSubject);
+  const filter = memberListFilter(ctx.actor, keyOwner(record?.ownerSubject));
   return filter === null
     ? []
     : keyWrites.listApiKeys({ ...opts, tenantId: ctx.tenantId, ...filter });

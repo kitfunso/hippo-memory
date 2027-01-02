@@ -13,7 +13,8 @@ export interface ApiKeyRecord {
   scopes: string[];
   /** ISO time the key stops working; null when it never expires. */
   expiresAt: string | null;
-  /** Who minted the key; optional because a store that omits it fails safe to an unowned key. */
+  /** `NewApiKey.ownerSubject` as core wrote it. A store that omits it gives an unowned key, which
+   * `keyMakerActive` is never asked about, so the key outlives its maker. */
   ownerSubject?: string | null;
 }
 

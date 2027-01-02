@@ -25,7 +25,7 @@ Paid add-ons (OIDC SSO first) need to vouch for bearer tokens that are not hippo
 
 ## Consequences
 - Plugins never see hippo keys, and no resolver answer can widen a caller's reach beyond its tenant.
-- Member keys minted by SSO users outlive IdP deprovisioning; the add-on or an admin must revoke them.
+- Member keys minted by SSO users outlive IdP deprovisioning; the add-on or an admin must revoke them, unless `serve()` has `keyMakerActive` (`docs/decisions/2026-12-31-key-ends-with-its-maker.md`).
 - A resolver outage degrades to 503s, not mass revocation.
 
 ## Reconsider when

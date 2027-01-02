@@ -285,7 +285,11 @@ function idLines(looks: readonly FolderLook[], { ids }: PersonQuery): string[] {
   const keys = sum(looks, ({ found }) => found.keys);
   const lines = [
     ...count(team, (n) => `${plural(n, 'team note')}: stay, without the id`),
-    ...count(keys, (n) => `${plural(n, 'key')} of ${who}: ${n === 1 ? 'stops' : 'stop'}`),
+    ...count(
+      keys,
+      (n) =>
+        `${plural(n, 'key')} made by ${who}, also for other people: ${n === 1 ? 'stops' : 'stop'}`,
+    ),
     ...count(
       personal,
       (n) => `${plural(n, 'personal note')}: stay. Only ${who} can\n    delete them.`,
@@ -389,7 +393,7 @@ export function doneText(done: readonly FolderDone[], opts: DoneOptions): string
       : []),
     ...count(
       sum(done, ({ removed }) => removed?.keys ?? 0),
-      (n) => `✓ ${plural(n, 'key')} of ${ids.join(', ')} stopped`,
+      (n) => `✓ ${plural(n, 'key')} made by ${ids.join(', ')} stopped`,
     ),
     ...searchedAgain(done, opts),
   ];

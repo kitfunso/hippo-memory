@@ -110,8 +110,7 @@ export interface ApiKeyListItem {
   scopes: string[];
   /** ISO time the key stops working; null when it never expires. */
   expiresAt: string | null;
-  /** The auth-resolver subject that minted this key for itself; null for keys an admin or the
-   * CLI minted. */
+  /** The row's `ownerSubject` as {@link NewApiKey} wrote it. */
   ownerSubject: string | null;
 }
 
@@ -120,7 +119,7 @@ export interface ListApiKeysOptions {
   active: boolean;
   /** Only this tenant's keys; ALL_TENANTS is every tenant's (the CLI's single-tenant view). */
   tenantId: TenantId;
-  /** Only keys minted by this auth-resolver subject. */
+  /** Only keys this auth-resolver subject minted for itself. */
   ownerSubject?: string;
   /** Only this one key. */
   keyId?: string;
@@ -138,8 +137,9 @@ export interface NewApiKey {
   readonly label: string | null;
   readonly role: 'admin' | 'member';
   readonly createdAt: string;
-  /** The auth-resolver subject a self-service key belongs to; null for a key an admin or the CLI
-   * mints. */
+  /** The auth-resolver subject that minted this key for itself, or `api_key:made-by:<key id>:<subject>` for a
+   * key that person made for somebody else; null when no signed-in person made it. Core reads the
+   * form, so a store keeps the text as it is. */
   readonly ownerSubject: string | null;
   /** ISO time the key stops working; null means it never expires. */
   readonly expiresAt: string | null;

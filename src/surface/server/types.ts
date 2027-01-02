@@ -12,6 +12,7 @@ import type { McpTools } from '../mcp/protocol.js';
 import type { OnSourceAccessChange } from '../connectors/source-access.js';
 import type { LocalKey } from './local-key.js';
 import type { KeyVerifier } from './api-key.js';
+import type { KeyMakerCheck } from './key-maker.js';
 import type { ConfigReader } from '../../host/config-file.js';
 import type { CallerState } from '../../api/callers.js';
 import type { SleepQueue } from './sleep-offload.js';
@@ -35,8 +36,8 @@ export interface ResolvedBearer {
   tenantId: string;
   subject: string;
   /** 'admin', 'member' or 'viewer'; any other value, or none, reads as 'viewer'. Admin is
-   * tenant-only, yet can mint member API keys (POST /v1/auth/keys); an add-on revokes them through
-   * the exported authRevoke when the IdP deprovisions the minter. */
+   * tenant-only, yet can mint member API keys (POST /v1/auth/keys). They end with the minter only
+   * when `serve()` has a {@link KeyMakerActive}; else revoke them with the exported authRevoke. */
   role: Role;
   scopes?: readonly string[];
   /** Restricted scopes whose held rows a member may decide. Unused for admin actors. */
@@ -143,13 +144,37 @@ export type KeyGrants = (
   signal: AbortSignal,
 ) => KeyGrantsReply | Promise<KeyGrantsReply>;
 
+/** What {@link KeyMakerActive} is asked about: the signed-in person who made an API key. */
+export interface KeyMakerCall {
+  readonly tenantId: string;
+  /** The `subject` your authResolver gave for the person when they made the key. */
+  readonly maker: string;
+}
+
+/**
+ * Tells if the person is still in the company login: true lets their keys in, false is a 401 that
+ * says why. Asked at the first use of a key a signed-in person made, then at most once a minute for
+ * each person and tenant, so a removal works within 60 seconds. Core keeps the answer for that
+ * minute: do not answer from a cache of your own, which would add its age to the 60 seconds. A throw, a
+ * rejection, a miss of the deadline or any other answer is a 503, `company login unavailable`, and
+ * is kept for the minute too, so retry a short fault inside this function. Never asked for a key no
+ * signed-in person made, the local key, or a caller an authResolver answered.
+ */
+export type KeyMakerActive = (
+  call: KeyMakerCall,
+  signal: AbortSignal,
+) => boolean | Promise<boolean>;
+
 export interface ServeOptions {
   hippoRoot: string;
   /** Runs on every request and SSE heartbeat, and again when a request body took over 1 s to arrive,
    * so keep it cache-backed; API keys never reach it. */
   authResolver?: AuthResolver;
-  /** Deadline for one authResolver call; defaults to 5000 ms. */
+  /** Deadline for one authResolver or keyMakerActive call; defaults to 5000 ms. */
   authResolverTimeoutMs?: number;
+  /** Ends the API keys a signed-in person made when that person leaves; see {@link KeyMakerActive}.
+   * Unset, such a key works until it expires or somebody revokes it. */
+  keyMakerActive?: KeyMakerActive;
   /** OAuth metadata for /mcp, named in a POST /mcp 401 only; boot refuses it without an authResolver. */
   oauth?: OAuthResource;
   port?: number;
@@ -263,6 +288,8 @@ export type ResolvedServeOptions = ServeOptions & {
   localKey: LocalKey;
   /** This server's key checks: the tokens it proved and the derivations it runs. */
   keyVerifier: KeyVerifier;
+  /** The `keyMakerActive` check with the answers this server keeps; unset without the option. */
+  keyMakerCheck?: KeyMakerCheck;
   /** This server's per-caller state, handed to every request's Context. */
   callers: CallerState;
   /** `callers` as one request reads them: the auto-sleep count runs on the request's own store,

@@ -127,7 +127,10 @@ export interface VerifiedApiKey {
   keyId: string;
   role: 'admin' | 'member';
   scopes: string[];
+  /** The person the key acts as: the one who minted it for themselves. */
   ownerSubject?: string | null;
+  /** The signed-in person who made the key, for themselves or for somebody else. */
+  maker?: string;
 }
 
 /** The fields of a stored key row the checks below read. */
@@ -157,6 +160,30 @@ export function isUsableKey<R extends KeyRowFacts>(record: R | null, now: number
   return !record.revokedAt && now < keyExpiryMs(record.expiresAt);
 }
 
+// A sign-in can never hold a subject that starts with `api_key:`, so no person's name reads as this form.
+const MADE_BY = 'api_key:made-by:';
+
+/** What a key's owner column holds for a key that `maker` made for somebody else. An older hippo reads
+ * it as the owner, so the key id gives each key a person of its own there. */
+export const madeBy = (keyId: string, maker: string): string => `${MADE_BY}${keyId}:${maker}`;
+
+/** The signed-in person who made the key, for themselves or for somebody else; null when none did. */
+export function keyMaker(stored: string | null | undefined): string | null {
+  if (!stored) return null;
+  return stored.startsWith(MADE_BY)
+    ? stored.slice(stored.indexOf(':', MADE_BY.length) + 1)
+    : stored;
+}
+
+/** True when `stored` is one of `persons`, or names one as the maker of a key. */
+export const isOfPerson = (persons: ReadonlySet<string>, stored: string): boolean =>
+  persons.has(keyMaker(stored) ?? '');
+
+/** The person the key acts as: only one who minted it for themselves. */
+export function keyOwner(stored: string | null | undefined): string | null {
+  return stored && !stored.startsWith(MADE_BY) ? stored : null;
+}
+
 /** The verified key a usable record whose secret matched carries. */
 export function verifiedKeyOf(keyId: string, record: KeyRowFacts): VerifiedApiKey {
   // Fail-safe to least privilege: any role value but 'admin' reads as 'member'.
@@ -168,7 +195,10 @@ export function verifiedKeyOf(keyId: string, record: KeyRowFacts): VerifiedApiKe
     scopes: [...record.scopes],
   };
   // Only a real name counts as an owner; anything else leaves the key keyed on its own id.
-  if (record.ownerSubject) key.ownerSubject = record.ownerSubject;
+  const owner = keyOwner(record.ownerSubject);
+  const maker = keyMaker(record.ownerSubject);
+  if (owner) key.ownerSubject = owner;
+  if (maker) key.maker = maker;
   return key;
 }
 

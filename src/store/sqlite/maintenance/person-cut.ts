@@ -1,6 +1,7 @@
 // Takes the names and the ids of a person out of the rows that stay, column by column.
 import { cutNames, MARK } from '../../../base/records/person-name.js';
 import { REMOVED_ID } from '../../../base/scope/actor.js';
+import { isOfPerson } from '../../../base/scope/api-key.js';
 import {
   isJsonObject,
   isJsonString,
@@ -109,7 +110,7 @@ function cutCopy(cut: Cut, json: string): string {
       const text = JSON.stringify(value);
       return [field, JSON.parse(field === 'tags' ? cutTags(cut, text) : cutText(cut, text))];
     }
-    if (!isJsonString(value) || !cut.ids.has(value)) return [field, value];
+    if (!isJsonString(value) || !isOfPerson(cut.ids, value)) return [field, value];
     return [field, field === 'owner' ? null : REMOVED_ID];
   });
   return JSON.stringify(Object.fromEntries(fields));
