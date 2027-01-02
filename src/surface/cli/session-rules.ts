@@ -6,7 +6,14 @@ import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import { isBuilt, latest, linesOf, pagesFor, type RuleBook } from '../../domain/rule-page/book.js';
+import {
+  isBuilt,
+  latest,
+  linesOf,
+  pagesFor,
+  switchedOn,
+  type RuleBook,
+} from '../../domain/rule-page/book.js';
 import { linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
@@ -105,8 +112,9 @@ async function newsFor(
   if (!capture.userMessages || !pinnedInject.enabled) return {};
   const auto = book?.auto;
   const waiting = await waitingState(auto);
-  // A person is asked for the typed command only when hippo will not build by itself.
-  const asks = auto === 'off' || auto === 'ask-next' || auto === 'no-plan';
+  // A person is asked for the typed command only when hippo does not build by itself.
+  const on = switchedOn(auto);
+  const asks = on ? on.stopped !== undefined : auto !== undefined && auto !== 'told-next';
   const age = notice === null ? staleLine(book, now) : `hippo: ${notice}`;
   // An old page that no typed build has replaced makes the first run a large one.
   const told = notice === null ? TOLD : `${TOLD} ${FIRST_READ}`;

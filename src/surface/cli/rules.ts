@@ -169,7 +169,7 @@ function sayAuto(auto: RuleBook['auto']): void {
   if (!on) return say(`Automatic: off. ${START_IT}`);
   const { stopped } = on;
   const why = stopped ? ` The last run stopped on ${shortDay(stopped.at)}: ${stopped.why}` : '';
-  say(`Automatic: on.${why}`);
+  say(`Automatic: on. hippo changes the page after a chat.${why}`);
 }
 
 function show(globalRoot: string, all: boolean): void {

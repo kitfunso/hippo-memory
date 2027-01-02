@@ -105,7 +105,8 @@ const pageOf = (lines: readonly Line[] = TWO): RulePage => ({
 
 const NO_PLAN =
   'Automatic: off, because Claude Code is not signed in with a Claude plan. You can still build: hippo rules build';
-const STOPPED = 'Automatic: on. The last run stopped on 10 Dec: ';
+const ON = 'Automatic: on. hippo changes the page after a chat.';
+const STOPPED = `${ON} The last run stopped on 10 Dec: `;
 const stoppedBy = (why: string) => ({ since: BUILT, stopped: { at: NOW, why } });
 
 type Auto = RuleBook['auto'];
@@ -329,7 +330,7 @@ describe('the switch and the other writers of the pages', () => {
   });
 
   it.each([
-    ['on', SINCE, 'Automatic: on.'],
+    ['on', SINCE, ON],
     ['off', 'off' as const, 'Automatic: off. Start it: hippo rules on'],
     ['ask-next', 'ask-next' as const, 'Automatic: off. Start it: hippo rules on'],
     ['told-next', 'told-next' as const, 'Automatic starts with your next chat.'],
@@ -358,7 +359,7 @@ describe('the switch and the other writers of the pages', () => {
     const auto = { since: BUILT, read: [BUILT] };
     writeRuleBook(global, { version: 2, pages: { bare: ran }, nextLine: 3, readTo: null, builtAt: null, auto });
     expect(ok()).toBe(
-      'Your rules    2 lines, made 10 Dec\n  1  Give the answer first.\n  2  Use short words.\nAutomatic: on.\n',
+      `Your rules    2 lines, made 10 Dec\n  1  Give the answer first.\n  2  Use short words.\n${ON}\n`,
     );
   });
 
@@ -473,6 +474,7 @@ describe('the chat start', () => {
     ['what the first run costs, with an old page', (): void => (writeOld(), seed('told-next', {})), TOLD_FIRST],
     ['no 14-day line before it builds', (): void => seed('told-next'), TOLD],
     ['no 14-day line while on', (): void => seed({ since: BUILT }), undefined],
+    ['the 14-day line while the last run stopped', (): void => seed(stoppedBy('no plan')), STALE],
     ['the 14-day line when off', (): void => seed('off'), STALE],
     ['the 14-day line with no plan', (): void => seed('no-plan'), STALE],
     ['no 14-day line before hippo looked', (): void => seed(), undefined],
