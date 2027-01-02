@@ -11,7 +11,7 @@ import { forgottenAmong } from '../review/forgotten.js';
 import { holdReplaced } from '../review/neighbour-cleanup.js';
 import { rejectedValues } from '../review/rejection.js';
 
-/** Each check whose row keeps a sentence beside it that a person deleted, rejected or replaced since. A side is
+/** Each check whose row keeps a sentence beside it that a person deleted since, rejected or replaced. A side is
  * asked about alone, as a text of its own in the place of its row. */
 export function barredNeighbours(
   db: DatabaseSyncLike,

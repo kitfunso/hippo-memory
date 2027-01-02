@@ -657,7 +657,7 @@ export function sqliteQuarantine({ on, files }: Handles): Quarantine {
       listQuarantined: listQuarantined,
       readQuarantined: readQuarantined,
     }),
-    // An approval, edit or merge rewrites a mirror, so each opens the store with its mirror folders.
+    // A decision, edit or merge rewrites a mirror, so each opens the store with its mirror folders.
     ...bound<Pick<QuarantineCalls, 'decideQuarantined' | 'editQuarantined' | 'mergeQuarantined'>>(
       on,
       {
