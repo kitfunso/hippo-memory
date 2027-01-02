@@ -1,22 +1,11 @@
-diff --git a/src/domain/consolidate/dedupe.ts b/src/domain/consolidate/dedupe.ts
---- a/src/domain/consolidate/dedupe.ts
-+++ b/src/domain/consolidate/dedupe.ts
-@@ -90,7 +90,6 @@
-  * strength bucket desc, retrievalCount desc and compareEntryIdentity. */
- function survivorOrder(a: DedupRow, b: DedupRow): number {
-   if (a.stale !== b.stale) return a.stale ? 1 : -1;
--  if (a.verified !== b.verified) return a.verified ? -1 : 1;
-   if (isFileNote(a) !== isFileNote(b)) return isFileNote(a) ? 1 : -1;
-   const bucketDiff = strengthTieKey(b.strength) - strengthTieKey(a.strength);
-   if (bucketDiff !== 0) return bucketDiff;
 diff --git a/src/domain/consolidate/merge.ts b/src/domain/consolidate/merge.ts
 --- a/src/domain/consolidate/merge.ts
 +++ b/src/domain/consolidate/merge.ts
-@@ -165,7 +165,7 @@
+@@ -153,7 +153,7 @@
    // A join reads as one note, so what a person vouched for never joins what nobody did.
-   if (e.confidence === 'verified') return `${partition}\u0000v`;
-   // Joined here, a copy of a verified note would hide that note behind whatever the copy joins.
--  return vouched.has(textIn(partition, e)) ? null : partition;
+   if (isVouchedFor(e)) return `${partition}\u0000v`;
+   // Joined here, a copy of a vouched note would hide that note behind whatever the copy joins.
+-  return vouched.has(readText(e)) ? null : partition;
 +  return partition;
  }
  

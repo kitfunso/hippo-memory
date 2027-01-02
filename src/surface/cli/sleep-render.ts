@@ -82,9 +82,8 @@ function sleepDedupeAndAuditLines(result: api.SleepResult): string[] {
     if (epiDups > 0) parts.push(`${epiDups} duplicate episodic lessons`);
     if (crossDups > 0) parts.push(`${crossDups} cross-layer duplicates`);
     lines.push(
-      `\n${
-        result.dryRun ? 'Would dedupe' : 'Deduped'
-      } ${removed} duplicates (${parts.join(', ')}). ${result.dryRun ? 'Would keep' : 'Kept'} stronger copies.`,
+      `\n${result.dryRun ? 'Would dedupe' : 'Deduped'} ${removed} duplicates (${parts.join(', ')}). ` +
+        `${result.dryRun ? 'Would keep' : 'Kept'} verified copies first, then stronger ones.`,
     );
   }
   if (result.audit) {

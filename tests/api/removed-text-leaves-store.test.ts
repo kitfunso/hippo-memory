@@ -136,7 +136,7 @@ async function live(root: string, verb: Verb, drawn: Drawn) {
   // SHORTCUT: dedupe loses the row an import replaced when a stronger equal stays; draw that too once it is fixed.
   const twin = imported && drawn.twin === 'stronger' ? 'weaker' : drawn.twin;
   const text = `billing deploys run on tuesday after the ${word} standup`;
-  // Sleep joins a note only with notes of its own confidence.
+  // Sleep never joins a verified note with one that is not.
   const trust = imported ? ({ confidence: 'observed' } as const) : {};
   const others = ['the parking lot closes at noon', ...NEAR.slice(0, near)].map((other) => add(root, other, trust));
   const facts = verb.noFacts ? 0 : drawn.facts;

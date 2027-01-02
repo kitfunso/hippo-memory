@@ -13,7 +13,7 @@ import {
 import { isQuarantineScope, isSuperseded } from './liveness.js';
 import { INVALIDATED_TAG, SUPERSEDED_TAG } from './stale-mark.js';
 import { calculateStrength, type StrengthModel } from './strength.js';
-import { searchTags } from '../util/trust-tags.js';
+import { searchTags, UNTRUSTED_ORIGIN_TAG } from '../util/trust-tags.js';
 
 /** An imported agent memory is kept for good: the agent's note file is its record. It needs its
  * tool's tag and a source with that tool's prefix, since merge copies source tags onto rows
@@ -34,6 +34,11 @@ export function isKeptForGood(
     !isSuperseded(entry) &&
     KEEP_PAIRS.some((p) => entry.tags.includes(p.tag) && entry.source.startsWith(p.sourcePrefix))
   );
+}
+
+/** Whether a person stands behind the text. Vault and connector notes are saved as verified too. */
+export function isVouchedFor(entry: Pick<MemoryEntry, 'confidence' | 'tags'>): boolean {
+  return entry.confidence === 'verified' && !entry.tags.includes(UNTRUSTED_ORIGIN_TAG);
 }
 
 /** True for a row that waits in the review queue or was rejected: no automatic pass touches it. */

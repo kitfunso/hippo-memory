@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Layer } from '../../src/base/memory/entry.js';
 import { heldTexts, mergedHeader, mergedText } from '../../src/base/util/same-text.js';
 import { DAY_MS } from '../../src/base/util/time.js';
+import { FILE_MARKS } from '../../src/base/util/trust-tags.js';
 import { consolidate } from '../../src/index.js';
 import { forget, outcome, retrieve, sleepWholeStore } from '../../src/api/index.js';
 import { deduplicateStore } from '../../src/domain/consolidate/dedupe.js';
@@ -53,7 +54,7 @@ describe('the copy that the duplicate pass keeps', () => {
   it.each([
     ['a copy marked good beats a faint one marked wrong', { outcomeNegative: 1 }, { outcomePositive: 1 }],
     ['a current copy beats a stale one with more recalls', { confidence: 'stale', retrievalCount: 9 }, {}],
-    ['a verified copy beats an observed one with more recalls', { confidence: 'observed', retrievalCount: 9 }, {}],
+    ['a verified copy beats a stronger observed one', { confidence: 'observed' }, { strength: 0.4 }],
   ] as const)('%s', async (_name, first, second) => {
     const root = makeRoot('dedupe-kept');
     const [old, fresh] = [createMemory(text), createMemory(text, { tags: ['infra'] })];
@@ -61,6 +62,15 @@ describe('the copy that the duplicate pass keeps', () => {
     writeEntry(root, { ...fresh, ...second });
     expect((await deduplicateStore(sqliteStore(root))).pairs).toMatchObject([{ kept: fresh.id, removed: old.id }]);
   });
+});
+
+it('the duplicate pass keeps your observed copy over a verified one from a file', async () => {
+  const root = makeRoot('dedupe-file');
+  const text = 'the staging database runs on port 5433';
+  const file = createMemory(text, { tags: [...FILE_MARKS] });
+  const yours = createMemory(text, { confidence: 'observed' });
+  for (const copy of [file, yours]) writeEntry(root, copy);
+  expect((await deduplicateStore(sqliteStore(root))).pairs).toMatchObject([{ kept: yours.id, removed: file.id }]);
 });
 
 describe('what the kept copy takes over', () => {
@@ -272,6 +282,31 @@ describe('sleep never joins a verified note with one that is not', () => {
         ].sort(),
       );
     }
+  });
+
+  it('a note for every project keeps an agent copy of it in one project out of a join', async () => {
+    const root = makeRoot('user-apart-everywhere');
+    const [{ user, agent }] = USER_AND_AGENT;
+    const saved = saveNotes(root, [user, 'verified'], [user, 'observed'], [agent, 'observed']);
+    for (const [i, e] of saved.entries()) writeEntry(root, { ...e, originProject: i === 0 ? '' : 'shop' });
+
+    await sleep(root);
+
+    expect(joinedRows(root)).toEqual([]);
+  });
+
+  it('a verified note from a file joins other notes of files and never yours', async () => {
+    const root = makeRoot('user-apart-file');
+    const line = 'The Cobalt bank batch processor needs every record to end with';
+    const files = [`${line} a pipe.`, `${line} a semicolon.`].map((text) =>
+      createMemory(text, { tags: [...FILE_MARKS] }),
+    );
+    for (const file of files) writeEntry(root, file);
+    saveNotes(root, [`${line} a tilde.`, 'verified']);
+
+    await sleep(root);
+
+    expect(joinedRows(root).map((e) => [...e.parents].sort())).toEqual([files.map((e) => e.id).sort()]);
   });
 
   it('a replaced note no longer keeps an agent copy of its text out of a join', async () => {
