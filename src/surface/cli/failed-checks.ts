@@ -11,6 +11,7 @@ import {
   parseReadRuns,
   parseRunList,
   plainCheckLog,
+  remoteRepos,
   runListArgs,
   type CheckRun,
   type ReadRun,
@@ -27,7 +28,6 @@ import { cliApiContext, cliMachine } from './api-context.js';
 const BUDGET_MS = 20_000;
 const RUNS_AT_ONCE = 5;
 const KEPT_RUNS = 500;
-const COMMITS_LOOKED_AT = 1000;
 
 export interface FailedChecksRepo {
   readonly hippoRoot: string;
@@ -37,19 +37,20 @@ export interface FailedChecksRepo {
 }
 
 interface Step extends FailedChecksRepo {
-  /** Milliseconds left of the budget, at least 1. */
+  /** Milliseconds left of the budget, at least 1: node reads 0 as no limit. */
   left(): number;
+  spent(): boolean;
   git(args: readonly string[]): string | null;
 }
 
 function stepFor(repo: FailedChecksRepo): Step {
   const ends = Date.now() + BUDGET_MS;
   const runner = cliMachine().git;
-  // Never 0, which node reads as no limit: a call made after the end is stopped at once.
   const left = (): number => Math.max(1, ends - Date.now());
   return {
     ...repo,
     left,
+    spent: () => Date.now() >= ends,
     git(args) {
       const run = runner.run(args, { cwd: repo.repoPath, timeoutMs: left(), stderr: 'drop' });
       return run.ok ? run.stdout.trim() : null;
@@ -81,17 +82,16 @@ function readRuns(file: string): ReadRun[] | null {
   }
 }
 
-/** Whether the run's commit is the user's own work: in HEAD's history, and for a pull request on
- * HEAD's own line, since a fork that was merged in sits beside it. */
-function ownCommit(step: Step): (run: CheckRun) => boolean {
-  let line: Set<string> | undefined;
-  return ({ sha, event }) => {
-    if (event !== 'pull_request') {
-      return step.git(['merge-base', '--is-ancestor', sha, 'HEAD']) !== null;
+/** Whether the run is the user's own work: of this repository or a remote of the user, and its
+ * commit is in HEAD's history. A stranger can open a pull request from a commit of the user. */
+function ownRun(step: Step): (run: CheckRun) => boolean {
+  let mine: ReadonlySet<string> | undefined;
+  return ({ sha, fork }) => {
+    if (fork !== null) {
+      mine ??= remoteRepos(step.git(['remote', '-v']) ?? '');
+      if (!mine.has(fork)) return false;
     }
-    const ownLine = ['rev-list', '--first-parent', `--max-count=${COMMITS_LOOKED_AT}`, 'HEAD'];
-    line ??= new Set(step.git(ownLine)?.split('\n'));
-    return line.has(sha);
+    return step.git(['merge-base', '--is-ancestor', sha, 'HEAD']) !== null;
   };
 }
 
@@ -130,11 +130,15 @@ async function readUnread(step: Step, runs: readonly CheckRun[], file: string): 
     read.push(entry);
     writeFileAtomic(file, JSON.stringify({ runs: read.slice(-KEPT_RUNS) }));
   };
-  const own = ownCommit(step);
+  const own = ownRun(step);
   let tried = 0;
   let stored = 0;
   for (const run of runs) {
     if (tried === RUNS_AT_ONCE) break;
+    if (step.spent()) {
+      log.debug('failed checks: the time is used up, the other runs wait for the next call');
+      break;
+    }
     if (read.some((entry) => entry.id === run.id) || !own(run)) continue;
     const saved = `${run.sha} ${run.workflow}`;
     if (read.some((entry) => entry.saved === saved)) {

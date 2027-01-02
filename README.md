@@ -1205,7 +1205,7 @@ hippo learn --git
 ```
 
 - `gh` must be installed and signed in. Without that, the command works as before and ends with exit code 0.
-- A run counts only when its commit is in your local history. A pull request run must be on your branch's own line, so a fork that was merged in with a merge commit does not count.
+- A run counts only when its commit is in your local history. It must also come from this repository or from one of your git remotes, so the pull request of a stranger's fork does not count.
 - It looks at the last `--days` days, reads at most 5 logs in one go and gives `gh` and `git` 20 seconds in all.
 - Each run is saved once, and so is each workflow on one commit.
 - Secrets and email addresses are masked. The note keeps about 500 characters of the log.
@@ -1215,8 +1215,8 @@ Limits:
 
 - A workflow that stays red on new commits gives one note for each commit.
 - A push run and a pull request run of one workflow on one commit give one note, even when different jobs failed.
-- A pull request of another person that you checked out passes the commit rule, so what its checks printed can be saved.
-- After a fast-forward merge of a fork, its commits are on your branch's own line and count.
+- A colleague's branch in the same repository counts as yours once you check it out, and so does a fork that you added as a git remote.
+- `gh` asks its default host. When you are signed in to github.com and to a GitHub Enterprise server, set `GH_HOST` for a project on the server.
 - What your tests and packages print into a log can reach the note, as with `hippo watch`.
 - A note is a memory like any other: `hippo sleep` can share it to your global store, where your other projects see it.
 - cron has a short `PATH`. The daily run does not find a `gh` outside `/usr/bin`, `/bin` and the folders of `hippo` and `node`. `HIPPO_LOG=debug hippo learn --git` says why nothing was read.

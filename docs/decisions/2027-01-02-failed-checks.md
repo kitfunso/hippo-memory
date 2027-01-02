@@ -20,7 +20,7 @@ A check fails on GitHub after the chat has ended. Neither the agent nor hippo se
 - One switch, `failedChecks.enabled`, off by default.
 - Only `hippo learn --git` reads, and so the daily run. It uses the user's own `gh`; hippo holds no key.
 - The text of the log is saved as it is, masked and cut. No model reads or writes it.
-- A run counts when its commit is in the local history. A pull request run must be on HEAD's first-parent line, which leaves out a fork that was merged in.
+- A run counts when its commit is in the local history and it came from this repository or from one of the user's git remotes. The list comes from `gh api`, because `gh run list` does not name the repository of a run.
 - One memory for each run, and one for each workflow on one commit.
 
 ## Alternatives considered
@@ -29,6 +29,7 @@ A check fails on GitHub after the chat has ended. Neither the agent nor hippo se
 - A new table for the runs read. One small file holds them.
 - A store method for them. It changes the store port that every adapter must honour.
 - Read at chat start. It makes a person wait.
+- Tell a fork by HEAD's first-parent line. A stranger can open a pull request from a commit that is already on that line.
 
 ## Consequences
 
@@ -37,4 +38,4 @@ A check fails on GitHub after the chat has ended. Neither the agent nor hippo se
 
 ## Reconsider when
 
-- `gh` gives the head repository of a run, which would settle the fork rule without the first-parent test.
+- `gh run list` gives the head repository of a run. Then the API call is not needed.

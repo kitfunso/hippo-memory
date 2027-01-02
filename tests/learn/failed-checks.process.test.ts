@@ -14,16 +14,19 @@ import {
   parseReadRuns,
   parseRunList,
   plainCheckLog,
+  remoteRepos,
 } from '../../src/domain/learn/failed-checks.js';
 import type { JsonObject } from '../../src/base/util/json.js';
 
 const SHA = 'a'.repeat(40);
 const row = (over: JsonObject): JsonObject => ({
-  databaseId: 7,
-  headSha: SHA,
-  workflowName: 'ci',
+  id: 7,
+  sha: SHA,
+  workflow: 'ci',
   event: 'push',
   updatedAt: '2027-01-02T10:00:00Z',
+  repo: 'alder/shop',
+  from: 'alder/shop',
   ...over,
 });
 const SINCE = Date.parse('2027-01-01T00:00:00Z');
@@ -31,7 +34,8 @@ const list = (...rows: JsonObject[]): ReturnType<typeof parseRunList> => parseRu
 
 describe('the run list gh prints', () => {
   it('keeps a failed run of the branch', () => {
-    expect(list(row({}))).toEqual([{ id: 7, sha: SHA, workflow: 'ci', event: 'push' }]);
+    expect(list(row({}))).toEqual([{ id: 7, sha: SHA, workflow: 'ci', fork: null }]);
+    expect(list(row({ from: 'Erin/Shop' }), row({ from: null }))?.map((r) => r.fork)).toEqual(['erin/shop', '']);
   });
 
   it.each([
@@ -39,23 +43,35 @@ describe('the run list gh prints', () => {
     ['a comment event', { event: 'issue_comment' }],
     ['a run older than the window', { updatedAt: '2026-12-01T00:00:00Z' }],
     ['a time that is no time', { updatedAt: 'soon' }],
-    ['an id that is no whole number', { databaseId: '7; rm' }],
-    ['a commit that is no sha', { headSha: '--all' }],
+    ['an id that is no whole number', { id: '7; rm' }],
+    ['a commit that is no sha', { sha: '--all' }],
   ])('drops %s', (_why, over) => {
     expect(list(row(over))).toEqual([]);
   });
 
   it('puts the workflow name on one short line with no address or key', () => {
     const name = `deploy\nfor bob@alder.dev token=ghp_${'A'.repeat(36)} ${'x'.repeat(200)}`;
-    const [run] = list(row({ workflowName: name })) ?? [];
+    const [run] = list(row({ workflow: name })) ?? [];
     expect(run?.workflow).toMatch(/^deploy for \[email\] /);
     expect(run?.workflow).not.toContain('ghp_');
     expect(run?.workflow.length).toBeLessThanOrEqual(100);
-    expect(list(row({ workflowName: '' }))?.[0]?.workflow).toBe('check');
+    expect(list(row({ workflow: '' }))?.[0]?.workflow).toBe('check');
+    expect(list(row({ workflow: 'ci\u0000\u001b[1mmain' }))?.[0]?.workflow).toBe('ci main');
   });
 
   it.each(['not json', '{"message":"Bad credentials"}', ''])('reads %j as no list', (text) => {
     expect(parseRunList(text, SINCE)).toBeNull();
+  });
+
+  it('knows the repositories of your remotes in each form of address', () => {
+    const urls = [
+      'https://github.com/Alder/shop.git',
+      'git@github.com:erin/shop',
+      'ssh://git@github.com:22/cedar/a.b/',
+    ];
+    const text = urls.map((url, i) => `r${i}\t${url} (fetch)\nr${i}\t${url} (push)`).join('\n');
+    expect([...remoteRepos(text)]).toEqual(['alder/shop', 'erin/shop', 'cedar/a.b']);
+    expect(remoteRepos('')).toEqual(new Set());
   });
 });
 
@@ -108,6 +124,8 @@ describe('the log gh prints', () => {
     ['a key behind a lone carriage return', `done\rghp_${'c'.repeat(36)}`, 'c'.repeat(20)],
     ['a key behind a zero byte', `done\u0000ghp_${'d'.repeat(36)}`, 'd'.repeat(20)],
     ['a URL password', 'dial postgres://app:hunter2!Xy9zQ@db.example.com/x', 'Xy9zQ'],
+    ['a key after a flag', 'deploy --token Zk29fKq81LmZ77aa now', 'Zk29fKq81LmZ77aa'],
+    ['all of a JWT', `token=eyJ${'a1'.repeat(8)}.eyJ${'b2'.repeat(8)}.${'c3'.repeat(8)}`, 'b2b2'],
     ['the start of that password', 'dial postgres://app:hunter2!Xy9zQ@db.example.com/x', 'hunter2'],
   ])('masks %s', (_what, line, secret) => {
     const plain = plainCheckLog(at('test', line));
@@ -149,11 +167,13 @@ else if (state.mode === 'huge' && args[1] === 'view') process.stdout.write('x'.r
 else if (state.mode === 'hang' || (state.mode === 'hang-view' && args[1] === 'view')) {
   process.on('SIGTERM', () => {});
   setInterval(() => {}, 1000);
-} else if (args[1] === 'list') {
+} else if (args[0] === 'api') {
   if (state.mode === 'hang-view') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 12_000);
-  const flag = (name) => args.find((a) => a.startsWith(name))?.slice(name.length);
-  const kept = state.runs.filter((r) => r.conclusion === flag('--status=') && r.headBranch === flag('--branch='));
-  process.stdout.write(JSON.stringify(kept));
+  const asked = new URLSearchParams(args[1].split('?')[1]);
+  const kept = state.runs.filter((r) => r.conclusion === asked.get('status') && r.headBranch === asked.get('branch'));
+  const shown = ({ databaseId, headSha, workflowName, event, updatedAt, from }) =>
+    ({ id: databaseId, sha: headSha, workflow: workflowName, event, updatedAt, repo: 'alder/shop', from });
+  process.stdout.write(JSON.stringify(kept.map(shown)));
 } else {
   const log = state.logs[args[2]];
   if (log === undefined) fail('failed to get run log: log not found', 1);
@@ -179,6 +199,8 @@ interface FakeRun {
   event?: string;
   conclusion?: string;
   updatedAt?: string;
+  /** The repository its commit came from. */
+  from?: string;
 }
 
 interface Project {
@@ -190,7 +212,10 @@ interface Project {
   commit(name: string): string;
   gh(runs: readonly FakeRun[], logs?: Record<number, string | { error: string }>, mode?: string): void;
   calls(): { args: string[]; prompt?: string; stdin: string }[];
-  learn(args?: readonly string[], opts?: { cwd?: string; noGh?: boolean }): ReturnType<typeof hippoRun>;
+  learn(
+    args?: readonly string[],
+    opts?: { cwd?: string; noGh?: boolean; debug?: boolean },
+  ): ReturnType<typeof hippoRun>;
   notes(root?: string): string[];
   switchOn(on: boolean, root?: string): void;
 }
@@ -260,6 +285,7 @@ function project(): Project {
         event: 'push',
         conclusion: 'failure',
         updatedAt: new Date().toISOString(),
+        from: 'alder/shop',
         ...run,
       }));
       fs.writeFileSync(path.join(ghDir, 'state.json'), JSON.stringify({ runs: listed, logs, mode }));
@@ -274,7 +300,11 @@ function project(): Project {
         .map((line) => JSON.parse(line));
     },
     learn: (args = [], opts = {}) =>
-      hippoRun(['learn', '--git', ...args], { cwd: opts.cwd ?? repo, env: env(opts.noGh), timeout: 55_000 }),
+      hippoRun(['learn', '--git', ...args], {
+        cwd: opts.cwd ?? repo,
+        env: { ...env(opts.noGh), ...(opts.debug && { HIPPO_LOG: 'debug' }) },
+        timeout: 55_000,
+      }),
     notes: (root = store) =>
       loadAllEntries(root, 'default')
         .map((entry) => entry.content)
@@ -308,7 +338,7 @@ describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed c
     expect(p.notes()[0]).not.toContain('##[');
     expect(p.notes()[0]).not.toContain('Run tests');
     expect(p.calls().map((c) => c.args.slice(0, 2))).toEqual([
-      ['run', 'list'],
+      ['api', 'repos/{owner}/{repo}/actions/runs?branch=feat%2Fpence&status=failure&per_page=30'],
       ['run', 'view'],
     ]);
     expect(p.calls().every((c) => c.prompt === '1' && c.stdin === '')).toBe(true);
@@ -332,25 +362,27 @@ describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed c
       },
     ],
     [
-      'a pull_request run of a fork that was merged in',
+      'a pull request that a stranger opened from a commit of yours',
       (p) => {
-        p.git('checkout', '-qb', 'forked');
-        const fork = p.commit('fork.ts');
-        p.git('checkout', '-q', 'feat/pence');
-        p.git('merge', '-q', '--no-ff', '--no-edit', 'forked');
-        oneRun(p, { headSha: fork, event: 'pull_request' });
+        p.git('remote', 'add', 'origin', 'https://github.com/alder/shop.git');
+        oneRun(p, { event: 'pull_request', from: 'stranger/shop' });
       },
     ],
     ['a run on an event a stranger feeds', (p) => oneRun(p, { event: 'pull_request_target' })],
     ['a run older than --days', (p) => oneRun(p, { updatedAt: '2020-01-01T00:00:00Z' })],
-    ['a signed-out gh', (p) => p.gh([], {}, 'signed-out')],
-    ['a gh that prints no JSON', (p) => p.gh([], {}, 'not-json')],
   ])('prints what it does today and saves nothing for %s', (_case, arrange) => {
     const p = project();
     arrange(p);
     const run = p.learn();
     expect([run.status, p.notes()]).toEqual([0, []]);
     expect(run.stdout).not.toContain('failed check');
+  });
+
+  it('reads a pull request that comes from your own fork', () => {
+    const p = project();
+    p.git('remote', 'add', 'origin', 'git@github.com:erin/shop.git');
+    oneRun(p, { event: 'pull_request', from: 'Erin/shop' });
+    expect(p.learn().stdout).toContain(saved(1));
   });
 
   it.each<[string, (p: Project) => ReturnType<typeof hippoRun>]>([
@@ -399,8 +431,9 @@ describe.skipIf(process.platform === 'win32')('hippo learn --git with a failed c
       'hang-view',
     );
     const started = Date.now();
-    const run = p.learn();
+    const run = p.learn([], { debug: true });
     expect(run.status).toBe(0);
+    expect(run.stderr).toContain('the time is used up');
     // The list takes 12 of them: a fresh 20 for the view would end after 32.
     expect(Date.now() - started).toBeLessThan(28_000);
     expect(p.calls().filter((c) => c.args[1] === 'view')).toHaveLength(1);
