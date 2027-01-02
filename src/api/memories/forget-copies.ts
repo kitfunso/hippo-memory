@@ -38,6 +38,11 @@ export interface RemovedChatCopies extends ChatCopies {
   readonly searchFailed?: true;
 }
 
+/** Set for an agent's forget: a pinned copy stays, since a pin says that a person wants it kept. */
+export interface PinSparing {
+  readonly sparePinned?: boolean;
+}
+
 const FROM_CHAT: readonly EntryNarrowing[] = [
   { source: 'capture' },
   { sourcePrefix: COMPACTION_SOURCE_PREFIX },
@@ -100,6 +105,7 @@ export async function removeChatCopies(
   ctx: Context,
   note: MemoryEntry | undefined,
   started: number,
+  { sparePinned }: PinSparing = {},
 ): Promise<RemovedChatCopies> {
   const copies: MemoryEntry[] = [];
   const alongside: MemoryEntry[] = [];
@@ -109,6 +115,10 @@ export async function removeChatCopies(
   try {
     const found = await chatCopiesOf(ctx, note, started);
     for (const copy of found.copies) {
+      if (sparePinned && copy.pinned) {
+        stays.push(holding(copy));
+        continue;
+      }
       const removal = { ...by, id: copy.id, ...(copy.kind === 'raw' && { reason: COPY_REASON }) };
       try {
         const done = await removeRow(ctx.store, removal, copy.dagParentId);

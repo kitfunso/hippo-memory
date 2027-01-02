@@ -424,13 +424,29 @@ describe('refusals', () => {
     expect(await refusal(root, () => agent('hippo_forget', { id }))).toContain(`hippo forget ${id}`);
   });
 
-  it.each(WAYS)('over %s, a note stays when a pinned rule from the chat with its words would go too', async (name) => {
+  it.each(WAYS)('over %s, a pinned rule from the chat stays when a note with its words goes', async (name) => {
     const { root, agent } = way(name);
     const id = seed(root);
     const { content } = readEntry(root, id)!;
-    const rule = seed(root, { content, source: 'capture', confidence: 'observed', pinned: true });
-    const told = await refusal(root, () => agent('hippo_forget', { id }));
-    for (const words of [rule, `hippo forget ${id}`]) expect(told).toContain(words);
+    const copy = { content, source: 'capture', confidence: 'observed' } as const;
+    const [rule, loose] = [seed(root, { ...copy, pinned: true }), seed(root, copy)];
+    const { text, refused } = await agent('hippo_forget', { id });
+    expect(refused, text).toBe(false);
+    expect([id, rule, loose].map((one) => readEntry(root, one)?.id)).toEqual([undefined, rule, undefined]);
+    expect(text).toContain(`holds these words and stays: ${rule}`);
+  });
+
+  it('over stdio, a pinned shared copy in the global store stays when its note goes', async () => {
+    const { root, agent } = way('stdio');
+    const ids = [seed(root), seed(root)];
+    const [pinned, loose] = ids.map((id, i) => {
+      const { content, created } = readEntry(root, id)!;
+      return seed(home, { content, created, source: 'shared:alder', originProject: '', pinned: i === 0 });
+    });
+    const [kept, went] = [await agent('hippo_forget', { id: ids[0] }), await agent('hippo_forget', { id: ids[1] })];
+    expect([pinned, loose].map((one) => readEntry(home, one)?.id)).toEqual([pinned, undefined]);
+    expect(kept.text).toContain(`A pinned copy stays in the global store: ${pinned}`);
+    expect(went.text).toContain(`Also removed shared copy in the global store ${loose}`);
   });
 
   it.each(WAYS)('over %s, a replaced note is not replaced again: the answer names the newer one', async (name) => {

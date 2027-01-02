@@ -1,6 +1,6 @@
 // hippo_forget, hippo_supersede and hippo_inspect: one memory by its exact id, in the caller's reach.
 import { mapApiError } from '../../api/error-reply.js';
-import { chatCopiesOf, forget, supersede } from '../../api/index.js';
+import { forget, supersede } from '../../api/index.js';
 import {
   memoryInReach,
   newerInReach,
@@ -116,20 +116,6 @@ const pinnedRefusal = (id: string): ToolRefusal =>
     `${id} is pinned, so nothing was deleted. A person can delete it for good: hippo forget ${id}`,
   );
 
-/** A forget takes the chat's own copies of the note along, and hippo pins the rules it saves from a chat. */
-async function assertNothingPinned(ctx: Context, entry: MemoryEntry): Promise<void> {
-  // `forget` refuses a raw record by itself, and that answer names another command.
-  if (entry.kind === 'raw') return;
-  if (entry.pinned) throw pinnedRefusal(entry.id);
-  const { copies } = await chatCopiesOf(ctx, entry);
-  const pinned = copies.find((copy) => copy.pinned);
-  if (pinned === undefined) return;
-  throw new ToolRefusal(
-    `${pinned.id} is pinned and holds the same words, so a forget of ${entry.id} would delete it too. Nothing ` +
-      `was deleted. A person can delete both for good: hippo forget ${entry.id}`,
-  );
-}
-
 const againLine = (entry: MemoryEntry): string =>
   leavesTombstone(entry)
     ? 'hippo cannot undo this, and it learned these words by itself, so it now refuses them. If it was a ' +
@@ -141,10 +127,11 @@ export function runForgetTool(call: ToolCall): Promise<string> {
   return refusing(async () => {
     const id = idOf(call);
     const entry = await writable(call, ctx, id);
-    await assertNothingPinned(ctx, entry);
+    // `forget` refuses a raw record by itself, and that answer names another command.
+    if (entry.pinned && entry.kind !== 'raw') throw pinnedRefusal(id);
     const newer = await newerInReach(ctx, entry, toolProject(call, false));
     await notePrivateRead(ctx, [entry]);
-    const report = await forget(ctx, id).catch((err) => {
+    const report = await forget(ctx, id, { sparePinned: true }).catch((err) => {
       throw err instanceof RawAppendOnlyError ? rawRefusal(id) : err;
     });
     const text = shownText(entry);

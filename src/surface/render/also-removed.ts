@@ -55,9 +55,10 @@ export function removalLines(report: RemovalReport, globalStore: string): string
       `  A merged memory that a person edited stays: ${id}. ` +
       `To remove it too, run \`hippo forget ${id}\`.`,
   );
-  const copies = keptCopies.map(({ id, raw }) => {
+  const copies = keptCopies.map(({ id, raw, pinned }) => {
+    const copy = pinned ? 'pinned copy' : 'copy that you promoted';
     return (
-      `  A copy that you promoted stays in the global store: ${id}. ` +
+      `  A ${copy} stays in the global store: ${id}. ` +
       `To remove it too, run \`${forgetCommand(id, raw)}\` in ${globalStore}.`
     );
   });

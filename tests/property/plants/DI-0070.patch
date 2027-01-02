@@ -4,7 +4,7 @@ index 48d084ddd..4dbb9d7f5 100644
 +++ b/src/api/memories/removal.ts
 @@ -263,7 +263,7 @@ export async function removeSharedCopies(
    gone: readonly MemoryEntry[],
-   { promoted, replaced, unasked }: CopyRemoval,
+   { promoted, replaced, unasked, sparePinned }: CopyRemoval,
  ): Promise<RemovedCopies> {
 -  const sources = gone.filter((row) => !isSharedCopy(row));
 +  const sources = replaced ? gone.filter((row) => !isSharedCopy(row)) : [];
