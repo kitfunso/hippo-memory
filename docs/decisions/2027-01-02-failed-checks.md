@@ -10,7 +10,8 @@ A check fails on GitHub after the chat has ended. Neither the agent nor hippo se
 
 ## Constraints and evidence
 
-- In a study with 40 made-up lessons, 39 later tasks were done wrong with nothing saved, and 13 with the plain text of the check saved. A note that a model wrote from the check did no better than the plain text.
+- In a study with 40 made-up lessons, 13 later tasks were done wrong with the plain text of the check saved, and 13 with a note that a model wrote from it. So no model writes here.
+- With the notes that this code saves, 12 of the 40 were done wrong. No project of the study had a rules file, so the gain beside one is not known.
 - A person must not wait for the network at a chat start.
 - A CI log is text that other people can shape.
 
