@@ -275,12 +275,12 @@ async function applyGoalBoosts(
   state.goals = null;
   if (goalTag) {
     // Its own trace stage: `goal` is the explicit flag, `goal-boost` the session stack it replaces.
-    state.results = rescore(
-      opts,
-      state.results,
-      { stage: 'goal', note: `--goal ${goalTag}` },
-      (r) => (searchTags(r.entry.tags ?? []).includes(goalTag) ? GOAL_TAG_BOOST : undefined),
-    );
+    const lift = (rows: SearchResult[]): SearchResult[] =>
+      rescore(opts, rows, { stage: 'goal', note: `--goal ${goalTag}` }, (r) =>
+        searchTags(r.entry.tags ?? []).includes(goalTag) ? GOAL_TAG_BOOST : undefined,
+      );
+    state.results = lift(state.results);
+    if (state.oldOrder) state.oldOrder = lift(state.oldOrder);
     return;
   }
   if (!sessionId) return;
@@ -289,14 +289,11 @@ async function applyGoalBoosts(
   const session = { sessionId, tenantId: ctx.tenantId };
   // The log may name global rows; the store drops those when it writes, as it does for api.recall.
   state.goals = await ctx.store.activeGoals(session);
-  const boost = boostByGoals(state.results, state.goals, {
-    ...session,
-    limit: opts.limit,
-    now: ctx.now,
-    trace: goalBoostTrace,
-  });
+  const options = { ...session, limit: opts.limit, now: ctx.now };
+  const boost = boostByGoals(state.results, state.goals, { ...options, trace: goalBoostTrace });
   state.results = boost.results;
   state.goalRecallLog = boost.log;
+  if (state.oldOrder) state.oldOrder = boostByGoals(state.oldOrder, state.goals, options).results;
   if (goalBoostTrace && goalBoostTrace.size > 0) {
     state.results = state.results.map((r) => {
       const step = goalBoostTrace.get(r.entry.id);

@@ -18,7 +18,7 @@ import { toolRecallText } from '../../src/surface/mcp/tool-recall.js';
 import { localIndex } from '../_helpers/cli-stores.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
-import { loadAllEntries, loadEmbeddingIndex } from '../_helpers/root-forms.js';
+import { loadAllEntries, loadEmbeddingIndex, pushGoal } from '../_helpers/root-forms.js';
 import { sessionPerTest } from '../_helpers/session-per-test.js';
 import { sharingStores } from '../_helpers/sharing-stores.js';
 
@@ -32,7 +32,8 @@ type Notes = ReadonlyArray<readonly [text: string, closeness?: number, axis?: st
 function standIn(notes: Notes): EmbeddingProvider {
   const axes = notes.map(([text, , axis]) => axis ?? text);
   const vector = (text: string): number[] => {
-    const at = notes.findIndex(([note]) => note === text);
+    // The text to embed ends with the note's tags.
+    const at = notes.findIndex(([note]) => text === note || text.startsWith(`${note} `));
     if (at < 0) return [1, ...notes.map(() => 0)];
     const closeness = notes[at][1];
     if (closeness === undefined) return [];
@@ -58,9 +59,10 @@ describe('a question in other words', () => {
   });
 
   /** Writes the notes with their vectors and answers where a search reads them. */
-  async function seed(notes: Notes) {
+  async function seed(notes: Notes, tagsOf: (text: string) => string[] = () => []) {
     for (const [text] of notes) {
-      writeEntry(root, { ...createMemory(text), created: NOW.toISOString(), lastRetrieved: NOW.toISOString() });
+      const entry = createMemory(text, { tags: tagsOf(text) });
+      writeEntry(root, { ...entry, created: NOW.toISOString(), lastRetrieved: NOW.toISOString() });
     }
     const model = standIn(notes);
     await embedAll(localIndex(root), undefined, model);
@@ -188,10 +190,12 @@ describe('a question in other words', () => {
       ['Cedar keeps the spare door cards', 0.38],
       ['Lost badges go to Birch', 0.36],
     ];
+    const suggestion = 'Close a prediction of this kind, so that the next one has a number to stand on. '.repeat(2);
+    const planning = { watching: { reason: 'tiebreak', detectedPhrase: '3 days', suggestion } } as const;
     const from = (least: number, step: number): number[] => Array.from({ length: 30 }, (_, i) => least + i * step);
 
-    async function context() {
-      const model = await (await seed(mixed))!.provider();
+    async function context(notes = mixed, tagsOf?: (text: string) => string[]) {
+      const model = await (await seed(notes, tagsOf))!.provider();
       const ctx = apiCtx(root);
       return { ...ctx, infra: { ...ctx.infra, embedderFor: () => model } };
     }
@@ -219,8 +223,6 @@ describe('a question in other words', () => {
 
     it('hippo recall keeps to it when a plan line takes some of the room', async () => {
       const ctx = await context();
-      const suggestion = 'Close a prediction of this kind, so that the next one has a number to stand on. '.repeat(2);
-      const planning = { watching: { reason: 'tiebreak', detectedPhrase: '3 days', suggestion } } as const;
       let cut = 0;
       for (const budget of from(200, 20)) {
         const flags = { budget: String(budget), classic: true };
@@ -252,6 +254,49 @@ describe('a question in other words', () => {
       expect(shown).toBeGreaterThan(0);
       // The old order prints 2 notes here and the new order alone 4; a note's head can be a token longer.
       expect(shown).toBeLessThan(4);
+    });
+
+    describe('when a goal lifts a long note, which takes more room in the old order', () => {
+      const more = ', and the same words stand on the board by the back door too';
+      const lifted = mixed[2][0] + more.repeat(6);
+      const notes: Notes = [
+        ...mixed.map(([text, closeness], i) => {
+          if (i === 2) return [lifted, closeness] as const;
+          return [i < SMALL_TALK.length ? text + more.repeat(2) : text, closeness] as const;
+        }),
+        ['Alder resets lost keys', 0.37],
+        ['Birch opens the side gate', 0.35],
+        ['Cedar holds the master key', 0.34],
+      ];
+      const tagged = () => context(notes, (text) => (text === lifted ? ['standup'] : []));
+
+      it('hippo_recall keeps to it with an active goal', async () => {
+        const ctx = await tagged();
+        await pushGoal(root, { sessionId: 's1', tenantId: 'default', goalName: 'standup' });
+        const opts = { query: ask, window: { includeContinuity: false }, filter: {}, boost: { sessionId: 's1' } };
+        const text = await toolRecallText(ctx, { opts, budget: 300, project: undefined });
+        // Without the goal the old order prints 4 notes here.
+        expect(notes.filter(([note]) => text.includes(note))).toHaveLength(2);
+      });
+
+      it('hippo recall keeps to it with --goal', async () => {
+        const ctx = await tagged();
+        const flags = { budget: '750', classic: true, goal: 'standup' };
+        const parsed = parseRecallFlags(ctx, flags);
+        const priced = priceRecallEntries(ctx, ask, parsed);
+        let shown = 0;
+        const inspect = (rank: RankRecallResult): void => {
+          const ranked = { ...priced, rank };
+          shown = fitRecallBlock({ ctx, query: ask, parsed, ranked, planning, loaded: NO_SESSION }).results.length;
+        };
+        await retrieveWithCliCore(
+          ctx,
+          { query: ask, boost: { goalTag: parsed.goalTag } },
+          { rank: rankOptions(ask, flags, parsed, priced), inspect },
+        );
+        // Without the goal the old order prints 7 notes here.
+        expect(shown).toBe(6);
+      });
     });
   });
 });
