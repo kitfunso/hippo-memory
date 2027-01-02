@@ -190,6 +190,21 @@ describe('the rule page of one project', () => {
     expect(new Set(held.flat())).toEqual(new Set(words));
   });
 
+  it('with automatic on, a typed build marks what it read as read, also when it stops', async () => {
+    const auto = { since: '2026-12-01T10:01:30.000Z', calls: { day: '2026-12-01', n: 2 } };
+    const book = { version: 2, pages: {}, nextLine: 1, readTo: null, builtAt: null, auto };
+    const pages = path.join(global, 'rule-pages.json');
+    fs.writeFileSync(pages, JSON.stringify(book));
+    // Messages at minutes 1, 2 and 3; automatic is on from between the first two.
+    chat(inA, 'Walrus one rule.', 'Walrus two rule.');
+    chat(inB, `${HERON}.`);
+    answerWith({ failOn: 'heron' });
+    expect((await runCliAs(['rules', 'build'], { cwd: inA })).status).toBe(1);
+
+    const saved = JSON.parse(fs.readFileSync(pages, 'utf8')).auto;
+    expect(saved).toEqual({ ...auto, read: ['2026-12-01T10:02:00.000Z'] });
+  });
+
   it('keeps the first project when a build stops in the second, and reads only the second again', async () => {
     chat(inA, `${WALRUS}.`);
     chat(inB, `${HERON}.`);
@@ -222,6 +237,8 @@ describe('the rule page of one project', () => {
     const all = await hippo(inA, ['rules', '--all']);
     expect(all).toContain('heron-house\nThe build did not finish: run hippo rules build again');
     vi.stubEnv('HIPPO_FAKE_NOW', '2026-12-17T12:00:00.000Z');
+    // A chat start asks for the typed command only with automatic off.
+    await hippo(inA, ['rules', 'off']);
     for (const cwd of [inA, inB]) {
       const { systemMessage } = await hookJson(cwd, ['session-rules']);
       expect.soft(systemMessage, cwd).toContain('your rule page is 16 days old');
@@ -367,6 +384,7 @@ describe('after the page of an older hippo', () => {
     const rows = [[WALRUS, 'api'] as const, ...(both ? [[BADGER, newer] as const] : [])];
     chat(api, ...rows.map(([rule]) => `${rule}.`));
     pageWith(rows);
+    await hippo(api, ['rules', 'off']);
     expect(await told(api)).toContain('hippo rules build');
 
     await hippo(api, ['rules', 'build']);
@@ -414,7 +432,9 @@ describe('after the page of an older hippo', () => {
     expect([await told(api), await hippo(api, ['rules'])]).toEqual(['', 'No page yet: hippo rules build\n']);
 
     pageWith([[WALRUS, 'api']]);
-    expect([await told(api), await hippo(api, ['rules'])]).toEqual([`hippo: ${NOTICE}`, `${NOTICE}\n`]);
+    await hippo(api, ['rules', 'off']);
+    const off = 'Automatic: off. Start it: hippo rules on';
+    expect([await told(api), await hippo(api, ['rules'])]).toEqual([`hippo: ${NOTICE}`, `${NOTICE}\n${off}\n`]);
     const config = path.join(global, 'config.json');
     const quiet = [{ capture: { userMessages: false } }, { pinnedInject: { enabled: false } }, { sharedStore: true }];
     for (const off of quiet) {
@@ -462,6 +482,7 @@ describe('after the page of an older hippo', () => {
     expect(cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Anouk'], store }).left).toEqual([]);
     for (const at of [file(), pagesFile()]) expect.soft(fs.readFileSync(at, 'utf8'), at).not.toContain('Anouk');
     // A read time with no page is no build, so the chat still asks.
+    await hippo(home, ['rules', 'off']);
     expect.soft(await told(home)).toBe(`hippo: ${NOTICE}`);
 
     minute = 24 * 60;

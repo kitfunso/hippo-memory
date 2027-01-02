@@ -19,7 +19,38 @@ export interface RuleBook {
   readonly readTo: string | null;
   /** When the last build ended with each project read; null until one has. A stopped build leaves it. */
   readonly builtAt: string | null;
+  /** Automatic builds; absent until hippo looks. The two `-next` states wait for a person's chat. */
+  readonly auto?:
+    | 'told-next' // a plan pays: the next chat start prints the line
+    | 'ask-next' // a company plan, or no plan name: the next chat start asks through the agent
+    | 'no-plan' // no plan pays: each later chat end looks again
+    | 'off'
+    | AutoOn;
 }
+
+/** The book before there is a file. */
+export const NO_BOOK: RuleBook = {
+  version: 2,
+  pages: {},
+  nextLine: 1,
+  readTo: null,
+  builtAt: null,
+};
+
+/** Automatic is on, for messages typed after `since`. */
+export interface AutoOn {
+  readonly since: string;
+  readonly anyLogin?: true;
+  /** Times of the messages that are read. */
+  readonly read?: readonly string[];
+  /** Calls made on one day. */
+  readonly calls?: { readonly day: string; readonly n: number };
+  /** Why the last run stopped. */
+  readonly stopped?: { readonly at: string; readonly why: string };
+}
+
+/** The switch when automatic is on, else undefined. */
+export const switchedOn = (auto: RuleBook['auto']) => (auto instanceof Object ? auto : undefined);
 
 /** The key of a project's page. A Mac and a Linux computer spell one accent apart. */
 export const pageKey = (project: string | null): string => project?.normalize('NFC') ?? '';

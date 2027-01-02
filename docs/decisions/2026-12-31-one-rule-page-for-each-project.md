@@ -25,7 +25,8 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 - Line numbers are unique over all pages, so `hippo rules drop <n>` needs no project name. A line keeps its number only while its words stay the same.
 - The one page of an older hippo is in `rule-page.json`. hippo does not read it for any page or prompt, and does not move it. Only `hippo rules forget` and `hippo forget --person` touch it, so a person who goes back finds it as it was.
 - The new pages start empty. While the old file is there and no typed build has finished, session start and `hippo rules` ask in one sentence for one build. A build has finished when the new file holds the time of its end. Session start says nothing when `capture.userMessages` or `pinnedInject.enabled` is off, for a shared store and for another tenant.
-- The first build that finishes says where the old page stays. `hippo rules forget` deletes both files.
+- The first build that finishes says where the old page stays. `hippo rules forget` deletes both files. When the new file holds a switch for automatic builds, it stays with the switch and no page.
+- A person can switch automatic builds with `hippo rules on` and `hippo rules off`, and the switch is in `rule-pages.json`. `2027-01-02-the-rule-page-builds-itself.md` says what hippo then does, when a chat start still asks for a typed build, and what `hippo forget --person` does to the read time.
 - A deleted folder has no page, because no chat could show it. A build leaves out a gone folder that lies in no project, and counts it. `hippo rules build --deleted-folders` stays accepted, says so and reads nothing. This replaces the points of the 25 December record about deleted folders.
 - `hippo forget --person` cuts the name from both files. The older hippo read the messages up to the read time of the old page. So the new pages get that read time when they have none or an earlier one, and a later build reads none of those messages.
 - In a chat with no project, the prompt hook leaves out a saved typed rule that carries a project.
@@ -41,7 +42,7 @@ hippo kept one rule page for all projects. A chat in the home folder, or in a fo
 ## Consequences
 
 - A rule for all projects shows only where the person typed it, until they type it in the other project.
-- After the update a page is empty until `hippo rules build` runs once.
+- After the update a page is empty until `hippo rules build` runs once, or until the first run does that build.
 - That build reads the session files that Claude Code still keeps, which are the last 30 days by default. A rule from an older chat is not on the new page. The person can read it in the old file.
 - A line that the person took off the old page can come back.
 - To go back, the person installs the older hippo. Its `hippo rules forget` leaves `rule-pages.json`.

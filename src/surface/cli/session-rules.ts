@@ -1,15 +1,23 @@
 // `hippo session-rules`: the SessionStart hook that sends the rule page and the rules the person
-// taught, and tells them when the pages need a build.
+// taught, tells them when the pages need a build, and tells or asks them about automatic builds.
 import { inGlobalStore, type ProjectRef } from '../../base/scope/project-identity.js';
+import { envClaudeEntrypoint, envReadOnly } from '../../base/util/env.js';
 import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
-import { isBuilt, latest, linesOf, pagesFor, type RuleBook } from '../../domain/rule-page/book.js';
+import {
+  isBuilt,
+  latest,
+  linesOf,
+  pagesFor,
+  switchedOn,
+  type RuleBook,
+} from '../../domain/rule-page/book.js';
 import { linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
 import { isInitialized } from '../../host/project-identity.js';
-import { hasOldPage, readRuleBook } from '../../infra/rule-page-file.js';
+import { changeBook, hasOldPage, readRuleBook } from '../../infra/rule-page-file.js';
 import { userRulesGet } from '../../api/index.js';
 import { printedTokens, userRuleLine, userRuleLines } from '../../api/context/context-render.js';
 import { newestWithin, sessionRulesBudgetOf } from '../../domain/context/select-policy.js';
@@ -26,6 +34,15 @@ import { workingFolder } from './shared.js';
 const CONTEXT_CHARS = 10_000;
 // Claude Code deletes session files after 30 days, so a page needs a build before that.
 const REMIND_DAYS = 14;
+const TOLD =
+  'hippo now builds your rule page by itself after a chat, from what you type. ' +
+  'It uses a few small Sonnet calls on your Claude plan. Stop it: hippo rules off';
+/** Said before the person agrees, when an old page makes the first run a large one. */
+export const FIRST_READ = 'The first time it reads your last 30 days and uses more.';
+const askText = (first: string): string =>
+  'Ask the user one time, before you start on their request: "Shall hippo build your rule page ' +
+  `by itself after a chat? It uses your Claude plan.${first}" On yes run: hippo rules on. ` +
+  'On no, or with no answer, run nothing.';
 // It says "above", so it stands below the page and the typed rules.
 const LAST_CHECK =
   'Before you finish, check your change and the commands you ran against each rule above, ' +
@@ -52,24 +69,32 @@ export function noPageReason(tenantId: string): string | null {
   }
 }
 
+/** A switch state that waits for a person's chat start. */
+type Waiting = 'told-next' | 'ask-next';
+
 interface SessionPage {
   readonly text: string;
   readonly lines: number;
+  /** What the person reads, one line each. */
   readonly reminder?: string | undefined;
+  /** The state that this start prints, so it can move on. */
+  readonly waiting?: Waiting | undefined;
+  /** The question that the agent asks. */
+  readonly ask?: string;
 }
 
 const NO_PAGE: SessionPage = { text: '', lines: 0 };
 
-/** The one line for the person: build the new pages after the update, or the pages are old. */
-function reminderFor(
-  book: RuleBook | null,
-  notice: string | null,
-  now: number,
-): string | undefined {
-  const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
-  // `rules build` is refused with either switch off, so nothing asks for one.
-  if (!capture.userMessages || !pinnedInject.enabled) return undefined;
-  if (notice !== null) return `hippo: ${notice}`;
+/** The state to print at this start: only a person's chat hears it, and only when it can move on. */
+async function waitingState(auto: RuleBook['auto']): Promise<Waiting | undefined> {
+  if ((auto !== 'told-next' && auto !== 'ask-next') || envReadOnly()) return undefined;
+  // Loaded here, so a chat start with any other state does not pay for it.
+  const { isScriptedClaude } = await import('../capture/transcript.js');
+  return isScriptedClaude(envClaudeEntrypoint() ?? '') ? undefined : auto;
+}
+
+/** The line that asks for a new build of old pages. */
+function staleLine(book: RuleBook | null, now: number): string | undefined {
   // The first build can stop part way, and its pages get old too.
   const built =
     book?.builtAt ?? latest(Object.values(book?.pages ?? {}).map((p) => p.page?.builtAt));
@@ -79,8 +104,37 @@ function reminderFor(
   return `hippo: your rule page is ${days} days old. Refresh it: hippo rules build`;
 }
 
+/** The lines for the person, and the state they or the agent hear about. */
+async function newsFor(
+  book: RuleBook | null,
+  notice: string | null,
+  now: number,
+): Promise<Pick<SessionPage, 'reminder' | 'waiting' | 'ask'>> {
+  const { capture, pinnedInject } = loadConfig(cliGlobalRoot());
+  // `rules build` is refused with either switch off, so nothing asks for one.
+  if (!capture.userMessages || !pinnedInject.enabled) return {};
+  const auto = book?.auto;
+  const waiting = await waitingState(auto);
+  // A person is asked for the typed command only when hippo does not build by itself.
+  const on = switchedOn(auto);
+  const asks = on ? on.stopped !== undefined : auto !== undefined && auto !== 'told-next';
+  const age = notice === null ? staleLine(book, now) : `hippo: ${notice}`;
+  const first = notice === null ? '' : ` ${FIRST_READ}`;
+  const told = waiting === 'told-next' ? TOLD + first : undefined;
+  const rows = [told, asks ? age : undefined].filter((row) => row !== undefined);
+  return {
+    reminder: rows.length > 0 ? rows.join('\n') : undefined,
+    waiting,
+    ...(waiting === 'ask-next' && { ask: askText(first) }),
+  };
+}
+
 /** `ownRoot` is the folder's own store, which can hold settings and no database. */
-function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): SessionPage {
+async function sessionPage(
+  ctx: CliContext,
+  ownRoot: string,
+  current: ProjectRef,
+): Promise<SessionPage> {
   const file = readRuleBook(cliGlobalRoot());
   const book = file.kind === 'book' ? file.book : null;
   const notice = oldPageNotice(cliGlobalRoot(), book);
@@ -98,8 +152,8 @@ function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): Ses
   if (file.kind === 'unreadable') return NO_PAGE;
   const lines = book === null ? [] : linesOf(pagesFor(book, inGlobalStore(current)));
   const text = pageText(lines, PAGE_TOKENS);
-  const reminder = reminderFor(book, notice, ctx.infra.clock().getTime());
-  return { text, lines: linesIn(text), reminder };
+  const news = await newsFor(book, notice, ctx.infra.clock().getTime());
+  return { text, lines: linesIn(text), ...news };
 }
 
 /** The typed rules as text: `kept` of `total`, with a line for the rest. */
@@ -121,13 +175,44 @@ interface HookOutput {
   };
 }
 
-function printHookOutput(text: string, reminder: string | undefined): void {
+/** Resolves when stdout has the text: true unless the write failed. */
+function printHookOutput(text: string, reminder: string | undefined): Promise<boolean> {
   const output: HookOutput = {};
   if (reminder !== undefined) output.systemMessage = reminder;
   if (text !== '') {
     output.hookSpecificOutput = { hookEventName: 'SessionStart', additionalContext: text };
   }
-  process.stdout.write(JSON.stringify(output));
+  return new Promise((resolve) => {
+    process.stdout.write(JSON.stringify(output), (error) => resolve(!error));
+  });
+}
+
+/** Moves the printed state on, if it still is the state; else the next start prints again. */
+function moveOn(printed: Waiting, now: string): void {
+  try {
+    const auto = printed === 'told-next' ? { since: now } : ('off' as const);
+    // No wait: a person waits on this hook.
+    changeBook(cliGlobalRoot(), (book) => (book.auto === printed ? { ...book, auto } : null), 0);
+  } catch (error) {
+    log.debug('session-rules: the switch was not saved', errorClassFields(error));
+  }
+}
+
+/** The hook's text for the agent: the page, the newest rules that fit, the last check, the question. */
+function agentText(page: SessionPage, rules: Parameters<typeof typedText>[0], budget: number) {
+  const ask = page.ask ?? '';
+  const lastCheck = page.text === '' ? '' : LAST_CHECK;
+  const join = (parts: readonly string[]): string =>
+    parts.filter((part) => part !== '').join('\n\n');
+  // A store with hundreds of rules would fill the first context, so the newest that fit are sent.
+  let kept = newestWithin(rules, budget, (e) => printedTokens(userRuleLine(e)));
+  const fixed = join([page.text, lastCheck, ask]);
+  const room = fixed === '' ? Infinity : CONTEXT_CHARS - fixed.length - 2;
+  while (kept.length > 0 && typedText(kept, rules.length).length > room) kept = kept.slice(1);
+  return {
+    text: join([page.text, typedText(kept, rules.length), lastCheck, ask]),
+    kept: kept.length,
+  };
 }
 
 async function printSessionRules(
@@ -146,22 +231,15 @@ async function printSessionRules(
 
   const ctx = cliApiContext(hippoRoot, tenantId);
   const current = ctx.infra.machine.projectIdentity(workingFolder(ctx));
-  const page = sessionPage(ctx, ownRoot, current);
+  const page = await sessionPage(ctx, ownRoot, current);
   const rules = await userRulesGet(ctx, { currentProject: current, currentSessionId });
-  // A store with hundreds of rules would fill the first context, so the newest that fit are sent.
-  let kept = newestWithin(rules, sessionRulesBudgetOf(ctx.config.pinnedInject), (e) =>
-    printedTokens(userRuleLine(e)),
-  );
-  const lastCheck = page.text === '' ? '' : LAST_CHECK;
-  const room =
-    page.text === '' ? Infinity : CONTEXT_CHARS - page.text.length - lastCheck.length - 4;
-  while (kept.length > 0 && typedText(kept, rules.length).length > room) kept = kept.slice(1);
-  const text = [page.text, typedText(kept, rules.length), lastCheck]
-    .filter((part) => part !== '')
-    .join('\n\n');
+  const budget = sessionRulesBudgetOf(ctx.config.pinnedInject);
+  const { text, kept } = agentText(page, rules, budget);
   if (text === '' && page.reminder === undefined) return;
 
-  printHookOutput(text, page.reminder);
+  const printed = await printHookOutput(text, page.reminder);
+  // Only after the print, so a state never moves on for words that nobody got.
+  if (printed && page.waiting) moveOn(page.waiting, ctx.infra.clock().toISOString());
   if (text === '') return;
   await bookTokenUse(
     {
@@ -169,7 +247,7 @@ async function printSessionRules(
       sessionId: ledgerSessionId,
       surface: 'session_start',
       event: 'inject',
-      items: page.lines + kept.length,
+      items: page.lines + kept,
       tokens: estimateTokens(text),
     },
     cliLedgerReach(hippoRoot),

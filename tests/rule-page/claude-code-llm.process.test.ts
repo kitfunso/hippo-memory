@@ -96,10 +96,17 @@ describe('claudeCodeLlm', () => {
         '--permission-mode',
         'default',
       ],
-      env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' },
+      env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', DISABLE_PROMPT_CACHING: '1' },
       stdin: PROMPT,
       cwd: dir,
     });
+  });
+
+  it('reads the project settings only, when a run asks for them', async () => {
+    answerWith({ stdout: result({}) });
+    await claudeCodeLlm({ system: SYSTEMS[0]!, cwd: dir, settings: 'project' }).send({ prompt: 'x', maxTokens: 1 });
+    const { argv }: { argv: string[] } = JSON.parse(readFileSync(record, 'utf8'));
+    expect(argv[argv.indexOf('--setting-sources') + 1]).toBe('project');
   });
 
   const usage = { input_tokens: 5, cache_creation_input_tokens: 7, cache_read_input_tokens: 11, output_tokens: 3 };
@@ -154,7 +161,7 @@ describe('claudeCodeLlm', () => {
     answerWith({ hang: true });
     expect(await send({ timeoutMs: 3000 })).toEqual({
       ok: false,
-      failure: { kind: 'unreadable', message: 'no answer in 7 minutes' },
+      failure: { kind: 'unreadable', message: 'no answer in 3 seconds' },
     });
     await expectTreeGone();
   });

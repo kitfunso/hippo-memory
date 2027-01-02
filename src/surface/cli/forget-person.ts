@@ -33,7 +33,7 @@ import {
 import { isRulePageFile } from '../../infra/rule-page-file.js';
 import { replayCompactions } from '../capture/compaction-record.js';
 import { personFileStore } from '../open-store.js';
-import { cliApiContext, type CliContext } from './api-context.js';
+import { cliApiContext, cliInfra, type CliContext } from './api-context.js';
 import { cliGlobalRoot, dropOldUndos } from './cli-global.js';
 import { CliExit, fail } from './exit.js';
 import { trackedByGit } from './shared.js';
@@ -364,13 +364,18 @@ async function deleteOne(
     return { ...untouched, state: 'failed', why };
   }
   try {
-    const { cleaned, left } = cleanPersonFiles(folder.files);
+    // The global store alone has rule pages that a later build reads from.
+    const { cleaned, left, marked } = cleanPersonFiles(
+      folder.isGlobal
+        ? { ...folder.files, readFrom: cliInfra().clock().toISOString() }
+        : folder.files,
+    );
     // The rule page has no row behind it, so an undo cannot write its old text.
     const lost = cleaned.filter(({ file, fate }) => fate === 'delete' || isRulePageFile(file));
     const filesGone = lost.map(({ file }) => file);
     const again = { ...look, found: removed.left ?? look.found, files: left };
     const state = removed.left === null ? 'unsearched' : isToDo(again, false) ? 'left' : 'done';
-    return { look, state, removed, filesGone, files: left };
+    return { look, state, removed, filesGone, files: left, marked };
   } catch (err) {
     // The notes are gone by now, so the other stores still get their turn.
     whyOf(err, query.names, `${folder.name}: could not clean its files`);

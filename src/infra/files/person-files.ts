@@ -13,9 +13,10 @@ import {
 import { errorCode, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { removeFile } from '../../host/atomic-write.js';
-import { latest, type RuleBook } from '../../domain/rule-page/book.js';
+import { latest, switchedOn, type RuleBook } from '../../domain/rule-page/book.js';
 import {
   isRulePageFile,
+  LOCK_WAIT_MS,
   oldPagePath,
   readOldPage,
   readRuleBook,
@@ -32,6 +33,8 @@ export interface PersonFilesQuery {
   readonly tenantId: string;
   readonly names: readonly string[];
   readonly store: PersonFileStore;
+  /** For the global store in a delete: its rule pages read no message from before this time. */
+  readonly readFrom?: string;
 }
 
 /** A file that names the person: the clean-up deletes it, writes it again, or only names it. */
@@ -45,6 +48,8 @@ export interface PersonFilesCleaned {
   readonly cleaned: readonly PersonFile[];
   /** What still names the person, or could not be read. */
   readonly left: readonly PersonFile[];
+  /** `readFrom` is saved. */
+  readonly marked?: true;
 }
 
 type Rows = NonNullable<ReturnType<PersonFileStore['rows']>>;
@@ -62,8 +67,8 @@ const DELETED = [
 const SET_ASIDE = new RegExp(`^${SPOOL_DIR}/[^/]+\\.(?:bad|tmp)$`);
 const BACKUP = /^backups\/[^/]+\.db$/;
 
-// A note's project is a folder path, which stays like every folder name.
-const PAGE_STAYS: ReadonlySet<string> = new Set(['project', 'joinedTo']);
+// A note's project is a folder path, which stays like every folder name; `auto` holds hippo's words.
+const PAGE_STAYS: ReadonlySet<string> = new Set(['project', 'joinedTo', 'auto']);
 
 /** `page` with `change` made to each string that the clean-up may change. */
 function mapPage<T>(page: T, change: (text: string) => string): T {
@@ -167,17 +172,24 @@ export function findPersonFiles({
 
 /** What the clean-up writes: each rule page without the names. The new pages also get the read time
  * of the old one, so no later build reads a message that the older hippo read. */
-function pageWrites(folder: string, cut: (text: string) => string): (() => void)[] {
+function pageWrites(
+  folder: string,
+  cut: (text: string) => string,
+  readFrom?: string,
+): (() => void)[] {
   const old = readOldPage(folder);
   const file = readRuleBook(folder);
   const writes: (() => void)[] = [];
   if (file.kind !== 'unreadable') {
     const book = file.kind === 'book' ? file.book : null;
     let next: RuleBook | null = book && mapPage(book, cut);
-    const readTo = latest([next?.readTo, old?.readTo]);
+    const readTo = latest([next?.readTo, old?.readTo, readFrom]);
     if (readTo !== (next?.readTo ?? null)) {
       next = { ...(next ?? { version: 2, pages: {}, nextLine: 1, builtAt: null }), readTo };
     }
+    const on = switchedOn(next?.auto);
+    // A run goes by `since`, and one that waits for its answer saves nothing under another.
+    if (next && on && readFrom) next = { ...next, auto: { ...on, since: readFrom } };
     if (next && JSON.stringify(next) !== JSON.stringify(book)) {
       const changed = next;
       writes.push(() => writeRuleBook(folder, changed));
@@ -190,28 +202,30 @@ function pageWrites(folder: string, cut: (text: string) => string): (() => void)
   return writes;
 }
 
-/** A rule page has no row behind it, so the name is cut from the file itself, under its lock. */
-function cleanRulePages(folder: string, names: readonly string[]): void {
+/** A rule page has no row behind it, so the name is cut from the file itself, under its lock.
+ * True when `readFrom` is saved. */
+function cleanRulePages({ folder, names, readFrom }: PersonFilesQuery): boolean {
   const cut = (text: string): string => cutNames(text, names, MARK);
-  if (pageWrites(folder, cut).length === 0) return;
-  const lock = takeRulePageLock(folder).take;
+  if (pageWrites(folder, cut, readFrom).length === 0) return false;
+  const lock = takeRulePageLock(folder, LOCK_WAIT_MS).take;
   if (lock.kind !== 'taken') {
     const pages = `${rulePagesPath(folder)} and ${oldPagePath(folder)}`;
     log.warn(without(names)(`another command holds the lock, so hippo did not change ${pages}`));
-    return;
+    return false;
   }
   try {
     // Read again, as another command could have written before the lock was taken.
-    for (const write of pageWrites(folder, cut)) write();
+    for (const write of pageWrites(folder, cut, readFrom)) write();
+    return readFrom !== undefined && readRuleBook(folder).kind === 'book';
   } finally {
     lock.lock.release();
   }
 }
 
 /** One step that fails leaves its file, and the look after the clean-up names it. */
-function attempt(names: readonly string[], what: string, step: () => void): void {
+function attempt<T>(names: readonly string[], what: string, step: () => T): T | undefined {
   try {
-    step();
+    return step();
   } catch (err) {
     const hide = without(names);
     log.warn(hide(`could not clean ${what}: ${errorMessage(err)}`), errorFields(err, hide));
@@ -226,9 +240,10 @@ export function cleanPersonFiles(query: PersonFilesQuery): PersonFilesCleaned {
   for (const { file, fate } of before) {
     if (fate === 'delete') attempt(names, file, () => removeFile(path.join(folder, file)));
   }
-  // Not by fate: the read time of the old page moves also when that page does not name the person.
-  attempt(names, 'the rule pages', () => cleanRulePages(folder, names));
+  // Not by fate: a read time moves also when no page names the person.
+  const marked = attempt(names, 'the rule pages', () => cleanRulePages(query));
   const left = findPersonFiles(query);
   const still = new Set(left.map(({ file }) => file));
-  return { cleaned: before.filter(({ file }) => !still.has(file)), left };
+  const cleaned = before.filter(({ file }) => !still.has(file));
+  return { cleaned, left, ...(marked && { marked: true as const }) };
 }

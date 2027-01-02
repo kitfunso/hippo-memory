@@ -14,6 +14,7 @@ import { duplicateKey } from '../../base/util/same-text.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { CJK_LETTERS } from '../../base/util/tokenize.js';
 import { DATE_PREFIX_CHARS, estimateTokens } from '../../base/util/token-text.js';
+import { untypedKinds, words } from '../../base/util/typed-words.js';
 import { isInjectedRule } from '../trust/instruction-detect.js';
 
 /** One message the user typed, with paste blocks out and secrets masked. */
@@ -86,28 +87,21 @@ const SESSION_CHARS = 6;
 // A CJK letter counts twice, so three of them prove a quote and five Latin letters do not.
 const QUOTE_WEIGHT = 6;
 const CJK = new RegExp(`[${CJK_LETTERS}]`, 'gu');
-// These scripts put no space between words, so each letter counts as a word.
-const UNSPACED = new RegExp(
-  String.raw`[${CJK_LETTERS}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Mymr}]`,
-  'gu',
-);
 
 export const READ_SYSTEM = 'You read carefully and miss nothing. Answer with JSON only.';
 export const JOIN_SYSTEM = 'You are a careful editor. Answer with JSON only.';
 
 const day = (at: string): string => at.slice(0, DATE_PREFIX_CHARS);
 // A model answers with each accent in its letter, whatever the keyboard of the person sent.
-const plain = (text: string): string => text.normalize('NFC').toLowerCase();
-const letters = (text: string): string => plain(text).replace(/[^\p{L}\p{M}\p{N}]/gu, '');
-/** The words of `text`, each between spaces, so that "allow" is not found in "disallow". */
-const words = (text: string): string => {
-  const spaced = plain(text).replace(/['’]/g, '').replace(UNSPACED, ' $& ');
-  return ` ${spaced.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `;
-};
+const letters = (text: string): string =>
+  text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, '');
 const hasText = (value: JsonValue | undefined): value is string =>
   isJsonString(value) && value.trim() !== '';
 // One moment can be written in more than one form, so times are compared by the clock, not as text.
-const byTime = <T extends { readonly at: string }>(rows: readonly T[]): T[] =>
+export const byTime = <T extends { readonly at: string }>(rows: readonly T[]): T[] =>
   [...rows].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || 0);
 const item = (m: Message): string =>
   `[${day(m.at)} ${m.session.slice(0, SESSION_CHARS)}] ${m.text}`;
@@ -157,9 +151,26 @@ ${part.map(item).join('\n\n')}
 Answer with JSON only: [{"rule": "...", "applies": "...", "date": "YYYY-MM-DD", "quote": "..."}]`;
 }
 
+/** False for a text that holds a name, number, path or address that `typed` does not. */
+const wasTyped = (text: string, typed: readonly string[]): boolean =>
+  untypedKinds(text, typed.join('\n')).size === 0;
+
+/** The messages that hold the quote, oldest first; none for a quote too short to prove a thing. */
+function holdersOf(quote: string, messages: readonly Message[]): Message[] {
+  const weighed = letters(quote);
+  if (weighed.length + (weighed.match(CJK)?.length ?? 0) < QUOTE_WEIGHT) return [];
+  const wanted = words(quote);
+  return byTime(messages.filter((m) => words(m.text).includes(wanted)));
+}
+
 /** The note that one answer item gives; undefined when it is not a note, and null when its quote is
- * in no message of the part. */
-function noteOf(entry: JsonValue, part: readonly Message[]): Omit<Note, 'id'> | null | undefined {
+ * in no message of the part. `old` is the line that it changes. For a rule with untyped words, the
+ * user's own words stand: no check may lose a rule. */
+export function noteOf(
+  entry: JsonValue,
+  part: readonly Message[],
+  old = '',
+): Omit<Note, 'id'> | null | undefined {
   if (!isJsonObject(entry)) return undefined;
   const { rule, applies, quote } = entry;
   if (!isJsonString(rule) || !isJsonString(applies) || !isJsonString(quote)) return undefined;
@@ -169,13 +180,16 @@ function noteOf(entry: JsonValue, part: readonly Message[]): Omit<Note, 'id'> | 
     quote: duplicateKey(quote),
   };
   if (fields.rule === '') return null;
-  const weighed = letters(fields.quote);
-  if (weighed.length + (weighed.match(CJK)?.length ?? 0) < QUOTE_WEIGHT) return null;
-  const wanted = words(fields.quote);
-  const held = part.filter((m) => words(m.text).includes(wanted));
+  const held = holdersOf(fields.quote, part);
   if (held.length === 0) return null;
-  const dated = byTime(held);
-  return { ...fields, at: dated[dated.length - 1].at, project: ownerOf(dated) };
+  const said = old === '' ? fields.quote : `${old} (newer: "${fields.quote}")`;
+  const isTyped = wasTyped(fields.rule, [...part.map((m) => m.text), old]);
+  return {
+    ...fields,
+    rule: isTyped ? fields.rule : said,
+    at: held[held.length - 1].at,
+    project: ownerOf(held),
+  };
 }
 
 /** The notes of one read answer, numbered from `nextId`; undefined is no usable answer. */
@@ -247,14 +261,16 @@ function lineProject(named: string | null, cited: readonly Note[]): string | nul
 }
 
 /** The line that one join item gives, with the notes it cites; undefined when it is not a line, and
- * null when its text may not print. */
-function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null | undefined {
+ * null when its text may not print. The newest note stands for words that no shown note holds. */
+export function lineOf(entry: JsonValue, dated: readonly Note[]): Found | null | undefined {
   if (!isJsonObject(entry) || !hasText(entry.rule) || !Array.isArray(entry.from)) {
     return undefined;
   }
   const cited = entry.from.filter(isJsonNumber).flatMap((i) => dated[i - 1] ?? []);
-  const text = pageLine(entry.rule);
   if (cited.length === 0) return undefined;
+  const typed = dated.flatMap((n) => [n.quote, n.rule, n.project ?? '']);
+  const newest = byTime(cited)[cited.length - 1];
+  const text = pageLine(wasTyped(entry.rule, typed) ? entry.rule : newest.rule);
   if (text === null) return null;
   const named = isJsonString(entry.project) ? entry.project : null;
   const from = cited.map((note) => note.id);
@@ -278,7 +294,7 @@ export function parseLines(
 }
 
 /** False for a line that the user took off, unless a later note states the rule again. */
-function mayStay({ line, cited }: Found, dropped: RulePage['dropped']): boolean {
+export function mayStay({ line, cited }: Found, dropped: RulePage['dropped']): boolean {
   const isLater = (note: Note, at: string): boolean => Date.parse(note.at) > Date.parse(at);
   return dropped.every(
     (d) => letters(d.text) !== letters(line.text) || cited.some((note) => isLater(note, d.at)),
@@ -378,12 +394,11 @@ Answer with JSON only. Each note number is in exactly one item:
 
 /** The line with more notes behind it. Its words change only for a note as new as its newest;
  * undefined when the new words may not go on the page. */
-function lineWith(
+export function lineWith(
   line: Line,
   mine: readonly number[],
   text: JsonValue | undefined,
-  dated: readonly Note[],
-  dropped: RulePage['dropped'],
+  { dated, dropped }: { readonly dated: readonly Note[]; readonly dropped: RulePage['dropped'] },
 ): Line | undefined {
   const had = numbersOf(line, dated);
   const newer = Math.max(...mine) >= Math.max(...had);
@@ -433,7 +448,8 @@ export function parseCheck(
     );
     if (mine.length === 0) continue;
     if (hasText(entry.new)) {
-      const made = lineOf({ rule: entry.new, from: mine, project: entry.project ?? null }, dated);
+      const item = { rule: entry.new, from: mine, project: entry.project ?? null };
+      const made = lineOf(item, dated);
       if (made && mayStay(made, dropped)) {
         lines.push({ n: lines.length + 1, ...made.line });
       } else {
@@ -442,7 +458,7 @@ export function parseCheck(
     } else if (isJsonNumber(entry.line)) {
       // Only a line that the model saw: a line of this answer has no number yet.
       if (check.lines[entry.line - 1] === undefined) continue;
-      const next = lineWith(lines[entry.line - 1], mine, entry.text, dated, dropped);
+      const next = lineWith(lines[entry.line - 1], mine, entry.text, { dated, dropped });
       if (next === undefined) refused += mine.length;
       else lines[entry.line - 1] = next;
     } else if (!isJsonString(entry.drop) || !reasonHolds(entry.drop, mine, check.lines, dated)) {

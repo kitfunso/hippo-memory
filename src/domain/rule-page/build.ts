@@ -1,8 +1,9 @@
-// The order of the model calls of `hippo rules build`: read the parts 3 at a time, save after each
-// batch, join, then check each note. Pure: the caller gives the two models, the save and the time.
+// The order of the model calls of a build. `hippo rules build` reads the parts 3 at a time, joins,
+// then checks each note; a run asks one question. Pure: the caller gives the models, save and time.
 import { describeLlmFailure, type Llm } from '../../base/ports/llm.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { DATE_PREFIX_CHARS } from '../../base/util/token-text.js';
+import { applyChanges, changePrompt, changesOf } from './change.js';
 import {
   CHECK_NOTES,
   checkPrompt,
@@ -27,6 +28,15 @@ const PART_TOKENS = { in: 20_000, out: 6_000 };
 const JOIN_TOKENS = { inPerNote: 80, notesPerPart: 21, out: 13_000 };
 const CHECK_TOKENS = { inPerNote: 95, outPerNote: 85 };
 const STOPPED = 'you stopped the build';
+const CALL_MESSAGES = 20;
+
+/** What one question of a run read, for the caller to save in the same write as the lines. */
+export interface Answered {
+  /** Times of the messages that now count as read. */
+  readonly read: readonly string[];
+  /** The same answer on a newer page; null when a line that it names has other words now. */
+  readonly again: (page: RulePage | null) => RulePage | null;
+}
 
 export interface BuildInput {
   /** null: no page file yet. */
@@ -35,7 +45,11 @@ export interface BuildInput {
   readonly messages: readonly Message[];
   readonly read: Llm;
   readonly join: Llm;
-  readonly save: (page: RulePage) => void | Promise<void>;
+  /** A run gives `answered`, and returns the page it wrote, or null when it wrote none. */
+  readonly save: (
+    page: RulePage,
+    answered?: Answered,
+  ) => RulePage | null | void | Promise<RulePage | null | void>;
   readonly say: (line: string) => void;
   readonly now: string;
   readonly signal?: AbortSignal | undefined;
@@ -44,6 +58,11 @@ export interface BuildInput {
   /** Stops after the size: no call and no save. */
   readonly dryRun?: boolean;
 }
+
+/** A run: one call that changes the page, in place of read, join and check. */
+export type RunInput = Omit<BuildInput, 'read' | 'join' | 'payer' | 'dryRun'> & {
+  readonly change: Llm;
+};
 
 /** `page` is the page as it was last saved. */
 export type BuildResult =
@@ -59,12 +78,13 @@ const EMPTY: RulePage = { version: 1, readTo: null, nextId: 1, notes: [], page: 
 
 /** The one function that calls a model, so no prompt leaves without the mask. */
 async function ask<T>(
-  { signal, say }: BuildInput,
+  input: BuildInput | RunInput,
   llm: Llm,
   prompt: string,
   parse: (text: string) => T | undefined,
   tries = TRIES,
 ): Promise<Answer<T>> {
+  const { signal, say } = input;
   let refused = true;
   for (let attempt = 0; attempt < tries; attempt++) {
     if (signal?.aborted) return { kind: 'stop', cause: STOPPED };
@@ -80,7 +100,8 @@ async function ask<T>(
       refused = false;
     } else if (signal?.aborted) {
       return { kind: 'stop', cause: STOPPED };
-    } else if (reply.failure.kind === 'unreadable') {
+    } else if (reply.failure.kind === 'unreadable' && !('change' in input)) {
+      // For a run, no answer in time is a stop and no fault of the message.
       refused = false;
     } else if (reply.failure.kind !== 'empty') {
       return { kind: 'stop', cause: describeLlmFailure(reply.failure) };
@@ -224,19 +245,92 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
     if (checked.kind === 'stop') return { kind: 'stopped', page, cause: checked.cause };
     lines = checked.value;
   }
-  const joined: RulePage = {
-    ...page,
-    notes: trimmed(page.notes, lines),
-    page: { builtAt: input.now, joinedTo: page.readTo, lines },
-  };
-  await input.save(joined);
-  return { kind: 'done', page: joined };
+  const made = { builtAt: input.now, joinedTo: page.readTo, lines };
+  return endBuild(input, page, { ...page, page: made });
 }
 
+const kept = (page: RulePage): RulePage => ({
+  ...page,
+  notes: trimmed(page.notes, page.page?.lines ?? []),
+});
+
+/** The one end of the typed build and of a run: the page with its new lines, saved. */
+async function endBuild(
+  input: BuildInput | RunInput,
+  before: RulePage,
+  page: RulePage,
+  answered?: Answered,
+): Promise<BuildResult> {
+  const next = kept(page);
+  const saved = await input.save(next, answered);
+  if (saved === null) return { kind: 'stopped', page: before, cause: 'the page was not saved' };
+  return { kind: 'done', page: saved ?? next };
+}
+
+/** One question about `messages`. An answer that cannot be read sends them again one by one. */
+async function changeCall(
+  input: RunInput,
+  page: RulePage,
+  messages: readonly Message[],
+): Promise<BuildResult> {
+  const shown = { lines: page.page?.lines ?? [], messages };
+  const alone = messages.length === 1;
+  const answer = await ask(
+    input,
+    input.change,
+    changePrompt(shown.lines, messages),
+    (text) => changesOf(text, shown),
+    alone ? TRIES : 1,
+  );
+  if (answer.kind === 'stop') return { kind: 'stopped', page, cause: answer.cause };
+  if (answer.kind === 'skipped') {
+    if (!alone) {
+      return changeCalls(
+        input,
+        page,
+        messages.map((m) => [m]),
+      );
+    }
+    const from = messages[0].at.slice(0, DATE_PREFIX_CHARS);
+    input.say(`Gave up on a message from ${from}: no usable answer in ${TRIES} calls.`);
+  }
+  const changes = answer.kind === 'ok' ? answer.value.changes : [];
+  const again = (fresh: RulePage | null): RulePage | null => {
+    const next = applyChanges(fresh ?? EMPTY, changes, input.now);
+    return next && kept(next);
+  };
+  const read = messages.map((m) => m.at);
+  return endBuild(input, page, again(page) ?? page, { read, again });
+}
+
+/** One call after the other, each on the page of the one before; a stop ends them. */
+async function changeCalls(
+  input: RunInput,
+  start: RulePage,
+  calls: readonly (readonly Message[])[],
+): Promise<BuildResult> {
+  let page = start;
+  for (const messages of calls) {
+    const result = await changeCall(input, page, messages);
+    if (result.kind === 'stopped') return result;
+    page = result.page;
+  }
+  return { kind: 'done', page };
+}
+
+/** The messages of a run, oldest first and masked, at most 20 in a call. */
+const callsOf = (messages: readonly Message[]): Message[][] =>
+  partsOf(messages).flatMap((part) =>
+    Array.from({ length: Math.ceil(part.length / CALL_MESSAGES) }, (_, i) =>
+      part.slice(i * CALL_MESSAGES, (i + 1) * CALL_MESSAGES),
+    ),
+  );
+
 /** Reads the new messages into notes and joins all notes into the page. A stop keeps each finished
- * part and the page of the last full build. */
-export async function buildRulePage(input: BuildInput): Promise<BuildResult> {
+ * part and the page of the last full build. A run changes the page and leaves `readTo`. */
+export async function buildRulePage(input: BuildInput | RunInput): Promise<BuildResult> {
   const page = input.page ?? EMPTY;
+  if ('change' in input) return changeCalls(input, page, callsOf(input.messages));
   const parts = partsToRead(input, page);
   if (parts.length === 0 && page.page !== null && page.page.joinedTo === page.readTo) {
     input.say('Nothing new to read.');

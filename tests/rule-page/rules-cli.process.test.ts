@@ -123,6 +123,9 @@ const seed = (lines?: readonly Line[], over?: Partial<RulePage>): void => {
   writeRuleBook(global, bookWith(pageOf(lines, over)));
 };
 
+/** The same pages with automatic off, where a chat start asks for the typed command. */
+const seedOff = (lines?: readonly Line[]): void => writeRuleBook(global, { ...bookWith(pageOf(lines)), auto: 'off' });
+
 const forgotten = (): string => `Deleted your rule pages and their notes: ${rulePagesPath(global)}\n`;
 
 const bytes = (): string | null =>
@@ -264,7 +267,6 @@ describe('hippo rules', () => {
     ['a shared global store', shared],
     ['broken global settings', broken],
     ['another tenant', tenant],
-    ['an unreadable page file', garbage],
     ['rules off', rulesOff],
   ])('forgets with %s', async (_name, arrange) => {
     seed();
@@ -609,7 +611,7 @@ describe('the page at session start', () => {
     // Built on a Saturday, read on the Monday after day 14.
     ['16 days', 16, remind(16)],
   ])('reminds by age: %s', async (_name, days, want) => {
-    seed();
+    seedOff();
     at(days);
     expect(parsed((await hookRun()).stdout).systemMessage).toBe(want);
   });
@@ -619,7 +621,7 @@ describe('the page at session start', () => {
     ['rules', { pinnedInject: { enabled: false } }],
   ])('shows an old page with no reminder with %s off in the global store', async (_name, off) => {
     initTestStore(path.join(bare, '.hippo'));
-    seed();
+    seedOff();
     config(global, off);
     at(20);
     const out = parsed((await hookRun()).stdout);
@@ -628,14 +630,14 @@ describe('the page at session start', () => {
   });
 
   it('reminds with no line to show: only the message, and no ledger row', async () => {
-    seed([]);
+    seedOff([]);
     at(14);
     expect((await hookRun()).stdout).toBe(JSON.stringify({ systemMessage: remind(14) }));
     expect(ledger()).toEqual([]);
   });
 
   it('ends the reminder after a build that found nothing new', async () => {
-    seed();
+    seedOff();
     at(20);
     expect(await ok('build')).toContain('Nothing new to read.');
     expect(parsed((await hookRun()).stdout).systemMessage).toBeUndefined();

@@ -45,7 +45,11 @@ export interface FakeAnswer {
   echo?: boolean;
   /** Exits 1 for a prompt that holds this word. */
   failOn?: string;
+  /** With `echo`: a run's question that holds this word gets an answer that is no JSON. */
+  garbleOn?: string;
   join?: FakeAnswer;
+  /** The answer of `claude auth status`. */
+  auth?: FakeAnswer;
 }
 
 /** Sets what the fake under `dir` answers; a file, because Linux caps one variable at 128 KB. */
