@@ -71,9 +71,17 @@ const pageCheck = objectOf({
   dropped: listOf(objectOf({ text, at: text })),
 });
 
+const absentOr =
+  (check: Check): Check =>
+  (value) =>
+    value === undefined || check(value);
+
 const onCheck = objectOf({
   since: date,
-  anyLogin: (value) => value === undefined || value === true,
+  anyLogin: absentOr((value) => value === true),
+  read: absentOr(listOf(date)),
+  calls: absentOr(objectOf({ day: text, n: num })),
+  stopped: absentOr(objectOf({ at: date, why: text })),
 });
 const autoCheck: Check = (value) =>
   value === undefined ||

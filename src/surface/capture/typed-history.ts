@@ -73,11 +73,14 @@ interface ScanOptions {
   /** A message up to the mark of its project's page is read and left out. */
   readonly marks?: (project: ProjectRef) => Pick<RulePage, 'readTo'> | undefined;
   readonly onProgress?: (done: number, of: number) => void;
+  /** Read these files and no other, whatever their times; the caller keeps track of what it read. */
+  readonly files?: readonly string[];
 }
 
 interface Wanted {
   readonly since: string | null;
-  readonly began: string;
+  /** null: no upper limit. */
+  readonly began: string | null;
 }
 
 /** The choice for a line that this scan wants, else null. */
@@ -87,7 +90,7 @@ function wanted(
   placeFor: (folder: string) => Place,
   { since, began }: Wanted,
 ): Choice | null {
-  if (typed.at > began || (since !== null && typed.at <= since)) return null;
+  if ((began !== null && typed.at > began) || (since !== null && typed.at <= since)) return null;
   return choose(start, typed.cwd, placeFor);
 }
 
@@ -149,17 +152,20 @@ function tally(reasons: Iterable<LeftOutReason>): Map<LeftOutReason, number> {
   return counts;
 }
 
+const changedSince = (sinceMs: number): string[] =>
+  claudeSessionFiles().flatMap((file) => (file.mtime > sinceMs ? file.path : []));
+
 /** Every message typed after `since` and before this scan began; `onProgress` is told after each
  * session file. */
 export async function typedHistory(
   since: string | null,
-  { marks, onProgress }: ScanOptions = {},
+  { marks, onProgress, files: listed }: ScanOptions = {},
 ): Promise<TypedHistory> {
   const after = since === null ? null : inOneForm(since);
   const sinceMs = after === null ? -Infinity : Date.parse(after);
   // A later line in one file would move `since` past a line typed in a file read before it.
-  const want = { since: after, began: new Date().toISOString() };
-  const files = claudeSessionFiles().filter((file) => file.mtime > sinceMs);
+  const want = { since: after, began: listed ? null : new Date().toISOString() };
+  const files = listed ?? changedSince(sinceMs);
   const placeFor = placesOnce();
   const refused = new Map<string, LeftOutReason>();
   const found = new Map<string, Message>();
@@ -168,7 +174,7 @@ export async function typedHistory(
   for (const [index, file] of files.entries()) {
     let start: string | undefined;
     try {
-      for await (const line of jsonlLines(file.path)) {
+      for await (const line of jsonlLines(file)) {
         // A session that starts in a project that said no can move to a folder with no store.
         start ??= folderOf(line);
         const typed = typedLine(line);
@@ -184,7 +190,7 @@ export async function typedHistory(
         if (mark && Date.parse(typed.at) <= Date.parse(mark)) continue;
         const text = ownWords(typed.text);
         if (!text) continue;
-        const session = typed.session ?? path.basename(file.path, '.jsonl');
+        const session = typed.session ?? path.basename(file, '.jsonl');
         // A resumed session copies its lines, with their times.
         const project = projectId(choice.project) || null;
         found.set(`${typed.at}\n${text}`, { at: typed.at, session, project, text });
@@ -193,7 +199,7 @@ export async function typedHistory(
     } catch (error) {
       if (!isFileSystemError(error)) throw error;
       log.debug('rules: a session file cannot be read', errorClassFields(error));
-      unreadFiles.push(file.path);
+      unreadFiles.push(file);
     }
     onProgress?.(index + 1, files.length);
   }

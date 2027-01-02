@@ -201,6 +201,17 @@ describe('hippo rules on', () => {
     expect(onDisk().auto).toEqual({ since: NOW });
   });
 
+  it('keeps what a run left, when it is on already', () => {
+    const left = {
+      read: [BUILT],
+      calls: { day: '2026-12-09', n: 7 },
+      stopped: { at: BUILT, why: 'no plan' },
+    };
+    seed({ since: BUILT, anyLogin: true, ...left });
+    ok('on');
+    expect(onDisk().auto).toEqual({ since: BUILT, ...left });
+  });
+
   it.each([
     ['another tenant', tenant, 'default tenant'],
     ['a shared global store', shared, 'global store is shared'],

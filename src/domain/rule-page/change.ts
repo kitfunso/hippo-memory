@@ -92,7 +92,9 @@ export function changesOf(
   lose?: Lose,
 ): { readonly changes: readonly Change[]; readonly private: readonly number[] } | undefined {
   const parsed = tryParseJson(answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1));
-  if (!isJsonObject(parsed) || !Array.isArray(parsed.changes)) return undefined;
+  if (!isJsonObject(parsed) || !Array.isArray(parsed.changes) || !Array.isArray(parsed.private)) {
+    return undefined;
+  }
   const found = parsed.changes
     .map((entry) => changeOf(entry, shown, lose))
     .filter((change) => change !== undefined);
@@ -100,8 +102,7 @@ export function changesOf(
   const changes = found
     .filter((change) => change !== null)
     .sort((a, b) => Date.parse(a.note.at) - Date.parse(b.note.at));
-  const marked = Array.isArray(parsed.private) ? parsed.private.filter(isJsonNumber) : [];
-  return { changes, private: marked };
+  return { changes, private: parsed.private.filter(isJsonNumber) };
 }
 
 const withLines = (page: RulePage, lines: readonly Line[], now: string): RulePage => ({

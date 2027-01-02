@@ -34,7 +34,10 @@ const child = answer.hang
   ? spawn(process.execPath, ['-e', `setTimeout(() => {}, ${LIFE_MS})`], { stdio: 'ignore' })
   : null;
 const env = Object.fromEntries(
-  ['CLAUDE_CODE_DISABLE_CLAUDE_MDS', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY'].map((k) => [k, process.env[k]]),
+  ['CLAUDE_CODE_DISABLE_CLAUDE_MDS', 'CLAUDE_CODE_DISABLE_AUTO_MEMORY', 'DISABLE_PROMPT_CACHING'].map((k) => [
+    k,
+    process.env[k],
+  ]),
 );
 const record = { argv: process.argv.slice(2), env, stdin, cwd: process.cwd(), pid: process.pid, childPid: child?.pid };
 if (process.env.FAKE_CLAUDE_RECORD) {

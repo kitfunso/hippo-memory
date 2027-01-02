@@ -185,7 +185,8 @@ it('T25 a remove with an empty rule passes the quote check, and a false quote do
 it('T32 changesOf gives back the number of each message that the answer marks', () => {
   const call = { lines: [], messages: [msg(1, 'a'), msg(2, 'b'), msg(3, 'c')] };
   expect(changesOf(answer([], [1, 3]).text, call)?.private).toEqual([1, 3]);
-  expect(changesOf('{"changes": []}', call)?.private).toEqual([]);
+  // With no list, nothing says which messages are private.
+  expect(changesOf('{"changes": []}', call)).toBeUndefined();
   expect(changesOf('[1]', call)).toBeUndefined();
 });
 
@@ -220,6 +221,31 @@ describe('a run', () => {
       ]),
     );
     expect(texts(got.page)).toEqual(['Use two spaces.']);
+  });
+
+  it('gives the same answer to a project that has no page yet', async () => {
+    const got = await run(null, [msg(1, ASK)], () => answer([change('add', ASK, 'Ask first.')]));
+    expect(texts(got.saved[0].again(null)!)).toEqual(['Ask first.']);
+  });
+
+  it('ends as stopped when the page is not saved, and asks no more', async () => {
+    let calls = 0;
+    const llm: Llm = {
+      send: async () => {
+        calls++;
+        return answer([]);
+      },
+    };
+    const messages = Array.from({ length: 21 }, (_, i) => msg(i + 1, `message ${i + 1}`));
+    const result = await buildRulePage({
+      page: null,
+      messages,
+      change: llm,
+      save: () => null,
+      say: () => {},
+      now: at(30),
+    });
+    expect([result.kind, calls]).toEqual(['stopped', 1]);
   });
 
   it('gives the same answer to a newer page, unless a named line has other words there', async () => {

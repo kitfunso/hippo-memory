@@ -24,7 +24,19 @@ export interface RuleBook {
     | 'told-next' // a plan pays: the next chat start prints the line
     | 'ask-next' // a company plan, or no plan name: the next chat start asks through the agent
     | 'off'
-    | { readonly since: string; readonly anyLogin?: true }; // on, for messages typed after `since`
+    | AutoOn;
+}
+
+/** Automatic is on, for messages typed after `since`. */
+export interface AutoOn {
+  readonly since: string;
+  readonly anyLogin?: true;
+  /** Times of the messages that are read. */
+  readonly read?: readonly string[];
+  /** Calls made on one day. */
+  readonly calls?: { readonly day: string; readonly n: number };
+  /** Why the last run stopped. */
+  readonly stopped?: { readonly at: string; readonly why: string };
 }
 
 /** The switch when automatic is on, else undefined. */

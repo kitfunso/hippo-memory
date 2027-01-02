@@ -36,7 +36,7 @@ export interface Answered {
   /** Times of the messages that now count as read. */
   readonly read: readonly string[];
   /** The same answer on a newer page; null when a line that it names has other words now. */
-  readonly again: (page: RulePage) => RulePage | null;
+  readonly again: (page: RulePage | null) => RulePage | null;
 }
 
 export interface BuildInput {
@@ -46,11 +46,11 @@ export interface BuildInput {
   readonly messages: readonly Message[];
   readonly read: Llm;
   readonly join: Llm;
-  /** A run gives `answered`, and may return the page it wrote when that is a newer one. */
+  /** A run gives `answered`, and returns the page it wrote, or null when it wrote none. */
   readonly save: (
     page: RulePage,
     answered?: Answered,
-  ) => RulePage | void | Promise<RulePage | void>;
+  ) => RulePage | null | void | Promise<RulePage | null | void>;
   readonly say: (line: string) => void;
   readonly now: string;
   readonly signal?: AbortSignal | undefined;
@@ -260,7 +260,7 @@ async function joinNotes(input: BuildInput, page: RulePage): Promise<BuildResult
     lines = checked.value;
   }
   const made = { builtAt: input.now, joinedTo: page.readTo, lines };
-  return { kind: 'done', page: await endBuild(input, { ...page, page: made }) };
+  return endBuild(input, page, { ...page, page: made });
 }
 
 const kept = (page: RulePage): RulePage => ({
@@ -271,11 +271,14 @@ const kept = (page: RulePage): RulePage => ({
 /** The one end of the typed build and of a run: the page with its new lines, saved. */
 async function endBuild(
   input: BuildInput | RunInput,
+  before: RulePage,
   page: RulePage,
   answered?: Answered,
-): Promise<RulePage> {
+): Promise<BuildResult> {
   const next = kept(page);
-  return (await input.save(next, answered)) ?? next;
+  const saved = await input.save(next, answered);
+  if (saved === null) return { kind: 'stopped', page: before, cause: 'the page was not saved' };
+  return { kind: 'done', page: saved ?? next };
 }
 
 /** One question about `messages`. An answer that cannot be read sends them again one by one. */
@@ -306,13 +309,12 @@ async function changeCall(
     input.say(`Gave up on a message from ${from}: no usable answer in ${TRIES} calls.`);
   }
   const changes = answer.kind === 'ok' ? answer.value.changes : [];
-  const again = (fresh: RulePage): RulePage | null => {
-    const next = applyChanges(fresh, changes, input.now);
+  const again = (fresh: RulePage | null): RulePage | null => {
+    const next = applyChanges(fresh ?? EMPTY, changes, input.now);
     return next && kept(next);
   };
   const read = messages.map((m) => m.at);
-  const next = await endBuild(input, again(page) ?? page, { read, again });
-  return { kind: 'done', page: next };
+  return endBuild(input, page, again(page) ?? page, { read, again });
 }
 
 /** One call after the other, each on the page of the one before; a stop ends them. */

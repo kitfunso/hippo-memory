@@ -170,6 +170,14 @@ describe('the lines a person typed', () => {
     expect(await texts()).toEqual(['typed before']);
   });
 
+  it('reads the listed files only, whatever their file times and the times of their lines', async () => {
+    const listed = session('listed', line('typed by a faked clock', { timestamp: '2999-01-01T00:00:00.000Z' }));
+    fs.utimesSync(listed, new Date('2026-11-01'), new Date('2026-11-01'));
+    session('other', line('in no list'));
+    const { messages } = await typedHistory('2026-12-01T00:00:00.000Z', { files: [listed] });
+    expect(messages.map((m) => m.text)).toEqual(['typed by a faked clock']);
+  });
+
   it('names a session file it cannot read, reads the others and counts both', async () => {
     session('good', line('still read'));
     const bad = path.join(fake.home, '.claude', 'projects', 'p', 'bad.jsonl');

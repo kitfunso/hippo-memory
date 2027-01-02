@@ -38,6 +38,8 @@ export interface ClaudeCodeOptions {
   /** The folder claude starts in, so it decides which project settings claude can see. */
   readonly cwd: string;
   readonly timeoutMs?: number | undefined;
+  /** Which settings files claude reads; `user` when absent. */
+  readonly settings?: 'user' | 'project';
 }
 
 /** An Llm that starts `claude` from PATH once per call; the model and effort are pinned by flags,
@@ -46,7 +48,7 @@ export function claudeCodeLlm(options: ClaudeCodeOptions): Llm {
   return { send: (request) => sendPrint(options, request) };
 }
 
-function printArgv(system: string): string[] {
+function printArgv({ system, settings = 'user' }: ClaudeCodeOptions): string[] {
   return [
     'claude',
     '-p',
@@ -62,7 +64,7 @@ function printArgv(system: string): string[] {
     '--system-prompt',
     system,
     '--setting-sources',
-    'user',
+    settings,
     '--settings',
     '{"disableAllHooks":true}',
     '--strict-mcp-config',
@@ -107,8 +109,10 @@ async function sendPrint(options: ClaudeCodeOptions, request: LlmRequest): Promi
     ...processEnv(),
     CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
     CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    // Each call is a new question, so a cache write is paid for and never read.
+    DISABLE_PROMPT_CACHING: '1',
   };
-  const argv = printArgv(options.system);
+  const argv = printArgv(options);
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   return run({ argv, cwd: options.cwd, env, timeoutMs, read: readAnswer }, request);
 }
@@ -180,7 +184,9 @@ function watch(child: ChildProcess, request: Input, call: Call): Promise<LlmRepl
       void killed.then(end, end);
     };
     const onAbort = (): void => stop(stopped());
-    const late: LlmFailure = { kind: 'unreadable', message: 'no answer in 7 minutes' };
+    const ms = call.timeoutMs;
+    const limit = ms < 60_000 ? `${ms / 1_000} seconds` : `${ms / 60_000} minutes`;
+    const late: LlmFailure = { kind: 'unreadable', message: `no answer in ${limit}` };
     const timer = setTimeout(() => stop(failed(late)), call.timeoutMs);
     request.signal?.addEventListener('abort', onAbort, { once: true });
 

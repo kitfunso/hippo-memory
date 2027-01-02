@@ -17,7 +17,7 @@ import {
   withPage,
   type RuleBook,
 } from '../../domain/rule-page/book.js';
-import { buildRulePage, type BuildInput } from '../../domain/rule-page/build.js';
+import type { BuildInput } from '../../domain/rule-page/build.js';
 import {
   dropLine,
   JOIN_SYSTEM,
@@ -50,6 +50,7 @@ import { cliGlobalRoot } from './cli-global.js';
 import { CliExit, fail } from './exit.js';
 import { boolFlag, type CommandContext } from './flag-values.js';
 import { printError } from './output.js';
+import { buildPages, type Due } from './rules-auto.js';
 import { noPageReason, oldPageNotice } from './session-rules.js';
 import { workingFolder } from './shared.js';
 
@@ -234,7 +235,8 @@ async function turnOn(globalRoot: string): Promise<void> {
     if (who === 'none') fail(NOT_A_PLAN);
     const was = switchedOn(book.auto);
     const since = was?.since ?? cliInfra().clock().toISOString();
-    const auto = who === 'plan' ? { since } : { since, anyLogin: true as const };
+    const { anyLogin: _before, ...fields } = was ?? { since };
+    const auto = who === 'plan' ? fields : { ...fields, anyLogin: true as const };
     writeRuleBook(globalRoot, { ...book, auto });
     say(was ? 'Automatic is on already.' : 'Automatic is on, from your next message.');
     if (!sessionRulesHookIsOn()) say(NO_HOOK);
@@ -333,9 +335,6 @@ function sayBuilt(book: RuleBook, read: readonly string[], hookIsOn: boolean): v
   say(`Wrong line? hippo rules drop ${last.n}`);
 }
 
-/** A project to build, with its new messages; none for a join that did not finish. */
-type Due = readonly [key: string, messages: readonly Message[]];
-
 /** The projects with new messages, then each page with a join that did not finish. */
 function dueProjects(book: RuleBook, { messages }: TypedHistory): Due[] {
   const keys = new Set(messages.map((m) => pageKey(m.project)));
@@ -351,33 +350,54 @@ function dueProjects(book: RuleBook, { messages }: TypedHistory): Due[] {
 
 type EachBuild = Omit<BuildInput, 'page' | 'messages' | 'save' | 'payer'>;
 
-interface Pages {
+/** With automatic on, the messages up to `readTo` count as read, so no run reads them again. */
+function markRead(book: RuleBook, messages: readonly Message[], readTo: string | null): RuleBook {
+  const on = switchedOn(book.auto);
+  if (!on || readTo === null) return book;
+  const [from, to] = [Date.parse(on.since), Date.parse(readTo)];
+  const times = messages
+    .map((m) => m.at)
+    .filter((at) => Date.parse(at) > from && Date.parse(at) <= to);
+  if (times.length === 0) return book;
+  return { ...book, auto: { ...on, read: [...new Set([...(on.read ?? []), ...times])] } };
+}
+
+interface Typed {
   readonly globalRoot: string;
   readonly book: RuleBook;
   readonly due: readonly Due[];
 }
 
-/** One build for each project, so no model call holds the words of two. */
-async function buildPages(pages: Pages, each: EachBuild): Promise<RuleBook> {
-  const { globalRoot, due } = pages;
-  let { book } = pages;
-  for (const [index, [key, messages]] of due.entries()) {
-    if (due.length > 1) say(`\n${pageName(key)} (${index + 1} of ${due.length})`);
-    const result = await buildRulePage({
-      ...each,
-      page: pageAt(book, key) ?? null,
-      messages,
-      save: (page) => {
-        book = withPage(book, key, page);
-        writeRuleBook(globalRoot, book);
-      },
-      ...(index === 0 && { payer: payer() }),
-    });
-    if (result.kind === 'stopped') {
+/** The typed build of each project, then how far the whole book is read. */
+async function buildTyped({ globalRoot, due, ...from }: Typed, each: EachBuild): Promise<RuleBook> {
+  let { book } = from;
+  await buildPages({
+    due,
+    input: ([key, messages], index) => {
+      if (due.length > 1) say(`\n${pageName(key)} (${index + 1} of ${due.length})`);
+      return {
+        ...each,
+        page: pageAt(book, key) ?? null,
+        messages,
+        save: (page) => {
+          book = markRead(withPage(book, key, page), messages, page.readTo);
+          writeRuleBook(globalRoot, book);
+        },
+        ...(index === 0 && { payer: payer() }),
+      };
+    },
+    stopped: (cause) => {
       const next = 'Finished parts are saved; hippo rules build goes on from there.';
-      fail(`The build stopped: ${result.cause}. ${next}`);
-    }
-  }
+      fail(`The build stopped: ${cause}. ${next}`);
+    },
+    end: () => {
+      if (each.dryRun) return;
+      // Each project is read now, so the newest page says how far the book is read.
+      const readTo = latest([book.readTo, ...Object.values(book.pages).map((p) => p.readTo)]);
+      book = { ...book, readTo, builtAt: each.now };
+      writeRuleBook(globalRoot, book);
+    },
+  });
   return book;
 }
 
@@ -393,17 +413,13 @@ async function build(globalRoot: string, dryRun: boolean): Promise<void> {
   const work: Due[] = due.length > 0 ? due : [[Object.keys(from.pages)[0] ?? '', []]];
   const llm = (system: string): Llm => claudeCodeLlm({ system, cwd: globalRoot });
   const now = cliInfra().clock().toISOString();
-  let book = await stoppable((signal) =>
-    buildPages(
+  const book = await stoppable((signal) =>
+    buildTyped(
       { globalRoot, book: from, due: work },
       { read: llm(READ_SYSTEM), join: llm(JOIN_SYSTEM), say, now, signal, dryRun },
     ),
   );
   if (dryRun) return;
-  // Each project is read now, so the newest page says how far the book is read.
-  const readTo = latest([book.readTo, ...Object.values(book.pages).map((p) => p.readTo)]);
-  book = { ...book, readTo, builtAt: now };
-  writeRuleBook(globalRoot, book);
   sayBuilt(
     book,
     due.map(([key]) => key),
