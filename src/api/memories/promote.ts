@@ -35,7 +35,7 @@ import {
   scopeReaderOf,
 } from '../../base/scope/recall-scope.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
-import { removeRow } from '../../domain/trust/reject-flow.js';
+import { forgetSummariesAbove, removeRow } from '../../domain/trust/reject-flow.js';
 import { removeChatCopies } from './forget-copies.js';
 import { reportRemoval, type RemovalReport } from './removal.js';
 import {
@@ -311,7 +311,8 @@ async function supersedeScreened(
     ...scopeReaderOf(ctx.actor),
     oldId: target.id,
     successor,
-  };
+    byPerson: true,
+  } as const;
   const done = { ok: true, oldId: target.id, newId: successor.id } as const;
   if (reviewer?.supersedeHeld && verdict.quarantine) {
     await reviewer.supersedeHeld({ ...write, quarantine: verdict.quarantine });
@@ -388,4 +389,31 @@ export async function rawArchive(
     chat: await removeChatCopies(ctx, row, started),
   });
   return { ok: true, archivedAt, ...report };
+}
+
+export interface UndoReplacementResult extends RemovalReport {
+  /** The memory that is shown again. */
+  oldId: string;
+  /** The memory that went. */
+  newId: string;
+}
+
+/** Takes back one explicit replacement by either id. */
+export async function undoReplacement(
+  ctx: ContextWith<'folderFiles'>,
+  id: string,
+): Promise<UndoReplacementResult> {
+  const started = ctx.infra.clock().getTime();
+  await admitRowWrite(ctx, id);
+  const by = { tenantId: ctx.tenantId, actor: ctx.actor.subject, ...scopeReaderOf(ctx.actor) };
+  const done = await ctx.store.entryWrites.undoReplacement?.({ ...by, id });
+  if (done === undefined) {
+    throw new BadRequestError('This store cannot take a replacement back. Nothing was changed.');
+  }
+  const { old, removed, alongside } = done;
+  const parents = [removed, ...alongside].map((row) => row.dagParentId);
+  await forgetSummariesAbove(ctx.store, by, parents);
+  const chat = await removeChatCopies(ctx, removed, started, old);
+  const report = await reportRemoval(ctx, [removed], alongside, { promoted: 'keep', chat });
+  return { oldId: old.id, newId: removed.id, ...report };
 }

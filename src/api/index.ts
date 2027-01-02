@@ -145,12 +145,13 @@ export type {
   ProjectSummary,
   RepairResult,
 } from './objects/projects.js';
-export { rawArchive, promote, supersede } from './memories/promote.js';
+export { rawArchive, promote, supersede, undoReplacement } from './memories/promote.js';
 export type {
   ArchiveRawResult,
   PromoteResult,
   SupersedeOverrides,
   SupersedeResult,
+  UndoReplacementResult,
 } from './memories/promote.js';
 export {
   DEFAULT_KEY_TTL_DAYS,

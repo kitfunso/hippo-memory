@@ -26,6 +26,8 @@ export interface OutcomeWrite extends EntryTarget {
 export interface SupersedeWrite extends EntryTarget {
   readonly oldId: string;
   readonly successor: MemoryEntry;
+  /** Only an explicit supersede can be undone. */
+  readonly byPerson?: true;
 }
 
 /** A row and the row that supersedes it. */
@@ -77,6 +79,16 @@ export interface RemovedAlongside {
   readonly keptRows?: readonly MemoryEntry[];
   /** Set when the `named` row left marks. A store that does not know the flag never sets it. */
   readonly marked?: true;
+}
+
+/** One explicit replacement taken back without reviving rejected text. */
+export interface UndoneReplacement {
+  /** The replaced row, as it stood. It is current again. */
+  readonly old: MemoryEntry;
+  /** The new row as it stood. */
+  readonly removed: MemoryEntry;
+  /** The merged rows and facts that went with it. */
+  readonly alongside: readonly MemoryEntry[];
 }
 
 /** The rows a removal took, as they stood: `whole` held the text itself, `alongside` are the merged
@@ -132,6 +144,8 @@ export interface EntryWrites {
    * store without it removes them and the reply names none. The marks of a `named` row commit with
    * its delete, or neither does. */
   remove?(removal: RowRemovalWrite): Promise<RemovedAlongside>;
+  /** Undoes one explicit replacement atomically, hiding inaccessible rows as missing. */
+  undoReplacement?(target: EntryRemoval): Promise<UndoneReplacement>;
 }
 
 /** What each EntryWrites method does to the store; every adapter honours it. */
@@ -143,6 +157,7 @@ export const ENTRY_WRITES_EFFECTS = {
   archiveRaw: 'write',
   forget: 'write',
   remove: 'write',
+  undoReplacement: 'write',
 } as const satisfies MethodEffects<EntryWrites>;
 
 /** The reads and writes behind git auto-learn's batch. */

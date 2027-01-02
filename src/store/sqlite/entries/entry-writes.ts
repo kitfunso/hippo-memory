@@ -629,7 +629,7 @@ export function archiveRaw(
   return at;
 }
 
-function notFound(id: string): NotFoundError {
+export function notFound(id: string): NotFoundError {
   return new NotFoundError(memoryNotFoundText(id));
 }
 
@@ -726,7 +726,7 @@ function outcomeAuditRows(
         actor,
         op: 'remember',
         targetId: entry.id,
-        metadata: rememberAuditMetadata(entry),
+        metadata: { ...rememberAuditMetadata(entry), outcome: true },
       },
     ];
     const parent = entry.dagParentId;
@@ -769,13 +769,19 @@ export function commitSupersede(
   auditingRefusal(db, actor, () =>
     withWriteScope(db, 'supersede', () => {
       assertMayChange(db, write, oldId);
-      if (!claimSupersede(db, { tenantId, id: oldId, newId: successor.id, actor })) {
+      const facts: MemoryEntry[] = [];
+      if (!claimSupersede(db, { tenantId, id: oldId, newId: successor.id, actor }, facts)) {
         throw new ConflictError(`Memory ${oldId} already superseded by another writer`);
       }
       writeEntryDbOnly(db, successor, { actor, afterWrite });
-      appendAuditEvents(db, [
-        { tenantId, actor, op: 'supersede', targetId: oldId, metadata: { newId: successor.id } },
-      ]);
+      const metadata = {
+        newId: successor.id,
+        byPerson: write.byPerson,
+        facts: facts.length
+          ? Object.fromEntries(facts.map((f) => [f.id, [f.confidence, f.halfLifeDays]]))
+          : undefined,
+      };
+      appendAuditEvents(db, [{ tenantId, actor, op: 'supersede', targetId: oldId, metadata }]);
       // A store rebuilt from its files must not bring the old text back as current.
       markMirrorsDue(db, [oldId]);
     }),
