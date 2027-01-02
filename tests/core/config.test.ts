@@ -92,6 +92,7 @@ describe('loadConfig characterization', () => {
         review: { enabled: 'yes' },
         dormant: { enabled: 'false', retentionDays: -1 },
         churnStaleness: { enabled: 'yes' },
+        failedChecks: { enabled: 'yes' },
         defaultHalfLifeDays: 0,
         agentMemories: { tools: 'claude-code' },
         deliveryLedger: 'yes',
@@ -106,6 +107,7 @@ describe('loadConfig characterization', () => {
       'config.json\'s "dormant.enabled"',
       'config.json\'s "dormant.retentionDays"',
       'config.json\'s "churnStaleness.enabled"',
+      'config.json\'s "failedChecks.enabled"',
       'config.json\'s "agentMemories.tools"',
       'config.json\'s "deliveryLedger"',
       'config.json\'s "pilot.holdoutRateBp"',
@@ -116,6 +118,7 @@ describe('loadConfig characterization', () => {
     expect(cfg.review).toEqual({ enabled: false });
     expect(cfg.dormant).toEqual(defaults.dormant);
     expect(cfg.churnStaleness).toEqual({ enabled: false });
+    expect(cfg.failedChecks).toEqual({ enabled: false });
     expect(cfg.defaultHalfLifeDays).toBe(defaults.defaultHalfLifeDays);
     expect(cfg.agentMemories).toEqual({ tools: [] });
     expect(cfg.deliveryLedger).toEqual({ enabled: false });

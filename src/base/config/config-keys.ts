@@ -186,6 +186,7 @@ const CONFIG_TABLE: readonly ConfigEntry[] = [
     })),
   ),
   configKey('churnStaleness', enabledBlock(D.churnStaleness)),
+  configKey('failedChecks', enabledBlock(D.failedChecks)),
   // Absent imports every tool; a malformed list imports none.
   configKey(
     'agentMemories',

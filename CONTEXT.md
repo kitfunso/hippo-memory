@@ -189,6 +189,11 @@ Every failed tool call the capture-error hook sees, stored as a memory or not: o
 tool, the routine rule that skipped it, and hashes of the error, never its text. Kept 90 days.
 _Avoid_: error log, failure history
 
+**Failed check**:
+A GitHub workflow run on the user's branch that ended in failure. With `failedChecks` on, `hippo learn
+--git` saves it as a memory. It is not a Failure log row, which is a failed tool call.
+_Avoid_: CI failure, red build
+
 **Mirror**:
 A file derived from `hippo.db` and written after the change commits: the markdown files,
 `stats.json` and the conflict files. Never the source of truth; a failed mirror write warns and

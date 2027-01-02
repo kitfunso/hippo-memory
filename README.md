@@ -466,7 +466,7 @@ Run `hippo init` inside one project. This is everything it writes, in the projec
 - **GitHub Copilot,** when `$COPILOT_HOME` (else `~/.copilot`) or a VS Code User folder exists, whatever the project holds. It writes the same files as `hippo hook install copilot`: hippo's `hooks/hippo.json`, a `hippo` server in `mcp-config.json` and a block in `copilot-instructions.md`, and for each VS Code User folder the server in `mcp.json` and `prompts/hippo.instructions.md`. So on a machine with VS Code, init creates `~/.copilot`, also when nobody uses Copilot there. Init names each file it wrote; `hippo hook uninstall copilot` removes what hippo wrote. [integrations/copilot.md](integrations/copilot.md) lists each file.
 - **Junie, Antigravity, Grok Build and Muse Code,** when the host's folder exists on the machine, whatever the project holds: `~/.junie`, `~/.gemini/antigravity` or `~/.gemini/antigravity-cli`, `$GROK_HOME` (else `~/.grok`), or `$XDG_CONFIG_HOME/muse` (else `~/.config/muse`). Each gets a `hippo` MCP server in its own config file: `~/.junie/mcp/mcp.json`, `~/.gemini/config/mcp_config.json`, `$GROK_HOME/config.toml` (else `~/.grok/config.toml`) and `$XDG_CONFIG_HOME/muse/settings.json` (else `~/.config/muse/settings.json`). `hippo hook install <name>` writes the same entry for one host (`junie`, `antigravity`, `grok-build` or `muse-code`), and `hippo hook uninstall <name>` removes it. `hippo init --no-hooks` and `HIPPO_SKIP_AUTO_INTEGRATIONS=1` leave them out.
 - **Hermes Agent,** when the active Hermes profile folder exists on the machine (`$HERMES_HOME`, else `%LOCALAPPDATA%\hermes` on Windows or `~/.hermes`, following `active_profile`), whatever the project holds: copies the memory provider plugin (`extensions/hermes-memory-provider/hippo/`) and `launcher.json` into `plugins/hippo/` and prints `hermes config set memory.provider hippo` (with `-p <profile>` for a named profile) without editing `config.yaml`. `hippo setup` and `hippo hook install hermes` do the same, and `hippo hook uninstall hermes` removes only what hippo wrote.
-- **A daily run at 6:15am,** one per machine: a crontab line on Linux and macOS, a scheduled task named `hippo-daily-runner` on Windows. It runs `hippo learn --git --days 1` and then `hippo sleep` in every project listed in `~/.hippo/workspaces.json`. Init adds this project to that list, and the daily run drops a project whose folder is gone. [Remove hippo](#remove-hippo) shows how to delete the job.
+- **A daily run at 6:15am,** one per machine: a crontab line on Linux and macOS, a scheduled task named `hippo-daily-runner` on Windows. It runs `hippo learn --git --days 1` and then `hippo sleep` in every project listed in `~/.hippo/workspaces.json`. With the [failed checks](#learn-from-failed-checks) switch on, the first command reads them too. Init adds this project to that list, and the daily run drops a project whose folder is gone. [Remove hippo](#remove-hippo) shows how to delete the job.
 - **The local embedder,** when hippo is a global npm install and no embedder is installed yet: `@huggingface/transformers@4.3.2` in the same global folder, about 480 MB. It goes in before anything else, can take a few minutes, and runs with `--ignore-scripts`, so no install script in that package tree runs. Its model (`Xenova/all-MiniLM-L6-v2`, 87 MB) downloads from Hugging Face the first time hippo embeds. On a machine that cannot reach Hugging Face, copy the model into a folder as `Xenova/all-MiniLM-L6-v2/` and set `HIPPO_MODEL_CACHE` to that folder. Hippo then loads it from there and downloads nothing. Under npx, pnpm, yarn, bun or as a project dependency, init prints the command for that setup instead. `npm uninstall -g hippo-memory` leaves the embedder in place; `npm uninstall -g @huggingface/transformers` removes it.
 - **Small files in `~/.hippo/`:** `workspaces.json` lists the projects of the daily run, `installed-hooks.json` lists the hooks that hippo added, and `.star-ask-shown` marks that init showed its GitHub star line. If your `opencode.json` holds the hooks block of an old hippo, init removes that block.
 - **Agent memories.** On every run, the notes your coding agents keep about this project go into its store, and the ones about you go into the global store. [Agent memories](#agent-memories) lists what is read.
@@ -1191,6 +1191,42 @@ hippo learn --git --repos "$HOME/repo1,$HOME/repo2" --days 7
 hippo sleep
 ```
 
+### Learn from failed checks
+
+A check can fail on GitHub after the chat has ended. With this switch on, `hippo learn --git` reads the failed checks of your current branch with your own [GitHub CLI](https://cli.github.com) and saves what each one says. It is off by default. Put it in `.hippo/config.json`:
+
+```json
+{ "failedChecks": { "enabled": true } }
+```
+
+```bash
+hippo learn --git
+# 1 failed check saved
+```
+
+- `gh` must be installed and signed in. Without that, the command works as before and ends with exit code 0.
+- A run counts only when its commit is in your local history. It must also come from this repository or from one of your git remotes, so the pull request of a stranger's fork does not count.
+- It looks at the last `--days` days, reads at most 5 logs in one go and gives `gh` and `git` 20 seconds in all.
+- Each run is saved once, and so is each workflow on one commit.
+- Secrets and email addresses are masked. The note keeps about 500 characters of the log.
+- The daily run does the same with `--days 1`. `hippo init`, `hippo sleep`, MCP and chat starts read no checks, and neither does a shared store.
+
+Limits:
+
+- A workflow that stays red on new commits gives one note for each commit.
+- A push run and a pull request run of one workflow on one commit give one note, even when different jobs failed.
+- A colleague's branch in the same repository counts as yours once you check it out, and so does a fork that you added as a git remote.
+- `gh` asks its default host. When you are signed in to github.com and to a GitHub Enterprise server, set `GH_HOST` for a project on the server.
+- What your tests and packages print into a log can reach the note, as with `hippo watch`.
+- A note is a memory like any other: `hippo sleep` can share it to your global store, where your other projects see it.
+- cron has a short `PATH`. The daily run does not find a `gh` outside `/usr/bin`, `/bin` and the folders of `hippo` and `node`. `HIPPO_LOG=debug hippo learn --git` says why nothing was read.
+- A log that could not be fetched is tried again next time, but the daily run looks back one day only.
+- A very slow log can use all 20 seconds and hold back older runs.
+- A save that fails is not tried again.
+- A detached `HEAD`, or a branch that has another name on GitHub, reads nothing.
+- `merge_group`, `release` and `repository_dispatch` runs are not read, and `gh` lists at most 30 runs.
+- If `.hippo/checks-read.json` is damaged, hippo warns and reads no checks until you delete it.
+
 ---
 
 ### Watch mode
@@ -1288,7 +1324,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo embed` | Embed all memories for semantic search |
 | `hippo embed --status` | Show embedding coverage |
 | `hippo watch -- <command> [args...]` | Run command with no shell, auto-learn from failures |
-| `hippo learn --git` | Scan recent git commits for lessons |
+| `hippo learn --git` | Scan recent git commits for lessons, and [failed checks](#learn-from-failed-checks) when switched on |
 | `hippo learn --git --days <n>` | Scan N days back (default: 7) |
 | `hippo learn --git --repos <paths>` | Scan multiple repos (comma-separated) |
 | `hippo daily-runner` | Sleep the global store, then sweep registered workspaces and run daily learn+sleep |

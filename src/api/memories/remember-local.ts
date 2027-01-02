@@ -36,6 +36,8 @@ export interface LocalRememberInput {
   readonly pinned?: boolean;
   readonly confidence?: ConfidenceLevel;
   readonly source?: string;
+  /** The project the row belongs to, for a write into a store that holds many. */
+  readonly project?: string;
   /** Store it whatever the salience gate would say, as `hippo remember --force` asks and `hippo
    * watch` always does. */
   readonly force?: boolean;
@@ -91,6 +93,7 @@ export async function rememberLocally(
     artifactRef: input.artifactRef,
     leadIn: input.leadIn,
     tags: [...input.tags],
+    project: input.project === undefined ? undefined : { name: input.project },
     salienceGate: input.force !== true,
     local: {
       layer: input.layer,
@@ -179,11 +182,13 @@ function extractionText(entry: MemoryEntry): string {
 export async function rememberFailedCommand(
   ctx: Context,
   failed: FailedCommand,
+  project?: string,
 ): Promise<LocalRememberOutcome> {
   const { content, tags, layer, source, confidence } = captureError(
     failed,
     ctx.tenantId,
     ctx.infra.clock(),
   );
-  return rememberLocally(ctx, { content, tags, layer, source, confidence, force: true });
+  const row = { content, tags, layer, source, confidence, project, force: true };
+  return rememberLocally(ctx, row);
 }

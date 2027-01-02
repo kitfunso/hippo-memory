@@ -6,9 +6,11 @@ import { isInitialized } from '../../host/project-identity.js';
 import { RejectedValueError } from '../../base/errors/api-errors.js';
 import { expandHome } from '../../base/util/agent-homes.js';
 import { DEFAULT_LEARN_DAYS, truncateCodePointSafe } from '../../base/util/limits.js';
+import { plural } from '../../base/util/format.js';
+import type { FailedChecksRepo } from './failed-checks.js';
 import { runWatched } from './run-watched.js';
 import { rememberFailedCommand } from '../../api/memories/remember-local.js';
-import { cliApiContext } from './api-context.js';
+import { cliApiContext, cliConfig } from './api-context.js';
 import { printError } from './output.js';
 import { requireInit, learnFromRepo, type LearnFromRepoOptions } from './shared.js';
 import { type CommandContext, boolFlag, numberFlag, stringFlagOrExit } from './flag-values.js';
@@ -93,7 +95,18 @@ export async function handleLearn({ hippoRoot, tenantId, flags }: CommandContext
       days,
     });
     console.log(`Git learn complete: ${added} new lessons added, ${skipped} duplicates skipped.`);
+    await learnFromChecks({ hippoRoot, tenantId, repoPath: process.cwd(), days });
   }
+}
+
+/** With `failedChecks` switched on, also the branch's failed checks; off, nothing is loaded. */
+async function learnFromChecks(repo: FailedChecksRepo, label?: string): Promise<void> {
+  // The command's own reader, so a bad config value is not warned about twice.
+  if (!cliConfig(repo.hippoRoot).failedChecks.enabled) return;
+  const { saveFailedChecks } = await import('./failed-checks.js');
+  const saved = await saveFailedChecks(repo);
+  const prefix = label ? `[${label}] ` : '';
+  if (saved > 0) console.log(`${prefix}${plural(saved, 'failed check')} saved`);
 }
 
 /** `--repos a,b`: learns each repo under its folder name, then prints the totals. */
@@ -112,6 +125,7 @@ async function learnFromRepos(
   for (const repo of repos) {
     const label = path.basename(repo);
     const { added, skipped } = await learnFromRepo({ ...base, repoPath: repo, label });
+    await learnFromChecks({ ...base, repoPath: repo }, label);
     totalAdded += added;
     totalSkipped += skipped;
   }

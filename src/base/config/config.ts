@@ -146,6 +146,10 @@ export interface HippoConfig {
   churnStaleness: {
     enabled: boolean;
   };
+  /** `hippo learn --git` also reads the branch's failed GitHub checks through `gh`. */
+  failedChecks: {
+    enabled: boolean;
+  };
   /** Which agents' own memories init, sleep and session end import: tool ids, null for every
    * tool, [] for none. */
   agentMemories: {
@@ -316,6 +320,9 @@ export const DEFAULT_CONFIG: HippoConfig = {
     retentionDays: 180,
   },
   churnStaleness: {
+    enabled: false,
+  },
+  failedChecks: {
     enabled: false,
   },
   agentMemories: {
