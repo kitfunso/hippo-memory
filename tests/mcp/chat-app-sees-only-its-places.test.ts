@@ -206,6 +206,7 @@ describe('what a chat app can save', () => {
     expect([...saved(), ...saved(alder.root)]).toHaveLength(1);
     expect(saved()[0]).toMatchObject({
       source: 'chat-app:claude',
+      confidence: 'observed',
       tags: ['untrusted-origin'],
       scope: null,
       pinned: false,

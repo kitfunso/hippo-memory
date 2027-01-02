@@ -68,7 +68,8 @@ async function remember(ctx: McpCaller, app: chat.ChatApp, args: ToolArgs): Prom
     { ...api, store },
     {
       content,
-      local: { source: `${CHAT_SOURCE_PREFIX}${app.slug}` },
+      // Not the default, verified: nobody on this PC vouched for it.
+      local: { source: `${CHAT_SOURCE_PREFIX}${app.slug}`, confidence: 'observed' },
       // A chat app's note belongs to no project.
       write: (w) =>
         store.connectorWrites.writeConnectorEntry({

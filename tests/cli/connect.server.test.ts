@@ -170,6 +170,15 @@ describe('hippo connect', () => {
     expect(keyIn(await connect('alder'))).toBeDefined();
   });
 
+  it('closes all with the last app that has a key, also after a first try that failed', async () => {
+    tailscale.broken = true;
+    await connect('alder');
+    tailscale.broken = false;
+    await connect('birch');
+    await connect('birch', { off: true });
+    expect([tailscale.funnel, starts(), file()!.apps]).toEqual([false, 0, {}]);
+  });
+
   it('puts everything back when --off comes while the person still clicks', async () => {
     tailscale.clicked = () =>
       writeFileSync(chatConnectionsPath(home), JSON.stringify({ port: file()!.port, apps: {} }));

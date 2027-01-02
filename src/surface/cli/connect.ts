@@ -232,7 +232,10 @@ async function disconnect(name: string, programs: Programs): Promise<void> {
   if (!known) console.log(`${name} is not connected. Connected: ${names.join(', ') || 'none'}.`);
   if (before === undefined) return;
   const without = (now: File | undefined): File | undefined => {
-    const left = Object.entries(now?.apps ?? {}).filter(([app]) => app !== name);
+    // An app with no key is a try that failed: it must not hold the way in open.
+    const left = Object.entries(now?.apps ?? {}).filter(
+      ([app, { keys }]) => app !== name && keys.length > 0,
+    );
     return now && { ...now, apps: Object.fromEntries(left) };
   };
   const file = await chat.changeChatConnections(home, without, closeToOthers);
