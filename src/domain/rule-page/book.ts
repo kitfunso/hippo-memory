@@ -23,9 +23,19 @@ export interface RuleBook {
   readonly auto?:
     | 'told-next' // a plan pays: the next chat start prints the line
     | 'ask-next' // a company plan, or no plan name: the next chat start asks through the agent
+    | 'no-plan' // no plan pays: each later chat end looks again
     | 'off'
     | AutoOn;
 }
+
+/** The book before there is a file. */
+export const NO_BOOK: RuleBook = {
+  version: 2,
+  pages: {},
+  nextLine: 1,
+  readTo: null,
+  builtAt: null,
+};
 
 /** Automatic is on, for messages typed after `since`. */
 export interface AutoOn {

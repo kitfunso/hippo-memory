@@ -1,11 +1,12 @@
 // The rule pages that hippo builds by itself, and the way around a build that `hippo rules build`
-// shares. The worker loads it without rules.ts.
+// shares. It does not import rules.ts, so the worker hands it the typed build.
 import * as fs from 'node:fs';
 import type { Llm } from '../../base/ports/llm.js';
 import { envAnthropicApiKey, envAnthropicAuthToken } from '../../base/util/env.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DAY_MS } from '../../base/util/time.js';
 import {
+  isBuilt,
   latest,
   pageAt,
   pageKey,
@@ -22,8 +23,9 @@ import {
 } from '../../domain/rule-page/build.js';
 import { READ_SYSTEM, type Message, type RulePage } from '../../domain/rule-page/page.js';
 import { loadConfig } from '../../host/config-file.js';
+import { PRIVATE_DIR } from '../../host/private-dir.js';
 import { claudeCodeLlm, claudePayer } from '../../infra/claude-code-llm.js';
-import { changeBook, readRuleBook } from '../../infra/rule-page-file.js';
+import { changeBook, hasOldPage, readRuleBook } from '../../infra/rule-page-file.js';
 import { releaseUnread, takeUnread, type UnreadChat } from '../capture/session-worker.js';
 import { typedHistory, type TypedHistory } from '../capture/typed-history.js';
 import { cliInfra } from './api-context.js';
@@ -55,9 +57,22 @@ export async function buildPages({ due, input, stopped, end }: PagesBuild): Prom
   end?.();
 }
 
+/** What differs between `hippo rules build` and the same build in a run. */
+export interface TypedBuild {
+  readonly globalRoot: string;
+  /** The book as the build found it. */
+  readonly stored: RuleBook;
+  readonly say: (line: string) => void;
+  readonly model: (system: string) => Llm;
+  /** Gives the book as written, or null when it may not be written. */
+  readonly write: (next: RuleBook) => RuleBook | null;
+  readonly stopped: (cause: string) => void;
+}
+
 interface Run {
   readonly root: string;
   readonly tenantId: string;
+  readonly typedBuild: (build: TypedBuild) => Promise<{ readonly book: RuleBook }>;
 }
 
 const now = (): string => cliInfra().clock().toISOString();
@@ -67,23 +82,39 @@ function bookOf(root: string): RuleBook | null {
   return file.kind === 'book' ? file.book : null;
 }
 
-/** Why the settings allow no call, or null. */
-function settingsRefusal({ root, tenantId }: Run): string | null {
+const keyIsSet = (): boolean => Boolean(envAnthropicApiKey() || envAnthropicAuthToken());
+
+/** Why the settings let no page be built, or null. */
+function settingsRefusal({ root, tenantId }: Pick<Run, 'root' | 'tenantId'>): string | null {
   const shared = noPageReason(tenantId);
   if (shared !== null) return shared;
   const { capture, pinnedInject } = loadConfig(root);
   if (!capture.userMessages) return 'capture.userMessages is false';
   if (!pinnedInject.enabled) return 'pinnedInject.enabled is false';
-  if (envAnthropicApiKey() || envAnthropicAuthToken()) {
-    return 'an Anthropic key or token is set, so your plan may not pay';
-  }
   return null;
+}
+
+const NEXT_START = { plan: 'told-next', login: 'ask-next', none: 'no-plan' } as const;
+
+/** At a chat's end, until hippo has decided: who pays sets what the next chat start does. */
+export async function firstLook(
+  root: string,
+  tenantId: string,
+  was: 'no-plan' | undefined,
+): Promise<void> {
+  if (settingsRefusal({ root, tenantId }) !== null) return;
+  // claude starts in this folder, which a person with project stores only does not have yet.
+  fs.mkdirSync(root, PRIVATE_DIR);
+  const next = NEXT_START[keyIsSet() ? 'none' : await claudePayer(root)];
+  if (next === was) return;
+  changeBook(root, (book) => (book.auto === was ? { ...book, auto: next } : null));
 }
 
 /** Why no call may go out now, or null; `count` 1 books the call in the same write. */
 async function callRefusal(run: Run, since: string, count: 0 | 1): Promise<string | null> {
   const set = settingsRefusal(run);
   if (set !== null) return set;
+  if (keyIsSet()) return 'an Anthropic key or token is set, so your plan may not pay';
   const payer = await claudePayer(run.root);
   const day = now().slice(0, 10);
   // Stays when the lock is held, and then a typed build works now.
@@ -150,18 +181,20 @@ function saveAnswer(root: string, { since, key, merged }: Target, answered: Answ
   return page;
 }
 
+interface Guarded {
+  readonly system: string;
+  readonly timeoutMs?: number;
+  /** True after a write was refused, so no further call is paid for. */
+  readonly lost?: () => boolean;
+}
+
 /** The model of a run, which asks before each call whether it may go out. */
-function guardedModel(run: Run, since: string): Llm {
-  const llm = claudeCodeLlm({
-    system: READ_SYSTEM,
-    cwd: run.root,
-    // The settings that the question who pays sees.
-    settings: 'project',
-    timeoutMs: CALL_LIMIT_MS,
-  });
+function guardedModel(run: Run, since: string, { system, timeoutMs, lost }: Guarded): Llm {
+  // The settings that the question who pays sees.
+  const llm = claudeCodeLlm({ system, cwd: run.root, settings: 'project', timeoutMs });
   return {
     send: async (request) => {
-      const why = await callRefusal(run, since, 1);
+      const why = lost?.() ? 'the pages changed meanwhile' : await callRefusal(run, since, 1);
       if (why === null) return llm.send(request);
       return { ok: false, failure: { kind: 'config', message: why } };
     },
@@ -174,7 +207,7 @@ async function buildUnread(run: Run, since: string, history: TypedHistory): Prom
   const read = new Set(switchedOn(bookOf(run.root)?.auto)?.read?.map((at) => Date.parse(at)));
   const unread = history.messages.filter((m) => !read.has(Date.parse(m.at)));
   const keys = [...new Set(unread.map((m) => pageKey(m.project)))];
-  const change = guardedModel(run, since);
+  const change = guardedModel(run, since, { system: READ_SYSTEM, timeoutMs: CALL_LIMIT_MS });
   let done = true;
   await buildPages({
     due: keys.map((key): Due => [key, unread.filter((m) => pageKey(m.project) === key)]),
@@ -189,6 +222,43 @@ async function buildUnread(run: Run, since: string, history: TypedHistory): Prom
         say: (line) => log.debug(`rules: ${line}`),
         now: now(),
       };
+    },
+    stopped: (cause) => {
+      done = false;
+      noteStop(run, cause);
+    },
+  });
+  return done;
+}
+
+const pagesOf = (book: RuleBook): string => JSON.stringify([book.pages, book.readTo]);
+
+/** The first build after an update is the typed one, once a day until it ends; false when it stopped. */
+async function firstBuild(run: Run, since: string): Promise<boolean> {
+  const stored = bookOf(run.root);
+  if (!stored || isBuilt(stored) || !hasOldPage(run.root)) return true;
+  // The guard has just written today's count, so 0 means no call today.
+  if (switchedOn(stored.auto)?.calls?.n) return true;
+  let wrote = pagesOf(stored);
+  let lost = false;
+  let done = true;
+  await run.typedBuild({
+    globalRoot: run.root,
+    stored,
+    say: (line) => log.debug(`rules: ${line}`),
+    model: (system) => guardedModel(run, since, { system, lost: () => lost }),
+    write: (next) => {
+      let saved: RuleBook | null = null;
+      changeBook(run.root, (book) => {
+        const on = switchedOn(book.auto);
+        if (on?.since !== since || pagesOf(book) !== wrote) return null;
+        const read = [...new Set([...(on.read ?? []), ...(switchedOn(next.auto)?.read ?? [])])];
+        saved = { ...next, auto: { ...on, read } };
+        wrote = pagesOf(saved);
+        return saved;
+      });
+      lost ||= saved === null;
+      return saved;
     },
     stopped: (cause) => {
       done = false;
@@ -213,6 +283,7 @@ async function readChats(run: Run, chats: readonly UnreadChat[]): Promise<readon
   }
   const since = rolled(run, on.since);
   if (since === null) return chats;
+  if (!(await firstBuild(run, since))) return chats;
   const history = await typedHistory(since, { files: chats.map((chat) => chat.file) });
   if (!(await buildUnread(run, since, history))) return chats;
   // A chat file that is gone has nothing left to read.
@@ -222,14 +293,14 @@ async function readChats(run: Run, chats: readonly UnreadChat[]): Promise<readon
 }
 
 /** One run over every chat that waits. */
-export async function runRules(root: string, tenantId: string): Promise<void> {
+export async function runRules({ root, tenantId, typedBuild }: Run): Promise<void> {
   // So the project folder can be renamed while the run works.
   process.chdir(root);
   const chats = takeUnread();
   if (chats.length === 0) return;
   let unread: readonly UnreadChat[] = chats;
   try {
-    unread = await readChats({ root, tenantId }, chats);
+    unread = await readChats({ root, tenantId, typedBuild }, chats);
   } catch (error) {
     log.debug(`rules: the run failed: ${errorMessage(error)}`, errorFields(error));
   } finally {

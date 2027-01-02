@@ -7,8 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JsonObject } from '../../src/base/util/json.js';
 import { switchedOn, type AutoOn, type RuleBook } from '../../src/domain/rule-page/book.js';
 import type { RulePage } from '../../src/domain/rule-page/page.js';
-import { readRuleBook, writeRuleBook } from '../../src/infra/rule-page-file.js';
+import { cleanPersonFiles } from '../../src/infra/files/person-files.js';
+import { oldPagePath, readRuleBook, takeRulePageLock, writeRuleBook } from '../../src/infra/rule-page-file.js';
+import { personFileStore } from '../../src/surface/open-store.js';
 import { fakeClaudeAnswers, fakeClaudeOnPath, type FakeAnswer } from '../_helpers/fake-claude.js';
+import { HIPPO_BIN } from '../_helpers/hippo-bin.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { hippoRun, hippoRunAsync } from '../_helpers/spawn-hippo.js';
 import { waitFor } from '../_helpers/wait-for.js';
@@ -548,5 +551,250 @@ describe('one project in a call and on a page', () => {
       [false, true],
     ]);
     expect([lines(A), lines(B)]).toEqual([['Always call the quokka first'], [HERON]]);
+  });
+});
+
+const TOMORROW = '2026-12-11T12:00:00.000Z';
+/** An older hippo left its page. */
+const leftOldPage = (): void => fs.writeFileSync(oldPagePath(global), JSON.stringify(paged([1, 'Old rule.'])));
+/** The calls of a typed build, which asks no question of a run. */
+const typedCalls = (): number => calls().filter((prompt) => !prompt.includes('\nNEW MESSAGES\n')).length;
+
+describe('the first build after an update', () => {
+  it('T22 builds one time as the typed command does, and then runs go on', () => {
+    leftOldPage();
+    worker(chat(inA, WALRUS));
+    const built = typedCalls();
+    expect([built > 0, calls().length]).toEqual([true, built]);
+    expect([onDisk().builtAt, lines(A), auto().read?.length, auto().calls?.n]).toEqual([NOW, [WALRUS], 1, built]);
+    const seen = starts().map((s) => `${s.argv[s.argv.indexOf('--setting-sources') + 1]} ${s.cwd}`);
+    expect(new Set(seen)).toEqual(new Set([`project ${global}`]));
+    vi.stubEnv('HIPPO_FAKE_NOW', TOMORROW);
+    worker(chat(inA, OTTER));
+    expect([typedCalls(), holding(OTTER), marks()]).toEqual([built, 1, []]);
+  });
+
+  it('T22 a first build that stops tries again the next day, not after the next reply', () => {
+    leftOldPage();
+    answerWith({ failOn: 'walrus' });
+    const one = chat(inA, WALRUS);
+    worker(one);
+    expect([onDisk().builtAt, auto().read, marks()]).toEqual([null, undefined, [`${one.id}.unread`]]);
+    expect(auto().stopped?.why).toContain('please log in');
+    answerWith();
+    const tried = typedCalls();
+    worker(one);
+    expect([typedCalls(), lines(A), onDisk().builtAt]).toEqual([tried, [WALRUS], null]);
+    vi.stubEnv('HIPPO_FAKE_NOW', TOMORROW);
+    worker(chat(inA, OTTER));
+    expect([typedCalls() > tried, onDisk().builtAt]).toEqual([true, TOMORROW]);
+  });
+
+  it('T22 a first build saves nothing over a drop typed during its call', async () => {
+    seed({}, { [A]: paged([7, 'Use tabs.']) });
+    leftOldPage();
+    const one = chat(inA, WALRUS);
+    const free = holdAnswers();
+    const run = inBackground(one);
+    await called(1);
+    rules('drop', '7');
+    const dropped = onDisk().pages;
+    free();
+    await run;
+    expect([onDisk().pages, onDisk().builtAt, calls().length]).toEqual([dropped, null, 1]);
+    expect(auto().stopped?.why).toContain('changed');
+  });
+});
+
+const pagesPath = (): string => path.join(global, 'rule-pages.json');
+const neverSet = (): void => fs.rmSync(pagesPath());
+const settings = (value: JsonObject): void => fs.writeFileSync(path.join(global, 'config.json'), JSON.stringify(value));
+
+describe('the first look', () => {
+  it.each<[string, JsonObject, string]>([
+    ['a Claude plan', PLAN, 'told-next'],
+    ['a login with no plan name', { loggedIn: true, authMethod: 'claude.ai' }, 'ask-next'],
+    ['no login', { loggedIn: false }, 'no-plan'],
+  ])('T13 the end of a chat with %s writes the state', (_name, status, state) => {
+    neverSet();
+    answerWith({ auth: login(status) });
+    worker(chat(inA, WALRUS));
+    expect([onDisk().auto, calls(), marks()]).toEqual([state, [], []]);
+  });
+
+  it.each(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'])('T13 %s is no plan, with no start of claude', (name) => {
+    neverSet();
+    vi.stubEnv(name, 'test-value');
+    worker(chat(inA, WALRUS));
+    expect([onDisk().auto, starts()]).toEqual(['no-plan', []]);
+  });
+
+  it.each<[string, () => void, 'full' | 'notes']>([
+    ['at the end of a reply', (): void => {}, 'notes'],
+    ['with capture.userMessages false', (): void => settings({ capture: { userMessages: false } }), 'full'],
+    ['with pinnedInject off', (): void => settings({ pinnedInject: { enabled: false } }), 'full'],
+    ['with a shared global store', (): void => settings({ sharedStore: true }), 'full'],
+    ['for another tenant', (): void => void vi.stubEnv('HIPPO_TENANT', 'other'), 'full'],
+    ['when read-only', (): void => void vi.stubEnv('HIPPO_READ_ONLY', '1'), 'full'],
+  ])('T13 does not look %s', (_name, arrange, close) => {
+    neverSet();
+    arrange();
+    const one = chat(inA, WALRUS);
+    hippoRun(workerArgs(one, close), { cwd: inA, env: process.env });
+    expect([fs.existsSync(pagesPath()), starts()]).toEqual([false, []]);
+  });
+
+  it('T13 does not look once the person said off', () => {
+    seed('off');
+    worker(chat(inA, WALRUS));
+    expect([onDisk().auto, starts()]).toEqual(['off', []]);
+  });
+
+  it('T13 with no plan each chat end looks again and writes one time', () => {
+    neverSet();
+    answerWith({ auth: login({ loggedIn: false }) });
+    worker(chat(inA, WALRUS));
+    const written = fs.statSync(pagesPath(), { bigint: true }).mtimeNs;
+    worker(chat(inA, OTTER));
+    expect([fs.statSync(pagesPath(), { bigint: true }).mtimeNs, starts().length]).toEqual([written, 2]);
+    answerWith();
+    worker(chat(inA, HERON));
+    expect(onDisk().auto).toBe('told-next');
+  });
+
+  it('T13 leaves the `rules off` that was typed while it asked who pays', async () => {
+    neverSet();
+    const waitFile = path.join(dir, 'free');
+    answerWith({ auth: { ...login(PLAN), waitFile } });
+    const looking = inBackground(chat(inA, WALRUS));
+    await waitFor(() => starts().length > 0, { what: 'the question who pays', timeoutMs: 20_000 });
+    rules('off');
+    fs.writeFileSync(waitFile, '');
+    await looking;
+    expect(onDisk().auto).toBe('off');
+  });
+});
+
+const TOLD =
+  'hippo now builds your rule page by itself after a chat, from what you type. ' +
+  'It uses a few small Sonnet calls on your Claude plan. Stop it: hippo rules off';
+
+describe('the whole way of a person, through the hooks', () => {
+  const hook = (args: string[], c: Chat, event: JsonObject): string => {
+    const input = JSON.stringify({ session_id: c.id, transcript_path: c.file, cwd: c.cwd, ...event });
+    const r = hippoRun(args, { cwd: c.cwd, env: process.env, input });
+    expect([args, r.status]).toEqual([args, 0]);
+    return r.stdout;
+  };
+  const start = (c: Chat): string | undefined => {
+    const out = hook(['session-rules'], c, { hook_event_name: 'SessionStart', source: 'startup' });
+    return out === '' ? undefined : JSON.parse(out).systemMessage;
+  };
+  const reply = (c: Chat): string =>
+    hook(['session-end', '--turn', '--runtime', 'claude-code'], c, { hook_event_name: 'Stop' });
+  const end = (c: Chat): string =>
+    hook(['session-end', '--runtime', 'claude-code'], c, { hook_event_name: 'SessionEnd', reason: 'other' });
+  const until = (what: string, check: () => boolean): Promise<void> =>
+    waitFor(check, { what, timeoutMs: 30_000, retryOnThrow: true });
+
+  it.each<[string, boolean, string, string[]]>([
+    ['with an old page', true, `${TOLD} The first time it reads your last 30 days and uses more.`, [OTTER, WALRUS]],
+    ['who never had a page', false, TOLD, [OTTER]],
+  ])('T21 a person %s types no command and gets a page', async (_name, old, told, page) => {
+    neverSet();
+    if (old) leftOldPage();
+    vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', 'cli');
+
+    const first = chat(inA, WALRUS);
+    expect(start(first)).toBeUndefined();
+    end(first);
+    await until('the first look', () => onDisk().auto === 'told-next');
+
+    const second = chat(inA);
+    expect(start(second)).toBe(told);
+    say(second, OTTER, `${DAY}T12:01:00.000Z`);
+    vi.stubEnv('HIPPO_FAKE_NOW', `${DAY}T12:02:00.000Z`);
+    reply(second);
+    const saved = path.join(sessions(), `${second.id}.cursor.json`);
+    await until('the save of the first reply', () => fs.existsSync(saved) && marks().length === 1);
+    expect(calls()).toEqual([]);
+
+    vi.stubEnv('HIPPO_FAKE_NOW', `${DAY}T12:12:00.000Z`);
+    reply(second);
+    await until('the page', () => marks().length === 0 && lines(A).length === page.length);
+    expect(lines(A)).toEqual(page);
+    expect([holding(WALRUS) > 0, typedCalls() > 0]).toEqual([old, old]);
+    expect(start(chat(inA))).toBeUndefined();
+  });
+});
+
+// In the hippo process only: it holds the page's lock itself and frees it at its first wait.
+const HELD_UNTIL_WAIT = `
+import { createRequire } from 'node:module';
+if (process.argv[1] === process.env.HIPPO) {
+  const { DatabaseSync } = createRequire(process.env.HIPPO)('node:sqlite');
+  const db = new DatabaseSync(process.env.HELD);
+  db.exec('BEGIN IMMEDIATE');
+  const wait = Atomics.wait;
+  let held = true;
+  Atomics.wait = (...args) => {
+    if (held) db.close();
+    held = false;
+    return wait(...args);
+  };
+}
+`;
+
+describe('the wait for the lock of the page', () => {
+  function heldUntilWait(): void {
+    const taken = takeRulePageLock(global).take;
+    if (taken.kind === 'taken') taken.lock.release();
+    const preload = path.join(dir, 'held.mjs');
+    fs.writeFileSync(preload, HELD_UNTIL_WAIT);
+    vi.stubEnv('NODE_OPTIONS', `--import=${pathToFileURL(preload).href}`);
+    vi.stubEnv('HIPPO', HIPPO_BIN);
+    vi.stubEnv('HELD', path.join(global, 'rule-pages.json.lock'));
+  }
+
+  it.each([[['drop', '7']], [['on']], [['off']], [['forget']]])('T24 rules %j waits, then works', (words) => {
+    seed({}, { [A]: paged([7, 'Use tabs.']) });
+    heldUntilWait();
+    rules(...words);
+  });
+
+  it('T24 forget --person waits, then cleans the pages', async () => {
+    seed({}, { [A]: paged([7, 'Ask Told first.']) });
+    const store = await personFileStore(global, 'default');
+    const { take } = takeRulePageLock(global);
+    if (take.kind !== 'taken') throw new Error(`no lock: ${take.kind}`);
+    const wait = vi.spyOn(Atomics, 'wait').mockImplementation(() => {
+      take.lock.release();
+      return 'timed-out';
+    });
+    cleanPersonFiles({ folder: global, tenantId: 'default', names: ['Told'], store });
+    wait.mockRestore();
+    take.lock.release();
+    expect(lines(A).join()).not.toContain('Told');
+  });
+
+  it('T24 a run waits, so a paid answer is not lost', () => {
+    heldUntilWait();
+    worker(chat(inA, WALRUS));
+    expect(lines(A)).toEqual([WALRUS]);
+  });
+
+  it('T24 a chat start does not wait', () => {
+    writeRuleBook(global, { version: 2, pages: {}, nextLine: 1, readTo: null, builtAt: null, auto: 'told-next' });
+    vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', 'cli');
+    heldUntilWait();
+    const input = JSON.stringify({ session_id: 's1', hook_event_name: 'SessionStart' });
+    const r = hippoRun(['session-rules'], { cwd: inA, env: process.env, input });
+    expect([r.status, r.stdout.includes('systemMessage'), onDisk().auto]).toEqual([0, true, 'told-next']);
+  });
+
+  it('T24 hippo rules build does not wait', () => {
+    heldUntilWait();
+    const r = hippoRun(['rules', 'build'], { cwd: inA, env: process.env });
+    expect([r.status, r.stderr.includes('A build runs now'), calls()]).toEqual([1, true, []]);
   });
 });

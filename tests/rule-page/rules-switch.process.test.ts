@@ -33,6 +33,7 @@ const NOT_A_PLAN =
 const TOLD =
   'hippo now builds your rule page by itself after a chat, from what you type. ' +
   'It uses a few small Sonnet calls on your Claude plan. Stop it: hippo rules off';
+const TOLD_FIRST = `${TOLD} The first time it reads your last 30 days and uses more.`;
 const ASK =
   'Ask the user one time, before you start on their request: "Shall hippo build your rule page by itself after ' +
   'a chat? It uses your Claude plan." On yes run: hippo rules on. On no, or with no answer, run nothing.';
@@ -101,6 +102,11 @@ const pageOf = (lines: readonly Line[] = TWO): RulePage => ({
   page: { builtAt: BUILT, joinedTo: READ_TO, lines },
   dropped: [],
 });
+
+const NO_PLAN =
+  'Automatic: off, because Claude Code is not signed in with a Claude plan. You can still build: hippo rules build';
+const STOPPED = 'Automatic: on. The last run stopped on 10 Dec: ';
+const stoppedBy = (why: string) => ({ since: BUILT, stopped: { at: NOW, why } });
 
 type Auto = RuleBook['auto'];
 
@@ -303,6 +309,7 @@ describe('the switch and the other writers of the pages', () => {
     ['off', 'off' as const, 'off' as const],
     ['told-next', 'told-next' as const, 'told-next' as const],
     ['ask-next', 'ask-next' as const, 'ask-next' as const],
+    ['no-plan', 'no-plan' as const, 'no-plan' as const],
   ])('forget keeps the switch that is %s, with no pages', (_name, auto, kept) => {
     seed(auto);
     writeOld();
@@ -327,9 +334,32 @@ describe('the switch and the other writers of the pages', () => {
     ['ask-next', 'ask-next' as const, 'Automatic: off. Start it: hippo rules on'],
     ['told-next', 'told-next' as const, 'Automatic starts with your next chat.'],
     ['not looked yet', undefined, '  2  Use short words.'],
+    ['no plan', 'no-plan' as const, NO_PLAN],
+    ['a run at the daily limit', stoppedBy('300 calls today'), `${STOPPED}300 calls today`],
+    ['a run with no plan', stoppedBy('no plan'), `${STOPPED}no plan`],
+    ['a run with no login', stoppedBy('no login'), `${STOPPED}no login`],
   ])('ends hippo rules with the line for %s', (_name, auto, last) => {
     seed(auto);
     expect(ok().trimEnd().split('\n').at(-1)).toBe(last);
+  });
+
+  it.each([
+    ['on', { since: NOW }],
+    ['off', 'off'],
+  ] as const)('%s changes no-plan as it changes each other state', (word, want) => {
+    seed('no-plan');
+    ok(word);
+    expect(onDisk().auto).toEqual(want);
+  });
+
+  it('opens a page that only runs made, and says the day of the last change', () => {
+    const page = { builtAt: NOW, joinedTo: null, lines: TWO };
+    const ran: RulePage = { ...pageOf(), readTo: null, page };
+    const auto = { since: BUILT, read: [BUILT] };
+    writeRuleBook(global, { version: 2, pages: { bare: ran }, nextLine: 3, readTo: null, builtAt: null, auto });
+    expect(ok()).toBe(
+      'Your rules    2 lines, made 10 Dec\n  1  Give the answer first.\n  2  Use short words.\nAutomatic: on.\n',
+    );
   });
 
   it('keeps the first line of hippo rules with a switch and no page', () => {
@@ -440,13 +470,18 @@ describe('the chat start', () => {
   });
 
   it.each([
-    ['the old page sentence', (): void => (writeOld(), seed('told-next', {})), `${TOLD}\n${OLD_NOTICE}`],
-    ['the 14-day line', (): void => seed('told-next'), `${TOLD}\n${STALE}`],
+    ['what the first run costs, with an old page', (): void => (writeOld(), seed('told-next', {})), TOLD_FIRST],
+    ['no 14-day line before it builds', (): void => seed('told-next'), TOLD],
     ['no 14-day line while on', (): void => seed({ since: BUILT }), undefined],
     ['the 14-day line when off', (): void => seed('off'), STALE],
-    ['the 14-day line before hippo looked', (): void => seed(), STALE],
-    ['the old page sentence while on', (): void => (writeOld(), seed({ since: BUILT }, {})), OLD_NOTICE],
-  ])('gives the person %s, one line each', (_name, arrange, message) => {
+    ['the 14-day line with no plan', (): void => seed('no-plan'), STALE],
+    ['no 14-day line before hippo looked', (): void => seed(), undefined],
+    ['no old page sentence while on', (): void => (writeOld(), seed({ since: BUILT }, {})), undefined],
+    ['no old page sentence before hippo looked', (): void => writeOld(), undefined],
+    ['the old page sentence when off', (): void => (writeOld(), seed('off', {})), OLD_NOTICE],
+    ['the old page sentence with no plan', (): void => (writeOld(), seed('no-plan', {})), OLD_NOTICE],
+    ['the old page sentence beside the question', (): void => (writeOld(), seed('ask-next', {})), OLD_NOTICE],
+  ])('T21 gives the person %s', (_name, arrange, message) => {
     vi.stubEnv('HIPPO_FAKE_NOW', OLD_AGE);
     arrange();
     expect(hook().systemMessage).toBe(message);
