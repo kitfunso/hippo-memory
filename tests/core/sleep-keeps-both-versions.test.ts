@@ -284,22 +284,28 @@ describe('sleep never joins a verified note with one that is not', () => {
     }
   });
 
-  it('a note for every project keeps an agent copy of it in one project out of a join', async () => {
+  it.each([
+    ['one project', { originProject: '' }, { originProject: 'shop' }],
+    ['a team scope', { scope: null }, { scope: 'team:private:billing' }],
+  ] as const)('an open note keeps an agent copy of it in %s out of a join', async (_where, open, narrow) => {
     const root = makeRoot('user-apart-everywhere');
     const [{ user, agent }] = USER_AND_AGENT;
     const saved = saveNotes(root, [user, 'verified'], [user, 'observed'], [agent, 'observed']);
-    for (const [i, e] of saved.entries()) writeEntry(root, { ...e, originProject: i === 0 ? '' : 'shop' });
+    for (const [i, e] of saved.entries()) writeEntry(root, { ...e, ...(i === 0 ? open : narrow) });
 
     await sleep(root);
 
     expect(joinedRows(root)).toEqual([]);
   });
 
-  it('a verified note from a file joins other notes of files and never yours', async () => {
+  it.each([
+    ['a file', FILE_MARKS],
+    ['an old Slack import', ['source:slack']],
+  ])('a verified note from %s joins others of its kind and never yours', async (_from, tags) => {
     const root = makeRoot('user-apart-file');
     const line = 'The Cobalt bank batch processor needs every record to end with';
     const files = [`${line} a pipe.`, `${line} a semicolon.`].map((text) =>
-      createMemory(text, { tags: [...FILE_MARKS] }),
+      createMemory(text, { tags: [...tags] }),
     );
     for (const file of files) writeEntry(root, file);
     saveNotes(root, [`${line} a tilde.`, 'verified']);

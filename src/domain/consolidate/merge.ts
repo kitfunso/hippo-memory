@@ -20,11 +20,11 @@ import {
   derivationPartitionKey,
   isPersonalScope,
 } from '../../base/scope/recall-scope.js';
-import { INSTRUCTION_LIKE_TAG, instructionIn } from '../trust/instruction-detect.js';
+import { INSTRUCTION_LIKE_TAG, instructionIn, isVouchedFor } from '../trust/instruction-detect.js';
 import { keptAsWritten, recordPhaseFailure, type SleepRun } from './run.js';
 import { isReusable } from '../../base/memory/memory-quality.js';
 import { isSuperseded } from '../../base/memory/liveness.js';
-import { isVouchedFor, staysForReview } from '../../base/memory/keep-rules.js';
+import { staysForReview } from '../../base/memory/keep-rules.js';
 import { oldestSavedAt } from '../../base/memory/saved-day.js';
 import { truncateCodePointSafe } from '../../base/util/limits.js';
 
@@ -143,9 +143,8 @@ interface MergeBucket {
   sets: Set<string>[];
 }
 
-/** A text and its readers. Recall shows a note of every project beside those of one, so no project here. */
-const readText = (e: MemoryEntry): string =>
-  `${derivationPartitionKey(e.tenantId, e.scope, '')}\u0000${duplicateKey(e.content)}`;
+/** Without the scope and the project, since recall can show notes of several side by side. */
+const tenantText = (e: MemoryEntry): string => `${e.tenantId}\u0000${duplicateKey(e.content)}`;
 
 /** The bucket a candidate merges in; null keeps it out of every merge. */
 function mergeKey(e: MemoryEntry, vouched: ReadonlySet<string>): string | null {
@@ -153,7 +152,7 @@ function mergeKey(e: MemoryEntry, vouched: ReadonlySet<string>): string | null {
   // A join reads as one note, so what a person vouched for never joins what nobody did.
   if (isVouchedFor(e)) return `${partition}\u0000v`;
   // Joined here, a copy of a vouched note would hide that note behind whatever the copy joins.
-  return vouched.has(readText(e)) ? null : partition;
+  return vouched.has(tenantText(e)) ? null : partition;
 }
 
 /** The episodic survivors a merge may consume, grouped by the partition and trust their merged
@@ -162,7 +161,7 @@ async function partitionMergeCandidates(run: SleepRun): Promise<Map<string, Merg
   const alreadyMergedIds = new Set<string>();
   const vouched = new Set<string>();
   for await (const e of run.survivors.rows()) {
-    if (isVouchedFor(e) && !isRetired(e)) vouched.add(readText(e));
+    if (isVouchedFor(e) && !isRetired(e)) vouched.add(tenantText(e));
     // No reader sees a closed note, so its sources need a new one under their own scope.
     if (e.scope !== CLOSED_SCOPE) for (const id of e.parents) alreadyMergedIds.add(id);
   }

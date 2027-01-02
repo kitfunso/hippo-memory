@@ -5,10 +5,14 @@
  * compareEntryIdentity; raw and superseded rows are not candidates.
  */
 
-import { untrustedKind, type UntrustedKind } from '../../domain/trust/instruction-detect.js';
+import {
+  isVouchedFor,
+  untrustedKind,
+  type UntrustedKind,
+} from '../../domain/trust/instruction-detect.js';
 import { textOverlap } from '../../base/util/tokenize.js';
 import { compareEntryIdentity } from '../../base/rank/compare.js';
-import { canAutoDelete, isVouchedFor } from '../../base/memory/keep-rules.js';
+import { canAutoDelete } from '../../base/memory/keep-rules.js';
 import type { MemoryEntry } from '../../base/memory/entry.js';
 import { derivationPartitionKey } from '../../base/scope/recall-scope.js';
 import { duplicateKey, identityText } from '../../base/util/same-text.js';

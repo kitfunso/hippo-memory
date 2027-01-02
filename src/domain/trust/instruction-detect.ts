@@ -13,6 +13,7 @@ import {
 import { FILE_MARKS, FILE_ORIGIN_TAG } from '../../base/util/trust-tags.js';
 import { endsInFence } from '../../base/util/token-text.js';
 import { shownText, type LeadInText } from '../../base/memory/lead-in.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
 
 export { CONNECTOR_SOURCE_TAGS, INSTRUCTION_LIKE_TAG, UNTRUSTED_ORIGIN_TAG };
 
@@ -20,6 +21,11 @@ export { CONNECTOR_SOURCE_TAGS, INSTRUCTION_LIKE_TAG, UNTRUSTED_ORIGIN_TAG };
  * row the check flagged. A prompt with no frame of its own keeps such a row's lead-in out. */
 export function isUntrustedSource(tags: readonly string[]): boolean {
   return tags.some((t) => UNTRUSTED_TAGS.includes(t));
+}
+
+/** Whether a person stands behind the text. File and connector notes are saved as verified too. */
+export function isVouchedFor(entry: Pick<MemoryEntry, 'confidence' | 'tags'>): boolean {
+  return entry.confidence === 'verified' && !isUntrustedSource(entry.tags);
 }
 
 /** Which frame an untrusted row prints in. */

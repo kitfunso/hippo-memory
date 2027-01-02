@@ -1,12 +1,12 @@
 diff --git a/src/domain/consolidate/merge.ts b/src/domain/consolidate/merge.ts
 --- a/src/domain/consolidate/merge.ts
 +++ b/src/domain/consolidate/merge.ts
-@@ -151,7 +151,7 @@
+@@ -150,7 +150,7 @@
  function mergeKey(e: MemoryEntry, vouched: ReadonlySet<string>): string | null {
    const partition = derivationPartitionKey(e.tenantId, e.scope, e.originProject);
    // A join reads as one note, so what a person vouched for never joins what nobody did.
 -  if (isVouchedFor(e)) return `${partition}\u0000v`;
 +  if (isVouchedFor(e)) return partition;
    // Joined here, a copy of a vouched note would hide that note behind whatever the copy joins.
-   return vouched.has(readText(e)) ? null : partition;
+   return vouched.has(tenantText(e)) ? null : partition;
  }
