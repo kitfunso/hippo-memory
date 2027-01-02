@@ -70,6 +70,8 @@ export interface FolderDone<F extends Named = Named> {
   readonly filesGone: readonly string[];
   /** The files that name the person now. */
   readonly files: readonly PersonFile[];
+  /** The rule pages here read no message from before this delete. */
+  readonly marked?: true | undefined;
 }
 
 export interface FolderUndone {
@@ -386,6 +388,9 @@ export function doneText(done: readonly FolderDone[], opts: DoneOptions): string
     ...count(gone.length - copies, (n) => `✓ ${plural(n, 'old log or left file')} deleted`),
     ...(done.some(({ filesGone }) => filesGone.some(isRulePageFile))
       ? ['✓ The name is out of the rule page']
+      : []),
+    ...(done.some(({ marked }) => marked)
+      ? ['Your rule page reads no message from before now. If a rule is missing, type it again.']
       : []),
     ...count(
       sum(done, ({ removed }) => removed?.keys ?? 0),
