@@ -150,8 +150,8 @@ async function questionFor(stop: Stop): Promise<Ask | undefined> {
   const guards = guardsToRun(stop);
   if (guards.length === 0) return undefined;
   let textless = false;
-  const outcomes = await runGuards(guards, () => {
-    const work = withRepoWork(stop.turn, processGit);
+  const outcomes = await runGuards(guards, async () => {
+    const work = await withRepoWork(stop.turn, processGit);
     const files = work.files.map(fromRepoTop);
     textless = files.some((f) => f.status !== 'D' && f.after === null);
     return { ...work, files, reply: replyFor(stop, work) };
@@ -181,7 +181,7 @@ async function checkQuestion(stop: Stop, { tenantId }: CommandContext): Promise<
   // Loaded here and in `syncWhenIdle`, so that the hook starts no slower without them.
   const { runTurnChecks } = await import('./turn-checks.js');
   const reply = replyFor(stop, stop.turn.work);
-  const { ask, faults } = runTurnChecks({ ...stop, tenantId, reply });
+  const { ask, faults } = await runTurnChecks({ ...stop, tenantId, reply });
   for (const { guard, kind } of faults) {
     if (kind !== 'request') stop.files.append({ ...eventOf(stop, guard), kind });
   }

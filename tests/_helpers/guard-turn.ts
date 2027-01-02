@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import type { GitStarter } from '../../src/base/ports/git.js';
 import { processGit } from '../../src/infra/git-runner.js';
 import { readTurn, type Turn } from '../../src/surface/capture/turn-reader.js';
 import { commit, initGitRepo } from './churn-git-repo.js';
@@ -12,8 +13,8 @@ import { removeDir } from './remove-dir.js';
 const made: string[] = [];
 export const removeFolders = (): void => made.splice(0).forEach(removeDir);
 // One git call on a loaded machine can pass the reader's budget on its own.
-export const patient: typeof processGit = {
-  run: (args, call) => processGit.run(args, { ...call, timeoutMs: 30_000 }),
+export const patient: GitStarter = {
+  start: (args, call) => processGit.start(args, { ...call, timeoutMs: 30_000 }),
 };
 
 export const slashed = (p: string): string => p.replaceAll('\\', '/');

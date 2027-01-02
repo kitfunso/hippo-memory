@@ -96,7 +96,7 @@ interface Prepared {
 }
 
 /** `prepare` runs once the child is starting, so that the child boots while the work is read. */
-function runChild(codes: readonly string[], prepare: () => Prepared): Promise<ChildRun> {
+function runChild(codes: readonly string[], prepare: () => Promise<Prepared>): Promise<ChildRun> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [...FLAGS, '-e', RUNNER], {
       env: {},
@@ -105,8 +105,10 @@ function runChild(codes: readonly string[], prepare: () => Prepared): Promise<Ch
     });
     let out = '';
     let timedOut = false;
+    let ended = false;
     let timer: NodeJS.Timeout | undefined;
     const finish = (): void => {
+      ended = true;
       clearTimeout(timer);
       // The first line says the child is up; what follows the last newline was cut off.
       const [up, ...lines] = out.split('\n').slice(0, -1);
@@ -123,18 +125,20 @@ function runChild(codes: readonly string[], prepare: () => Prepared): Promise<Ch
     child.stdin.on('error', (err) =>
       log.debug('guard sandbox: input not read', errorClassFields(err)),
     );
-    try {
-      const { input, ms } = prepare();
+    const feed = async (): Promise<void> => {
+      const { input, ms } = await prepare();
+      if (ended) return;
       timer = setTimeout(() => {
         timedOut = true;
         child.kill('SIGKILL');
       }, ms);
       child.stdin.end(JSON.stringify({ codes, input }));
-    } catch (err) {
+    };
+    feed().catch((err: Error) => {
       // Without the kill the child waits for its input and this process never ends.
       child.kill('SIGKILL');
       reject(err);
-    }
+    });
   });
 }
 
@@ -142,7 +146,7 @@ function runChild(codes: readonly string[], prepare: () => Prepared): Promise<Ch
  * `readWork` is not called when no guard can run. */
 export async function runGuards(
   guards: readonly GuardCode[],
-  readWork: () => TurnWork,
+  readWork: () => TurnWork | Promise<TurnWork>,
 ): Promise<ReadonlyMap<string, GuardOutcome>> {
   const results = new Map<string, GuardOutcome>();
   const give = (guard: GuardCode, outcome: GuardOutcome): void =>
@@ -152,13 +156,12 @@ export async function runGuards(
     if (fault !== undefined) give(guard, { fault });
     return fault === undefined;
   });
-  let input: string | undefined;
+  let reading: Promise<string> | undefined;
   let deadline = Infinity;
-  const prepare = (): Prepared => {
-    if (input === undefined) {
-      input = JSON.stringify(readWork());
-      deadline = Date.now() + RUN_MS;
-    }
+  const readInput = async (): Promise<string> => JSON.stringify(await readWork());
+  const prepare = async (): Promise<Prepared> => {
+    const input = await (reading ??= readInput());
+    if (deadline === Infinity) deadline = Date.now() + RUN_MS;
     return { input, ms: deadline - Date.now() };
   };
   let unrun: GuardFault = 'no-time';

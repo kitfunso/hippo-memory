@@ -92,10 +92,14 @@ function inProject(folder: string) {
 }
 
 /** The work a check may see. Git is asked only when a check reads files or commits. */
-function projectWork(stop: CheckedStop, folder: string, checks: readonly RuleCheck[]): TurnWork {
+async function projectWork(
+  stop: CheckedStop,
+  folder: string,
+  checks: readonly RuleCheck[],
+): Promise<TurnWork> {
   const { user, commands } = stop.turn.work;
   if (!needsRepo(checks)) return { user, files: [], commands, commits: [], reply: stop.reply };
-  const { work, commitRepos } = repoWork(stop.turn, processGit);
+  const { work, commitRepos } = await repoWork(stop.turn, processGit);
   const project = inProject(folder);
   return {
     user,
@@ -133,12 +137,12 @@ export interface CheckRun {
   readonly faults: readonly Pick<GuardEvent, 'guard' | 'kind'>[];
 }
 
-export function runTurnChecks(stop: CheckedStop): CheckRun {
+export async function runTurnChecks(stop: CheckedStop): Promise<CheckRun> {
   const folder = envClaudeProjectDir() ?? stop.cwd;
   if (folder === undefined) return { faults: [] };
   const checks = checksToRun(stop, folder);
   if (checks.length === 0) return { faults: [] };
-  const outcomes = runChecks(checks, projectWork(stop, folder, checks));
+  const outcomes = runChecks(checks, await projectWork(stop, folder, checks));
   const logged = faults(stop, checks, outcomes);
   for (const [i, outcome] of outcomes.entries()) {
     if (outcome.kind !== 'hit') continue;

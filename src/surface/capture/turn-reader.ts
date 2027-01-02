@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { TurnFile, TurnWork } from '../../base/guards/turn-work.js';
-import type { GitRunner } from '../../base/ports/git.js';
+import type { GitStarter } from '../../base/ports/git.js';
 import { isObjectLike, isStringValue } from '../../base/session/capture-contract.js';
 import { tryParseJson } from '../../base/util/json.js';
 import { errorFields, errorMessage, log } from '../../base/util/log.js';
@@ -20,7 +20,6 @@ import {
   stackShell,
   textAt,
   type CommitFile,
-  type FileChange,
   type TurnEdit,
 } from './turn-files.js';
 import {
@@ -334,10 +333,10 @@ function capped(work: TurnWork): TurnWork {
   return { ...work, files };
 }
 
-type Run = (cwd: string, args: readonly string[], input?: string) => string | undefined;
+type Run = (cwd: string, args: readonly string[], input?: string) => Promise<string | undefined>;
 
 /** git under one time budget for all calls; a failed or late call gives nothing. */
-function budgeted(git: GitRunner): Run {
+function budgeted(git: GitStarter): Run {
   const deadline = Date.now() + GIT_BUDGET_MS;
   let warned = false;
   const spent = (): undefined => {
@@ -348,10 +347,10 @@ function budgeted(git: GitRunner): Run {
     }
     warned = true;
   };
-  return (cwd, args, input) => {
+  return async (cwd, args, input) => {
     const timeoutMs = deadline - Date.now();
     if (timeoutMs <= 0) return spent();
-    const done = git.run(args, {
+    const done = await git.start(args, {
       cwd,
       timeoutMs,
       maxBuffer: GIT_OUTPUT_BYTES,
@@ -406,14 +405,14 @@ interface Commit {
 const COMMIT_HEADER = /(?<![^\n])\0(?=[0-9a-f]{40}\0)/;
 
 /** The repo's commits of this turn with their patches, oldest first, without those an amend
- * replaced. One git call: each start of git takes about 100 ms on Windows. */
-function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
+ * replaced. */
+async function commitsOf(repo: string, turn: Turn, run: Run): Promise<Commit[]> {
   const words = new Set(turn.text.match(SHA_WORD));
   if (words.size === 0) return [];
   const since = `--since=${turn.start.slice(0, 19)}Z`;
   // From the named commits, not `--all --reflog`, which takes too long in a repo with many refs.
   // shortcut: one output bound for all commits of a repo; read one by one if a turn overflows it.
-  const out = run(
+  const out = await run(
     repo,
     [
       '-c',
@@ -446,7 +445,7 @@ function commitsOf(repo: string, turn: Turn, run: Run): Commit[] {
     found.some((o) => o !== c && o.parents === c.parents && o.at >= c.at);
   if (!found.some(replaced)) return found;
   const tips = ['--no-show-signature', '--branches', '--tags', 'HEAD'];
-  const held = run(repo, ['log', ...tips, since, '--format=%H']);
+  const held = await run(repo, ['log', ...tips, since, '--format=%H']);
   return held === undefined ? found : found.filter((c) => held.includes(c.sha) || !replaced(c));
 }
 
@@ -522,35 +521,45 @@ function newFile(file: string): TurnFile {
 }
 
 /** What one repo shows of the files: changes against HEAD, and new files it does not ignore. */
-function repoFiles(top: string, files: readonly ShellFile[], run: Run): TurnFile[] {
+async function repoFiles(top: string, files: readonly ShellFile[], run: Run): Promise<TurnFile[]> {
   const names = files.map((f) => path.relative(top, f.path).replaceAll('\\', '/'));
   const literal = '--literal-pathspecs';
   const quoting = ['-c', 'core.quotePath=false'];
   // The hook must not take the index lock, which a plain diff does to refresh the file times.
   const options = [literal, ...quoting, '-c', 'diff.autoRefreshIndex=false'];
-  const diff = run(top, [...options, 'diff', 'HEAD', ...PATCH_OPTIONS, '--', ...names]);
+  const diff = await run(top, [...options, 'diff', 'HEAD', ...PATCH_OPTIONS, '--', ...names]);
   const changed = patchFiles(diff ?? '', top);
   // A deleted file can be back on disk untracked, so its name is still asked for.
   const given = new Set(changed.filter((f) => f.status !== 'D').map((f) => fileKey(f.path)));
   const rest = names.filter((name) => !given.has(fileKey(`${top}/${name}`)));
   const others = [literal, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...rest];
-  const untracked = (rest.length > 0 ? (run(top, others) ?? '') : '').split('\0').filter(Boolean);
+  const listed = rest.length > 0 ? await run(top, others) : undefined;
+  const untracked = (listed ?? '').split('\0').filter(Boolean);
   const read = [...changed, ...untracked.map((name) => newFile(`${top}/${name}`))];
   const asked = new Set(files.map((f) => fileKey(f.path)));
   return read.filter((file) => asked.has(fileKey(file.path)));
 }
 
-/** The files only the shell wrote, as git shows them; no git call without one. */
-function shellChanges(turn: Turn, changes: ReadonlyMap<string, FileChange>, run: Run): TurnFile[] {
+const isCommitting = (turn: Turn): boolean =>
+  turn.work.commands.some((c) => COMMIT_COMMAND.test(c));
+
+/** The files the shell may have written, as git shows them; no git call without one. */
+async function shellChanges(turn: Turn, run: Run): Promise<TurnFile[]> {
   const named = shellFiles(turn.work.commands, turn.folders, turn.start, turn.end);
-  const only = named.filter((f) => !changes.get(fileKey(f.path))?.isEdited);
-  return [...byRepo(only)].flatMap(([top, files]) => repoFiles(top, files, run));
+  const edited = new Set(turn.edits.map(({ file }) => fileKey(file.path)));
+  const byTool = (f: ShellFile): boolean => edited.has(fileKey(f.path));
+  const asked = named.filter((f) => !byTool(f));
+  // Only the commits tell which edits went into one, and they are read at the same time.
+  if (isCommitting(turn)) asked.push(...named.filter(byTool));
+  const read = [...byRepo(asked)].map(([top, files]) => repoFiles(top, files, run));
+  return (await Promise.all(read)).flat();
 }
 
 /** The turn's commits, read from the repos it touched; no git call without a commit command. */
-function committed(turn: Turn, run: Run): Commit[] {
-  if (!turn.work.commands.some((c) => COMMIT_COMMAND.test(c))) return [];
-  const all = reposOf(turn.folders).flatMap((repo) => commitsOf(repo, turn, run));
+async function committed(turn: Turn, run: Run): Promise<Commit[]> {
+  if (!isCommitting(turn)) return [];
+  const read = reposOf(turn.folders).map((repo) => commitsOf(repo, turn, run));
+  const all = (await Promise.all(read)).flat();
   return [...new Map(all.map((c) => [c.sha, c])).values()]
     .sort((a, b) => a.at - b.at)
     .slice(-MAX_COMMITS);
@@ -568,13 +577,14 @@ export interface RepoWork {
  * the turn and its repo does not ignore it. A commit whose sha the turn's text never shows
  * (`git commit -q`) is not seen.
  */
-export function repoWork(turn: Turn, git: GitRunner): RepoWork {
+export async function repoWork(turn: Turn, git: GitStarter): Promise<RepoWork> {
   const run = budgeted(git);
-  // Commits first: the git budget is shared, and the shell's files must not use it up before them.
-  const read = committed(turn, run);
+  // At once: each start of git takes about 100 ms on Windows.
+  const [read, shown] = await Promise.all([committed(turn, run), shellChanges(turn, run)]);
   const commits = read.flatMap(commitFiles);
   const changes = foldSteps(commits, turn.edits);
-  for (const file of shellChanges(turn, changes, run)) stackShell(changes, file);
+  const byShell = shown.filter((f) => !changes.get(fileKey(f.path))?.isEdited);
+  for (const file of byShell) stackShell(changes, file);
   const files = [...changes.values()].flatMap((c) =>
     c.isEdited ? onDisk(c.file, turn.end) : [c.file],
   );
@@ -587,8 +597,8 @@ export function repoWork(turn: Turn, git: GitRunner): RepoWork {
 }
 
 /** `repoWork` for a code guard, which gets no new file without text, as a picture has none. */
-export function withRepoWork(turn: Turn, git: GitRunner): TurnWork {
-  const { work } = repoWork(turn, git);
+export async function withRepoWork(turn: Turn, git: GitStarter): Promise<TurnWork> {
+  const { work } = await repoWork(turn, git);
   const hasText = (f: TurnFile): boolean =>
     f.status !== 'A' || f.after !== null || f.added.length > 0;
   return { ...work, files: work.files.filter(hasText) };

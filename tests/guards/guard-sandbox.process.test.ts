@@ -205,10 +205,12 @@ describe('guard sandbox', () => {
     }
   });
 
-  it('rejects when the work cannot be read, and leaves no child behind', () => {
+  it.each([
+    ['at once', "() => { throw new Error('unread'); }"],
+    ['after a wait', "async () => { await null; throw new Error('unread'); }"],
+  ])('rejects when the work cannot be read %s, and leaves no child behind', (_when, fail) => {
     const script = `import { runGuards } from ${JSON.stringify(distUrl('infra/guards/guard-sandbox.js'))};
-      const fail = () => { throw new Error('unread'); };
-      await runGuards([{ id: 'g', code: '' }], fail).catch((err) => process.stdout.write(err.message));`;
+      await runGuards([{ id: 'g', code: '' }], ${fail}).catch((err) => process.stdout.write(err.message));`;
     // A child left waiting for its input keeps this process alive until the timeout throws.
     const args = ['--input-type=module', '-e', script];
     expect(execFileSync(process.execPath, args, { encoding: 'utf8', timeout: 10_000 })).toBe('unread');
