@@ -19,8 +19,8 @@ No change under `src/`, no schema change, and no change to any hook or command o
 Run at `639be66a` on node v24.13.0. Both amendments were committed before the scored fixture run.
 
 ```
-npm --prefix C:/Users/skf_s/hippo-wt-z10x run build
-npm --prefix C:/Users/skf_s/hippo-wt-z10x run test:delivery-ledger
+npm --prefix C:/Users/you/hippo-wt-z10x run build
+npm --prefix C:/Users/you/hippo-wt-z10x run test:delivery-ledger
 ```
 
 - `npm run test:delivery-ledger`: 10 files, 213 tests, all pass.
@@ -42,7 +42,7 @@ npm --prefix C:/Users/skf_s/hippo-wt-z10x run test:delivery-ledger
 
 ## Mutants
 
-Script: `mutate.mjs`, outside the repo (archived in `C:/Users/skf_s/hippo-archive/z10-exit-host/scripts/`). It edits one source string in a clean worktree at `639be66a`, runs the three exit files, records the failing tests, and restores the file. Every mutant failed at least one case:
+Script: `mutate.mjs`, outside the repo (archived in `C:/Users/you/hippo-archive/z10-exit-host/scripts/`). It edits one source string in a clean worktree at `639be66a`, runs the three exit files, records the failing tests, and restores the file. Every mutant failed at least one case:
 
 | Mutant | Caught by |
 |---|---|
@@ -62,7 +62,7 @@ M9's first run was invalid, not a survivor. Its edit replaced an `else if` with 
 
 ## Real host
 
-- **Parser on real transcripts.** Three transcripts copied from this machine, outside the repo, with SHA-256 checked at the run. They are frozen in `C:/Users/skf_s/hippo-archive/z10-exit-host/` with the scripts as run, and the prereg's corpus record gives each full hash:
+- **Parser on real transcripts.** Three transcripts copied from this machine, outside the repo, with SHA-256 checked at the run. They are frozen in `C:/Users/you/hippo-archive/z10-exit-host/` with the scripts as run, and the prereg's corpus record gives each full hash:
 
 | Copy | SHA-256 | Prompts | Fired | Queued | Task notifications | Other kinds |
 |---|---|---|---|---|---|---|
@@ -70,7 +70,7 @@ M9's first run was invalid, not a survivor. Its edit replaced an `else if` with 
 | real-b | `18ff8b5f…4fdfc1bd` | 21 | 13 | 4 | 1 | 1 image, 2 command, 1 command stdout |
 | real-c | `211a528f…e3186e4b` | 10 | 22 | 16 | 13 | 1 cross-session, 2 agent message, 2 command, 2 command stdout |
 
-  Each count equals the independent count in `tally.mjs` (archived in `C:/Users/skf_s/hippo-archive/z10-exit-host/scripts/`). The reader reads each one against a store whose ledger was never on as `indeterminate` `no-event-row`, with one gap per fired prompt.
+  Each count equals the independent count in `tally.mjs` (archived in `C:/Users/you/hippo-archive/z10-exit-host/scripts/`). The reader reads each one against a store whose ledger was never on as `indeterminate` `no-event-row`, with one gap per fired prompt.
 - **Live session.** Claude Code on a scratch store with the ledger on, two turns, the second with an unchanged block. Transcript SHA-256 `e909b74d…f1fe7bb9`. The reader returns `application-unknown`: turn 1 `sent`, paired by prompt and confirmed on its attachment; turn 2 `reused`, paired by prompt and confirmed through turn 1. The read at `639be66a` is byte-identical to the first read, taken at `cfeefd0f` before the review fixes.
 
 ## Recall decisions
@@ -115,7 +115,7 @@ The review stage ran after the scored run. Codex found four defects, the macOS C
 1. **A disabled block read as rejected before the lesson existed.** The reader returned `rejected` `block-disabled` before it checked when the lesson was written. A lesson written after a disabled turn now reads `not-written` `written-after` (R24). Commit `f8c09a3f`.
 2. **A reuse after a sent duplicate found no origin.** The reader took the origin of a reused block only from a group whose main row was `sent`. A group whose `sent` row is a duplicate that emitted the lesson now counts as the origin too (R25). Commit `f8c09a3f`.
 3. **A store without the ledger dropped the lesson id.** A `--memory` read on a store with no `delivery_events` table returned `memory_id: null`. It now keeps the id (R8). Commit `f8c09a3f`.
-4. **The host corpus was not named in the registration.** The copies were made before the scored run but not recorded. They are now frozen in `C:/Users/skf_s/hippo-archive/z10-exit-host/`, and the prereg's corpus record gives each full hash. Commit `37ad59a3`.
+4. **The host corpus was not named in the registration.** The copies were made before the scored run but not recorded. They are now frozen in `C:/Users/you/hippo-archive/z10-exit-host/`, and the prereg's corpus record gives each full hash. Commit `37ad59a3`.
 5. **On macOS every row read as another store's.** The hook hashes a project store under its resolved project folder, and on macOS the temp folder is a link from `/var` to `/private/var`. The reader and the test oracle hashed the path as given, so every negative control read `indeterminate` `foreign-store`. The first fix resolved the whole path. That broke the other rule: the hook hashes the global store under `HIPPO_HOME` as given, never resolved. The reader now follows both rules, and decides which store is global from `HIPPO_HOME` even when told not to join global lessons. R26 fires the hook from a linked project folder and reads the store by both paths. R27 and R28 fire it with `HIPPO_HOME` under a link, and R28 reads with `--no-global`. Commits `ead586f5`, `6b9205b4` and `a82bc723`.
 6. **A copied lesson read as present before it was copied.** `hippo share`, promotion and sync-down keep the source's `created`, and `hippo sleep` shares routinely. So a lesson shared after a turn read as present at that turn, and could read `rejected` or `not-retrieved` where the truth is not-written. A copy is now dated by its earliest `remember` audit row in its store (Amendment 3). R29 shares a lesson through the built CLI after turn 1 and reads `not-written` `written-after`. R30 reads a copy with no audit row as `indeterminate` `presence-unknown`. Commit `9f04b580`.
 7. **A read that skipped the global store claimed not-written.** Under `--no-global`, a lesson that lives only in the global store read `not-written` `no-row`. It is now `indeterminate` `global-unread` (R31). X1 now reads with the project's global root, which holds no store, and its oracle is unchanged. Commit `9f04b580`.

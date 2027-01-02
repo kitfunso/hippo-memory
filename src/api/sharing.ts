@@ -80,10 +80,10 @@ export async function sharePeers(
 }
 
 /** Copies the global rows the caller's store lacks into it; other projects' rows only with
- * `includeCrossProject`. */
+ * `includeCrossProject`, and with `intoShared`, a store that others read, only what somebody shared. */
 export async function syncFromGlobal(
   ctx: ContextWith<'sharing' | 'folderFiles' | 'lessonWrites' | 'rejections'>,
-  opts: { readonly includeCrossProject: boolean },
+  opts: { readonly includeCrossProject: boolean; readonly intoShared?: boolean },
 ): Promise<number> {
   const local = { store: ctx.store, config: ctx.config, embedderFor: ctx.infra.embedderFor };
   const target = requireGlobalTarget(ctx, 'sync');

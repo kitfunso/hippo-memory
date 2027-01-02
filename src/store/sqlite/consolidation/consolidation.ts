@@ -52,6 +52,7 @@ import {
   storedParticleIds,
   storedParticlesByRecall,
 } from '../vectors/vector-index.js';
+import { closeChats, openChats } from '../folder-files/open-chats.js';
 import { openStore } from '../runtime/handles.js';
 import { bound, type Bodies } from '../runtime/bound.js';
 import { rethrowInPortTerms } from '../runtime/port-errors.js';
@@ -122,10 +123,11 @@ function moveHalfLives(
 function begin(db: DatabaseSyncLike, to: number, opts: SleepBegin): SleepStart {
   const { from, outcome } = moveHalfLives(db, to, opts);
   const fts = ftsDrift(db, !opts.dryRun);
+  if (!opts.dryRun) closeChats(db, null);
   const sessions = opts.traces
     ? listUntracedSessions(db, opts.traces.tenantId, opts.traces.sinceMs)
     : [];
-  return { from, outcome, fts, ...readSleepHistory(db), sessions };
+  return { from, outcome, fts, ...readSleepHistory(db), sessions, openChats: openChats(db) };
 }
 
 // The wait is sleep's own, not a server request's 250 ms.

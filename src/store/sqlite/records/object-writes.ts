@@ -121,7 +121,7 @@ function close<K extends ObjectKind>(
   return on((db, files) => {
     const outcome = closeRow(db, { tenantId, kind, id, close });
     if ('refused' in outcome) return outcome;
-    for (const entry of outcome.weakened) writeEntryMirrors(files.hippoRoot, entry);
+    for (const entry of outcome.weakened) writeEntryMirrors(db, files.hippoRoot, entry);
     const closed = outcome.object;
     if (!graphType) return closed;
     // Each graph write takes its own write lock, so both wait for the commit. The rows go at once
@@ -282,8 +282,8 @@ function withMirror<R extends object, F extends Refused>(
         if (refusalOf<R, F>(written)) return written;
         // The graph mark takes its own write lock, so it waits for the commit.
         if (write.graphTenant !== undefined) markGraphDirty(db, write.graphTenant, memoryId);
-        writeEntryMirrors(files.hippoRoot, mirror);
-        for (const entry of also) writeEntryMirrors(files.hippoRoot, entry);
+        writeEntryMirrors(db, files.hippoRoot, mirror);
+        for (const entry of also) writeEntryMirrors(db, files.hippoRoot, entry);
         if (also.length > 0) deferDueMirrors(files);
         return written;
       }),

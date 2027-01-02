@@ -575,6 +575,12 @@ describe('a text that a row already holds', () => {
     expect(scopesOf(w.root)).toEqual(expect.arrayContaining([C1, null]));
   });
 
+  it('saves a session text beside the same words that an agent said by itself', async () => {
+    const w = world();
+    seed(w.root, DECIDED, { artifactRef: 'agent-words' });
+    expect(await SAVES[0].post(w.ada, 'r1')).toEqual(SAVES[0].saved);
+  });
+
   it('keeps an open rule live when a rule saved in c1 says it is no longer used', async () => {
     const w = world();
     const tags = ['rule', 'captured', USER_RULE_TAG];
@@ -585,6 +591,12 @@ describe('a text that a row already holds', () => {
     expect(await captureSessionTexts(w.ada, { ...caller, texts })).toMatchObject({ captured: 1 });
     expect(column(w.root, 'SELECT superseded_by AS v FROM memories')).toEqual([null, null]);
   });
+});
+
+it("does not take a note from another machine for the agent's own", async () => {
+  const w = world();
+  for (const { post } of SAVES.slice(0, 2)) await post(w.ada, 'request-1');
+  expect(column(w.root, 'SELECT artifact_ref AS v FROM memories')).toEqual([null, null]);
 });
 
 const REFUSALS = [

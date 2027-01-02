@@ -1,16 +1,25 @@
 // `hippo session-rules`: the SessionStart hook that sends the rule page and the rules the person
 // taught, and reminds them when the page is old.
-import { inGlobalStore, type ProjectRef } from '../../base/scope/project-identity.js';
-import { errorClassFields, errorMessage, log } from '../../base/util/log.js';
+import { inGlobalStore, projectNames, type ProjectRef } from '../../base/scope/project-identity.js';
+import { errorClassFields, errorFields, errorMessage, log } from '../../base/util/log.js';
 import { DEFAULT_TENANT_ID } from '../../base/util/tenant.js';
 import { estimateTokens } from '../../base/util/token-text.js';
 import { daysBetween } from '../../base/memory/memory-facts.js';
 import { linesFor, linesIn, PAGE_TOKENS, pageText } from '../../domain/rule-page/page.js';
 import { isSharedStore, loadConfig } from '../../host/config-file.js';
-import { isInitialized } from '../../host/project-identity.js';
+import { isGlobalStoreRoot, isInitialized } from '../../host/project-identity.js';
 import { readRulePage } from '../../infra/rule-page-file.js';
 import { userRulesGet } from '../../api/index.js';
-import { printedTokens, userRuleLine, userRuleLines } from '../../api/context/context-render.js';
+import { isAgentRule } from '../../base/memory/agent-words.js';
+import type { MemoryEntry } from '../../base/memory/entry.js';
+import { readOnlyOf } from '../../api/types.js';
+import { duplicateKey } from '../../base/util/same-text.js';
+import {
+  contextLine,
+  printedTokens,
+  userRuleLine,
+  userRuleLines,
+} from '../../api/context/context-render.js';
 import { newestWithin, sessionRulesBudgetOf } from '../../domain/context/select-policy.js';
 import { bookTokenUse } from '../../api/ledger-db.js';
 import { cliApiContext, cliHookRequest, cliLedgerReach, type CliContext } from './api-context.js';
@@ -19,7 +28,7 @@ import { resolveContextSession } from './context.js';
 import type { CommandContext } from './flag-values.js';
 import { hookStoreRoot, inPilotHoldout } from './hook-runtime.js';
 import { readHookStdin } from './stdin.js';
-import { workingFolder } from './shared.js';
+import { mergedInGit, workingFolder } from './shared.js';
 
 // Claude Code cuts a longer additionalContext.
 const CONTEXT_CHARS = 10_000;
@@ -78,12 +87,21 @@ function sessionPage(ctx: CliContext, ownRoot: string, current: ProjectRef): Ses
   };
 }
 
-/** The typed rules as text: `kept` of `total`, with a line for the rest. */
-function typedText(kept: Parameters<typeof userRuleLines>[0], total: number): string {
+/** What the agent noted by itself reads as an old note, so it never passes for the person's rule. */
+function ruleLine(rule: MemoryEntry, now: Date): string {
+  if (!isAgentRule(rule)) return userRuleLine(rule);
+  const item = { entry: rule, isGlobal: false };
+  return contextLine({ item, framing: 'observe', showStrength: false, now, strengthPct: 0 });
+}
+
+/** The rules as text: `kept` of `total`, with a line for the rest. */
+function rulesText(kept: readonly MemoryEntry[], total: number, now: Date): string {
+  const noted = kept.filter(isAgentRule).map((rule) => ruleLine(rule, now));
   const left = total - kept.length;
   const counted = `${left}${kept.length > 0 ? ' more' : ''} ${left === 1 ? 'rule is' : 'rules are'}`;
   const lines = [
-    ...userRuleLines(kept),
+    ...userRuleLines(kept.filter((rule) => !isAgentRule(rule))),
+    ...(noted.length > 0 ? ['## Rules your agent noted in this project', ...noted, ''] : []),
     ...(left > 0 ? [`(${counted} not shown. hippo recall finds them.)`] : []),
   ];
   return lines.join('\n').trim();
@@ -106,6 +124,48 @@ function printHookOutput(text: string, reminder: string | undefined): void {
   process.stdout.write(JSON.stringify(output));
 }
 
+/** The person's rules, oldest first, then those of this project that the home store keeps for this
+ * person alone; what the agent noted there goes first. A full block drops from the front. */
+async function personRules(
+  ctx: CliContext,
+  opts: { readonly currentProject: ProjectRef; readonly currentSessionId: string | undefined },
+): Promise<MemoryEntry[]> {
+  const rules = await userRulesGet(ctx, opts);
+  const home = cliGlobalRoot();
+  if (!ctx.config.sharedStore || !isInitialized(home) || isSharedStore(home)) return rules;
+  const names = projectNames(inGlobalStore(opts.currentProject));
+  const own = await userRulesGet(cliApiContext(home, ctx.tenantId), { ...opts, agentRules: true });
+  const mine = own.filter((rule) => names.includes(rule.originProject ?? ''));
+  const typed = [...rules, ...mine.filter((rule) => !isAgentRule(rule))];
+  const said = new Set(typed.map((rule) => duplicateKey(rule.content)));
+  const noted = mine.filter((rule) => isAgentRule(rule) && !said.has(duplicateKey(rule.content)));
+  return [...noted, ...typed];
+}
+
+/** Reads in the rules that a git pull brought, so this chat has them. Only the folder's own store:
+ * the global one and a shared one are not a team's copy in git. A fault never stops the rules. */
+async function readPulledRules(ctx: CliContext, ownRoot: string): Promise<void> {
+  try {
+    if (!isInitialized(ownRoot) || isGlobalStoreRoot(ownRoot)) return;
+    if (isSharedStore(ownRoot) || readOnlyOf(ctx)) return;
+    // Loaded only here, so `hippo rules`, which shares this file, starts without it.
+    const { loadPulledNotes } = await import('../../api/store-init.js');
+    await loadPulledNotes(ctx, () => mergedInGit(ownRoot));
+  } catch (error) {
+    log.warn(
+      `session-rules: pulled memory files not read in: ${errorMessage(error)}`,
+      errorFields(error),
+    );
+  }
+}
+
+/** A project's store can be shared later, so only a home store of one person needs no line. Loaded
+ * here, so `hippo rules`, which shares this file, starts without it. */
+async function privacyLine(hippoRoot: string): Promise<string> {
+  const { othersCanRead, PRIVACY_LINE } = await import('./private-store.js');
+  return !isGlobalStoreRoot(hippoRoot) || othersCanRead(hippoRoot) ? PRIVACY_LINE : '';
+}
+
 async function printSessionRules(
   ownRoot: string,
   tenantId: string,
@@ -122,15 +182,18 @@ async function printSessionRules(
 
   const ctx = cliApiContext(hippoRoot, tenantId);
   const current = ctx.infra.machine.projectIdentity(workingFolder(ctx));
+  await readPulledRules(ctx, ownRoot);
   const page = sessionPage(ctx, ownRoot, current);
-  const rules = await userRulesGet(ctx, { currentProject: current, currentSessionId });
+  const rules = await personRules(ctx, { currentProject: current, currentSessionId });
   // A store with hundreds of rules would fill the first context, so the newest that fit are sent.
+  const now = ctx.infra.clock();
   let kept = newestWithin(rules, sessionRulesBudgetOf(ctx.config.pinnedInject), (e) =>
-    printedTokens(userRuleLine(e)),
+    printedTokens(ruleLine(e, now)),
   );
-  const room = page.text === '' ? Infinity : CONTEXT_CHARS - page.text.length - 2;
-  while (kept.length > 0 && typedText(kept, rules.length).length > room) kept = kept.slice(1);
-  const text = [page.text, typedText(kept, rules.length)]
+  const privacy = isInitialized(hippoRoot) ? await privacyLine(hippoRoot) : '';
+  const room = page.text === '' ? Infinity : CONTEXT_CHARS - page.text.length - privacy.length - 4;
+  while (kept.length > 0 && rulesText(kept, rules.length, now).length > room) kept = kept.slice(1);
+  const text = [page.text, rulesText(kept, rules.length, now), privacy]
     .filter((part) => part !== '')
     .join('\n\n');
   if (text === '' && page.reminder === undefined) return;

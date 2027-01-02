@@ -121,7 +121,7 @@ Other clients and the tool list: [MCP Server](#mcp-server).
 | **Capture** | Rules and errors from each session, found by word patterns. | `Stop` and `SessionEnd` hooks |
 | **Recall** | Keyword search, plus search by meaning when the local embedder is installed. `--why` shows the match. | `hippo recall "why did the deploy break" --why` |
 | **Outcomes** | A bad mark weakens a memory, and each recall keeps it longer. | `hippo outcome --bad` |
-| **Mirror** | A markdown copy of every lesson to grep, commit and review. | `.hippo/` |
+| **Mirror** | A markdown copy of the lessons you type or save, to grep, commit and review. | `.hippo/` |
 | **Dashboard** | Memory health by project, a Lessons tab and a review queue, on localhost. | `hippo dashboard` |
 | **Git history** | Learns from the last 30 days of commits, then each day's. | `hippo learn --git --days 30` |
 | **Sleep** | Merges related memories and stores faded ones, ready to restore. | `hippo sleep` |
@@ -438,7 +438,7 @@ To keep a project's lessons in its own store, set `{"autoShareOnSleep":false}` i
 | Every project | A note that belongs to no project: saved with `--global` or by an agent over MCP in a folder with no store, a standing rule from a compaction in a folder with no store, or anything a hook saved in a folder with no git, no store and no `.hippo-project.json` (`hippo init` makes it a project) |
 | Two folders with the same name, each with git or a store of its own | Two projects, each with its own notes |
 | An agent in a folder of no project, such as your home folder | Every note in the global store |
-| A person who reads your commits | The Markdown copy of saved notes, also a rule hippo saved from your chat. Never the messages themselves |
+| A person who reads your commits | The Markdown copy of saved notes, also a rule hippo saved from your chat. Never the messages themselves, nor [what the agent says by itself](#what-the-agent-replies). A note from a chat gets its file when that chat ends, or after a day with no new note in it |
 | A session with `HIPPO_READ_ONLY=1` | Your notes, and it saves nothing |
 
 To give an agent a store of its own, start it with `HIPPO_HOME` set to another folder. `hippo setup` names the projects a new agent can read.
@@ -491,6 +491,8 @@ To leave parts out: `--no-hooks` skips the instruction files and hooks, `--no-sc
 Most coding agents now keep their own notes between sessions. Hippo reads them, whatever the tool, so what one agent learned reaches the others. It reads files only and never writes to another tool's folders.
 
 When: `hippo init` (every run), `init --scan`, `init --global`, `hippo setup`, every `hippo sleep` and the daily run. At session end a folder with its own store gets it through sleep; a folder without one sends its project's notes to the global store, marked with the project's name, or with the mark of a plain folder. After a Claude Code compaction, the session's own notes folder is read as well. A shared store (`"sharedStore": true`) takes only the import you start yourself with `hippo import --agents`.
+
+These notes get no Markdown file. They are in `hippo.db` only, so Git has nothing to take to your team-mates. Rules that you type do get a file. To give a note of your agent to the team, save its words with `hippo remember`; `hippo supersede` on such a note gives it no file. An older version of hippo wrote files for these notes. Such a file stays until the agent changes the note, which marks the file as replaced, or deletes it, which removes the file. In a shared store, the people who share it read every note that you import, also one from a private chat.
 
 What is read, per tool (each tool's own environment variables and settings decide where its home is):
 
@@ -559,6 +561,8 @@ hippo capture --file conversation.md
 hippo capture --file conversation.md --dry-run
 ```
 
+Hippo can't tell who speaks in such a text, and in most tools the agent pipes its own summary in. So these notes count as [what the agent says](#what-the-agent-replies): they stay on your PC. To give something to the team, save it with `hippo remember`.
+
 #### Rules from follow-up turns (opt-in, uses a model)
 
 Word patterns pin a later turn only when it opens with `Rule:`, holds a rule word (never, always, from now on) or holds a preference word that names code or limits a choice. "Must" or "make sure" alone orders the work at hand, so that sentence stays an unpinned note. To teach a rule with no rule word, open the reply with `No:` or `Yes, keep doing that:`, as in "No: Run the tests with `pnpm test:unit`, because CI runs it." Hippo saves the sentence without the label as a pinned rule if it gives a reason ("because") and names code or holds a limit word. A short order such as "No: only change `fetchJson` in this file." stays a note, and so does a reply that opens with "no,". A rule that says "`pnpm test` is no longer the test command" retires earlier project rules that use `pnpm test` (across chats, hippo uses the order you said them in when it knows both times, otherwise save order), except a rule that already says not to use it ("never `pnpm test`", "instead of `pnpm test`"). The copy that hippo shared to your global store goes only when the rule is the plain sentence "`pnpm test` is no longer used", alone or with "use `pnpm test:unit`" beside it ("needed", "required", "supported", "allowed", "valid" and "in use" count too). With any other word in the rule, that copy stays; `hippo forget <id of the copy>`, run in your home folder, removes it. A project that pulled the copy keeps it, because a typed rule is pinned; a copy that you promoted stays too. "No longer needed for the lint step" and "no longer the only branch" end one use only, so they retire nothing. A rule such as "`pnpm test` is no longer flaky", "a problem" or "the problem" retires nothing. Any other statement that names code or limits a choice, such as "Run the tests with `pnpm test:unit`, not the bare `pnpm test`", stays an unpinned note that only a matching prompt or `hippo recall` brings back. Patterns store nothing from "That file is generated, so changes belong in the template it comes from." With `{"capture": {"followUpRules": "model"}}` in `.hippo/config.json` and a model set (`ANTHROPIC_API_KEY`, or `HIPPO_LLM_BASE_URL` for your own endpoint), a session capture also asks a model which of your sentences state a lasting rule. Hippo stores those sentences, in your own words, as pinned rules.
@@ -599,6 +603,15 @@ From the agent's replies, session end keeps three things, with secrets and email
 - **Lessons:** sentences of the last 10 replies that state a decision, rule, error or preference, one memory each.
 - **A session digest:** up to 5 sentences of the final reply and the names of the changed files, as one memory with the tag `session-digest`. `{"pinnedInject":{"excludeTags":["session-digest"]}}` keeps it out of your prompts.
 - **The session handoff:** the end of the chat, up to 2,000 characters, and the first 500 characters of the last reply.
+
+What the agent says by itself stays on your PC, because it can repeat something that you told it in private. This holds for these three, for the memories of a compaction, for a text that `hippo capture` reads from a pipe or a file, and for the notes of its own memory. Your agent finds them in that project as before, but they get no Markdown file, so Git has nothing to take to your team-mates, and `hippo sleep` does not share them with your other projects. What you type, or save on purpose, still goes to the team, also when the agent said the same words first.
+
+- **To give one to the team:** save its words with `hippo remember`.
+- **To remove one:** `hippo recall <words>` shows its id (add `--global` in a shared folder), and `hippo forget <id>` removes it. When the note is in your home store, hippo names the folder to run that in.
+- **In a shared folder** (`"sharedStore": true`) hippo does not save the lessons, the digest and the handoff. The memories of a compaction go to your home store, and the rules among them come back at each chat start in that project. A text that you give to `hippo capture` goes there too. `hippo recall <words> --global` finds all these notes.
+- **On two computers of your own:** when you carry `.hippo` from one to the other with Git, the second one gets what you typed or saved. It no longer gets what the agent said by itself, the memories of a compaction and the agent's own notes. To bring every note there, copy the whole `.hippo` folder ([the steps](docs/moving-a-project.md)). That is a move, so the two do not sync after it. `hippo export <file>` and `hippo import --file <file>` add the notes to a store that is there already, without most tags and their source. What the agent said by itself gets no file there either.
+- **From an older version:** a note that already has a file keeps it. In a project that you share later, the team can also read what the agent said there before, because it stands in `hippo.db`.
+- **What still goes to the team:** the output of a command that failed, and a note that the agent saves or changes itself with `hippo remember`, `hippo supersede` or `hippo_remember`. So look at what it saved when you ask it to write rules down for the team: your agent knows your private rules too.
 
 ### Slack ingestion (E1.3)
 
@@ -1252,8 +1265,8 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo import --file <path> --global` | Write imported memories to `~/.hippo/` |
 | `hippo import --agents [--dry-run]` | Bring in every coding agent's own memories now ([Agent memories](#agent-memories)) |
 | `hippo export [file] [--format markdown]` | Export all memories as JSON (default) or markdown. `hippo import --file` reads the JSON back as new memories with their pins and dates, without most tags, their source or the mark that a note was checked. It prints each pin it keeps, and `--no-pins` leaves them out. A note hippo does not trust gets no pin. An export of the global store brings the pins of all its projects. An imported pin is not in `hippo session-rules`. To move or back up a store whole, copy its `.hippo/` folder ([docs/moving-a-project.md](docs/moving-a-project.md)) |
-| `hippo capture --stdin` | Extract memories from piped conversation text |
-| `hippo capture --file <path>` | Extract memories from a file |
+| `hippo capture --stdin` | Extract memories from piped conversation text; they stay on your PC |
+| `hippo capture --file <path>` | Extract memories from a file; they stay on your PC |
 | `hippo capture --dry-run` | Preview extraction without writing |
 | `hippo rules` | Show [your rule page](#your-rule-page), one number per line |
 | `hippo rules build` | Make or refresh the page from the messages you typed. Uses your Claude plan or key |
@@ -1304,7 +1317,7 @@ These are the common commands. `hippo help --all` lists every command, among the
 | `hippo share --auto` | Share each high-scoring memory that you or an agent saved; for a captured, git-learned or imported one, or a pulled one that you rewrote, use `hippo share <id>`. After you rename the project, first run `hippo projects merge <old name> <new name> --apply` |
 | `hippo share --auto --dry-run` | Preview what would be shared |
 | `hippo peers` | List projects contributing to global store |
-| `hippo sync` | Pull global memories into local project; a pulled copy goes dormant when a person removed the memory that it was shared from, unless it is pinned |
+| `hippo sync` | Pull global memories into local project; a note of one project comes only when it was shared or promoted; a pulled copy goes dormant when a person removed the memory that it was shared from, unless it is pinned |
 | `hippo invalidate "<pattern>"` | Actively weaken memories matching an old pattern |
 | `hippo invalidate "<pattern>" --dry-run` | Preview what would be weakened, without writing |
 | `hippo invalidate --id <id>` | Weaken exactly one memory |

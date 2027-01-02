@@ -1,8 +1,7 @@
 diff --git a/src/domain/consolidate/dag.ts b/src/domain/consolidate/dag.ts
-index b325d700e..9c62699c4 100644
 --- a/src/domain/consolidate/dag.ts
 +++ b/src/domain/consolidate/dag.ts
-@@ -370,7 +370,7 @@ export async function rebuildDirtySummaries(
+@@ -414,7 +414,7 @@
      summaries: queue,
      more,
      held,
@@ -12,13 +11,12 @@ index b325d700e..9c62699c4 100644
    const result: DagRebuildResult = {
      attempted: queue.length,
 diff --git a/src/domain/consolidate/llm-passes.ts b/src/domain/consolidate/llm-passes.ts
-index 641e4e2f3..7136f95e9 100644
 --- a/src/domain/consolidate/llm-passes.ts
 +++ b/src/domain/consolidate/llm-passes.ts
-@@ -99,10 +99,6 @@ async function extractionBatch(run: SleepRun, limit: number): Promise<MemoryEntr
+@@ -111,10 +111,6 @@
    let held = 0;
    for await (const e of run.survivors.rows()) {
-     if (!extractable(e, extractedFromIds)) continue;
+     if (!extractable(e, extractedFromIds) || inOpenChat(run, e)) continue;
 -    if (emptyMarkStands(marks.get(e.id), e.content, run.now)) {
 -      held++;
 -      continue;

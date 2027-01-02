@@ -48,7 +48,7 @@ import {
   MAX_PROJECT_ALIASES,
   type ProjectRef,
 } from '../base/scope/project-identity.js';
-import { personalScopeOf } from '../base/scope/recall-scope.js';
+import { personalScopeOf, PRIVATE_WISH } from '../base/scope/recall-scope.js';
 import { shouldSkipUnchanged } from '../base/session/skip-unchanged.js';
 import type { TokenSurface, TokenUse } from '../base/ports/store/ledger.js';
 import type { LastSent } from '../base/session/skip-unchanged.js';
@@ -69,6 +69,8 @@ export interface ContextView {
   readonly result: ContextResult;
   /** Heads the static block, also when the store has nothing else to show. */
   readonly headLine?: string;
+  /** One line for the person, which the model does not get. */
+  readonly personLine?: string;
   readonly reach: LedgerReach;
   readonly printedHash?: string | null;
   readonly envelope?: HookEnvelope;
@@ -90,10 +92,22 @@ export function sessionStartEnvelope(stdinText: string | undefined): HookEnvelop
     : 'vscode-session-start';
 }
 
-function hookReply(envelope: HookEnvelope, additionalContext: string): string {
+function hookReply(
+  envelope: HookEnvelope,
+  additionalContext: string,
+  systemMessage?: string,
+): string {
   if (envelope === 'copilot-session-start') return JSON.stringify({ additionalContext });
   const hookEventName = envelope === 'vscode-session-start' ? 'SessionStart' : 'UserPromptSubmit';
-  return JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext } });
+  return JSON.stringify({
+    systemMessage,
+    hookSpecificOutput: { hookEventName, additionalContext },
+  });
+}
+
+/** The prompt hook's reply when it has only a line for the person. */
+export function personReply(systemMessage: string | undefined): string {
+  return systemMessage === undefined ? '' : JSON.stringify({ systemMessage });
 }
 
 /** A hook render's stdout and the hash of the static block it carries, null when it carries
@@ -229,9 +243,9 @@ async function renderAdditionalContext(view: ContextView): Promise<RenderedConte
   const staticCount = userRules.length + staticItems.length;
   const recallCount = recallItems.length;
   const sent = await deliverBlocks(view, { staticBlock, staticCount, recallBlock, recallCount });
-  if (!sent.text) return NOTHING_RENDERED;
+  if (!sent.text) return { ...NOTHING_RENDERED, stdout: personReply(view.personLine) };
   return {
-    stdout: hookReply(view.envelope ?? 'user-prompt-submit', sent.text),
+    stdout: hookReply(view.envelope ?? 'user-prompt-submit', sent.text, view.personLine),
     staticHash: sent.staticHash,
   };
 }
@@ -411,10 +425,9 @@ async function recordAdditionalContextRows(
 const HOOK_INCLUDE_RECENT = 5;
 const HOOK_BUDGET = DEFAULT_CONTEXT_BUDGET;
 const HOOK_FRAMING = 'observe';
-/** The agent hears a wish for privacy in any words; hippo knows only some. */
 const TEAM_LINE =
-  "Project memory (hippo), shared with this project's team: when the person says, in any words, that " +
-  'something is only for them, save it with hippo_remember and personal: true.';
+  `Project memory (hippo), shared with this project's team: when ${PRIVATE_WISH}, ` +
+  'save it with hippo_remember and personal: true. Not sure? Do it too, and do not ask first.';
 
 // blockHash's shape (token-ledger.ts).
 const BLOCK_HASH_RE = /^[0-9a-f]{16}$/;

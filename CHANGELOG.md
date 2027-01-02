@@ -1,5 +1,87 @@
 # Changelog
 
+## 3.47.0 - 2027-01-02
+
+What you ask hippo to keep private now stays on your PC, also when your team shares `.hippo` through Git. On a team server it goes to your personal notes. New: `hippo forget --person "<name>"` deletes every note about one person, and for 7 days you can undo it.
+
+Update hippo on every computer of the team, because a computer on 3.46.0 still sends the private rules of the person who uses it. Then start your agents and a running `hippo serve` again. No other command is needed.
+
+Two things to know. As before, your own agent reads your private rules, so it can pass one on when you ask it to write rules down for the team: look at what it saves. To share a private rule yourself, type it again in a new chat. If you go back to 3.46.0, look through `.hippo` before you commit it: that version writes files for the notes that this one kept back.
+
+### Added
+
+- **New /git-memory/ page: keep your coding agents' memory in Git.** It gives the exact commands to commit `.hippo`, load the lessons in a clone or a git worktree with `hippo init`, share a new lesson, read in the team's newest ones after `git pull`, and connect Codex, Claude Code and Cursor over MCP.
+- **`hippo forget --person "<name>"` deletes the notes about a person in one command.** It looks in each project and in the home store, shows what goes, and asks you to type the name. A note that names the person goes, with the facts, summaries and shared copies made from it. A decision, a task or another record stays and loses only the name. Add an e-mail address, a second spelling or a user id (`user:<id>`) with `--also`, and keep a note with `--keep <id>`. An agent can look, but only a person can delete. If more about the person comes in after the list, the delete stops and changes nothing in that store.
+  A chat that is still open brings nothing back: no text that it said before the delete and that names the person is saved again, also not in its handoff.
+  If the last reply of such a chat names the person, hippo saves no note of that reply.
+- **`hippo forget --undo` brings the last of these deletes back, for 7 days.** It asks for the name again.
+  It writes over nothing that changed since, and the reply names what did not come back.
+  A note that the delete shortened stays beside its old form if you changed it, for example with a pin, a tag or a bad mark.
+  If someone forgot or rejected one of its texts after the delete, a note stays out of the undo with every record that belongs to it.
+- **A chat start loads the rules that a git pull brought.** A team that keeps `.hippo` in git got a teammate's new rule only after `hippo init`. Now the start hook of Claude Code reads in the memory files that are new and the same as on `origin/HEAD`, then prints the rules. It reads for about 2 seconds, and the next chat starts read the rest. It leaves out a file that holds a sentence you deleted or rejected in that store. A sentence of one or two words counts only when it is the whole text. When Hippo knows each file, it starts no git process.
+
+### Changed
+
+- **The /cursor/ page shows how to carry a lesson from one Cursor chat into the next.** It gives the command to save a correction, the recall that checks it comes back, and a project rule that tells Cursor to read hippo at the start of each task. The footer links to the page.
+- **The home page shows its seven parts in the top bar.** A phone gets them in a dock at the bottom, and Install opens the setup commands in place. The results now come right after the demo, every guide has a link above the footer, and the page no longer scrolls sideways on a PC with a classic scrollbar.
+- **hippo has a new mark.** The README, every page of hippo-memory.com and the share cards show it. The browser tab keeps the pixel hippo.
+- **`/llms-full.txt` holds the README of a released version.** The site build took the README of master, so the file could name a command that no release has yet.
+
+### Fixed
+
+- **On a Mac, `hippo watch` keeps the failure when a reader such as `head` leaves early.** macOS can report the closed reader with another error code. Hippo then crashed, lost the lesson and gave exit code 1. We saw the crash in our Mac test run and worked out the cause from the source of Node's stream library. The MCP server now also reads that code as a client that left, not as a fault.
+- After you delete a correction, you can state the old rule again and hippo saves it.
+- **What your agent says by itself stays on your PC. What you type, or save on purpose, still goes to the team.** Hippo also saves sentences from the agent's replies, a digest of each chat, the memories of a compaction and the text that an agent pipes into `hippo capture`. In a project with `.hippo` in git they got a Markdown file, and in a shared folder they were saved for everybody. So a rule that you asked to keep private could come back in a later reply, and reach the next person that way. Now these notes get no file. Your own agent still finds them in that project. In a shared folder hippo saves no sentence of the agent and no digest, and the memories of a compaction go to your home store; the rules among them come back at each chat start in that project. To give such a note to the team, save its words with `hippo remember`. What the agent itself saves or changes with `hippo remember`, `hippo_remember` or `hippo supersede` still goes to the team. A note that already has a file keeps it.
+- **If you carry `.hippo` between two computers of your own with Git, the second one now gets less.** It still gets the rules and decisions that you typed and every note that you saved. It no longer gets the sentences of the agent, the digests, the memories of a compaction and the notes that Claude writes for itself. To bring every note, copy the whole `.hippo` folder (`docs/moving-a-project.md`). A note of the agent that comes in by `hippo export` and `hippo import --file` gets no file either.
+- **`hippo sleep` no longer shares the agent's own sentences with your other projects.** `hippo share` and `hippo promote` still do it when you ask.
+- **`hippo capture --stdin` and `--file` now keep their notes on your PC.** Hippo can't tell who speaks in such a text, and in Cursor, OpenClaw, OpenCode and Pi the agent pipes in its own summary. In a shared folder these notes go to your home store. What the team should know goes through `hippo remember`.
+- **What you ask to keep private no longer reaches a project that others read.** With `.hippo` in git, or in a shared folder, a rule that you typed with words such as "keep that between us" was saved in the project, so the next person got it. Now one such message sends everything that hippo saves from that chat to your own home store, under the name of the project. You still get your rule at the next chat start in that project. This holds for the save after each reply, the end of a chat, a compaction, a captured command error, `hippo remember`, `hippo capture` and `hippo_remember`. A save from earlier in the same chat moves to your home store too, and hippo tells you when git already holds it, because git keeps the old text.
+- **A note from a chat gets its Markdown file when that chat ends.** Until then you can still ask to keep the chat private, and git has nothing to take. A chat with no new note for a day counts as ended. Recall, the next chat and `hippo.db` have the note at once, as before; only a commit gets it later. A note that you save outside a chat gets its file at once.
+- **Notes that Claude writes for itself no longer travel to team-mates through Git. Rules that you type still do.** Hippo still reads the notes that Claude Code, Gemini CLI, Copilot and Qwen Code keep about a project, and your own agent still finds them there. They are in `hippo.db` only, and Git ignores that file. A Markdown file of such a note from an older version stays until the agent changes the note, which marks the file as replaced, or deletes it. To give one to the team, save its words with `hippo remember`.
+- **The agent helps with other words.** In a project with a store, and in any folder when others can read your home store, the agent gets one line at the start of a chat. It asks for the words "Kept for you only." in the reply when you say in any way that something is only for you, or that somebody must not know it. `hippo_remember` with `personal: true` saves in your home store too, and `scope: "open"` shares a note after all. Your agent still reads your private rules, so a rule that it saves on purpose, for example when you ask it to write the rules down for the team, goes to the team.
+- **`hippo sync` leaves your own notes at home.** It copied every note that your home store held for a project into the project's store. Now it copies only what somebody shared or promoted, and one line says how many notes it left at home and how to put one in the project. `hippo recall` and `hippo context` still show you both stores. In a shared folder (`"sharedStore": true`) `hippo recall` shows the project's notes only, as before; add `--global` for your own. A note that belongs to no project, such as one you saved with `--global`, still goes into a project that only you read. When git can take the notes of the project, it stays at home too.
+- **When there is no private place, hippo saves nothing.** If your home store is a shared folder or a git checkout itself, or git can take it, hippo says so in one line and saves nothing from that chat. A note that was saved by hand before stays in the project, because hippo never deletes one without a copy.
+- **A `hippo remember` inside a chat no longer goes through `hippo serve`.** It names its chat, so a later request can take the note back. With local embeddings such a save takes about half a second longer.
+- **What this does not reach.** Hippo itself knows common English phrases only, and a phrase in another sense counts too: then the notes of that chat go to your home store, and hippo says so at once. A rule that git already holds stays in its history. An agent other than Claude Code gives `hippo remember` no chat id, so that command saves where it did before.
+- **On a shared store, what you ask to keep private stays private.** Words such as "just for me", "keep this private" or "don't share this with the team" changed nothing before: the end of the chat, a chat summary, a captured command error and the agent's own `hippo_remember` saved the rule for everyone in the project. Now one such message sends everything that hippo saves by itself from that chat to your personal notes, which only you can read. For the next 24 hours, what the agent saves in that project folder stays personal too, and each answer says so. `scope: "open"` shares a note after all. At the start of a chat, and again from time to time, the agent gets one short line that asks it to set `personal: true` when you say it in other words.
+- **What this needs, and what it does not reach.** The server must pass each prompt to `promptHookContext` with the person's own key. A key that belongs to no person has no personal notes, so after such a message its chat saves nothing by itself. Hippo itself knows common English phrases only. In a later chat, an automatic note can still repeat your personal note in other words. A rule that was shared before you asked stays shared until you delete it. `POST /v1/memories` and `hippo remember` save where their caller says.
+- **A rule that you type on a shared store now shows in its repository.** Before, Hippo saved the rule with no project, so no chat start and no prompt showed it, not even to you. Now the rule carries the name of the origin remote, and each person with a checkout of that repository gets it. A folder with no origin remote saves the rule as before. Rules that were already saved stay hidden. A correction that ends a rule now replaces the older rule of the same repository, also when another member typed it. This narrows the line "On a shared store a delete counts for every project": that holds for a note with no repository, and the delete of such a rule counts only in its repository. `hippo forget` of the rule also reaches the rows of its chat that have no name.
+- **A rule or decision that you delete on a shared store no longer comes back when its chat ends.** When Hippo had saved it from a chat summary, the end of the same chat saved the words again. This is not mended in a folder with no origin remote, or with a project id of its own.
+- **A write no longer fails on Windows while another hippo process replaces the same file.** The look for write access before the replace could throw `EPERM` in that moment. On Windows hippo now looks only when the file is read-only, and still refuses a read-only file.
+
+### Documentation
+
+- **The README says what a company with its own GitHub server must set.** Set `GITHUB_ENTERPRISE_URL` to the root URL of the server. Without it, `hippo github backfill` asks github.com, and a webhook from your server is stored with no host in its references.
+- **The website says what a team server does, and lists the Claude Code Stop hook.** Agents look up what other agents saved, and the hook table now has its Stop row.
+
+### Known limitations
+
+- After you delete a correction, an older chat that you resume and end can bring back the rule it had ended.
+- `hippo forget --person` works on a file store. A server with another store refuses it.
+- It names, and does not clean: Git history of a shared `.hippo` folder, exports, support bundles, backups that you made, shell history, the log of who did what, and the session files and own notes of your agents.
+- Folder names and project names keep the name, because a change breaks the link to the project.
+- It does not guess a nickname, a wrong spelling, a Slack id or a GitHub name. Add each one with `--also`.
+- Words about the person that somebody says or saves after the delete are a new note.
+- A sleep or `hippo share` between the delete and the undo can leave an extra copy with `[removed]` in the global store.
+- In a project where hippo held nothing about the person, a chat that is still open can save the name.
+- If an open chat gives its messages no time, words about the person count as said before the delete.
+- `hippo capture --file` and `--stdin` have no time either, so they save no text with the name. `hippo remember` saves it.
+- If hippo finishes a chat summary more than 10 minutes late, it leaves out each line with the name, also when the chat began after the delete.
+- If the name is also a common word, such as Will, an open chat saves no text from before the delete that has this word in it.
+  A name of two common words, such as Will Price, holds back "the price will rise" in the same way.
+- If the last reply of an open chat ends on the first name and begins with the surname, hippo saves no note of that reply.
+- If the words of the name stand in two paragraphs of a handoff that an open chat saves, that handoff is empty.
+- If a chat changes a listed note while the command waits for the name, the changed note goes too, and an undo brings it back.
+  A backup that `hippo projects repair` makes in that moment also goes, and an undo does not bring it back.
+- An undo does not see a good mark that you gave to a shortened note after the delete, so that mark goes with the note.
+- An undo brings a note back though one of its tags was rejected after the delete. A reject also leaves such a note.
+- An undo also makes a deleted key work again. It does not bring back an old copy of the store, an old log, or the name in your rule page.
+- If the note of a decision was gone before the delete and you reject the decision's text after it,
+  an undo can bring the name back in the graph.
+- If a sleep joins notes between the delete and the undo, one text can stand in two notes.
+- If a sleep reads the graph between the delete and the undo, the graph names have the name again after the next sleep.
+- A graph name or a record whose note is gone is changed too, also when that note was a personal one.
+
 ## 3.46.0 - 2026-12-31
 
 ### Changed

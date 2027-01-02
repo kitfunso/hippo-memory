@@ -81,7 +81,7 @@ function rewrite<T>(
   // After commit, as the agent memory sync does: a stale mirror would bring the old tag back on the
   // next rebuild.
   for (const entry of readEntriesByIds(db, done.rewrite, tenantId).values()) {
-    writeEntryMirrors(files.hippoRoot, entry);
+    writeEntryMirrors(db, files.hippoRoot, entry);
   }
   for (const id of done.purge) {
     purgeMirrorBestEffort(files.hippoRoot, { id, isRaw: false, logPrefix: 'projects' });

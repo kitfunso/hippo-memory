@@ -30,6 +30,9 @@ import {
   type ProjectRef,
 } from '../../../base/scope/project-identity.js';
 import { fallbackOrigin } from '../../../host/host.js';
+import { isPrivateChat } from '../../../host/private-chat.js';
+import { getHippoRoot, isInitialized } from '../../../host/project-identity.js';
+import { AGENT_WORDS } from '../../../base/memory/agent-words.js';
 import {
   compactionProgress,
   compactionRowsByRequest,
@@ -374,6 +377,8 @@ function compactionEntry({
         confidence: 'observed',
         kind: 'distilled',
         sourceSessionId: ctx.sessionId,
+        // A server's own rules say who reads a caller's items.
+        artifactRef: ctx.caller ? undefined : AGENT_WORDS,
         tenantId: ctx.tenantId,
         scope: ctx.caller?.scope,
         baseHalfLifeDays,
@@ -409,13 +414,24 @@ interface ItemOrigins {
   readonly ruleOrigin: string | null;
 }
 
+/** Whether the session ran in a folder with a store of its own. */
+function hasOwnStore({ host }: StoreFiles, cwd: string | null): boolean {
+  const store = cwd === null ? null : getHippoRoot(cwd);
+  return store !== null && isInitialized(store) && !host.isGlobalRoot(store);
+}
+
 function itemOrigins(files: StoreFiles, ctx: ItemContext): ItemOrigins {
   const origins = ctx.caller?.origins ?? heldOrigins(files, ctx.cwd, ctx.originProject);
   const origin = ctx.caller === undefined ? itemOrigin(files, ctx) : ctx.originProject;
   // A standing rule holds in every folder the person works in, so the global store gives it none.
   // SHORTCUT: a project store keeps its rules in that project; also write them global if users ask.
-  const ruleOrigin =
-    ctx.caller === undefined && files.host.isGlobalRoot(files.hippoRoot) ? '' : origin;
+  const inEach =
+    ctx.caller === undefined &&
+    files.host.isGlobalRoot(files.hippoRoot) &&
+    // A private chat, and a folder with a store that others read, save here for that folder alone.
+    !isPrivateChat(ctx.sessionId) &&
+    !hasOwnStore(files, ctx.cwd);
+  const ruleOrigin = inEach ? '' : origin;
   return { origins, origin, ruleOrigin };
 }
 
@@ -536,7 +552,7 @@ function finishItemWrites(
 ): void {
   if (writes.repeats > 0) log(`skipped ${writes.repeats} item(s) the store already holds`);
   if (writes.refused > 0) log(`skipped ${writes.refused} item(s) the write gate refused`);
-  for (const entry of writes.written) writeEntryMirrors(files.hippoRoot, entry);
+  for (const entry of writes.written) writeEntryMirrors(db, files.hippoRoot, entry);
   if (writes.written.length > 0) {
     try {
       updateStats(db, files, { remembered: writes.written.length });

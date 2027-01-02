@@ -155,7 +155,7 @@ function claim(
   const taken = withWriteScope(db, 'claim_folder_rows', () => take(db, { ...bare, ids, own }));
   for (const [tenantId, ids] of taken) {
     for (const entry of readEntriesByIds(db, ids, tenantId).values()) {
-      writeEntryMirrors(hippoRoot, entry);
+      writeEntryMirrors(db, hippoRoot, entry);
     }
   }
 }

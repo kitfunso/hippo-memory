@@ -45,6 +45,7 @@ import {
 import { writeBestEffort } from '../../../db/held-writes.js';
 import { markMirrorsDue } from '../../../db/due-mirrors.js';
 import { deferDueMirrors } from '../folder-files/due-mirrors.js';
+import { markChatOpen } from '../folder-files/open-chats.js';
 import type { Handles, StoreFiles, StoreModel } from '../runtime/open.js';
 import { bindHandleClock, handleSqlStamp } from '../runtime/handle-clock.js';
 import { CLI_ACTOR } from '../../../base/scope/actor.js';
@@ -137,7 +138,7 @@ export function writeEntriesTogether(
       const last = new Map(stamped.map((entry) => [entry.id, entry]));
       replaceFtsRows(db, [...last.values()], [...last.keys()]);
     });
-    for (const entry of stamped) writeEntryMirrors(files.hippoRoot, entry);
+    for (const entry of stamped) writeEntryMirrors(db, files.hippoRoot, entry);
   } catch (error) {
     // The scope has unwound, so the refusal row outlives the rollback, as writeEntry's does.
     if (error instanceof RejectedValueError) auditRejectionRefusal(db, error, CLI_ACTOR);
@@ -177,7 +178,7 @@ export function writeEntriesSkippingRejected(
       return true;
     });
   });
-  for (const entry of written) writeEntryMirrors(files.hippoRoot, entry);
+  for (const entry of written) writeEntryMirrors(db, files.hippoRoot, entry);
   return written.length;
 }
 
@@ -210,7 +211,7 @@ export function writeEntryOn(
     const stamped = stampOriginProject(files, entry);
     writeEntryDbOnly(db, stamped, opts);
     opts?.afterCommit?.();
-    writeEntryMirrors(files.hippoRoot, stamped);
+    writeEntryMirrors(db, files.hippoRoot, stamped);
   } catch (error) {
     // writeEntryDbOnly's write scope has already unwound here, so the refusal audit lands
     // post-rollback in a fresh implicit transaction; then rethrow so the caller sees it.
@@ -261,8 +262,12 @@ function rememberAuditMetadata(entry: MemoryEntry) {
 }
 
 /** Markdown mirror path, invoked AFTER commit (a rolled-back tx must leave no orphan markdown). */
-export function writeEntryMirrors(hippoRoot: string, entry: MemoryEntry): void {
-  writeBestEffort(`${entry.id}.md`, () => writeMarkdownMirror(hippoRoot, entry));
+export function writeEntryMirrors(
+  db: DatabaseSyncLike,
+  hippoRoot: string,
+  entry: MemoryEntry,
+): void {
+  writeBestEffort(`${entry.id}.md`, () => writeMarkdownMirror(db, hippoRoot, entry));
 }
 
 /** No ids, or a run that ablates the recall boost: nothing to strengthen, so no handle opens and
@@ -518,7 +523,7 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
         applyOutcome: (db, ...args) => writeOutcome(db, files, ...args),
         setPinned: (db, pin) => {
           const entry = commitPinned(db, pin);
-          writeEntryMirrors(files.hippoRoot, entry);
+          writeEntryMirrors(db, files.hippoRoot, entry);
           return entry;
         },
         forget: (db, removal) => forgetRow(db, files, removal),
@@ -539,7 +544,7 @@ export function sqliteEntryWrites({ on, files }: Handles): EntryWrites {
       supersede: (db, write) => {
         const successor = stampOriginProject(files, write.successor);
         commitSupersede(db, { ...write, successor });
-        writeEntryMirrors(files.hippoRoot, successor);
+        writeEntryMirrors(db, files.hippoRoot, successor);
         deferDueMirrors(files);
       },
     }),
@@ -581,7 +586,7 @@ export function writeEntryRow(
 ): void {
   const stamped = stampOriginProject(files, entry);
   writeInOwnTenant(db, stamped, actor, afterWrite);
-  writeEntryMirrors(files.hippoRoot, stamped);
+  writeEntryMirrors(db, files.hippoRoot, stamped);
 }
 
 export function writeOutcome(
@@ -658,6 +663,7 @@ export function writeInOwnTenant(
   auditingRefusal(db, actor, () =>
     withWriteScope(db, 'write_entry_in_tenant', () => {
       writeEntryDbOnly(db, entry, { actor, afterWrite });
+      markChatOpen(db, entry);
     }),
   );
 }

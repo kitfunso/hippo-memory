@@ -266,11 +266,12 @@ describe('a text in one-part and in two-part letters', () => {
       const other = form === 'NFC' ? 'NFD' : 'NFC';
       const shared = join(base, 'global');
       initTestStore(shared);
+      const forEveryProject = (said: string) => writeEntry(shared, { ...createMemory(said), originProject: '' });
       for (const note of NOTES) {
         writeEntry(root, createMemory(note.normalize(form)));
-        writeEntry(shared, createMemory(note.normalize(other)));
+        forEveryProject(note.normalize(other));
       }
-      writeEntry(shared, createMemory('the cedar gate opens at nine'));
+      forEveryProject('the cedar gate opens at nine');
       await hippo('sync');
       expect(contents()).toEqual([...NOTES.map((note) => note.normalize(form)), 'the cedar gate opens at nine']);
     },

@@ -29,7 +29,8 @@ import { consolidate } from '../../src/index.js';
 import { DatabaseSync, type DatabaseSyncLike } from '../../src/db/sqlite.js';
 import { storeFilesOf } from '../_helpers/env-global-opens.js';
 import { updateStatsUnlessBusy } from '../../src/store/sqlite/entries/index-and-stats.js';
-import { writeIndexMirror, writeMarkdownMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
+import { writeIndexMirror } from '../../src/store/sqlite/folder-files/mirrors.js';
+import { writeNoteFile } from '../_helpers/note-file.js';
 import { createMemory } from '../_helpers/default-half-life-memory.js';
 import { makeRoot } from '../_helpers/make-root.js';
 import { listMemoryConflicts, replaceDetectedConflicts } from '../_helpers/root-forms-parts/conflicts.js';
@@ -132,7 +133,7 @@ describe('store initialization', () => {
       );
       closeHippoDb(db);
       const entries = Array.from({ length: rows }, (_, i) => createMemory(`legacy mirror row ${i}`, { layer }));
-      for (const entry of entries) writeMarkdownMirror(root, entry);
+      for (const entry of entries) writeNoteFile(root, entry);
       try {
         initTestStore(root);
       } catch (err) {
@@ -189,7 +190,7 @@ describe('store initialization', () => {
     for (const entry of [note, fact]) writeEntry(tmpDir, entry);
     await remove(note.id);
     expect(loadAllEntries(tmpDir, 'default')).toEqual([]);
-    for (const entry of [note, fact]) writeMarkdownMirror(tmpDir, entry);
+    for (const entry of [note, fact]) writeNoteFile(tmpDir, entry);
 
     initTestStore(tmpDir);
 
@@ -203,7 +204,7 @@ describe('store initialization', () => {
     const live = createMemory('the depot opens at eight');
     for (const entry of [faded, live]) writeEntry(tmpDir, entry);
     await consolidate(tmpDir);
-    writeMarkdownMirror(tmpDir, faded);
+    writeNoteFile(tmpDir, faded);
     deleteEntry(tmpDir, live.id);
 
     initTestStore(tmpDir);
@@ -218,7 +219,7 @@ describe('store initialization', () => {
     writeEntry(tmpDir, own);
     deleteEntry(tmpDir, own.id);
     const pulled = createMemory('the depot closes at nine');
-    for (const entry of [own, pulled]) writeMarkdownMirror(tmpDir, entry);
+    for (const entry of [own, pulled]) writeNoteFile(tmpDir, entry);
 
     initTestStore(tmpDir);
 

@@ -671,6 +671,7 @@ describe('pruning the sessions folder', () => {
       'c.queued.99',
       'd.lock.db',
       'd.cursor.json',
+      'e.private',
     ];
     age('b.cursor.json', 29);
     age('b.turns.jsonl', 29);
@@ -681,6 +682,7 @@ describe('pruning the sessions folder', () => {
     age('d.cursor.json', 1);
     age('c.queued', 400);
     age('c.queued.99', 400);
+    age('e.private', 400);
     expect(pruneSessionFiles(Date.now())).toBe(0);
     expect(fs.readdirSync(sessions).sort()).toEqual(keep.sort());
   });

@@ -79,7 +79,7 @@ function swapCopies(db: DatabaseSyncLike, hippoRoot: string, swap: CopySwap): vo
       return won ? [{ ...row, supersededBy: newId }] : [];
     });
   });
-  for (const row of superseded) writeEntryMirrors(hippoRoot, row);
+  for (const row of superseded) writeEntryMirrors(db, hippoRoot, row);
 }
 
 /** hippo.db under `hippoRoot` as an import reaches it, each call on its own short-lived handle

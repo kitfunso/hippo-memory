@@ -39,6 +39,10 @@ export interface LocalRememberInput {
   /** Store it whatever the salience gate would say, as `hippo remember --force` asks and `hippo
    * watch` always does. */
   readonly force?: boolean;
+  /** The project's name for a row of the home store; without it the row is every project's. */
+  readonly project?: string;
+  /** The chat that saves it. */
+  readonly sessionId?: string;
 }
 
 /** The gate's start-weak verdict as the stored row carries it. */
@@ -92,11 +96,13 @@ export async function rememberLocally(
     leadIn: input.leadIn,
     tags: [...input.tags],
     salienceGate: input.force !== true,
+    project: input.project === undefined ? undefined : { name: input.project },
     local: {
       layer: input.layer,
       pinned: input.pinned,
       source: input.source,
       confidence: input.confidence,
+      sourceSessionId: input.sessionId,
       schemaFit,
       embeds: true,
     },

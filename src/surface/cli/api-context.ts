@@ -6,6 +6,7 @@ import {
   type ContextWith,
   type GlobalInReach,
 } from '../../api/types.js';
+import type { InfraPorts } from '../../base/ports/infra.js';
 import type { ConfiguredFolder } from '../../base/config/configured-folder.js';
 import type { SyncOptions } from '../../api/agent-memories.js';
 import type { Machine } from '../../base/util/agent-homes.js';
@@ -292,6 +293,12 @@ function mcpToolsOnce(): () => Promise<McpTools<CliStore>> {
   return () => (table ??= import('../mcp/request.js').then((mod) => mod.allMcpTools()));
 }
 
+/** The ports of this process, with the client's folder as the machine's. */
+function infraIn(cwd: string | undefined): InfraPorts {
+  const own = cliInfra();
+  return cwd === undefined ? own : { ...own, machine: { ...own.machine, cwd } };
+}
+
 export function cliStdioHost(): McpHost<CliStore> {
   const hostTenantId = envTenant();
   const shared = createCallerState();
@@ -310,11 +317,11 @@ export function cliStdioHost(): McpHost<CliStore> {
     (session: StoreSession, signal: AbortSignal, tools: McpTools<CliStore>) =>
     (hippoRoot: string, tenantId: string, cwd?: string): McpContext<CliStore> => {
       const store = cliStore(hippoRoot, session);
-      const own = cliInfra();
-      const infra = cwd === undefined ? own : { ...own, machine: { ...own.machine, cwd } };
+      const infra = infraIn(cwd);
       return {
         hippoRoot,
         tenantId,
+        own: async () => (await import('./own-notes.js')).ownNotes({ hippoRoot, tenantId, infra }),
         actor: 'mcp',
         role: 'admin',
         hostAdmin: true,
