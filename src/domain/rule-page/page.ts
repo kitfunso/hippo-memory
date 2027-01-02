@@ -14,6 +14,7 @@ import { duplicateKey } from '../../base/util/same-text.js';
 import { redactSecretsWide } from '../../base/util/secret-detect.js';
 import { CJK_LETTERS } from '../../base/util/tokenize.js';
 import { DATE_PREFIX_CHARS, estimateTokens } from '../../base/util/token-text.js';
+import { words } from '../../base/util/typed-words.js';
 import { isInjectedRule } from '../trust/instruction-detect.js';
 
 /** One message the user typed, with paste blocks out and secrets masked. */
@@ -86,24 +87,17 @@ const SESSION_CHARS = 6;
 // A CJK letter counts twice, so three of them prove a quote and five Latin letters do not.
 const QUOTE_WEIGHT = 6;
 const CJK = new RegExp(`[${CJK_LETTERS}]`, 'gu');
-// These scripts put no space between words, so each letter counts as a word.
-const UNSPACED = new RegExp(
-  String.raw`[${CJK_LETTERS}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Mymr}]`,
-  'gu',
-);
 
 export const READ_SYSTEM = 'You read carefully and miss nothing. Answer with JSON only.';
 export const JOIN_SYSTEM = 'You are a careful editor. Answer with JSON only.';
 
 const day = (at: string): string => at.slice(0, DATE_PREFIX_CHARS);
 // A model answers with each accent in its letter, whatever the keyboard of the person sent.
-const plain = (text: string): string => text.normalize('NFC').toLowerCase();
-const letters = (text: string): string => plain(text).replace(/[^\p{L}\p{M}\p{N}]/gu, '');
-/** The words of `text`, each between spaces, so that "allow" is not found in "disallow". */
-const words = (text: string): string => {
-  const spaced = plain(text).replace(/['’]/g, '').replace(UNSPACED, ' $& ');
-  return ` ${spaced.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()} `;
-};
+const letters = (text: string): string =>
+  text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, '');
 const hasText = (value: JsonValue | undefined): value is string =>
   isJsonString(value) && value.trim() !== '';
 // One moment can be written in more than one form, so times are compared by the clock, not as text.
