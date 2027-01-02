@@ -1,5 +1,5 @@
-// `hippo connect`, with stand-ins for tailscale and crontab and the real chat server in this process.
-import { existsSync, writeFileSync } from 'node:fs';
+// `hippo connect`, with stand-ins for tailscale, crontab and reg.exe and the real chat server in this process.
+import { existsSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chatConnectionsPath, readChatConnections } from '../../src/host/chat-connections.js';
@@ -9,7 +9,7 @@ import type { CliFlags } from '../../src/surface/cli/flag-values.js';
 import { startAtSignIn, type RunProgram } from '../../src/surface/cli/install-steps.js';
 import { closeFunnel, type Programs } from '../../src/surface/cli/way-in.js';
 import { serveChat as serve, type ChatServer } from '../../src/surface/server/chat-server.js';
-import { makeRoot, makeStore } from '../_helpers/make-root.js';
+import { makeStore } from '../_helpers/make-root.js';
 
 interface Tailscale {
   state: string;
@@ -25,14 +25,17 @@ let running: ChatServer[];
 /** Every program call and printed line, in order. */
 let events: string[];
 let tailscale: Tailscale;
-let crontab: string;
+/** What starts hippo at sign-in: the crontab, or on Windows the Run value. */
+let atSignIn: string;
 
 const programs: Programs = {
-  platform: 'linux',
+  // Not always linux: hippo writes no Windows path into a crontab.
+  platform: process.platform === 'win32' ? 'win32' : 'linux',
   tailscale: () => (tailscale.state === 'none' ? null : '/opt/tailscale'),
   run: (exe, args, opts) => {
     events.push([exe, ...args].join(' '));
-    if (exe === 'crontab') return args[0] === '-l' ? crontab : (crontab = String(opts.input));
+    if (exe === 'crontab') return args[0] === '-l' ? atSignIn : (atSignIn = String(opts.input));
+    if (exe.endsWith('reg.exe')) return (atSignIn = args[0] === 'add' ? args[7]! : '');
     if (args[0] === 'status') {
       return JSON.stringify({ BackendState: tailscale.state, Self: { DNSName: 'pc.ts.test.' } });
     }
@@ -60,12 +63,16 @@ async function connect(name: string, flags: CliFlags = {}): Promise<string> {
   return events.slice(from).join('\n');
 }
 const file = () => readChatConnections(home);
+const starts = (): number => atSignIn.split('hippo connect --serve').length - 1;
 const keyIn = (text: string): string | undefined => /hc_[\w-]{43}/.exec(text)?.[0];
 
 beforeEach(() => {
-  home = makeRoot('connect');
+  const user = makeStore('connect');
+  home = user.root;
   vi.stubEnv('HIPPO_HOME', home);
-  [running, events, crontab] = [[], [], ''];
+  // The default place of the home store: a made-up one is named twice, and Windows takes 260 letters.
+  for (const name of ['HOME', 'USERPROFILE']) vi.stubEnv(name, user.base);
+  [running, events, atSignIn] = [[], [], ''];
   vi.stubEnv('HIPPO_SKIP_SCHEDULE', undefined);
   tailscale = { state: 'Running', funnel: false, broken: false };
   for (const to of ['log', 'error'] as const) vi.spyOn(console, to).mockImplementation((text) => events.push(text));
@@ -119,12 +126,12 @@ describe('hippo connect', () => {
     expect(at('hc_')).toBeGreaterThan(at('funnel --bg --yes'));
     expect(text.split(keyIn(text)!)).toHaveLength(2);
     expect(text).toContain('https://pc.ts.test/mcp');
-    expect(file()!.apps.claude).toMatchObject({ projects: [root] });
+    expect(file()!.apps.claude).toMatchObject({ projects: [realpathSync(root)] });
     expect(JSON.stringify(file())).not.toContain(keyIn(text));
     // The second time it changes the picks alone.
     const cedar = makeStore('cedar');
     expect(keyIn(await connect('claude', { project: [cedar.base] }))).toBeUndefined();
-    expect(file()!.apps.claude).toMatchObject({ projects: [cedar.root], keys: [{}] });
+    expect(file()!.apps.claude).toMatchObject({ projects: [realpathSync(cedar.root)], keys: [{}] });
   });
 
   it('takes another port for the first app when 6791 is taken, and keeps it after that', async () => {
@@ -158,7 +165,7 @@ describe('hippo connect', () => {
       writeFileSync(chatConnectionsPath(home), JSON.stringify({ port: file()!.port, apps: {} }));
     const text = await connect('alder');
     expect(text).toMatch(/alder was disconnected meanwhile/);
-    expect([keyIn(text), tailscale.funnel, crontab]).toEqual([undefined, false, '']);
+    expect([keyIn(text), tailscale.funnel, atSignIn]).toEqual([undefined, false, '']);
   });
 
   it('gives any other name the general steps, and Muse a prompt without the key', async () => {
@@ -186,23 +193,31 @@ describe('hippo connect', () => {
   });
 
   it('ends one app at a time, and all it opened with the last', async () => {
-    crontab = '0 1 * * * backup # mine';
     await connect('alder');
     await connect('birch');
-    expect(crontab.split('\n')).toEqual([
-      '0 1 * * * backup # mine',
-      expect.stringMatching(/^@reboot cd ".*" && .* hippo connect --serve >> connect.log 2>&1 # hippo:hippo-connect$/),
-      '',
-    ]);
     await connect('alder', { off: true });
-    expect([tailscale.funnel, Object.keys(file()!.apps)]).toEqual([true, ['birch']]);
+    expect([tailscale.funnel, starts(), Object.keys(file()!.apps)]).toEqual([true, 1, ['birch']]);
     tailscale.broken = true;
     expect(await connect('birch', { off: true })).toMatch(/still leads to hippo.*hippo connect birch --off/s);
     await Promise.all(running.map((server) => server.ended));
     tailscale.broken = false;
     await connect('birch', { off: true });
-    expect([tailscale.funnel, file()!.url, crontab]).toEqual([false, undefined, '0 1 * * * backup # mine\n']);
+    expect([tailscale.funnel, file()!.url, starts()]).toEqual([false, undefined, 0]);
     expect(await connect('cedar', { off: true })).toContain('cedar is not connected');
+  });
+
+  it('keeps one line in the crontab beside those of the person, and takes only its own away', () => {
+    let crontab = '0 1 * * * backup # mine';
+    const run: RunProgram = (_, [to], { input }) => (to === '-l' ? crontab : (crontab = String(input)));
+    startAtSignIn('/home/a/.hippo', true, run, 'linux');
+    expect(startAtSignIn('/home/a/.hippo', true, run, 'linux')).toBe('');
+    expect(crontab.split('\n')).toEqual([
+      '0 1 * * * backup # mine',
+      expect.stringMatching(/^@reboot cd ".*" && .* hippo connect --serve >> connect.log 2>&1 # hippo:hippo-connect$/),
+      '',
+    ]);
+    startAtSignIn('/home/a/.hippo', false, run, 'linux');
+    expect(crontab).toBe('0 1 * * * backup # mine\n');
   });
 
   it('sets a Run value on Windows, and says so when the connection cannot come back by itself', () => {
